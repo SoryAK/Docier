@@ -1,0 +1,251 @@
+<!--
+  Throwaway. Access to the published page, managed from the Relay menu:
+  everyone with a link, what they can see, for how long, and an Activity
+  record on each. Approving a received request hands off here.
+  Names, dates, and notes are placeholders. Open with #state.
+-->
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Prototype · Access</title>
+    <style>
+      :root {
+        --sans: "Geist Variable", system-ui, sans-serif;
+        --line: #e4e4e7; --soft: #f3f3f4; --muted: #5b5b61; --faint: #8a8a91; --ink: #171717;
+        --blue: #005fb8; --blue-bg: #e6f0fa; --green: #18794e; --green-bg: #e7f5ee;
+        --red: #b42318; --red-bg: #fdecea; --amber: #8a5a00; --amber-bg: #fdf3dc; --grey-bg: #ededf0;
+      }
+      * { box-sizing: border-box; }
+      html, body { margin: 0; background: var(--soft); color: var(--ink); font: 14px/1.4 var(--sans); }
+      button, input, select, textarea { font: inherit; color: inherit; }
+      button { cursor: pointer; }
+      .switch { position: fixed; z-index: 50; left: 50%; bottom: 14px; transform: translateX(-50%); display: flex; gap: 4px; padding: 4px; border-radius: 10px; background: #171717; flex-wrap: wrap; max-width: calc(100% - 24px); }
+      .switch a { padding: 6px 10px; border-radius: 7px; color: #ddd; text-decoration: none; font-size: 12px; }
+      .switch a.on { background: #fff; color: #171717; }
+
+      .bar { display: flex; align-items: center; height: 48px; padding: 0 12px; gap: 10px; }
+      .brand { font-size: 19px; font-weight: 600; letter-spacing: -0.03em; }
+      .search { flex: 1; max-width: 460px; height: 36px; padding: 0 10px; border: 1px solid #cecece; border-radius: 8px; background: #fff; color: var(--muted); display: flex; align-items: center; font-size: 13px; }
+      .pill { position: relative; height: 32px; padding: 0 12px; border: 1px solid #d4d4d8; border-radius: 999px; background: #fff; font-weight: 500; display: flex; align-items: center; gap: 6px; }
+      .pill.on { border-color: var(--ink); }
+      .node { width: 7px; height: 7px; border-radius: 50%; background: var(--green); }
+      .line { width: 26px; height: 2px; background: var(--green); }
+      .end { margin-left: auto; display: flex; gap: 8px; align-items: center; }
+      .avatar { width: 26px; height: 26px; border-radius: 50%; background: #b98b6a; }
+      .page { display: grid; grid-template-columns: 256px 1fr 380px; gap: 8px; padding: 0 12px 12px; height: calc(100vh - 48px); }
+      .panel { background: #fff; border: 1px solid var(--line); border-radius: 8px; }
+      .ghost { padding: 16px; } .ghost i { display: block; height: 10px; margin: 10px 0; border-radius: 4px; background: #f0f0f2; }
+
+      .muted { color: var(--muted); } .small { font-size: 12px; } .faint { color: var(--faint); }
+      .btn { height: 30px; padding: 0 12px; border-radius: 8px; border: 1px solid #d4d4d8; background: #fff; font-weight: 500; font-size: 13px; }
+      a.btn { color: inherit; text-decoration: none; display: inline-flex; align-items: center; }
+      .btn.primary { background: var(--ink); color: #fff; border-color: var(--ink); }
+      .btn.ghost { border-color: transparent; background: none; }
+      .btn.danger { color: var(--red); }
+      .badge { display: inline-flex; align-items: center; height: 20px; padding: 0 8px; border-radius: 999px; font-size: 11.5px; font-weight: 500; white-space: nowrap; }
+      .b-green { background: var(--green-bg); color: var(--green); } .b-red { background: var(--red-bg); color: var(--red); }
+      .b-amber { background: var(--amber-bg); color: var(--amber); } .b-grey { background: var(--grey-bg); color: var(--muted); }
+      .b-blue { background: var(--blue); color: #fff; }
+      .chip { display: inline-flex; height: 22px; align-items: center; padding: 0 8px; border-radius: 6px; background: var(--soft); font-size: 12px; }
+      .chip.off { text-decoration: line-through; color: var(--faint); background: none; border: 1px dashed var(--line); }
+
+      /* Relay dropdown */
+      .menu { position: absolute; top: 46px; left: 50%; transform: translateX(-24%); width: 380px; background: #fff; border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 12px 32px rgba(0,0,0,.12); z-index: 10; }
+      .menu-sec { padding: 12px 14px; border-bottom: 1px solid var(--line); }
+      .menu-sec:last-child { border-bottom: 0; }
+      .eyebrow { font-size: 11px; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); font-weight: 600; margin-bottom: 8px; display: flex; justify-content: space-between; }
+      .row { display: flex; align-items: center; gap: 10px; padding: 7px 0; }
+      .row .who { flex: 1; min-width: 0; }
+      .row .who b { font-weight: 500; display: block; }
+      .field { display: flex; justify-content: space-between; align-items: center; padding: 4px 0; }
+      .relay-wrap { position: relative; }
+
+      /* Dialog */
+      .scrim { position: fixed; inset: 0; background: rgba(0,0,0,.28); display: grid; place-items: center; z-index: 20; padding: 16px; }
+      .dialog { width: 620px; max-width: 100%; max-height: calc(100vh - 80px); overflow: auto; background: #fff; border-radius: 14px; padding: 18px 20px; }
+      .dialog h2 { font-size: 20px; margin: 0; }
+      .head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
+      .tabs { display: flex; gap: 18px; border-bottom: 1px solid var(--line); margin-bottom: 12px; }
+      .tabs a { padding: 8px 2px; color: var(--muted); text-decoration: none; }
+      .tabs a.on { color: var(--ink); font-weight: 600; box-shadow: inset 0 -2px 0 var(--ink); }
+      .seg { display: inline-flex; gap: 2px; padding: 3px; border-radius: 9px; background: var(--soft); margin-bottom: 10px; }
+      .seg span { padding: 4px 10px; border-radius: 7px; font-size: 12.5px; color: var(--muted); }
+      .seg span.on { background: #fff; color: var(--ink); font-weight: 600; box-shadow: 0 1px 2px rgba(0,0,0,.08); }
+      .person { border-top: 1px solid var(--line); padding: 12px 0; display: grid; grid-template-columns: 1fr auto; gap: 6px 12px; }
+      .person:first-of-type { border-top: 0; }
+      .person .meta { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+      .person .acts { grid-column: 1 / -1; display: flex; gap: 6px; flex-wrap: wrap; }
+      .person.sel { background: #fafafa; margin: 0 -10px; padding: 12px 10px; border-radius: 10px; }
+      .box { border: 1px solid var(--line); border-radius: 10px; padding: 12px; display: grid; gap: 10px; margin-top: 6px; }
+      .checks { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 14px; }
+      .checks label { display: flex; gap: 8px; align-items: center; }
+      .linkbox { display: flex; gap: 8px; align-items: center; padding: 8px 10px; border: 1px dashed var(--line); border-radius: 8px; }
+      .linkbox code { flex: 1; min-width: 0; overflow-wrap: anywhere; font-size: 12px; }
+      select { height: 30px; border: 1px solid #d4d4d8; border-radius: 8px; padding: 0 8px; background: #fff; }
+      .quote { background: var(--soft); border-radius: 8px; padding: 8px 10px; }
+      .note { color: var(--muted); font-size: 12.5px; }
+
+      /* Activity */
+      .activity { list-style: none; margin: 4px 0 0; padding: 0 0 0 14px; border-left: 2px solid var(--line); display: grid; gap: 10px; }
+      .activity li { position: relative; }
+      .activity li::before { content: ""; position: absolute; left: -20px; top: 5px; width: 10px; height: 10px; border-radius: 50%; background: #fff; border: 2px solid var(--faint); }
+      .activity li.g::before { border-color: var(--green); } .activity li.r::before { border-color: var(--red); } .activity li.b::before { border-color: var(--blue); }
+      .activity .when { font-size: 12px; color: var(--faint); }
+      .activity .what { font-weight: 500; }
+      .activity .say { color: var(--muted); font-size: 13px; }
+
+      @media (max-width: 767px) {
+        .page { grid-template-columns: 1fr; } .page > :not(:nth-child(2)) { display: none; }
+        .search, .bar .label { display: none; }
+        .menu { position: fixed; left: 8px; right: 8px; width: auto; transform: none; top: 52px; }
+        .checks { grid-template-columns: 1fr; }
+        .dialog { padding: 14px; }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="bar">
+      <span class="brand">Docier</span>
+      <div class="search">Search…</div>
+      <div class="relay-wrap">
+        <a class="pill" id="relay-pill" href="#menu" style="text-decoration:none;color:inherit"><span class="node"></span><span class="line"></span><span class="node"></span> Relay</a>
+        <div id="slot-menu"></div>
+      </div>
+      <span class="pill" style="border:0;background:none">Preview</span>
+      <span class="pill">Publish</span>
+      <div class="end"><span class="pill">Request</span><span class="avatar"></span></div>
+    </div>
+    <div class="page">
+      <div class="panel ghost"><i></i><i></i><i style="width:60%"></i></div>
+      <div class="panel ghost"><i style="width:40%;height:18px"></i><i></i><i></i><i style="width:80%"></i></div>
+      <div class="panel ghost"><i></i><i style="width:70%"></i></div>
+    </div>
+    <div id="slot-dialog"></div>
+
+    <nav class="switch" id="switch"></nav>
+
+    <script>
+      const STATES = [
+        ["menu", "Relay menu"],
+        ["access", "Access list"],
+        ["change", "Change access"],
+        ["activity", "Activity"],
+        ["approve", "Approve (Requests)"],
+        ["approved", "After approving"],
+        ["revoked", "Revoked & expired"],
+      ];
+      const SECTIONS = ["Profile", "Career history", "Map", "Skills"];
+      const PEOPLE = [
+        { name: "Ava Chen", email: "ava@giants.example", from: "Asked on your page", sections: ["Profile", "Career history", "Map", "Skills"], expires: "Dec 20", opened: "Opened 3 times · last Nov 22" },
+        { name: "Sam Ortiz", email: "sam@temple.example", from: "Asked on your page", sections: ["Profile", "Career history"], expires: "Dec 4", opened: "Not opened yet" },
+        { name: "Jordan Fry", email: "jordan@fry.example", from: "Shared by you", sections: ["Profile", "Map"], expires: "Nov 27", opened: "Opened once · Nov 21", soon: true },
+      ];
+      const LINK = "https://relay.docier.app/r/sory-kaba?token=Pj7xBK4tOtEJhiw9Gorpd8l2mxBi-BQd";
+
+      const chips = (on) => SECTIONS.map((s) => `<span class="chip ${on.includes(s) ? "" : "off"}">${s}</span>`).join("");
+
+      function menu() {
+        return `<div class="menu">
+          <div class="menu-sec">
+            <div class="eyebrow"><span>Relay</span><span class="faint" style="text-transform:none;letter-spacing:0">Connected</span></div>
+            <div class="field"><span>Page</span><span class="muted">relay.docier.app/r/sory-kaba</span></div>
+            <div class="field"><span>Who can see it</span><select><option>People with a link</option><option>Anyone</option><option>Only me</option></select></div>
+          </div>
+          <div class="menu-sec">
+            <div class="eyebrow"><span>People with access · 3</span></div>
+            ${PEOPLE.map((p) => `<div class="row"><div class="who"><b>${p.name}</b><span class="small muted">${p.sections.length === 4 ? "Whole page" : p.sections.join(", ")} · until ${p.expires}</span></div>${p.soon ? '<span class="badge b-amber">Ends soon</span>' : ""}</div>`).join("")}
+            <div style="display:flex;justify-content:space-between;margin-top:6px">
+              <a class="btn" href="#access" style="display:inline-flex;align-items:center;text-decoration:none">Manage access</a>
+              <a class="btn ghost" href="#change" style="display:inline-flex;align-items:center;text-decoration:none">+ Share with someone</a>
+            </div>
+          </div>
+        </div>`;
+      }
+
+      function person(p, opts = {}) {
+        return `<div class="person ${opts.sel ? "sel" : ""}">
+          <div><b>${p.name}</b> <span class="small muted">${p.email}</span></div>
+          <div>${opts.badge ?? (p.soon ? '<span class="badge b-amber">Ends ' + p.expires + "</span>" : '<span class="badge b-green">Active</span>')}</div>
+          <div class="meta">${chips(p.sections)}</div>
+          <div class="meta small muted">${p.from} · until ${p.expires} · ${p.opened}</div>
+          ${opts.body ?? ""}
+          <div class="acts">${opts.acts ?? `<button class="btn">Copy link</button><a class="btn" href="#change" style="display:inline-flex;align-items:center;text-decoration:none">Change access</a><a class="btn ghost" href="#activity" style="display:inline-flex;align-items:center;text-decoration:none">Activity</a><button class="btn ghost danger">Revoke</button>`}</div>
+        </div>`;
+      }
+
+      function changeBox(p) {
+        return `<div class="box" style="grid-column:1/-1">
+          <b>What ${p.name.split(" ")[0]} can see</b>
+          <div class="checks">${SECTIONS.map((s) => `<label><input type="checkbox" ${p.sections.includes(s) ? "checked" : ""}/> ${s}</label>`).join("")}</div>
+          <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><b>For</b><select><option>7 days</option><option selected>30 days</option><option>90 days</option><option>Until I revoke it</option></select><span class="small muted">From today · now ends Dec 20</span></div>
+          <div class="note">Their link stays the same. They see the change the next time they open it.</div>
+          <div style="display:flex;gap:6px;justify-content:flex-end"><a class="btn ghost" href="#access" style="display:inline-flex;align-items:center;text-decoration:none">Cancel</a><a class="btn primary" href="#activity" style="display:inline-flex;align-items:center;text-decoration:none">Save</a></div>
+        </div>`;
+      }
+
+      function activity() {
+        return `<div style="grid-column:1/-1"><b>Activity</b><ul class="activity">
+          <li class="b"><div class="when">Nov 20, 9:14 AM</div><div class="what">Sam asked to see your page</div><div class="say">“Would love to see the full page.”</div></li>
+          <li class="g"><div class="when">Nov 20, 10:02 AM</div><div class="what">You approved · Profile, Career history · 30 days</div><div class="say">“Welcome, the link works for 30 days.”</div></li>
+          <li><div class="when">Nov 20, 10:05 AM</div><div class="what">Reply drafted in Gmail</div></li>
+          <li class="g"><div class="when">Nov 22, 4:40 PM</div><div class="what">You changed access · added Map · until Dec 20</div><div class="say">“Added the map for our call.”</div></li>
+          <li><div class="when">Nov 22, 6:11 PM</div><div class="what">Sam opened the page</div></li>
+        </ul></div>`;
+      }
+
+      function dialog(title, inner, tab = "people") {
+        return `<div class="scrim"><div class="dialog">
+          <div class="head"><h2>${title}</h2><a href="#menu" style="text-decoration:none;color:inherit;font-size:20px">×</a></div>
+          ${inner}
+        </div></div>`;
+      }
+
+      const accessTabs = (on) => `<div class="tabs"><a href="#access" class="${on === "active" ? "on" : ""}">Active · 3</a><a href="#revoked" class="${on === "ended" ? "on" : ""}">Revoked & expired · 2</a></div>`;
+
+      const views = {
+        menu: () => ({ menu: menu() }),
+        access: () => ({ dialog: dialog("Access", accessTabs("active") + PEOPLE.map((p) => person(p)).join("")) }),
+        change: () => ({ dialog: dialog("Access", accessTabs("active") + person(PEOPLE[0]) + person(PEOPLE[1], { sel: true, body: changeBox(PEOPLE[1]), acts: "" }) + person(PEOPLE[2])) }),
+        activity: () => ({ dialog: dialog("Access", accessTabs("active") + person({ ...PEOPLE[1], sections: ["Profile", "Career history", "Map"], expires: "Dec 20", opened: "Opened once · Nov 22" }, { sel: true, body: activity(), acts: '<button class="btn">Copy link</button><a class="btn" href="#change" style="display:inline-flex;align-items:center;text-decoration:none">Change access</a><button class="btn ghost danger">Revoke</button>' }) + person(PEOPLE[0])) }),
+        approve: () => ({ dialog: dialog("Requests", `<div class="tabs"><a>New request</a><a>Sent</a><a class="on">Received · 1</a></div>
+          <div class="person sel">
+            <div><b>Morgan Lee</b> <span class="small muted">morgan@lee.example · Nov 20</span></div><div><span class="badge b-blue">Needs answer</span></div>
+            <div class="meta"><div class="quote">“I run the automation group at Keystone and we are hiring for two controls roles this quarter…”</div></div>
+            <div class="box" style="grid-column:1/-1">
+              <b>Approve Morgan — what can they see?</b>
+              <div class="checks">${SECTIONS.map((s) => `<label><input type="checkbox" ${s !== "Skills" ? "checked" : ""}/> ${s}</label>`).join("")}</div>
+              <div style="display:flex;gap:10px;align-items:center"><b>For</b><select><option>7 days</option><option selected>30 days</option><option>90 days</option><option>Until I revoke it</option></select></div>
+              <label class="small muted" style="display:grid;gap:4px">Message to Morgan (optional)<textarea rows="2" style="border:1px solid #d4d4d8;border-radius:8px;padding:6px 8px"></textarea></label>
+              <div style="display:flex;gap:6px;justify-content:flex-end"><a class="btn ghost" href="#approve" style="display:inline-flex;align-items:center;text-decoration:none">Cancel</a><a class="btn primary" href="#approved" style="display:inline-flex;align-items:center;text-decoration:none">Approve</a></div>
+            </div>
+          </div>
+          <p class="note">Approve opens this choice first. Decline asks only for an optional message.</p>`) }),
+        approved: () => ({ dialog: dialog("Requests", `<div class="tabs"><a>New request</a><a>Sent</a><a class="on">Received</a></div>
+          <div class="person sel">
+            <div><b>Morgan Lee</b> <span class="small muted">morgan@lee.example · Nov 20</span></div><div><span class="badge b-green">Approved</span></div>
+            <div class="meta">${chips(["Profile", "Career history", "Map"])} <span class="small muted">· until Dec 20</span></div>
+            <div class="linkbox" style="grid-column:1/-1"><code>${LINK}</code><button class="btn">Copy link</button></div>
+            <div class="acts"><button class="btn ghost">Draft reply in Gmail</button><a class="btn ghost" href="#access" style="display:inline-flex;align-items:center;text-decoration:none">Manage in Relay → Access</a><a class="btn ghost" href="#activity" style="display:inline-flex;align-items:center;text-decoration:none">Activity</a></div>
+          </div>
+          <p class="note">From here on, Morgan's access lives in the Relay menu with everyone else's: copy the link again, change it, or revoke it.</p>`) }),
+        revoked: () => ({ dialog: dialog("Access", accessTabs("ended") +
+          person({ name: "Lee Okafor", email: "lee@x.example", from: "Shared by you", sections: ["Profile", "Career history", "Map", "Skills"], expires: "Nov 10", opened: "Opened 5 times" }, { badge: '<span class="badge b-grey">Expired Nov 10</span>', acts: '<a class="btn" href="#change" style="display:inline-flex;align-items:center;text-decoration:none">Give access again</a><a class="btn ghost" href="#activity" style="display:inline-flex;align-items:center;text-decoration:none">Activity</a><button class="btn ghost danger">Remove</button>' }) +
+          person({ name: "Dana Reed", email: "dana@northstar.example", from: "Asked on your page", sections: ["Profile"], expires: "Dec 1", opened: "Opened twice" }, { badge: '<span class="badge b-red">Revoked Nov 18</span>', acts: '<a class="btn" href="#change" style="display:inline-flex;align-items:center;text-decoration:none">Give access again</a><a class="btn ghost" href="#activity" style="display:inline-flex;align-items:center;text-decoration:none">Activity</a><button class="btn ghost danger">Remove</button>' }) +
+          `<p class="note">Their old links no longer work. Giving access again makes a new link. Remove deletes the record and its Activity.</p>`) }),
+      };
+
+      function render() {
+        const state = location.hash.slice(1) || "menu";
+        const view = (views[state] ?? views.menu)();
+        document.getElementById("slot-menu").innerHTML = view.menu ?? "";
+        document.getElementById("slot-dialog").innerHTML = view.dialog ?? "";
+        document.getElementById("relay-pill").classList.toggle("on", Boolean(view.menu));
+        document.getElementById("switch").innerHTML = STATES.map(([id, label]) => `<a href="#${id}" class="${id === state ? "on" : ""}">${label}</a>`).join("");
+      }
+      addEventListener("hashchange", render);
+      render();
+    </script>
+  </body>
+</html>

@@ -72,6 +72,11 @@
       .tabs a.on { color: var(--ink); font-weight: 600; box-shadow: inset 0 -2px 0 var(--ink); }
       .seg { display: inline-flex; gap: 2px; padding: 3px; border-radius: 9px; background: var(--soft); margin-bottom: 10px; }
       .seg span { padding: 4px 10px; border-radius: 7px; font-size: 12.5px; color: var(--muted); }
+      .seg span { cursor: pointer; }
+      .tools { display: flex; gap: 8px; margin-bottom: 8px; }
+      .tools input { flex: 1; min-width: 0; height: 32px; border: 1px solid #d4d4d8; border-radius: 8px; padding: 0 10px; }
+      .tools select { height: 32px; }
+      @media (max-width: 767px) { .tools { flex-direction: column; } }
       .seg span.on { background: #fff; color: var(--ink); font-weight: 600; box-shadow: 0 1px 2px rgba(0,0,0,.08); }
       .person { border-top: 1px solid var(--line); padding: 12px 0; display: grid; grid-template-columns: 1fr auto; gap: 6px 12px; }
       .person:first-of-type { border-top: 0; }
@@ -141,7 +146,33 @@
         { name: "Ava Chen", email: "ava@giants.example", from: "Asked on your page", sections: ["Profile", "Career history", "Map", "Skills"], expires: "Dec 20", opened: "Opened 3 times · last Nov 22" },
         { name: "Sam Ortiz", email: "sam@temple.example", from: "Asked on your page", sections: ["Profile", "Career history"], expires: "Dec 4", opened: "Not opened yet" },
         { name: "Jordan Fry", email: "jordan@fry.example", from: "Shared by you", sections: ["Profile", "Map"], expires: "Nov 27", opened: "Opened once · Nov 21", soon: true },
+        { name: "Riley Park", email: "riley@park.example", from: "Shared by you", sections: ["Profile", "Career history", "Map", "Skills"], expires: "Jan 15", opened: "Not opened yet" },
+        { name: "Casey Moore", email: "casey@moore.example", from: "Asked on your page", sections: ["Profile"], expires: "Nov 25", opened: "Opened twice · last Nov 21", soon: true },
       ];
+      const ENDED = [
+        { name: "Lee Okafor", email: "lee@x.example", from: "Shared by you", sections: ["Profile", "Career history", "Map", "Skills"], expires: "Nov 10", opened: "Opened 5 times", end: "expired", badge: '<span class="badge b-grey">Expired Nov 10</span>' },
+        { name: "Dana Reed", email: "dana@northstar.example", from: "Asked on your page", sections: ["Profile"], expires: "Dec 1", opened: "Opened twice", end: "revoked", badge: '<span class="badge b-red">Revoked Nov 18</span>' },
+        { name: "Mia Torres", email: "mia@torres.example", from: "Asked on your page", sections: ["Profile", "Career history"], expires: "Nov 2", opened: "Not opened", end: "expired", badge: '<span class="badge b-grey">Expired Nov 2</span>' },
+      ];
+
+      // Filters: one search, one "Can see" choice, and quick filters per tab.
+      const F = { active: "all", ended: "all", act: "all", q: "", sec: "any" };
+      function setF(key, value) { F[key] = value; render(); }
+      const ACTIVE_FILTERS = [["all", "All", () => true], ["soon", "Ends soon", (p) => p.soon], ["unopened", "Not opened", (p) => p.opened.startsWith("Not")]];
+      const ENDED_FILTERS = [["all", "All", () => true], ["revoked", "Revoked", (p) => p.end === "revoked"], ["expired", "Expired", (p) => p.end === "expired"]];
+      const narrow = (list) => list.filter((p) => (F.sec === "any" || p.sections.includes(F.sec)) && (p.name + " " + p.email).toLowerCase().includes(F.q.toLowerCase()));
+      function seg(key, filters, list) {
+        return `<div class="seg">${filters.map(([id, label, match]) => { const n = list.filter(match).length; return `<span class="${F[key] === id ? "on" : ""}" onclick="setF('${key}','${id}')">${label}${id !== "all" && n ? " · " + n : ""}</span>`; }).join("")}</div>`;
+      }
+      function tools() {
+        return `<div class="tools"><input id="q" placeholder="Search by name or email" value="${F.q}" oninput="F.q=this.value;render(true)"/><select onchange="setF('sec',this.value)"><option value="any">Can see anything</option>${SECTIONS.map((s) => `<option value="${s}" ${F.sec === s ? "selected" : ""}>Can see ${s.toLowerCase()}</option>`).join("")}</select></div>`;
+      }
+      function filtered(key, filters, list, draw) {
+        const base = narrow(list);
+        const match = filters.find(([id]) => id === F[key])[2];
+        const shown = base.filter(match);
+        return tools() + seg(key, filters, base) + (shown.length ? shown.map(draw).join("") : `<p class="note" style="text-align:center;padding:18px 0">Nobody matches these filters.</p>`);
+      }
       const LINK = "https://relay.docier.app/r/sory-kaba?token=Pj7xBK4tOtEJhiw9Gorpd8l2mxBi-BQd";
 
       const chips = (on) => SECTIONS.map((s) => `<span class="chip ${on.includes(s) ? "" : "off"}">${s}</span>`).join("");
@@ -200,9 +231,12 @@
       let showAll = false;
       function toggleActivity() { showAll = !showAll; render(); }
       function activity() {
-        const shown = showAll ? ACTIVITY : ACTIVITY.slice(0, 4);
-        const hidden = ACTIVITY.length - 4;
-        return `<div style="grid-column:1/-1"><b>Activity</b> <span class="small muted">· newest first</span><ul class="activity">
+        const isOpen = (row) => row[2].endsWith("opened the page");
+        const kinds = [["all", "All", () => true], ["yours", "Answers & changes", (row) => !isOpen(row)], ["opens", "Opens", isOpen]];
+        const list = ACTIVITY.filter(kinds.find(([id]) => id === F.act)[2]);
+        const shown = showAll ? list : list.slice(0, 4);
+        const hidden = list.length - 4;
+        return `<div style="grid-column:1/-1"><div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px"><span><b>Activity</b> <span class="small muted">· newest first</span></span><div class="seg" style="margin:0">${kinds.map(([id, label, match]) => `<span class="${F.act === id ? "on" : ""}" onclick="setF('act','${id}')">${label} · ${ACTIVITY.filter(match).length}</span>`).join("")}</div></div><ul class="activity">
           ${shown.map(([tone, when, what, say]) => `<li class="${tone}"><div class="when">${when}</div><div class="what">${what}</div>${say ? `<div class="say">${say}</div>` : ""}</li>`).join("")}
         </ul>
         ${hidden > 0 ? `<button class="btn ghost small" style="margin-top:6px;padding:0;color:var(--blue)" onclick="toggleActivity()">${showAll ? "Show less" : `Show earlier (${hidden})`}</button>` : ""}
@@ -216,11 +250,11 @@
         </div></div>`;
       }
 
-      const accessTabs = (on) => `<div class="tabs"><a href="#access" class="${on === "active" ? "on" : ""}">Active · 3</a><a href="#revoked" class="${on === "ended" ? "on" : ""}">Revoked & expired · 2</a></div>`;
+      const accessTabs = (on) => `<div class="tabs"><a href="#access" class="${on === "active" ? "on" : ""}">Active · ${PEOPLE.length}</a><a href="#revoked" class="${on === "ended" ? "on" : ""}">Revoked & expired · ${ENDED.length}</a></div>`;
 
       const views = {
         menu: () => ({ menu: menu() }),
-        access: () => ({ dialog: dialog("Access", accessTabs("active") + PEOPLE.map((p) => person(p)).join("")) }),
+        access: () => ({ dialog: dialog("Access", accessTabs("active") + filtered("active", ACTIVE_FILTERS, PEOPLE, (p) => person(p))) }),
         change: () => ({ dialog: dialog("Access", accessTabs("active") + person(PEOPLE[0]) + person(PEOPLE[1], { sel: true, body: changeBox(PEOPLE[1]), acts: "" }) + person(PEOPLE[2])) }),
         activity: () => ({ dialog: dialog("Access", accessTabs("active") + person({ ...PEOPLE[1], sections: ["Profile", "Career history", "Map"], expires: "Dec 20", opened: "Opened 4 times · last Dec 2" }, { sel: true, body: activity(), acts: '<button class="btn">Copy link</button><a class="btn" href="#change" style="display:inline-flex;align-items:center;text-decoration:none">Change access</a><button class="btn ghost danger">Revoke</button>' }) + person(PEOPLE[0])) }),
         approve: () => ({ dialog: dialog("Requests", `<div class="tabs"><a>New request</a><a>Sent</a><a class="on">Received · 1</a></div>
@@ -245,20 +279,21 @@
           </div>
           <p class="note">From here on, Morgan's access lives in the Relay menu with everyone else's: copy the link again, change it, or revoke it.</p>`) }),
         revoked: () => ({ dialog: dialog("Access", accessTabs("ended") +
-          person({ name: "Lee Okafor", email: "lee@x.example", from: "Shared by you", sections: ["Profile", "Career history", "Map", "Skills"], expires: "Nov 10", opened: "Opened 5 times" }, { badge: '<span class="badge b-grey">Expired Nov 10</span>', acts: '<a class="btn" href="#change" style="display:inline-flex;align-items:center;text-decoration:none">Give access again</a><a class="btn ghost" href="#activity" style="display:inline-flex;align-items:center;text-decoration:none">Activity</a><button class="btn ghost danger">Remove</button>' }) +
-          person({ name: "Dana Reed", email: "dana@northstar.example", from: "Asked on your page", sections: ["Profile"], expires: "Dec 1", opened: "Opened twice" }, { badge: '<span class="badge b-red">Revoked Nov 18</span>', acts: '<a class="btn" href="#change" style="display:inline-flex;align-items:center;text-decoration:none">Give access again</a><a class="btn ghost" href="#activity" style="display:inline-flex;align-items:center;text-decoration:none">Activity</a><button class="btn ghost danger">Remove</button>' }) +
+          filtered("ended", ENDED_FILTERS, ENDED, (p) => person(p, { badge: p.badge, acts: '<a class="btn" href="#change">Give access again</a><a class="btn ghost" href="#activity">Activity</a><button class="btn ghost danger">Remove</button>' })) +
           `<p class="note">Their old links no longer work. Giving access again makes a new link. Remove deletes the record and its Activity.</p>`) }),
       };
 
-      function render() {
+      function render(keepSearch) {
+        const caret = keepSearch ? document.getElementById("q")?.selectionStart : null;
         const state = location.hash.slice(1) || "menu";
         const view = (views[state] ?? views.menu)();
         document.getElementById("slot-menu").innerHTML = view.menu ?? "";
         document.getElementById("slot-dialog").innerHTML = view.dialog ?? "";
         document.getElementById("relay-pill").classList.toggle("on", Boolean(view.menu));
+        if (keepSearch) { const q = document.getElementById("q"); q?.focus(); q?.setSelectionRange(caret, caret); }
         document.getElementById("switch").innerHTML = STATES.map(([id, label]) => `<a href="#${id}" class="${id === state ? "on" : ""}">${label}</a>`).join("");
       }
-      addEventListener("hashchange", render);
+      addEventListener("hashchange", () => render());
       render();
     </script>
   </body>

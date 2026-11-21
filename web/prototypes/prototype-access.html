@@ -222,7 +222,7 @@
         menu: () => ({ menu: menu() }),
         access: () => ({ dialog: dialog("Access", accessTabs("active") + PEOPLE.map((p) => person(p)).join("")) }),
         change: () => ({ dialog: dialog("Access", accessTabs("active") + person(PEOPLE[0]) + person(PEOPLE[1], { sel: true, body: changeBox(PEOPLE[1]), acts: "" }) + person(PEOPLE[2])) }),
-        activity: () => ({ dialog: dialog("Access", accessTabs("active") + person({ ...PEOPLE[1], sections: ["Profile", "Career history", "Map"], expires: "Dec 20", opened: "Opened once · Nov 22" }, { sel: true, body: activity(), acts: '<button class="btn">Copy link</button><a class="btn" href="#change" style="display:inline-flex;align-items:center;text-decoration:none">Change access</a><button class="btn ghost danger">Revoke</button>' }) + person(PEOPLE[0])) }),
+        activity: () => ({ dialog: dialog("Access", accessTabs("active") + person({ ...PEOPLE[1], sections: ["Profile", "Career history", "Map"], expires: "Dec 20", opened: "Opened 4 times · last Dec 2" }, { sel: true, body: activity(), acts: '<button class="btn">Copy link</button><a class="btn" href="#change" style="display:inline-flex;align-items:center;text-decoration:none">Change access</a><button class="btn ghost danger">Revoke</button>' }) + person(PEOPLE[0])) }),
         approve: () => ({ dialog: dialog("Requests", `<div class="tabs"><a>New request</a><a>Sent</a><a class="on">Received · 1</a></div>
           <div class="person sel">
             <div><b>Morgan Lee</b> <span class="small muted">morgan@lee.example · Nov 20</span></div><div><span class="badge b-blue">Needs answer</span></div>

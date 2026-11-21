@@ -1,0 +1,199 @@
+<!--
+  Throwaway. Three ways to lay out the Request dropdown, next to how it looks now.
+  Names and times are placeholders. Switch with the bar at the bottom.
+-->
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Prototype · Request menu</title>
+    <style>
+      :root {
+        --sans: "Geist Variable", system-ui, sans-serif;
+        --line: #e7e7ea; --soft: #f4f4f5; --muted: #5b5b61; --faint: #8a8a91; --ink: #171717;
+        --blue: #005fb8; --blue-bg: #e8f1fb; --green: #18794e; --green-bg: #e7f5ee;
+        --red: #b42318; --red-bg: #fdecea; --amber: #8a5a00; --amber-bg: #fdf3dc; --grey-bg: #ededf0;
+      }
+      * { box-sizing: border-box; }
+      html, body { margin: 0; background: var(--soft); color: var(--ink); font: 14px/1.4 var(--sans); }
+      button { font: inherit; color: inherit; cursor: pointer; }
+      .switch { position: fixed; z-index: 50; left: 50%; bottom: 14px; transform: translateX(-50%); display: flex; flex-wrap: wrap; justify-content: center; gap: 4px; padding: 4px; border-radius: 10px; background: #171717; max-width: calc(100% - 24px); }
+      .switch a { padding: 6px 10px; border-radius: 7px; color: #ddd; text-decoration: none; font-size: 12px; }
+      .switch a.on { background: #fff; color: #171717; }
+      .switch i { width: 1px; background: #444; margin: 4px 2px; }
+      .caption { position: fixed; left: 50%; bottom: 64px; transform: translateX(-50%); max-width: min(560px, calc(100% - 24px)); padding: 8px 12px; border-radius: 8px; background: #fff; border: 1px solid var(--line); color: var(--muted); font-size: 12.5px; text-align: center; }
+
+      .bar { display: flex; align-items: center; height: 48px; padding: 0 12px; gap: 10px; }
+      .brand { font-size: 19px; font-weight: 600; letter-spacing: -0.03em; }
+      .search { flex: 1; max-width: 460px; height: 36px; padding: 0 10px; border: 1px solid #cecece; border-radius: 8px; background: #fff; color: var(--muted); display: flex; align-items: center; font-size: 13px; }
+      .pill { position: relative; height: 32px; padding: 0 12px; border: 1px solid #d4d4d8; border-radius: 999px; background: #fff; font-weight: 500; display: inline-flex; align-items: center; gap: 6px; }
+      .pill.on { border-color: var(--ink); }
+      .count { position: absolute; top: -5px; right: -5px; min-width: 16px; height: 16px; padding: 0 4px; border-radius: 999px; background: #171717; color: #fff; font-size: 10px; font-weight: 600; display: grid; place-items: center; }
+      .end { margin-left: auto; display: flex; gap: 8px; align-items: center; position: relative; }
+      .avatar-me { width: 26px; height: 26px; border-radius: 50%; background: #b98b6a; }
+      .page { display: grid; grid-template-columns: 256px 1fr 380px; gap: 8px; padding: 0 12px 12px; height: calc(100vh - 48px); }
+      .panel { background: #fff; border: 1px solid var(--line); border-radius: 8px; padding: 16px; }
+      .panel i { display: block; height: 10px; margin: 10px 0; border-radius: 4px; background: #f0f0f2; }
+
+      .menu { position: absolute; top: 42px; right: 34px; width: 380px; background: #fff; border: 1px solid var(--line); border-radius: 14px; box-shadow: 0 14px 36px rgba(0,0,0,.12); overflow: hidden; z-index: 10; }
+      .head { display: flex; align-items: center; justify-content: space-between; padding: 12px 14px 6px; }
+      .head h3 { margin: 0; font-size: 15px; }
+      .small-btn { height: 28px; padding: 0 10px; border-radius: 8px; border: 1px solid #d4d4d8; background: #fff; font-size: 12.5px; font-weight: 500; }
+      .dark-btn { height: 32px; padding: 0 14px; border-radius: 9px; border: 0; background: var(--ink); color: #fff; font-weight: 500; }
+      .eyebrow { padding: 10px 14px 4px; font-size: 11px; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); font-weight: 600; display: flex; justify-content: space-between; }
+      .eyebrow a { text-transform: none; letter-spacing: 0; font-weight: 500; color: var(--blue); text-decoration: none; }
+      .row { display: flex; align-items: center; gap: 10px; padding: 8px 14px; min-height: 48px; }
+      .row:hover { background: #fafafa; }
+      .row .who { flex: 1; min-width: 0; }
+      .row .who b { display: block; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+      .row .who span { display: block; font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+      .ini { flex: none; width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; font-size: 11.5px; font-weight: 600; color: #fff; }
+      .answer { flex: none; height: 28px; padding: 0 10px; border-radius: 8px; border: 0; background: var(--ink); color: #fff; font-size: 12.5px; font-weight: 500; }
+      .status { flex: none; display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; color: var(--muted); }
+      .status::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--faint); }
+      .status.approved::before { background: var(--green); } .status.declined::before { background: var(--red); } .status.opened::before { background: #d89a00; } .status.sent::before { background: #b4b4ba; }
+      .status.fresh { color: var(--ink); font-weight: 600; }
+      .row.fresh { background: var(--blue-bg); }
+      .newdot { width: 8px; height: 8px; border-radius: 50%; background: var(--blue); flex: none; }
+      .foot { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 10px 14px; border-top: 1px solid var(--line); font-size: 13px; }
+      .foot a { color: var(--ink); font-weight: 500; text-decoration: none; }
+      .foot span { color: var(--muted); font-size: 12px; }
+      .caught { display: flex; align-items: center; gap: 10px; margin: 6px 14px 4px; padding: 10px 12px; border-radius: 10px; background: var(--green-bg); color: var(--green); font-size: 13px; }
+      .empty { padding: 22px 18px; text-align: center; color: var(--muted); }
+      .empty b { display: block; color: var(--ink); margin-bottom: 4px; }
+
+      /* Baseline: today */
+      .badge { flex: none; height: 22px; padding: 0 9px; border-radius: 999px; font-size: 12px; display: inline-flex; align-items: center; }
+      .b-blue { background: var(--blue); color: #fff; } .b-grey { background: var(--grey-bg); } .b-amber { background: #ffd64d; } .b-green { background: var(--green); color: #fff; }
+      .tall .row { min-height: 64px; }
+      .tall .who b { font-size: 15px; font-weight: 400; } .tall .who span { font-size: 13px; }
+
+      /* Variant 2: tabs */
+      .seg { display: flex; gap: 2px; margin: 4px 14px 6px; padding: 3px; border-radius: 9px; background: var(--soft); }
+      .seg a { flex: 1; text-align: center; padding: 5px 8px; border-radius: 7px; font-size: 12.5px; color: var(--muted); text-decoration: none; }
+      .seg a.on { background: #fff; color: var(--ink); font-weight: 600; box-shadow: 0 1px 2px rgba(0,0,0,.08); }
+
+      /* Variant 3: one feed */
+      .dir { flex: none; width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; background: var(--soft); color: var(--muted); font-size: 14px; }
+      .row.needs { box-shadow: inset 3px 0 0 var(--blue); }
+      .day { padding: 8px 14px 2px; font-size: 11.5px; color: var(--faint); }
+
+      @media (max-width: 767px) {
+        .page { grid-template-columns: 1fr; } .page > :not(:nth-child(2)) { display: none; }
+        .search, .hide-phone { display: none; }
+        .menu { position: fixed; left: 8px; right: 8px; top: 52px; width: auto; }
+        .caption { bottom: 96px; }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="bar">
+      <span class="brand">Docier</span>
+      <div class="search">Search…</div>
+      <span class="pill hide-phone">Relay</span>
+      <span class="pill hide-phone" style="border:0;background:none">Preview</span>
+      <span class="pill hide-phone">Publish</span>
+      <div class="end">
+        <span class="pill on" id="req-pill">➤ Request<span class="count" id="count">2</span></span>
+        <span class="avatar-me"></span>
+        <div id="slot"></div>
+      </div>
+    </div>
+    <div class="page">
+      <div class="panel"><i></i><i></i><i style="width:60%"></i></div>
+      <div class="panel"><i style="width:40%;height:18px"></i><i></i><i></i><i style="width:80%"></i></div>
+      <div class="panel"><i></i><i style="width:70%"></i></div>
+    </div>
+    <div class="caption" id="caption"></div>
+    <nav class="switch" id="switch"></nav>
+
+    <script>
+      const WAITING = [
+        { name: "Casey Moore", ini: "CM", color: "#7c6cd9", what: "wants to see your page", when: "2h ago" },
+        { name: "Riley Park", ini: "RP", color: "#2e8b7a", what: "wants to see your page", when: "Yesterday" },
+      ];
+      const SENT = [
+        { name: "Priya Shah", ini: "PS", color: "#c0703a", kind: "Recommendation", when: "20m ago", status: "approved", label: "Approved", fresh: true },
+        { name: "Tom Brandt", ini: "TB", color: "#3a6fc0", kind: "Reference", when: "3h ago", status: "opened", label: "Opened" },
+        { name: "Lena Brooks", ini: "LB", color: "#a04a7a", kind: "Introduction", when: "Yesterday", status: "sent", label: "Sent" },
+        { name: "Probe Person", ini: "PP", color: "#6b7280", kind: "General", when: "Nov 18", status: "declined", label: "Declined" },
+      ];
+      const VARIANTS = [
+        ["now", "Today", "How it looks now: every row has a colored pill, and New request is the loudest thing."],
+        ["v1", "1 · Two sections", "Waiting on you first, with Answer. Your requests below, status as a quiet dot; a new answer is tinted."],
+        ["v2", "2 · Tabs", "One list at a time: To answer or Sent. Opens on To answer when someone is waiting."],
+        ["v3", "3 · One feed", "Everything in time order; arrows show direction, and what needs you is pinned with a blue edge."],
+      ];
+      const STATES = [["busy", "Busy"], ["caught", "All caught up"], ["empty", "Nothing yet"]];
+      const q = new URLSearchParams(location.hash.slice(1));
+      let variant = q.get("v") || "v1", state = q.get("s") || "busy", tab = "answer";
+
+      const ini = (p) => `<span class="ini" style="background:${p.color}">${p.ini}</span>`;
+      const waiting = () => (state === "busy" ? WAITING : []);
+      const sent = () => (state === "empty" ? [] : SENT);
+      const foot = (label = "View all") => `<div class="foot"><a href="#">${label} →</a><span>Sent ${sent().length} · Received ${waiting().length + (state === "empty" ? 0 : 4)}</span></div>`;
+      const emptyAll = `<div class="empty"><b>No requests yet</b>Ask someone for a reference, an introduction, or a recommendation.</div>`;
+
+      function now() {
+        if (state === "empty") return `<div class="head"><h3>Requests</h3><button class="dark-btn">New request</button></div>${emptyAll}<div class="foot" style="justify-content:center"><a href="#">View all requests</a></div>`;
+        return `<div class="tall"><div class="head" style="padding:14px"><h3>Requests</h3><button class="dark-btn">New request</button></div>
+          ${waiting().length ? `<div class="eyebrow">Needs your answer · ${waiting().length}</div>` + waiting().map((p) => `<div class="row"><div class="who"><b>${p.name}</b><span>Access to your page · Nov 20</span></div><span class="badge b-blue">Needs answer</span></div>`).join("") : ""}
+          <div class="eyebrow">Recent</div>
+          ${sent().map((p) => `<div class="row"><div class="who"><b>${p.name}</b><span>${p.kind} · Not in your network · Nov 20</span></div><span class="badge ${p.status === "approved" ? "b-green" : p.status === "opened" ? "b-amber" : "b-grey"}">${p.label}</span></div>`).join("")}
+          <div class="foot" style="justify-content:center"><a href="#">View all requests</a></div></div>`;
+      }
+
+      function sentRow(p) {
+        return `<div class="row ${p.fresh ? "fresh" : ""}">${ini(p)}<div class="who"><b>${p.name}</b><span>${p.kind} · ${p.when}</span></div><span class="status ${p.status} ${p.fresh ? "fresh" : ""}">${p.label}</span></div>`;
+      }
+
+      function v1() {
+        if (state === "empty") return `<div class="head"><h3>Requests</h3><button class="small-btn">+ New</button></div>${emptyAll}`;
+        return `<div class="head"><h3>Requests</h3><button class="small-btn">+ New</button></div>
+          ${waiting().length
+            ? `<div class="eyebrow">Waiting on you · ${waiting().length}</div>` + waiting().map((p) => `<div class="row">${ini(p)}<div class="who"><b>${p.name}</b><span>${p.what} · ${p.when}</span></div><button class="answer">Answer</button></div>`).join("")
+            : `<div class="caught">✓ You're all caught up</div>`}
+          <div class="eyebrow">Your requests</div>
+          ${sent().slice(0, 3).map(sentRow).join("")}
+          ${foot()}`;
+      }
+
+      function v2() {
+        if (state === "empty") return `<div class="head"><h3>Requests</h3><button class="small-btn">+ New</button></div>${emptyAll}`;
+        const w = waiting();
+        const list = tab === "answer"
+          ? (w.length ? w.map((p) => `<div class="row">${ini(p)}<div class="who"><b>${p.name}</b><span>${p.what} · ${p.when}</span></div><button class="answer">Answer</button></div>`).join("") : `<div class="caught">✓ Nothing waiting on you</div>`)
+          : sent().slice(0, 4).map(sentRow).join("");
+        return `<div class="head"><h3>Requests</h3><button class="small-btn">+ New</button></div>
+          <div class="seg"><a href="javascript:setTab('answer')" class="${tab === "answer" ? "on" : ""}">To answer${w.length ? " · " + w.length : ""}</a><a href="javascript:setTab('sent')" class="${tab === "sent" ? "on" : ""}">Sent · ${sent().length}</a></div>
+          ${list}${foot(tab === "answer" ? "All received" : "All sent")}`;
+      }
+
+      function v3() {
+        if (state === "empty") return `<div class="head"><h3>Requests</h3><button class="small-btn">+ New</button></div>${emptyAll}`;
+        const pinned = waiting().map((p) => `<div class="row needs"><span class="dir" title="Received">↙</span><div class="who"><b>${p.name}</b><span>Asked to see your page · ${p.when}</span></div><button class="answer">Answer</button></div>`).join("");
+        const feed = sent().slice(0, 3).map((p) => `<div class="row ${p.fresh ? "fresh" : ""}"><span class="dir" title="Sent">↗</span><div class="who"><b>${p.name}</b><span>Your ${p.kind.toLowerCase()} request · ${p.when}</span></div><span class="status ${p.status} ${p.fresh ? "fresh" : ""}">${p.label}</span></div>`).join("");
+        return `<div class="head"><h3>Requests</h3><button class="small-btn">+ New</button></div>
+          ${pinned ? `<div class="day">Needs you</div>${pinned}` : `<div class="caught">✓ You're all caught up</div>`}
+          <div class="day">Latest</div>${feed}${foot()}`;
+      }
+
+      function setTab(next) { tab = next; render(); }
+      function go(v, s) { variant = v ?? variant; state = s ?? state; tab = waiting().length || state !== "busy" ? "answer" : "sent"; location.hash = `v=${variant}&s=${state}`; render(); }
+
+      function render() {
+        const draw = { now, v1, v2, v3 }[variant] ?? v1;
+        document.getElementById("slot").innerHTML = `<div class="menu">${draw()}</div>`;
+        document.getElementById("count").style.display = waiting().length ? "" : "none";
+        document.getElementById("count").textContent = waiting().length;
+        document.getElementById("caption").textContent = VARIANTS.find(([id]) => id === variant)[2];
+        document.getElementById("switch").innerHTML =
+          VARIANTS.map(([id, label]) => `<a href="javascript:go('${id}')" class="${id === variant ? "on" : ""}">${label}</a>`).join("") +
+          "<i></i>" +
+          STATES.map(([id, label]) => `<a href="javascript:go(null,'${id}')" class="${id === state ? "on" : ""}">${label}</a>`).join("");
+      }
+      render();
+    </script>
+  </body>
+</html>

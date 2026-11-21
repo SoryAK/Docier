@@ -185,14 +185,28 @@
         </div>`;
       }
 
+      // Newest first. Show the latest four; the rest load in place.
+      const ACTIVITY = [
+        ["", "Dec 2, 8:20 AM", "Sam opened the page"],
+        ["g", "Nov 29, 3:12 PM", "You changed access · until Dec 20", "“Extending so you can share it with your team.”"],
+        ["", "Nov 26, 9:47 AM", "Sam opened the page"],
+        ["", "Nov 22, 6:11 PM", "Sam opened the page"],
+        ["g", "Nov 22, 4:40 PM", "You changed access · added Map", "“Added the map for our call.”"],
+        ["", "Nov 21, 11:30 AM", "Sam opened the page"],
+        ["", "Nov 20, 10:05 AM", "Reply drafted in Gmail"],
+        ["g", "Nov 20, 10:02 AM", "You approved · Profile, Career history · 30 days", "“Welcome, the link works for 30 days.”"],
+        ["b", "Nov 20, 9:14 AM", "Sam asked to see your page", "“Would love to see the full page.”"],
+      ];
+      let showAll = false;
+      function toggleActivity() { showAll = !showAll; render(); }
       function activity() {
-        return `<div style="grid-column:1/-1"><b>Activity</b><ul class="activity">
-          <li class="b"><div class="when">Nov 20, 9:14 AM</div><div class="what">Sam asked to see your page</div><div class="say">“Would love to see the full page.”</div></li>
-          <li class="g"><div class="when">Nov 20, 10:02 AM</div><div class="what">You approved · Profile, Career history · 30 days</div><div class="say">“Welcome, the link works for 30 days.”</div></li>
-          <li><div class="when">Nov 20, 10:05 AM</div><div class="what">Reply drafted in Gmail</div></li>
-          <li class="g"><div class="when">Nov 22, 4:40 PM</div><div class="what">You changed access · added Map · until Dec 20</div><div class="say">“Added the map for our call.”</div></li>
-          <li><div class="when">Nov 22, 6:11 PM</div><div class="what">Sam opened the page</div></li>
-        </ul></div>`;
+        const shown = showAll ? ACTIVITY : ACTIVITY.slice(0, 4);
+        const hidden = ACTIVITY.length - 4;
+        return `<div style="grid-column:1/-1"><b>Activity</b> <span class="small muted">· newest first</span><ul class="activity">
+          ${shown.map(([tone, when, what, say]) => `<li class="${tone}"><div class="when">${when}</div><div class="what">${what}</div>${say ? `<div class="say">${say}</div>` : ""}</li>`).join("")}
+        </ul>
+        ${hidden > 0 ? `<button class="btn ghost small" style="margin-top:6px;padding:0;color:var(--blue)" onclick="toggleActivity()">${showAll ? "Show less" : `Show earlier (${hidden})`}</button>` : ""}
+        </div>`;
       }
 
       function dialog(title, inner, tab = "people") {

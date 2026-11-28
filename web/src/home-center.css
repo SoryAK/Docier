@@ -1050,3 +1050,72 @@
     transition: none;
   }
 }
+
+/* The career page preview has no Recent column: the page takes the whole stage. */
+.home-story-layout.is-preview {
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+}
+
+/* One job in the career page preview, read on the light card. */
+.career-preview-job {
+  display: flex;
+  flex-direction: column;
+  gap: 0.85rem;
+  height: 100%;
+  min-height: 0;
+  padding: 0.75rem 1rem 1.25rem;
+  overflow: auto;
+  color: #171717;
+}
+
+.career-preview-job .home-center-back {
+  align-self: flex-start;
+}
+
+.career-preview-job .role-reading {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.career-preview-job .role-reading h3 {
+  margin: 0 0 0.35rem;
+  color: #171717;
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.career-preview-job .role-sheet-body,
+.career-preview-job .role-reading-list,
+.career-preview-job .work-map-preview-skills {
+  margin: 0;
+  color: #3f3f46;
+  font-size: 0.875rem;
+  line-height: 1.55;
+}
+
+.career-preview-job .role-reading-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  padding-left: 1.1rem;
+}
+
+.career-preview-job .role-reading-list img {
+  display: block;
+  max-width: 100%;
+  margin-bottom: 0.25rem;
+  border-radius: 6px;
+}
+
+.career-preview-job .role-evidence-list {
+  margin: 0.35rem 0 0;
+  padding-left: 1rem;
+  color: #52525b;
+  font-size: 0.8rem;
+}
+
+.career-preview-job .role-evidence-list a {
+  color: #1d4ed8;
+}

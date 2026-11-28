@@ -30,7 +30,7 @@ export function CareerPreviewCenter() {
     <div className="home-center">
       <main className="home-stage home-center-live" aria-label="Career page preview">
         <div className="home-center-stage">
-          <div className="home-story-layout">
+          <div className="home-story-layout is-preview">
             {!snapshot ? (
               <p className="home-center-empty">{preview.error || "Loading the preview…"}</p>
             ) : selected ? (

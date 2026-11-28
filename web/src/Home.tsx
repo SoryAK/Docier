@@ -1263,10 +1263,11 @@ function bioSocials(links: { linkedin: string; github: string; portfolio: string
  */
 function PreviewIdentity({ onRequestPlace }: { onRequestPlace: () => void }) {
   const profile = useCareerPreview()?.snapshot?.profile;
-  const name = profile?.displayName || "Career";
+  // Blank until the page is read, so no stand-in name flashes first.
+  const name = profile ? profile.displayName || "Career" : "";
   return (
     <div className="home-bio-row">
-      <Avatar name={name} size={48} tooltip={false} />
+      <Avatar name={name || " "} size={48} tooltip={false} />
       <div className="home-bio-id">
         <h2>{name}</h2>
         {profile?.headline.trim() ? <p>{profile.headline.trim()}</p> : null}

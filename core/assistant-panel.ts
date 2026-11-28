@@ -43,7 +43,8 @@ export const INITIAL_ASSISTANT: AssistantState = {
   chat: "closed",
   last: "docked",
   tab: "history",
-  open: true,
+  // Closed until the person opens it, so a first Home isn't crowded.
+  open: false,
   float: null,
   size: null,
   minimized: false,
@@ -118,13 +119,13 @@ export function chatMenu(state: AssistantState): ChatMenuItem[] {
  */
 export function readAssistantState(raw: unknown, legacyChatOpen = false): AssistantState {
   if (!raw || typeof raw !== "object") {
-    return legacyChatOpen ? { ...INITIAL_ASSISTANT, chat: "docked", tab: "chat" } : INITIAL_ASSISTANT;
+    return legacyChatOpen ? { ...INITIAL_ASSISTANT, chat: "docked", tab: "chat", open: true } : INITIAL_ASSISTANT;
   }
   const value = raw as Record<string, unknown>;
   const chat: ChatPlace = value.chat === "docked" || value.chat === "floating" ? value.chat : "closed";
   const last = value.last === "floating" ? "floating" : "docked";
   const tab: PanelTab = value.tab === "chat" && chat === "docked" ? "chat" : "history";
-  const open = value.open !== false;
+  const open = value.open === true;
   const float = readPoint(value.float);
   const size = readSize(value.size);
   const minimized = chat === "floating" && value.minimized === true;

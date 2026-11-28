@@ -71,6 +71,7 @@ const EMPTY_PERSON: PersonDraft = {
 
 export function NetworkPage() {
   const [contacts, setContacts] = useState<NetworkContact[]>([]);
+  const [loaded, setLoaded] = useState(false);
   const [loadError, setLoadError] = useState("");
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [messages, setMessages] = useState<ThreadMessage[]>([]);
@@ -107,6 +108,7 @@ export function NetworkPage() {
       }
       const body = (await response.json()) as { contacts: NetworkContact[] };
       setContacts(body.contacts);
+      setLoaded(true);
       setLoadError("");
     } catch {
       setLoadError("Could not load My Network.");
@@ -370,13 +372,28 @@ export function NetworkPage() {
   }
 
   const selected = contacts.find((contact) => contact.id === selectedId) ?? null;
+  const empty = loaded && contacts.length === 0 && !loadError;
 
   return (
     <section className="career-page network-page">
       <div className="network-head">
-        <Heading level={2}>My Network</Heading>
-        <Button label="Add person" variant="primary" onClick={openAdd} />
+        <header className="page-head">
+          <h1>My Network</h1>
+          <p>The people you've worked with. Only you see these.</p>
+        </header>
+        {/* With no one yet, Add person sits with the empty message instead. */}
+        {empty ? null : <Button label="Add person" variant="primary" onClick={openAdd} />}
       </div>
+      {empty ? (
+        <div className="network-empty">
+          <EmptyState
+            title="No one yet"
+            description="Add the people you've worked with, and the jobs you shared."
+            icon={<UserRound size={28} aria-hidden="true" />}
+            actions={<Button label="Add person" variant="primary" onClick={openAdd} />}
+          />
+        </div>
+      ) : (
       <div className="network-split">
         <div className="network-people">
           {loadError ? (
@@ -514,6 +531,7 @@ export function NetworkPage() {
           )}
         </div>
       </div>
+      )}
       <Dialog
         isOpen={person != null}
         onOpenChange={(next) => {

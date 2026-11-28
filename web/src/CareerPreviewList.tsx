@@ -71,6 +71,8 @@ export function CareerPreviewList() {
         ) : null}
         {snapshot ? (
           <>
+            {/* Search and sort wait until there's more than one role, as on Career History. */}
+            {snapshot.roles.length > 1 ? (
             <div className="pch-controls">
               <div className="pch-controls-bar">
                 <TextInput
@@ -97,6 +99,7 @@ export function CareerPreviewList() {
                 />
               </div>
             </div>
+            ) : null}
             <ScrollableArea className="pch-groups pch-frame" label="Roles">
               {groups.map((group) => (
                 <section key={group.key}>

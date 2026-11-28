@@ -885,7 +885,8 @@ export function AllResumesVerify({
               <span>Jobs and schools you've held. You can also add them later from Career History.</span>
             </div>
             <HStack gap={2}>
-              <Button label="Add job" icon={<Icon icon={Plus} />} onClick={() => add("Job")} />
+              {/* With nothing added yet, adding a job is the step; Continue steps back. */}
+              <Button label="Add job" icon={<Icon icon={Plus} />} variant={visible.length === 0 ? "primary" : "secondary"} onClick={() => add("Job")} />
               <Button label="Add school" icon={<Icon icon={Plus} />} variant="ghost" onClick={() => add("School")} />
             </HStack>
           </div>
@@ -920,12 +921,13 @@ export function AllResumesVerify({
           {unopenedCount === 1 ? "1 has not been opened." : `${unopenedCount} have not been opened.`} Worth a look before you continue.
         </Text>
       ) : null}
+      {manual ? <p className="onboarding-card-note">Nothing is saved until you continue.</p> : null}
       <div className="onboarding-actions" data-split="true">
         <Button className="onboarding-nav" label="Back" variant="ghost" isDisabled={busy} onClick={onBack} />
         <Button
           className="onboarding-nav"
           label={busy ? "Saving…" : "Continue"}
-          variant="primary"
+          variant={manual && visible.length === 0 ? "secondary" : "primary"}
           isDisabled={busy}
           onClick={() => {
             if (unreviewedSimilar > 0) {

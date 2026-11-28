@@ -1,0 +1,71 @@
+import { cleanup, render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { Onboarding } from "./Onboarding";
+import { stubBrowser, useRealApp } from "./test/app-fetch";
+
+let server: ReturnType<typeof useRealApp>;
+beforeEach(() => {
+  stubBrowser();
+  server = useRealApp();
+});
+afterEach(() => {
+  cleanup();
+  server.close();
+});
+
+async function start() {
+  const me = (await (await fetch("/api/me")).json()) as { profile: Parameters<typeof Onboarding>[0]["initialProfile"] };
+  render(<Onboarding initialProfile={me.profile} onFinished={() => {}} />);
+}
+
+async function toResume(user: ReturnType<typeof userEvent.setup>) {
+  await user.type(await screen.findByRole("textbox", { name: /First name/ }), "Avery");
+  await user.click(screen.getByRole("button", { name: "Continue" }));
+  await user.click(await screen.findByRole("button", { name: /Skip, I'll add jobs myself/ }));
+}
+
+describe("first run with nothing filled in", () => {
+  it("points at the missing name when Continue is pressed", async () => {
+    const user = userEvent.setup();
+    await start();
+    const continueButton = await screen.findByRole("button", { name: "Continue" });
+    expect(continueButton.getAttribute("aria-disabled")).not.toBe("true");
+    expect((continueButton as HTMLButtonElement).disabled).toBe(false);
+    await user.click(continueButton);
+    const first = screen.getByRole("textbox", { name: /First name/ });
+    expect(document.activeElement).toBe(first);
+    expect(screen.getAllByText("Add your first name to continue.").length).toBeGreaterThan(0);
+  });
+
+  it("says inside the card that a resume isn't read without a model, and where to add one later", async () => {
+    const user = userEvent.setup();
+    await start();
+    await toResume(user);
+    const card = (await screen.findByRole("heading", { name: /Import your resumes/ })).closest("section")!;
+    expect(within(card).getByText(/Without a model, the resume is stored but not read/)).toBeTruthy();
+    expect(within(card).getByText(/PDF, Word or text/)).toBeTruthy();
+    expect(screen.getByText(/later from My Docs/)).toBeTruthy();
+  });
+
+  it("leads with adding a job when there are no roles", async () => {
+    const user = userEvent.setup();
+    await start();
+    await toResume(user);
+    await user.click(screen.getByRole("button", { name: "Continue" }));
+    const addJob = await screen.findByRole("button", { name: "Add job" });
+    const card = addJob.closest(".onboarding-card") as HTMLElement;
+    expect(addJob.getAttribute("data-variant") ?? addJob.className).toMatch(/primary/);
+    expect(within(card).getByText("Nothing is saved until you continue.")).toBeTruthy();
+  });
+});
+
+describe("choosing a model", () => {
+  it("says what Continue is waiting for", async () => {
+    const user = userEvent.setup();
+    await start();
+    await user.type(await screen.findByRole("textbox", { name: /First name/ }), "Avery");
+    await user.click(screen.getByRole("button", { name: "Continue" }));
+    expect(await screen.findByText("Choose Local or Cloud to continue, or skip and add your jobs yourself.")).toBeTruthy();
+  });
+});

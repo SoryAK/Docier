@@ -72,9 +72,15 @@ const SHORT_TOUR: TourStep[] = [
     anchors: ["history-nav"],
     fallback: ["menu"],
     title: "Everything you've done",
-    body: "Career History holds every job and school. Open one to change it or add evidence.",
+    // Nothing is there yet, so nothing to open: say what will be.
+    body: "Each job and school you add is kept in Career History. Open one later to add detail or evidence.",
   },
-  { ...NETWORK_STEP, finish: "add-job" },
+  {
+    ...NETWORK_STEP,
+    // The button adds a job, so the words lead there; people come with the jobs.
+    body: "My Network keeps the people you've worked with. Start with your first job, and the people from it come next.",
+    finish: "add-job",
+  },
 ];
 
 /** The full tour when there is a career to show; a short one that ends on adding a job when there isn't. */

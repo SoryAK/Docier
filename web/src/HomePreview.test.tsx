@@ -63,12 +63,15 @@ describe("previewing the career page from Home", () => {
     const user = userEvent.setup();
     await showHome();
     await screen.findByRole("main", { name: "Career page preview" });
-    await user.click(screen.getByRole("button", { name: "Get to know me" }));
-    // The hidden Settings form holds the owner's own bio; the preview's dialog must not.
-    expect(within(screen.getByRole("dialog", { name: "Get to know me" })).queryByText("Private bio for me only")).toBeNull();
-    await user.click(screen.getByRole("button", { name: "Close" }));
-    await user.click(screen.getByRole("button", { name: "Request location" }));
-    expect(within(screen.getByRole("dialog", { name: "Location" })).queryByText(/123 Main St/)).toBeNull();
+    await waitFor(() => expect(screen.getByRole("region", { name: "Profile" }).querySelector("h2")?.textContent).toBeTruthy());
+    // An anonymous page carries no bio, so there's nothing for Get to know me to open.
+    expect(screen.queryByRole("button", { name: "Get to know me" })).toBeNull();
+    expect(within(screen.getByRole("region", { name: "Profile" })).queryByText("Private bio for me only")).toBeNull();
+    // It carries the state, never the street.
+    await user.click(await screen.findByRole("button", { name: "Request location" }));
+    const place = screen.getByRole("dialog", { name: "Location" });
+    expect(within(place).queryByText(/123 Main St/)).toBeNull();
+    expect(within(place).getByText("PA")).toBeTruthy();
   });
 
   it("follows a change to the page's settings while previewing", async () => {

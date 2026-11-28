@@ -1356,3 +1356,20 @@ dialog.tool-share::backdrop {
   color: #6b6b70;
   font-size: 0.78rem;
 }
+
+.tools-head-add {
+  display: contents;
+}
+
+.tools-head-add[hidden] {
+  display: none;
+}
+
+/* No tools yet: both ways in sit with the message. */
+.tools-start-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.5rem;
+  margin: 0.75rem 0 0.25rem;
+}

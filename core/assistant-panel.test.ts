@@ -15,8 +15,8 @@ import {
 const run = (state: AssistantState, ...actions: AssistantAction[]) => actions.reduce(assistantReducer, state);
 
 describe("assistant panel", () => {
-  it("starts with chat closed and History in an open panel", () => {
-    expect(INITIAL_ASSISTANT).toMatchObject({ chat: "closed", tab: "history", open: true });
+  it("starts with chat closed and the panel closed", () => {
+    expect(INITIAL_ASSISTANT).toMatchObject({ chat: "closed", tab: "history", open: false });
     expect(chatShowing(INITIAL_ASSISTANT)).toBe(false);
   });
 
@@ -92,6 +92,15 @@ describe("assistant panel", () => {
     });
     expect(readAssistantState({ chat: "nope", float: { x: "a" } })).toEqual(INITIAL_ASSISTANT);
     expect(readAssistantState(null)).toEqual(INITIAL_ASSISTANT);
+  });
+
+  it("starts closed for someone who never opened it", () => {
+    expect(readAssistantState(null).open).toBe(false);
+    expect(readAssistantState({ chat: "closed" }).open).toBe(false);
+  });
+
+  it("stays open for someone who left it open", () => {
+    expect(readAssistantState({ chat: "closed", open: true }).open).toBe(true);
   });
 
   it("carries over the older open chat column", () => {

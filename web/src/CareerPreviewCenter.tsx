@@ -24,7 +24,8 @@ export function CareerPreviewCenter() {
   if (!preview) return null;
   const { selectedId, setSelectedId, audience } = preview;
   const selected = snapshot?.roles.find((role) => role.id === selectedId) ?? null;
-  const showMap = snapshot?.sections.includes("map") ?? false;
+  // A map with no places would point a visitor at nowhere in particular.
+  const showMap = (snapshot?.sections.includes("map") ?? false) && roles.some((role) => role.locations.length > 0);
 
   return (
     <div className="home-center">
@@ -43,6 +44,8 @@ export function CareerPreviewCenter() {
                   onBack={() => setSelectedId(null)}
                 />
               </div>
+            ) : roles.length === 0 ? (
+              <p className="home-center-empty career-preview-empty">Nothing is on your page yet. Add your first job and it shows here.</p>
             ) : (
               <div className="home-story">
                 <article className="home-story-stat">

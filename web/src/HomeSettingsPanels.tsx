@@ -287,7 +287,7 @@ export function ProfileSettingsPanel({
           icon={BriefcaseIcon}
           description="The line under the name."
           control={field("Headline", headline, setHeadline, {
-            placeholder: "e.g. Senior Software Engineer",
+            placeholder: "e.g. Registered Nurse, Electrician, Product Designer",
           })}
         />
         <SettingsRow

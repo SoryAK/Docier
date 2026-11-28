@@ -290,17 +290,22 @@ export function HomeCenter({
                 error || !loaded || !onStart ? (
                   <p className="home-center-empty">{error || (loaded ? "Nothing in the story yet." : "")}</p>
                 ) : (
-                  <section className="home-center-start" aria-labelledby="home-center-start-title" data-tour="start">
+                  <section className="home-center-start" aria-labelledby="home-center-start-title">
+                    {/* The tour points at the words and buttons, so its card can sit just below them. */}
+                    <div className="home-center-start-lead" data-tour="start">
                     <h2 id="home-center-start-title">Start your story</h2>
                     <p>
                       Add the jobs and schools you&apos;ve had. Each one becomes part of your story and your map, and
                       you can add detail as you go.
                     </p>
                     <div className="home-center-start-actions">
-                      <Button label="Add your first job" variant="primary" onClick={() => onStart("job")} />
-                      <Button label="Add a school" variant="secondary" onClick={() => onStart("school")} />
-                      <Button label="Read a resume" variant="ghost" onClick={() => onStart("import")} />
+                      {/* On Career History the empty list holds these, so they show once. */}
+                      {roleView ? null : <Button label="Add your first job" variant="primary" onClick={() => onStart("job")} />}
+                      {roleView ? null : <Button label="Add a school" variant="secondary" onClick={() => onStart("school")} />}
+                      <Button label="Read a resume" variant={roleView ? "secondary" : "ghost"} onClick={() => onStart("import")} />
                     </div>
+                    </div>
+                    <StartPreview />
                   </section>
                 )
               )}
@@ -766,5 +771,25 @@ function inboxStamp(value: string, now = new Date()): string {
 function roleHasPlace(role: WorkMapRole): boolean {
   return role.locations.some(
     (location) => Number.isFinite(location.latitude) && Number.isFinite(location.longitude),
+  );
+}
+
+/** A faint outline of the timeline and map an empty career will grow into. */
+function StartPreview() {
+  return (
+    <figure className="home-center-ghost">
+      <div className="home-center-ghost-art" aria-hidden="true">
+        <div className="home-center-ghost-timeline">
+          <span />
+          <span />
+          <span />
+        </div>
+        <div className="home-center-ghost-map">
+          <i />
+          <i />
+        </div>
+      </div>
+      <figcaption>Your timeline and map fill in here as you add jobs.</figcaption>
+    </figure>
   );
 }

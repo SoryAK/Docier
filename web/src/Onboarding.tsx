@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { DOCUMENT_MAX_BYTES } from "@core/document-vault";
 import { Avatar } from "@astryxdesign/core/Avatar";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
@@ -539,6 +540,15 @@ export function Onboarding({
     setError(null);
   }
 
+  // Why Continue can't go on yet, said where it's read.
+  const modelWaitingOn =
+    modelCheck?.state === "checking"
+      ? ""
+      : wantsModel !== true
+        ? "Choose Local or Cloud to continue, or skip and add your jobs yourself."
+        : hosting === "cloud"
+          ? "Add the provider and your key to continue."
+          : "Choose a model on this computer to continue.";
   const modelReady =
     wantsModel === false ||
     (wantsModel === true &&
@@ -1085,19 +1095,18 @@ export function Onboarding({
 
   function notesForStep(): string[] {
     if (step === "file" && !extracting && wantsModel !== true && !filesRead) {
-      return [
-        "Without a model, the resume is stored but not read. You add your jobs and schools on the next step.",
-        "It can be done later if now is not the right time.",
-      ];
+      // The main point sits in the card; this only says where "later" is.
+      return [RESUME_LATER];
     }
     if (step === "file" && !extracting) {
       return [
         "One resume is enough. Add another if you have it. Every file is read before the questions start, and nothing is saved until the last continue.",
-        "It can be done later if now is not the right time.",
+        RESUME_LATER,
       ];
     }
     if (step === "check" && wantsModel !== true) {
-      return ["Nothing is saved until you continue. Jobs and schools can also be added later from Career History."];
+      // Both points are in the card: the save note above Continue, Career History in the add box.
+      return [];
     }
     if (step === "check") {
       const lines = [
@@ -1208,10 +1217,10 @@ export function Onboarding({
                           : localProbe !== "ready"
                             ? "Looking on this computer…"
                             : foundModels.length === 0
-                              ? "No model found yet"
+                              ? "None on this computer yet"
                               : foundModels.length === 1
-                                ? `Found ${presentModelId(foundModels[0].id)}`
-                                : `Found ${foundModels.length} models`}
+                                ? "Ready on this computer"
+                                : `${foundModels.length} ready on this computer`}
                   </span>
                 </button>
                 <button
@@ -1399,6 +1408,7 @@ export function Onboarding({
               {error ? (
                 <Banner status="error" title={error} container="section" collapsible={false} role="alert" />
               ) : null}
+              {!modelReady && modelWaitingOn ? <p className="onboarding-card-note">{modelWaitingOn}</p> : null}
               <div className="onboarding-actions" data-split="true">
                 <Button
                   className="onboarding-nav"
@@ -1454,9 +1464,15 @@ export function Onboarding({
                 </Text>
               ) : null}
               {extracting ? <ReadProgress model={presentModelId(selected)} /> : null}
+              {!extracting && wantsModel !== true && !filesRead ? (
+                <p className="onboarding-card-note">
+                  Without a model, the resume is stored but not read. You add your jobs and schools on the next step.
+                </p>
+              ) : null}
               {files.length === 0 ? (
                 <label className="onboarding-file">
                   Drop resumes here, or click to choose
+                  <span className="onboarding-file-limits">{RESUME_FILE_LIMITS}</span>
                   <input
                     ref={fileInputRef}
                     type="file"
@@ -1724,6 +1740,9 @@ export function Onboarding({
     </div>
   );
 }
+
+const RESUME_LATER = "Not now? You can also add resumes later from My Docs.";
+const RESUME_FILE_LIMITS = `PDF, Word or text, up to ${Math.round(DOCUMENT_MAX_BYTES / (1024 * 1024))} MB`;
 
 function resumeBundles(queued: QueuedResume[], extracts: Map<string, ExtractedResume>): ResumeBundle[] {
   return queued.flatMap((row, fileIndex) => {
@@ -2003,7 +2022,7 @@ function SubmittedSummary({
                   label="Professional headline"
                   value={headline}
                   autoComplete="organization-title"
-                  placeholder="e.g. Senior Software Engineer"
+                  placeholder="e.g. Registered Nurse, Electrician, Product Designer"
                   width="100%"
                   onChange={onHeadline}
                 />
@@ -2122,6 +2141,10 @@ function ProfileStep({
   onPlace: (place: OnboardingPlaceAnswer) => void;
   onContinue: () => void;
 }) {
+  // Continue stays pressable; pressing it without a name points at the field.
+  const [tried, setTried] = useState(false);
+  const firstRef = useRef<HTMLInputElement>(null);
+  const named = Boolean(joinPersonName(firstName, lastName));
   return (
     <>
       <Heading level={1}>
@@ -2166,10 +2189,13 @@ function ProfileStep({
             <legend>About you · can be published</legend>
             <div className="onboarding-field-row">
               <TextInput
+                ref={firstRef}
                 label="First name"
                 value={firstName}
                 autoComplete="given-name"
                 width="100%"
+                isRequired
+                status={tried && !named ? { type: "error", message: "Add your first name to continue." } : undefined}
                 onChange={onFirstName}
               />
               <TextInput
@@ -2208,7 +2234,7 @@ function ProfileStep({
               label="Professional headline"
               value={headline}
               autoComplete="organization-title"
-              placeholder="e.g. Senior Software Engineer"
+              placeholder="e.g. Registered Nurse, Electrician, Product Designer"
               width="100%"
               onChange={onHeadline}
             />
@@ -2223,13 +2249,16 @@ function ProfileStep({
           className="onboarding-nav"
           label="Continue"
           variant="primary"
-          isDisabled={!joinPersonName(firstName, lastName)}
-          onClick={onContinue}
+          onClick={() => {
+            if (named) {
+              onContinue();
+              return;
+            }
+            setTried(true);
+            firstRef.current?.focus();
+          }}
         />
       </div>
-      {joinPersonName(firstName, lastName) ? null : (
-        <p className="onboarding-why">Add your name to continue.</p>
-      )}
     </>
   );
 }

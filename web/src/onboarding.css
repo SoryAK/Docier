@@ -985,7 +985,8 @@
   color: #171717;
 }
 
-.onboarding-add-roles span {
+/* Only the description: a wider rule reached the buttons' labels too. */
+.onboarding-add-roles > div:first-child span {
   font-size: 0.8rem;
   line-height: 1.35;
   color: rgba(23, 23, 23, 0.62);
@@ -3021,4 +3022,19 @@ button.onboarding-verify-row {
     max-height: none;
     overflow: visible;
   }
+}
+
+/* A point the step depends on, said inside the card where it's read. */
+.onboarding-card-note {
+  margin: 0.6rem 0 0;
+  color: #171717;
+  font-size: 0.9rem;
+  line-height: 1.45;
+}
+
+.onboarding-file-limits {
+  display: block;
+  margin-top: 0.3rem;
+  color: var(--muted);
+  font-size: 0.78rem;
 }

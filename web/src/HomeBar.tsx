@@ -41,10 +41,13 @@ export function HomeBar({
   notice = "",
   onNotice,
   revision = 0,
+  hasCareer = true,
 }: {
   name: string;
   headline: string;
   photoSrc: string | null;
+  /** With no jobs or schools there's nothing to show, so Publish doesn't lead. */
+  hasCareer?: boolean;
   menuExpanded: boolean;
   menuLabel?: string;
   onMenu: () => void;
@@ -102,7 +105,7 @@ export function HomeBar({
     !heldPrivate &&
     (relayState === "unpublished" || relayState === "changed" || relayState === "current");
   const publishLead =
-    relayState === "unpublished" || (relayState === "changed" && (relay?.changes.length ?? 0) > 0);
+    hasCareer && (relayState === "unpublished" || (relayState === "changed" && (relay?.changes.length ?? 0) > 0));
   const publishPlan = describePublish(relay);
   const planId = useId();
   const menuId = useId();

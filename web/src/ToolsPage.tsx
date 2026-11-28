@@ -363,6 +363,19 @@ export function ToolsPage() {
     void addFromPhotos(event.dataTransfer.files);
   }
 
+  const addButtons = (
+    <>
+      <button type="button" className="tools-btn" disabled={busy} onClick={() => fileRef.current?.click()}>
+        <ImagePlus size={16} aria-hidden="true" />
+        {busy ? "Adding…" : "Add from photos"}
+      </button>
+      <button type="button" className="tools-btn is-primary" title="Add a tool (N)" onClick={addTool}>
+        <Plus size={16} aria-hidden="true" />
+        Add a tool
+      </button>
+    </>
+  );
+
   return (
     <section
       className={["tools-page", dragging ? "is-dragging" : ""].filter(Boolean).join(" ")}
@@ -383,7 +396,7 @@ export function ToolsPage() {
         <header className="tools-head">
           <div>
             <h1>My Tools</h1>
-            <p>Your own tools and equipment, with photos and the jobs you used them on. Only you see these.</p>
+            <p>Your own tools and equipment, with photos and the jobs you used them on. Private unless you put one on your career page.</p>
           </div>
           <input
             ref={fileRef}
@@ -434,19 +447,11 @@ export function ToolsPage() {
               Export CSV
             </button>
           ) : null}
-          <button type="button" className="tools-btn" disabled={busy} onClick={() => fileRef.current?.click()}>
-            <ImagePlus size={16} aria-hidden="true" />
-            {busy ? "Adding…" : "Add from photos"}
-          </button>
-          <button
-            type="button"
-            className="tools-btn is-primary"
-            title="Add a tool (N)"
-            onClick={addTool}
-          >
-            <Plus size={16} aria-hidden="true" />
-            Add a tool
-          </button>
+          {/* While there are no tools, these sit with the empty message instead. */}
+          {/* Kept in place (only hidden) so a click made while the list loads isn't lost. */}
+          <span className="tools-head-add" hidden={tools !== null && !failed && all.length === 0}>
+            {addButtons}
+          </span>
         </header>
 
         {note ? (
@@ -552,6 +557,7 @@ export function ToolsPage() {
           <div className="tools-start">
             <Wrench size={28} aria-hidden="true" />
             <p>Add your first tool, or add several from photos.</p>
+            <div className="tools-start-actions">{addButtons}</div>
             <p className="tools-hint">You can also drop photos anywhere on this page.</p>
           </div>
         ) : visible.length === 0 ? (

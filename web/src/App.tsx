@@ -8,8 +8,6 @@ import { Home } from "./Home";
 import { readEvidenceRole, writeEvidenceRole } from "./onboarding-evidence";
 import { Onboarding } from "./Onboarding";
 import type { OnboardingProfileValue } from "./OnboardingProfile";
-import { isPreviewWindow } from "./preview-placement";
-import { WorkMapPreviewPage } from "./WorkMapPreview";
 
 type Me = {
   occupant: { id: string };
@@ -30,13 +28,11 @@ export function App() {
   // Home renders before the career arrives; the welcome card waits for it.
   const [careerReady, setCareerReady] = useState(false);
   const [reviewOnboarding, setReviewOnboarding] = useState(readReviewOnboarding);
-  const [previewWindow, setPreviewWindow] = useState(isPreviewWindow);
   const [focusJobId, setFocusJobId] = useState<string | null>(readEvidenceRole);
 
   useEffect(() => {
     function onHash() {
       setReviewOnboarding(readReviewOnboarding());
-      setPreviewWindow(isPreviewWindow());
     }
     window.addEventListener("hashchange", onHash);
     return () => window.removeEventListener("hashchange", onHash);
@@ -69,10 +65,6 @@ export function App() {
       setCareerError("Could not load work history.");
     }
     setCareerReady(true);
-  }
-
-  if (previewWindow) {
-    return <WorkMapPreviewPage />;
   }
 
   if (error) {

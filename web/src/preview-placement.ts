@@ -21,16 +21,6 @@ export function writePreviewPlacement(value: PreviewPlacement) {
   }
 }
 
-export function isPreviewWindow(): boolean {
-  return window.location.hash.replace(/^#\/?/, "").split("?")[0] === "preview";
-}
-
-export function previewWindowUrl(): string {
-  const url = new URL(window.location.href);
-  url.hash = "/preview";
-  return url.toString();
-}
-
 export function careerPreviewWindowUrl(): string {
   const url = new URL(window.location.href);
   url.hash = "/history?preview=bio";

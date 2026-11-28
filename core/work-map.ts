@@ -1,4 +1,4 @@
-import { careerPageTools, type CareerPageTool } from "./career-page";
+import { careerPageTools, publishesProfilePhoto, type CareerPageTool } from "./career-page";
 import type { PersonalTool } from "./personal-tools";
 import { uniformLine, type EquipmentItem, type UniformItem } from "./role-gear";
 import { EMPTY_COMMUTE, EMPTY_LEAVING, EMPTY_RATINGS, type RoleCommute, type RoleLeaving, type RoleRatings } from "./role-reflection";
@@ -436,6 +436,8 @@ export type WorkMapPublicationSettings = {
   hideCurrentEmployer: boolean;
   showExactLocations: boolean;
   expiresAt: string | null;
+  /** Saved since Tools became a section, so leaving it out was the owner's choice. */
+  toolsOffered?: boolean;
 };
 
 export function publicationAllowsSnapshot(
@@ -601,6 +603,8 @@ export type WorkMapSnapshot = {
     state: string;
     bio: string;
     links: { linkedin: string; github: string; portfolio: string };
+    /** The owner's photo: a local address until published, then image data, or "". Older pages have none. */
+    photoUrl?: string;
   };
   roles: Array<{
     id: string;
@@ -780,6 +784,8 @@ export function buildWorkMapSnapshot(input: {
     linkedinUrl: string;
     githubUrl: string;
     portfolioUrl: string;
+    /** The owner's own photo, when they've added one. */
+    avatarUrl?: string | null;
   };
   roles: WorkMapRole[];
   skills: string[];
@@ -861,6 +867,8 @@ export function buildWorkMapSnapshot(input: {
       city: settings.showExactLocations ? input.profile.city : "",
       state: input.profile.state,
       bio: anonymous ? "" : input.profile.bio,
+      // A face says who it is, so a page that hides the owner never shows one.
+      photoUrl: publishesProfilePhoto(settings, input.profile.avatarUrl) ? input.profile.avatarUrl ?? "" : "",
       links: restricted
         ? { linkedin: "", github: "", portfolio: "" }
         : {

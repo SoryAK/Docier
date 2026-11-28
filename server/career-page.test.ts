@@ -132,4 +132,26 @@ describe("tools and photos on the career page", () => {
     const relay = (await send("GET", "/api/work-map/relay")).body.relay;
     expect(relay).toMatchObject({ state: "changed", changes: ["Tools updated"] });
   });
+
+  it("a page saved before Tools existed shows the chosen tools, until the owner turns them off", async () => {
+    const { db, send } = await setup();
+    const occupant = db.prepare("SELECT id FROM occupants").get() as { id: string };
+    const old = { slug: "sory", targetRole: "", theme: "dark", visibility: "unlisted", sections: ["profile", "history"], hideCurrentEmployer: false, showExactLocations: false, expiresAt: null };
+    db.prepare("UPDATE work_map_publication_settings SET settings_json = ? WHERE occupant_id = ?").run(JSON.stringify(old), occupant.id);
+    expect((await send("GET", "/api/work-map/settings")).body.settings.sections).toContain("tools");
+    expect((await send("GET", "/api/work-map/preview")).body.snapshot.tools).toHaveLength(1);
+    await send("PUT", "/api/work-map/settings", { sections: ["profile", "history"] });
+    expect((await send("GET", "/api/work-map/settings")).body.settings.sections).not.toContain("tools");
+    expect((await send("GET", "/api/work-map/preview")).body.snapshot.tools).toEqual([]);
+  });
+
+  it("publishes the profile photo, prepared, and never its local address", async () => {
+    const { app, send, publish } = await setup();
+    const avatar = new FormData();
+    avatar.append("avatar", new File([PNG], "me.png", { type: "image/png" }));
+    expect((await app.request("/api/profile/avatar", { method: "POST", body: avatar })).status).toBeLessThan(300);
+    expect((await send("GET", "/api/work-map/preview")).body.snapshot.profile.photoUrl).toBe("/api/profile/avatar");
+    await send("POST", "/api/work-map/publish", { photos: { "profile:photo": JPEG } });
+    expect(publish.mock.calls[0]![0].profile.photoUrl).toBe(JPEG);
+  });
 });

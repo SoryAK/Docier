@@ -22,6 +22,17 @@ export type CareerPageTool = {
   photoFraming?: PhotoFraming;
 };
 
+/**
+ * Whether the page carries the owner's photo: they've added one, the profile
+ * is on the page, and the page doesn't hide who they are.
+ */
+export function publishesProfilePhoto(
+  settings: { visibility: string; sections: readonly string[] },
+  avatarUrl: string | null | undefined,
+): boolean {
+  return Boolean(avatarUrl) && settings.sections.includes("profile") && settings.visibility !== "anonymous" && settings.visibility !== "stealth";
+}
+
 /** The longest one photo's image data may be. */
 export const PUBLIC_PHOTO_MAX = 400_000;
 /** The most image data one page may carry (the relay takes 10 MB in all). */
@@ -62,13 +73,16 @@ export function careerPageTools(
 }
 
 type PhotoPage = {
+  profile: { photoUrl?: string };
   roles: Array<{ media: WorkMapMedia[]; organization?: string; title?: string }>;
   tools?: CareerPageTool[];
 };
 
-/** The photos the browser prepares before publishing: role photos kept here, and tool covers. */
+/** The photos the browser prepares before publishing: the profile photo, role photos kept here, and tool covers. */
 export function publicPhotoJobs(page: PhotoPage): Array<{ key: string; url: string; framing: PhotoFraming | null }> {
   const jobs: Array<{ key: string; url: string; framing: PhotoFraming | null }> = [];
+  const own = page.profile.photoUrl ?? "";
+  if (own && !WEB_LINK.test(own)) jobs.push({ key: "profile:photo", url: own, framing: null });
   for (const role of page.roles) {
     for (const item of role.media) {
       if (item.kind === "photo" && item.url && !WEB_LINK.test(item.url)) jobs.push({ key: `media:${item.id}`, url: item.url, framing: null });
@@ -103,6 +117,12 @@ export function embedPublicPhotos<T extends PhotoPage>(
     total += value.length;
     return value;
   };
+  const own = page.profile.photoUrl ?? "";
+  let profilePhoto = own;
+  if (own && !WEB_LINK.test(own)) {
+    profilePhoto = photo("profile:photo") ?? "";
+    if (!profilePhoto) leftOut.push("Your profile photo");
+  }
   const roles = page.roles.map((role) => ({
     ...role,
     media: role.media.flatMap((item) => {
@@ -121,7 +141,8 @@ export function embedPublicPhotos<T extends PhotoPage>(
     return { ...tool, photoUrl: data ?? "" };
   });
   if (total > PUBLIC_PHOTOS_TOTAL_MAX) return { ok: false, error: "photos-too-large" };
-  return { ok: true, value: { ...page, roles, ...(tools ? { tools } : {}) }, leftOut };
+  const profile = "photoUrl" in page.profile ? { ...page.profile, photoUrl: profilePhoto } : page.profile;
+  return { ok: true, value: { ...page, profile, roles, ...(tools ? { tools } : {}) }, leftOut };
 }
 
 /** One line naming the photos a page went without, or "" when none. */

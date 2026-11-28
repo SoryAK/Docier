@@ -1266,8 +1266,7 @@ function bioSocials(links: { linkedin: string; github: string; portfolio: string
 }
 
 /**
- * The preview's name, headline and links, as the page publishes them. The
- * page carries no profile photo, so neither does the preview.
+ * The preview's name, photo, headline and links, as the page publishes them.
  */
 function PreviewIdentity({ onRequestPlace }: { onRequestPlace: () => void }) {
   const profile = useCareerPreview()?.snapshot?.profile;
@@ -1275,7 +1274,7 @@ function PreviewIdentity({ onRequestPlace }: { onRequestPlace: () => void }) {
   const name = profile ? profile.displayName || "Career" : "";
   return (
     <div className="home-bio-row">
-      <Avatar name={name || " "} size={48} tooltip={false} />
+      <Avatar name={name || " "} src={profile?.photoUrl || undefined} size={48} tooltip={false} />
       <div className="home-bio-id">
         <h2>{name}</h2>
         {profile?.headline.trim() ? <p>{profile.headline.trim()}</p> : null}

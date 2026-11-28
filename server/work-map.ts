@@ -1,7 +1,7 @@
 import { moveColleaguesToNetwork, readRolePeople } from "./role-people";
 import { forgetRoleDocumentLinks, readRoleDocuments } from "./role-documents";
 import { forgetToolRoleLinks, listTools } from "./personal-tools";
-import { careerPageTools } from "../core/career-page";
+import { careerPageTools, publishesProfilePhoto } from "../core/career-page";
 import { prepareRoleLinks, type RoleLinkKind } from "../core/role-links";
 import { prepareRoleGlance } from "../core/role-glance";
 import {
@@ -1248,7 +1248,13 @@ export function readWorkMapSettings(
       "SELECT settings_json FROM work_map_publication_settings WHERE occupant_id = ?",
     )
     .get(occupantId) as { settings_json: string } | undefined;
-  if (row) return JSON.parse(row.settings_json) as WorkMapPublicationSettings;
+  if (row) {
+    const saved = JSON.parse(row.settings_json) as WorkMapPublicationSettings;
+    // Saved before Tools was a section: the owner never chose to leave it out.
+    // Each tool still has its own switch, so only the ones they picked show.
+    if (!saved.toolsOffered && !saved.sections.includes("tools")) return { ...saved, sections: [...saved.sections, "tools"] };
+    return saved;
+  }
   const profile = readProfile(db, occupantId);
   return {
     slug: normalizeSlug(profile.fullName) || "career-map",
@@ -1321,6 +1327,7 @@ export async function saveWorkMapSettings(
         : current.showExactLocations,
     expiresAt:
       "expiresAt" in input ? text(input.expiresAt) || null : current.expiresAt,
+    toolsOffered: true,
   };
   if (!settings.slug) throw new WorkMapStoreError("slug-required");
   const storedUpdatedAt = readWorkMapSettingsUpdatedAt(db, occupantId);
@@ -1413,6 +1420,8 @@ export function composeWorkMapSnapshot(
           ? source.settings
           : { ...source.settings, sections: source.settings.sections.filter((section) => section !== "tools") },
         ...(shownTools.length ? { tools: shownTools } : {}),
+        // Counted only when shown, so a page published before it carried the photo is marked changed.
+        ...(publishesProfilePhoto(source.settings, profile.avatarUrl) ? { profilePhoto: true } : {}),
       }),
     )
     .digest("hex");

@@ -1,10 +1,10 @@
-import { cleanup, render, screen, within } from "@testing-library/react";
+import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { CareerFile } from "@core/career-file";
 import { Home } from "./Home";
 import { announceRelayChange } from "./relay-status";
-import { pageSettings, send } from "./test/career-page";
+import { PNG, pageSettings, send } from "./test/career-page";
 import { stubBrowser, useRealApp } from "./test/app-fetch";
 import { fakeCanvas } from "./test/canvas";
 
@@ -91,5 +91,16 @@ describe("previewing the career page from Home", () => {
     await user.type(within(dialog).getByRole("combobox"), "Keystone");
     await user.click(await within(dialog).findByRole("option", { name: /Keystone Foods/ }));
     expect(screen.queryByRole("main", { name: "Career page preview" })).toBeNull();
+  });
+
+  it("shows the profile photo as the page will publish it", async () => {
+    const avatar = new FormData();
+    avatar.append("avatar", new File([PNG], "me.png", { type: "image/png" }));
+    await fetch("/api/profile/avatar", { method: "POST", body: avatar });
+    window.location.hash = "#/history?preview=bio";
+    await showHome();
+    const profile = await screen.findByRole("region", { name: "Profile" });
+    await within(profile).findByText("Jordan Avery");
+    await waitFor(() => expect(profile.querySelector("img")?.getAttribute("src")).toMatch(/^data:image\/jpeg;base64,/));
   });
 });

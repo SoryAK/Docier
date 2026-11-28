@@ -508,7 +508,7 @@ function recentEmpty(lens: RecentLens, focus: WorkMapRole | null) {
   return focus ? "Nothing recorded for this role yet." : "Nothing new from the jobs you're in.";
 }
 
-function StoryTimeline({
+export function StoryTimeline({
   roles,
   now,
   onSelect,
@@ -607,7 +607,7 @@ type StoryHighlight = {
   text: string;
 };
 
-function storyFeed(roles: WorkMapRole[]): StoryFeed {
+export function storyFeed(roles: WorkMapRole[]): StoryFeed {
   const stats = presentCareerHistoryStats(roles);
   return {
     jobs: roles.filter((role) => role.kind === "job").length,

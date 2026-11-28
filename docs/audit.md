@@ -19,6 +19,12 @@ Most new users will see a screen empty or with one record for their first days. 
 
 Check each state at desktop width and at phone width.
 
+Three rules for the empty state, learned from the first audit:
+
+- **Actions sit with the message.** While a screen is empty, its buttons go in the middle with the empty message, not in a toolbar at the edge. They move to the header once there's something there.
+- **Each action shows once.** One screen doesn't offer the same step twice under two names.
+- **Nothing shows with nothing behind it.** That covers zero totals, a map with no pins, search and sort over an empty list, a button that opens an empty box, and Publish leading with nothing to publish.
+
 ## 2. Records come with every action
 
 From [AGENTS.md](../AGENTS.md): anything an occupant can add, they can also read, change and remove. Adding and changing a record use the same fields. A new record type ships with all four actions, or it doesn't ship.
@@ -55,6 +61,7 @@ From [AGENTS.md](../AGENTS.md): anything an occupant can add, they can also read
 ## 7. Words
 
 - Use plain words in sentence case. Name things the way a user would say them.
+- A nudge sits next to what it's about and is as easy to read as the rest of the page. It's never the smallest, greyest line.
 - An empty screen invites the first step. An error says what happened and what to do, without apologizing.
 - An action keeps its name all the way through: a "Publish" button gives a "Published" result.
 - The right side panel is the **assistant panel**, and the conversation in it is **Chat**. **Docier** is only the app's name.

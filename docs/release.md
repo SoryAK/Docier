@@ -34,3 +34,9 @@ Where things live:
 - the card and the tour: `web/src/WelcomeTour.tsx`.
 
 If anything changes, update it before the release, and add a note to the tour issue (SoryAK/Docier#203). Record the review in the release notes either way: "Tour reviewed: no changes" or what changed.
+
+## 3. Audit the tester path
+
+Walk the [audit rules](audit.md) across the screens a new tester uses: Home and Career History, the preview, Gallery, My Docs, My Tools and My Network. Use a new database for the empty and one-record states, and the release candidate's data for typical and lots. Check desktop and phone width.
+
+Put the audit table in the release notes. Every **Fix before release** row is closed or moved out of the release with a reason. Clear `NOT_YET_IN_BACKUP` in `server/portability-coverage.test.ts`, or name each table left in it in the release notes.

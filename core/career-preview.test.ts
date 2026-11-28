@@ -29,6 +29,11 @@ describe("reading the publish copy for the preview", () => {
     expect(previewDates({ span: "2017-01", kind: "job" })).toEqual({ startDate: "2017-01", endDate: "", isCurrent: false });
   });
 
+  it("reads the published dates when the page carries them", () => {
+    expect(previewDates({ span: "2017-01", kind: "job", startDate: "", endDate: "2017-01", isCurrent: false })).toEqual({ startDate: "", endDate: "2017-01", isCurrent: false });
+    expect(previewDates({ span: "2015-09", kind: "school", startDate: "2015-09", endDate: "", isCurrent: false })).toEqual({ startDate: "2015-09", endDate: "", isCurrent: false });
+  });
+
   it("reads a range and a current role", () => {
     expect(previewDates({ span: "2021-03 — Present", kind: "job" })).toEqual({ startDate: "2021-03", endDate: "", isCurrent: true });
     expect(previewDates({ span: "2015-01 — 2017-01", kind: "job" })).toEqual({ startDate: "2015-01", endDate: "2017-01", isCurrent: false });

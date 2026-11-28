@@ -14,31 +14,44 @@ type PreviewRole = PreviewSnapshot["roles"][number];
 const MONTH = /^\d{4}-\d{2}/;
 
 /**
- * A role's dates from its published span ("2020-01 — 2022-03", "2021-03 —
- * Present"). A span with one date is a school's end (when it was finished)
- * and any other role's start.
+ * A role's dates as published. Newer pages carry them; older ones only have a
+ * span ("2020-01 — 2022-03", "2021-03 — Present"), where a lone date with no
+ * dash is read as a school's end (when it was finished) or another role's start.
  */
-export function previewDates(role: { span: string; kind: WorkMapRole["kind"] }): {
+export function previewDates(role: {
+  span: string;
+  kind: WorkMapRole["kind"];
+  startDate?: string;
+  endDate?: string;
+  isCurrent?: boolean;
+}): {
   startDate: string;
   endDate: string;
   isCurrent: boolean;
 } {
-  const parts = role.span.split(" — ").map((part) => part.trim()).filter(Boolean);
-  // A current role with no start date publishes as "Present" alone.
-  if (parts.length === 1 && parts[0] === "Present") return { startDate: "", endDate: "", isCurrent: true };
-  if (parts.length === 1 && parts[0] !== "Present") {
+  // Pages published since dates were carried say which is which.
+  if (role.startDate !== undefined && role.endDate !== undefined) {
+    return { startDate: role.startDate, endDate: role.endDate, isCurrent: role.isCurrent === true };
+  }
+  const parts = role.span.split("—").map((part) => part.trim());
+  if (parts.length === 2) {
+    const [start = "", end = ""] = parts;
+    const isCurrent = end === "Present";
+    return {
+      startDate: MONTH.test(start) ? start : "",
+      endDate: isCurrent || !MONTH.test(end) ? "" : end,
+      isCurrent,
+    };
+  }
+  // An older page's lone value: "Present" alone, or one date with no dash.
+  if (parts[0] === "Present") return { startDate: "", endDate: "", isCurrent: true };
+  if (parts[0]) {
     const only = MONTH.test(parts[0]!) ? parts[0]! : "";
     return role.kind === "school"
       ? { startDate: "", endDate: only, isCurrent: false }
       : { startDate: only, endDate: "", isCurrent: false };
   }
-  const [start = "", end = ""] = parts;
-  const isCurrent = end === "Present";
-  return {
-    startDate: MONTH.test(start) ? start : "",
-    endDate: isCurrent || !MONTH.test(end) ? "" : end,
-    isCurrent,
-  };
+  return { startDate: "", endDate: "", isCurrent: false };
 }
 
 /** The roles as the history list reads them. */

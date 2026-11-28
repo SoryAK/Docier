@@ -1412,6 +1412,9 @@ export function composeWorkMapSnapshot(
   const sourceFingerprint = createHash("sha256")
     .update(
       JSON.stringify({
+        // Goes up when the published page's shape changes, so every page published
+        // before is marked changed once. 2: each role carries its own dates.
+        pageFormat: 2,
         profile,
         roles: source.roles,
         skills: source.skills,

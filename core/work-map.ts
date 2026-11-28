@@ -612,6 +612,10 @@ export type WorkMapSnapshot = {
     title: string;
     organization: string;
     span: string;
+    /** Month dates (YYYY-MM, or ""), so a lone date says whether it's a start or an end. Older pages have none. */
+    startDate?: string;
+    endDate?: string;
+    isCurrent?: boolean;
     place: string;
     description: string;
     achievements: string[];
@@ -813,6 +817,9 @@ export function buildWorkMapSnapshot(input: {
               ? "Verified organization"
               : role.organization,
         span: formatSpan(role.startDate, role.endDate, role.isCurrent),
+        startDate: role.startDate.slice(0, 7),
+        endDate: role.isCurrent ? "" : role.endDate.slice(0, 7),
+        isCurrent: role.isCurrent,
         place: anonymous ? "" : publicRolePlace(role),
         description: anonymous ? "" : role.description,
         achievements: anonymous ? [] : role.achievements,
@@ -1411,8 +1418,12 @@ function roundCoordinate(value: number): number {
   return Math.round(value * 10) / 10;
 }
 
+/** "2020-01 — 2022-03"; a lone date keeps its dash ("— 2017-01" ended, "2017-01 —" started). */
 function formatSpan(startDate: string, endDate: string, current: boolean) {
-  return [startDate.slice(0, 7), current ? "Present" : endDate.slice(0, 7)]
-    .filter(Boolean)
-    .join(" — ");
+  const start = startDate.slice(0, 7);
+  const end = current ? "Present" : endDate.slice(0, 7);
+  if (!start && !end) return "";
+  if (!start) return `— ${end}`;
+  if (!end) return `${start} —`;
+  return `${start} — ${end}`;
 }

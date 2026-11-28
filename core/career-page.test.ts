@@ -252,3 +252,23 @@ describe("the profile photo on the career page", () => {
     expect(publishesProfilePhoto({ ...settings, sections: ["history"] }, "/api/profile/avatar")).toBe(false);
   });
 });
+
+describe("dates on the career page", () => {
+  it("each job carries its own start and end, and a lone date says which it is", () => {
+    const page = (dates: Partial<WorkMapRole>) =>
+      buildWorkMapSnapshot({
+        id: "s1",
+        occupantId: "local",
+        profile: { fullName: "Sory Kaba", headline: "", city: "", state: "", bio: "", linkedinUrl: "", githubUrl: "", portfolioUrl: "" },
+        roles: [role(dates)],
+        skills: [],
+        settings: { slug: "sory", targetRole: "", theme: "dark", visibility: "unlisted", sections: ["history"], hideCurrentEmployer: false, showExactLocations: false, expiresAt: null },
+        sourceFingerprint: "f",
+        createdAt: "",
+      }).roles[0]!;
+    expect(page({ startDate: "2020-01-01", endDate: "2022-03-01" })).toMatchObject({ startDate: "2020-01", endDate: "2022-03", isCurrent: false, span: "2020-01 — 2022-03" });
+    expect(page({ startDate: "", endDate: "2017-01-01" })).toMatchObject({ startDate: "", endDate: "2017-01", span: "— 2017-01" });
+    expect(page({ startDate: "2017-01-01", endDate: "" })).toMatchObject({ startDate: "2017-01", endDate: "", span: "2017-01 —" });
+    expect(page({ startDate: "", endDate: "", isCurrent: true })).toMatchObject({ isCurrent: true, span: "— Present" });
+  });
+});

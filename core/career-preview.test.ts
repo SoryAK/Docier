@@ -32,6 +32,8 @@ describe("reading the publish copy for the preview", () => {
   it("reads a range and a current role", () => {
     expect(previewDates({ span: "2021-03 — Present", kind: "job" })).toEqual({ startDate: "2021-03", endDate: "", isCurrent: true });
     expect(previewDates({ span: "2015-01 — 2017-01", kind: "job" })).toEqual({ startDate: "2015-01", endDate: "2017-01", isCurrent: false });
+    // A current role with no start date publishes as "Present" alone.
+    expect(previewDates({ span: "Present", kind: "job" })).toEqual({ startDate: "", endDate: "", isCurrent: true });
     expect(previewDates({ span: "", kind: "job" })).toEqual({ startDate: "", endDate: "", isCurrent: false });
   });
 

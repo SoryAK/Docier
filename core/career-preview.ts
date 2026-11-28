@@ -24,6 +24,8 @@ export function previewDates(role: { span: string; kind: WorkMapRole["kind"] }):
   isCurrent: boolean;
 } {
   const parts = role.span.split(" — ").map((part) => part.trim()).filter(Boolean);
+  // A current role with no start date publishes as "Present" alone.
+  if (parts.length === 1 && parts[0] === "Present") return { startDate: "", endDate: "", isCurrent: true };
   if (parts.length === 1 && parts[0] !== "Present") {
     const only = MONTH.test(parts[0]!) ? parts[0]! : "";
     return role.kind === "school"

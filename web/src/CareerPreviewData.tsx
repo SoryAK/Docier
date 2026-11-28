@@ -5,6 +5,7 @@ import type { MapSettings } from "@core/map-settings";
 import { recruiterWorkMapSnapshot } from "@core/work-map";
 import { preparePublicPhotos } from "./photo-data";
 import { PREVIEW_REFRESH } from "./preview-placement";
+import { onRelayChange } from "./relay-status";
 
 export type PreviewAudience = "preview" | "recruiter";
 
@@ -52,9 +53,15 @@ export function CareerPreviewProvider({ active, revision, children }: { active: 
 
   useEffect(() => {
     if (!active) return;
+    const again = () => setRefresh((count) => count + 1);
     const channel = new BroadcastChannel(PREVIEW_REFRESH);
-    channel.onmessage = () => setRefresh((count) => count + 1);
-    return () => channel.close();
+    channel.onmessage = again;
+    // Page settings saved from the top bar or Settings change what would publish.
+    const stop = onRelayChange(again);
+    return () => {
+      channel.close();
+      stop();
+    };
   }, [active]);
 
   useEffect(() => {

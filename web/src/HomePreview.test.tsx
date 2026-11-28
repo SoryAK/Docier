@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { CareerFile } from "@core/career-file";
 import { Home } from "./Home";
+import { announceRelayChange } from "./relay-status";
 import { pageSettings, send } from "./test/career-page";
 import { stubBrowser, useRealApp } from "./test/app-fetch";
 import { fakeCanvas } from "./test/canvas";
@@ -53,5 +54,42 @@ describe("previewing the career page from Home", () => {
     await user.click(screen.getByRole("button", { name: "Exit preview" }));
     expect(screen.queryByRole("main", { name: "Career page preview" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Your preview" })).toBeNull();
+  });
+
+  it("never shows the owner's private bio or street address from the profile card", async () => {
+    await send("PUT", "/api/profile", { fullName: "Jordan Avery", bio: "Private bio for me only", address: "123 Main St", city: "York", state: "PA" });
+    await send("PUT", "/api/work-map/settings", { slug: "jordan", visibility: "anonymous", sections: ["profile", "history"] });
+    window.location.hash = "#/history?preview=bio";
+    const user = userEvent.setup();
+    await showHome();
+    await screen.findByRole("main", { name: "Career page preview" });
+    await user.click(screen.getByRole("button", { name: "Get to know me" }));
+    // The hidden Settings form holds the owner's own bio; the preview's dialog must not.
+    expect(within(screen.getByRole("dialog", { name: "Get to know me" })).queryByText("Private bio for me only")).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Close" }));
+    await user.click(screen.getByRole("button", { name: "Request location" }));
+    expect(within(screen.getByRole("dialog", { name: "Location" })).queryByText(/123 Main St/)).toBeNull();
+  });
+
+  it("follows a change to the page's settings while previewing", async () => {
+    window.location.hash = "#/history?preview=bio";
+    await showHome();
+    const profile = await screen.findByRole("region", { name: "Profile" });
+    await within(profile).findByText("Jordan Avery");
+    await send("PUT", "/api/profile", { fullName: "Jordan Lee" });
+    announceRelayChange();
+    expect(await within(profile).findByText("Jordan Lee")).toBeTruthy();
+  });
+
+  it("leaves the preview to show a search result", async () => {
+    window.location.hash = "#/history?preview=bio";
+    const user = userEvent.setup();
+    await showHome();
+    await screen.findByRole("main", { name: "Career page preview" });
+    await user.click(screen.getAllByRole("button", { name: /Search/ })[0]!);
+    const dialog = await screen.findByRole("dialog");
+    await user.type(within(dialog).getByRole("combobox"), "Keystone");
+    await user.click(await within(dialog).findByRole("option", { name: /Keystone Foods/ }));
+    expect(screen.queryByRole("main", { name: "Career page preview" })).toBeNull();
   });
 });

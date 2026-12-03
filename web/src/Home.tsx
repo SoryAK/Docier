@@ -401,6 +401,11 @@ export function Home({
   // The top-bar Preview: Career History drawn from the page as it would publish.
   const previewing = page === "history" && bioMode === "preview";
 
+  // Preview belongs to Career History: going anywhere else ends it, so coming back opens your own list.
+  useEffect(() => {
+    if (page !== "history" && bioMode === "preview") setBioMode("browse");
+  }, [page, bioMode]);
+
   /** A search result is the owner's own record, so it opens outside the preview. */
   function leavePreview() {
     if (bioMode === "preview") chooseBioMode("browse");

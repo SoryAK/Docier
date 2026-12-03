@@ -160,7 +160,7 @@ export function DocumentsPage() {
           empty ? undefined : (
           <HStack className="documents-toolbar" hAlign="between" vAlign="center" style={{ width: "100%" }}>
             {uploadButton}
-            {documents.length > 0 ? (
+            {documents.length > 1 ? (
               <Selector
                 label="Sort"
                 value={sort}
@@ -199,6 +199,8 @@ export function DocumentsPage() {
                 </div>
               ) : documents.length === 0 ? null : (
                 <>
+                  {/* Recently added only helps once it holds fewer files than the full list. */}
+                  {documents.length > recent.length ? (
                   <section className="documents-block" aria-labelledby="documents-recent-title">
                     <h2 id="documents-recent-title">Recently added</h2>
                     <div className="documents-recent">
@@ -226,6 +228,7 @@ export function DocumentsPage() {
                       ))}
                     </div>
                   </section>
+                  ) : null}
                   <section className="documents-block" aria-labelledby="documents-all-title">
                     <h2 id="documents-all-title">All files</h2>
                     <Table

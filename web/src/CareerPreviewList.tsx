@@ -55,7 +55,7 @@ export function CareerPreviewList() {
           <p className="pch-status work-map-preview-note">
             Local preview. Nothing has been published.
             {preview.publishable ? "" : " Visibility is private, so Publish will not send this."}
-            {withheldSite ? " A dashed pin is only on this preview." : ""}
+            {withheldSite ? " A dashed pin stays off your page; the page shows its city." : ""}
             {coarse ? " An included site uses a coarser pin in a publication." : ""}
           </p>
         ) : null}

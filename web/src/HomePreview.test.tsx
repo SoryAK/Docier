@@ -56,6 +56,20 @@ describe("previewing the career page from Home", () => {
     expect(screen.queryByRole("button", { name: "Your preview" })).toBeNull();
   });
 
+  it("ends when you go to another page, so Career History opens as your own list again", async () => {
+    window.location.hash = "#/history?preview=bio";
+    const user = userEvent.setup();
+    await showHome();
+    await screen.findByRole("main", { name: "Career page preview" });
+    // A link or the back button, since the menu is hidden while previewing.
+    window.location.hash = "#/documents";
+    window.dispatchEvent(new HashChangeEvent("hashchange"));
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Exit preview" })).toBeNull());
+    await user.click(screen.getByRole("button", { name: "Career History" }));
+    expect(screen.queryByRole("main", { name: "Career page preview" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Your preview" })).toBeNull();
+  });
+
   it("never shows the owner's private bio or street address from the profile card", async () => {
     await send("PUT", "/api/profile", { fullName: "Jordan Avery", bio: "Private bio for me only", address: "123 Main St", city: "York", state: "PA" });
     await send("PUT", "/api/work-map/settings", { slug: "jordan", visibility: "anonymous", sections: ["profile", "history"] });

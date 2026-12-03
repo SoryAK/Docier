@@ -621,7 +621,7 @@ export function NetworkPage() {
               <HStack gap={2} vAlign="center">
                 <Button label="Cancel" variant="secondary" onClick={() => setPerson(null)} />
                 <Button
-                  label={savingPerson ? "Saving…" : "Save"}
+                  label={savingPerson ? "Saving…" : person?.id ? "Save" : "Add person"}
                   variant="primary"
                   isDisabled={savingPerson}
                   isLoading={savingPerson}

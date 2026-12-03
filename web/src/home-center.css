@@ -115,9 +115,22 @@
   flex-direction: column;
 }
 
+/* Without Miles traveled (one place or none), three cards share the row. */
+.home-story.has-three-stats .home-story-stat {
+  grid-column: span 4;
+}
+
 @container (max-width: 34rem) {
   .home-story-stat {
     grid-column: span 6;
+  }
+
+  .home-story.has-three-stats .home-story-stat {
+    grid-column: span 6;
+  }
+
+  .home-story.has-three-stats .home-story-stat:nth-of-type(3) {
+    grid-column: 1 / -1;
   }
 
   .home-story .home-story-highlights,
@@ -212,6 +225,8 @@
   inset: 0;
   width: 100%;
   height: 100%;
+  /* The full map page's 30rem floor would make the map taller than its card, centering pins out of sight. */
+  min-height: 0;
   border-radius: 6px;
 }
 
@@ -257,10 +272,6 @@
   display: inline;
 }
 
-.home-story-panel.home-story-gaps button .home-story-gap-box {
-  display: block;
-}
-
 .home-story-panel.home-story-gaps button {
   flex-direction: row;
   align-items: center;
@@ -275,14 +286,6 @@
 .home-story-panel.home-story-gaps button:hover,
 .home-story-panel.home-story-gaps button:focus-visible {
   background: #f7f7f8;
-}
-
-.home-story-gap-box {
-  flex: none;
-  width: 0.85rem;
-  height: 0.85rem;
-  border: 1.5px solid #71717a;
-  border-radius: 3px;
 }
 
 .home-story-panel.home-story-gaps li span {

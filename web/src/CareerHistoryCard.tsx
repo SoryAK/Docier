@@ -648,6 +648,7 @@ function PlaceInput({
         aria-expanded={hits.length > 0}
         aria-controls={`${id}-list`}
         aria-autocomplete="list"
+        aria-describedby={`${id}-note`}
         placeholder="Start typing a city or an address"
         onChange={(event) => onChange(event.target.value)}
       />
@@ -662,6 +663,7 @@ function PlaceInput({
           ))}
         </ul>
       ) : null}
+      <p id={`${id}-note`} className="pch-place-note">Your page shows the city. The exact pin stays private.</p>
     </div>
   );
 }
@@ -792,18 +794,19 @@ function RoleDraftDialog({
                 placeholder="e.g. March 2019"
                 onChange={setStartDate}
               />
-              <TextInput
-                label="End"
-                value={endDate}
-                placeholder="e.g. June 2022"
-                isDisabled={current}
-                onChange={setEndDate}
-              />
               <CheckboxInput
-                label={school ? "Current school" : "Current role"}
+                label={school ? "I study here now" : "I work here now"}
                 value={current}
                 onChange={setCurrent}
               />
+              {current ? null : (
+                <TextInput
+                  label="End"
+                  value={endDate}
+                  placeholder="e.g. June 2022"
+                  onChange={setEndDate}
+                />
+              )}
               <TextArea
                 label={school ? "What it involved" : "What the role involved"}
                 value={description}

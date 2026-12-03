@@ -432,10 +432,14 @@ export function formatHistoryPeriod(
   endDate: string,
   isCurrent: boolean,
 ): string {
-  if (!startDate && !endDate && !isCurrent) return "";
-  const from = formatMonthYear(startDate) || "—";
-  const to = isCurrent ? "Present" : formatMonthYear(endDate) || "—";
-  return `${from} – ${to}`;
+  const from = formatMonthYear(startDate);
+  const to = isCurrent ? "Present" : formatMonthYear(endDate);
+  // A lone date reads in words: a dash with nothing after it looks like a typo.
+  if (from && to) return `${from} – ${to}`;
+  if (from) return `From ${from}`;
+  if (isCurrent) return "Present";
+  if (to) return `Until ${to}`;
+  return "";
 }
 
 export function tenureMonths(

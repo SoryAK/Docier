@@ -1196,6 +1196,15 @@ dialog.tool-gallery::backdrop {
   border-top: 1px solid #ececee;
 }
 
+/* Side by side, the details half is only as tall as the photo, so Add tool stays in view while the fields scroll. */
+.tool-gallery-info-cell .tool-gallery-form-foot {
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
+  padding-bottom: 10px;
+  background: #fff;
+}
+
 .tool-gallery-pages {
   padding: 8px;
 }

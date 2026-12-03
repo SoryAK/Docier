@@ -7,6 +7,7 @@ import {
   flagIdenticalRoles,
   identicalRoleReviews,
   formatHistoryGist,
+  formatHistoryPeriod,
   formatHistoryPlace,
   groupCareerHistory,
   presentCareerHistoryStats,
@@ -75,6 +76,16 @@ describe("groupCareerHistory", () => {
       ["internship", 1],
       ["school", 1],
     ]);
+  });
+});
+
+describe("formatHistoryPeriod", () => {
+  it("reads a lone start or a lone end in words, never as a double dash", () => {
+    expect(formatHistoryPeriod("2019-03-01", "", false)).toBe("From Mar 2019");
+    expect(formatHistoryPeriod("", "2022-06-01", false)).toBe("Until Jun 2022");
+    expect(formatHistoryPeriod("", "", true)).toBe("Present");
+    expect(formatHistoryPeriod("2019-03-01", "", true)).toBe("Mar 2019 – Present");
+    expect(formatHistoryPeriod("2019-03-01", "2022-06-01", false)).toBe("Mar 2019 – Jun 2022");
   });
 });
 

@@ -236,7 +236,7 @@ export function HomeCenter({
                           <button type="button" onClick={() => onSelectRole(item.id)}>
                             <strong>{item.title}</strong>
                             {item.line ? <span>{item.line}</span> : null}
-                            <span>{item.text}</span>
+                            <span>{item.text || "Nothing written for this role yet."}</span>
                           </button>
                         </li>
                       ))}
@@ -274,7 +274,6 @@ export function HomeCenter({
                         {story.missing.map((gap) => (
                           <li key={gap.label}>
                             <button type="button" onClick={() => onSelectRole(gap.roleId)}>
-                              <span className="home-story-gap-box" aria-hidden="true" />
                               <span>{gap.label}</span>
                               <span className="home-story-gap-go" aria-hidden="true">›</span>
                             </button>
@@ -637,9 +636,14 @@ function storyHighlights(roles: WorkMapRole[]): StoryHighlight[] {
       id: role.id,
       title: role.organization || role.title || "Role",
       line: [role.title, formatHistoryPeriod(role.startDate, role.endDate, role.isCurrent)].filter(Boolean).join(" · "),
-      text: told || "Nothing written for this role yet.",
+      // Empty when nothing is written: Home says so to the owner; the preview, built for visitors, shows nothing.
+      text: told,
     };
   });
+}
+
+function roleName(role: WorkMapRole): string {
+  return role.organization || role.title || "this role";
 }
 
 function storyMissing(roles: WorkMapRole[]): StoryGap[] {
@@ -648,7 +652,7 @@ function storyMissing(roles: WorkMapRole[]): StoryGap[] {
     unsure.length > 0
       ? [
           {
-            label: `Check ${unsure.length === 1 ? "1 role is" : `${unsure.length} roles are`} still current`,
+            label: `Check ${unsure.length === 1 ? `${roleName(unsure[0])} is` : `${unsure.length} roles are`} still current`,
             roleId: unsure[0].id,
           },
         ]
@@ -676,7 +680,8 @@ function storyMissing(roles: WorkMapRole[]): StoryGap[] {
       if (lacking.length === 0) return [];
       return [
         {
-          label: `${gap.verb} ${lacking.length} ${lacking.length === 1 ? "role" : "roles"}`,
+          // One role is named; "1 role" makes the owner work out which.
+          label: `${gap.verb} ${lacking.length === 1 ? roleName(lacking[0]) : `${lacking.length} roles`}`,
           roleId: lacking[0].id,
         },
       ];

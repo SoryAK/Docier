@@ -30,6 +30,8 @@ export function RoleReflectionSection({ role, onEdit }: { role: WorkMapRole; onE
           <GroupFacts rows={[Boolean(commute) && ["Commute", commute]]} />
         </RoleGroup>
 
+        {/* A job still held has nothing to look back on leaving, unless something was already written. */}
+        {role.isCurrent && !hasLeaving ? null : (
         <RoleGroup title="Leaving" panel="leaving" onEdit={onEdit} wide empty={hasLeaving ? null : "Add why you left and whether you'd go back"} note={d.departure}>
           <GroupFacts
             rows={[
@@ -38,6 +40,7 @@ export function RoleReflectionSection({ role, onEdit }: { role: WorkMapRole; onE
             ]}
           />
         </RoleGroup>
+        )}
       </RoleGroups>
       <p className="role-group-share">On your page: {shared.length ? shared.join(", ") : "nothing here; only you see it"}.</p>
     </section>

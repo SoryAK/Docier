@@ -73,7 +73,7 @@ function totalsLine(tools: PersonalTool[]): string {
     `${totals.count} ${totals.count === 1 ? "tool" : "tools"}`,
     totals.paid === null ? "" : `${money(totals.paid)} paid`,
     totals.worth === null ? "" : `worth ${money(totals.worth)} now`,
-    `${totals.withPhotos} with photos`,
+    totals.withPhotos > 0 ? `${totals.withPhotos} with photos` : "",
   ]
     .filter(Boolean)
     .join(" · ");
@@ -406,7 +406,8 @@ export function ToolsPage() {
             hidden
             onChange={(event) => void addFromPhotos(event.target.files)}
           />
-          {all.length > 0 ? (
+          {/* Picking, kits and a CSV are for several tools; one tool opens and shares on its own. */}
+          {all.length > 1 ? (
             <button
               type="button"
               className="tools-btn"
@@ -424,7 +425,7 @@ export function ToolsPage() {
               Select
             </button>
           ) : null}
-          {all.length > 0 && kits.length === 0 ? (
+          {all.length > 1 && kits.length === 0 ? (
             <button ref={newKitRef} type="button" className="tools-btn" onClick={() => setNewKitRequest((count) => count + 1)}>
               + New kit
             </button>
@@ -441,7 +442,7 @@ export function ToolsPage() {
               Share
             </button>
           ) : null}
-          {all.length > 0 ? (
+          {all.length > 1 ? (
             <button type="button" className="tools-btn" disabled={visible.length === 0} onClick={exportCsv}>
               <Download size={16} aria-hidden="true" />
               Export CSV
@@ -489,6 +490,9 @@ export function ToolsPage() {
 
         {all.length > 0 ? (
           <div className="tools-filters">
+            {/* Search and the category chips start at two tools; a job or drafts filter keeps its chip. */}
+            {all.length > 1 ? (
+            <>
             <label className="tools-search">
               <Search size={15} aria-hidden="true" />
               <span className="sr-only">Search tools</span>
@@ -515,6 +519,8 @@ export function ToolsPage() {
                 <span>{key === "all" ? all.length : all.filter((tool) => tool.category === key).length}</span>
               </button>
             ))}
+            </>
+            ) : null}
             {job ? (
               <button
                 type="button"

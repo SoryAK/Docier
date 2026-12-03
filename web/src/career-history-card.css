@@ -598,3 +598,9 @@
 .pch-place-list button:hover {
   background: #f4f4f5;
 }
+
+.pch-place-note {
+  margin: 0;
+  font-size: 0.8125rem;
+  color: #52525b;
+}

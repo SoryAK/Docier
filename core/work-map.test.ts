@@ -143,7 +143,7 @@ describe("Work Map publication snapshots", () => {
   it("marks a role from whether its work sites would be sent", () => {
     expect(previewRoleMark([])).toBe("Included");
     expect(previewRoleMark([{ isPublic: true }])).toBe("Included");
-    expect(previewRoleMark([{ isPublic: false }])).toBe("Only on this preview");
+    expect(previewRoleMark([{ isPublic: false }])).toBe("Your page shows the city, not the pin");
   });
 
   it("shows a recruiter only the work sites a publication would send", () => {
@@ -188,7 +188,7 @@ describe("Work Map publication snapshots", () => {
   it("names whether a work site would be sent in a publication", () => {
     expect(
       workSitePublicationNote({ isPublic: false, exactLocations: false }),
-    ).toBe("Only on this preview");
+    ).toBe("Your page shows the city, not the pin");
     expect(
       workSitePublicationNote({ isPublic: true, exactLocations: false }),
     ).toBe("Included. A publication uses a coarser pin.");

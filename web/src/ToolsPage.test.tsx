@@ -1545,4 +1545,53 @@ describe("share pages", () => {
     expect(html).toContain("Saw");
     expect(html).not.toContain("Drill");
   });
+  /** Holds every request to one path until released, as a slow network would. */
+  function hold(path: string) {
+    const inner = globalThis.fetch;
+    let release = () => {};
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    globalThis.fetch = ((input: RequestInfo | URL, init?: RequestInit) =>
+      String(input).startsWith(path) ? gate.then(() => inner(input, init)) : inner(input, init)) as typeof fetch;
+    return release;
+  }
+
+  it("waits for job and kit names before the page is ready", async () => {
+    const roleId = await server.addRole("Giants Direct");
+    await addToolThroughApi("Drill", { roleIds: [roleId] });
+    const release = hold("/api/work-map");
+    const user = userEvent.setup();
+    render(<ToolsPage />);
+    await user.click(await screen.findByRole("button", { name: "Share" }));
+    const share = screen.getByRole("dialog", { name: "Share your tools" });
+    expect(await within(share).findByText("Getting the page ready…")).toBeTruthy();
+    expect(within(share).queryByRole("button", { name: "Download page" })).toBeNull();
+    release();
+    expect(await downloaded(user)).toContain("Giants Direct");
+  });
+
+  it("says when job names couldn't be loaded, and still offers the page", async () => {
+    const roleId = await server.addRole("Giants Direct");
+    await addToolThroughApi("Drill", { roleIds: [roleId] });
+    server.failWhen((_method, path) => path.startsWith("/api/work-map"));
+    const user = userEvent.setup();
+    render(<ToolsPage />);
+    await user.click(await screen.findByRole("button", { name: "Share" }));
+    const share = screen.getByRole("dialog", { name: "Share your tools" });
+    expect(await within(share).findByText(/Job and kit names couldn't be loaded/)).toBeTruthy();
+    expect(await downloaded(user)).toContain("Drill");
+  });
+
+  it("doesn't wait for your profile once your name is off", async () => {
+    await addToolThroughApi("Drill");
+    hold("/api/me");
+    const user = userEvent.setup();
+    render(<ToolsPage />);
+    await user.click(await screen.findByRole("button", { name: "Share" }));
+    const share = screen.getByRole("dialog", { name: "Share your tools" });
+    expect(await within(share).findByText("Getting the page ready…")).toBeTruthy();
+    await user.click(within(share).getByRole("checkbox", { name: "Put my name on it" }));
+    expect(await within(share).findByRole("button", { name: "Download page" })).toBeTruthy();
+    await user.click(within(share).getByRole("checkbox", { name: "Put my name on it" }));
+    expect(within(share).getByText("Getting the page ready…")).toBeTruthy();
+  });
 });

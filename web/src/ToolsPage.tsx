@@ -108,6 +108,9 @@ export function ToolsPage() {
   const [tools, setTools] = useState<PersonalTool[] | null>(null);
   const [roles, setRoles] = useState<ToolRoleChoice[]>([]);
   const [kits, setKits] = useState<ToolKit[]>([]);
+  // Job and kit names load beside the tools; Share waits for them rather than leaving them off unsaid.
+  const [rolesLoad, setRolesLoad] = useState<"loading" | "ready" | "failed">("loading");
+  const [kitsLoad, setKitsLoad] = useState<"loading" | "ready" | "failed">("loading");
   const [kit, setKit] = useState<string | null>(null);
   // Only one job's tools, while opened from that job. Opening a tool keeps it.
   const [job, setJob] = useState<string | null>(readJob);
@@ -167,20 +170,29 @@ export function ToolsPage() {
       .catch(() => setFailed(true));
     void fetch("/api/work-map")
       .then(async (response) => {
-        if (!response.ok) return;
+        if (!response.ok) throw new Error("roles");
         const body = (await response.json()) as { roles?: Array<{ id: string; kind: string; organization: string; title: string }> };
         setRoles(
           (body.roles ?? [])
             .filter((role) => role.kind !== "school")
             .map((role) => ({ id: role.id, name: role.organization || role.title || "Untitled role" })),
         );
+        setRolesLoad("ready");
       })
-      .catch(() => setRoles([]));
+      .catch(() => {
+        setRoles([]);
+        setRolesLoad("failed");
+      });
     void fetch("/api/tools/kits")
       .then(async (response) => {
-        if (response.ok) setKits(((await response.json()) as { kits: ToolKit[] }).kits);
+        if (!response.ok) throw new Error("kits");
+        setKits(((await response.json()) as { kits: ToolKit[] }).kits);
+        setKitsLoad("ready");
       })
-      .catch(() => setKits([]));
+      .catch(() => {
+        setKits([]);
+        setKitsLoad("failed");
+      });
   }, []);
 
   function showAllTools() {
@@ -699,6 +711,7 @@ export function ToolsPage() {
           tools={shareSet}
           roles={roles}
           kits={kits}
+          names={rolesLoad === "failed" || kitsLoad === "failed" ? "failed" : rolesLoad === "ready" && kitsLoad === "ready" ? "ready" : "loading"}
           onClose={() => setSharing(false)}
         />
       ) : null}

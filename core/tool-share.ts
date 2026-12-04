@@ -67,6 +67,14 @@ function escape(value: string): string {
 }
 
 /** Only image data goes in as a photo: nothing that could load or run something else. */
+/** A cover photo for the share page, cut and shrunk, and its focal point in percent across and down. */
+export type SharePhoto = { src: string; focusX: number; focusY: number };
+
+/** A focal point as CSS, kept within the photo; the middle when unknown. */
+function percent(value: number | undefined): string {
+  return `${Number.isFinite(value) ? Math.min(100, Math.max(0, value as number)) : 50}%`;
+}
+
 function safePhoto(value: string | undefined): string | null {
   if (!value || !/^data:image\/(?:png|jpeg|webp|gif);base64,[A-Za-z0-9+/=]+$/.test(value)) return null;
   return value;
@@ -95,8 +103,8 @@ footer{max-width:960px;margin:24px auto 0;color:#8a8a90;font-size:12px}
 export function toolShareHtml(input: {
   audience: ShareAudience;
   tools: SharedTool[];
-  /** Cover photos by tool id, as image data. */
-  photos: Record<string, string>;
+  /** Cover photos by tool id, as image data, with where each one's focal point sits. */
+  photos: Record<string, SharePhoto>;
   owner: { name: string; headline: string } | null;
   /** When it was made, e.g. "Nov 2026". */
   month: string;
@@ -105,11 +113,12 @@ export function toolShareHtml(input: {
   const title = by.length ? `Tools · ${by[0]}` : "Tools";
   const cards = input.tools
     .map((tool) => {
-      const photo = tool.hasPhoto ? safePhoto(input.photos[tool.id]) : null;
+      const shot = tool.hasPhoto ? input.photos[tool.id] : undefined;
+      const photo = safePhoto(shot?.src);
       const facts = tool.facts.map((fact) => `<dt>${escape(fact.label)}</dt><dd>${escape(fact.value)}</dd>`).join("");
       return [
         "<li>",
-        photo ? `<img src="${photo}" alt="${escape(tool.name)}">` : "",
+        photo ? `<img src="${photo}" alt="${escape(tool.name)}" style="object-position:${percent(shot?.focusX)} ${percent(shot?.focusY)}">` : "",
         "<div>",
         `<h2>${escape(tool.name)}</h2>`,
         tool.makerModel ? `<p class="made">${escape(tool.makerModel)}</p>` : "",

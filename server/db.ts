@@ -720,6 +720,65 @@ export function openDatabase(path: string): DatabaseSync {
       UNIQUE (occupant_id, role_id, contact_id)
     )
   `);
+  // Documents kept with a role: a file in Documents linked to a role. One file
+  // can sit on several roles; taking it off a role keeps it in Documents.
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS role_documents (
+      id TEXT PRIMARY KEY,
+      occupant_id TEXT NOT NULL REFERENCES occupants(id),
+      role_id TEXT NOT NULL,
+      document_id TEXT NOT NULL,
+      created_at TEXT NOT NULL,
+      UNIQUE (occupant_id, role_id, document_id)
+    )
+  `);
+  // My Tools: the occupant's own tools, their photos (files in uploads), and
+  // the roles each was used on. Never published.
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS personal_tools (
+      id TEXT PRIMARY KEY,
+      occupant_id TEXT NOT NULL REFERENCES occupants(id),
+      name TEXT NOT NULL,
+      category TEXT NOT NULL,
+      ownership TEXT NOT NULL,
+      maker TEXT NOT NULL DEFAULT '',
+      model TEXT NOT NULL DEFAULT '',
+      serial TEXT NOT NULL DEFAULT '',
+      condition TEXT NOT NULL DEFAULT '',
+      skill INTEGER,
+      acquired TEXT NOT NULL DEFAULT '',
+      paid REAL,
+      worth REAL,
+      kept_at TEXT NOT NULL DEFAULT '',
+      tags TEXT NOT NULL DEFAULT '[]',
+      notes TEXT NOT NULL DEFAULT '',
+      draft INTEGER NOT NULL DEFAULT 0,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    )
+  `);
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS personal_tool_photos (
+      id TEXT PRIMARY KEY,
+      occupant_id TEXT NOT NULL REFERENCES occupants(id),
+      tool_id TEXT NOT NULL,
+      stored_name TEXT NOT NULL,
+      media_type TEXT NOT NULL,
+      is_cover INTEGER NOT NULL DEFAULT 0,
+      sort_order INTEGER NOT NULL DEFAULT 0,
+      created_at TEXT NOT NULL
+    )
+  `);
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS personal_tool_roles (
+      id TEXT PRIMARY KEY,
+      occupant_id TEXT NOT NULL REFERENCES occupants(id),
+      tool_id TEXT NOT NULL,
+      role_id TEXT NOT NULL,
+      created_at TEXT NOT NULL,
+      UNIQUE (occupant_id, tool_id, role_id)
+    )
+  `);
   // A record of changes to a role. The role's own fields and its details keep
   // what each change replaced, so it can be undone; the rest is only logged.
   db.exec(`
@@ -740,6 +799,32 @@ export function openDatabase(path: string): DatabaseSync {
   db.exec("CREATE INDEX IF NOT EXISTS role_edits_role ON role_edits (occupant_id, role_id, at)");
   // Confirmed from here, answering their "worked together" request from this
   // Docier: it then counts on both sides.
+  // My Tools kits: named groups of tools. Deleting a kit keeps its tools.
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS tool_kits (
+      id TEXT PRIMARY KEY,
+      occupant_id TEXT NOT NULL REFERENCES occupants(id),
+      name TEXT NOT NULL,
+      created_at TEXT NOT NULL
+    )
+  `);
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS tool_kit_items (
+      id TEXT PRIMARY KEY,
+      occupant_id TEXT NOT NULL REFERENCES occupants(id),
+      kit_id TEXT NOT NULL,
+      tool_id TEXT NOT NULL,
+      created_at TEXT NOT NULL,
+      UNIQUE (occupant_id, kit_id, tool_id)
+    )
+  `);
+  // How a tool photo shows: a quarter turn, flips, zoom, and the point kept in view.
+  addColumnIfMissing(db, "personal_tool_photos", "rotation", "INTEGER NOT NULL DEFAULT 0");
+  addColumnIfMissing(db, "personal_tool_photos", "flip_h", "INTEGER NOT NULL DEFAULT 0");
+  addColumnIfMissing(db, "personal_tool_photos", "flip_v", "INTEGER NOT NULL DEFAULT 0");
+  addColumnIfMissing(db, "personal_tool_photos", "zoom", "REAL NOT NULL DEFAULT 1");
+  addColumnIfMissing(db, "personal_tool_photos", "focus_x", "REAL NOT NULL DEFAULT 50");
+  addColumnIfMissing(db, "personal_tool_photos", "focus_y", "REAL NOT NULL DEFAULT 50");
   addColumnIfMissing(db, "role_contacts", "confirmed_at", "TEXT");
   addColumnIfMissing(db, "role_contacts", "confirmed_note", "TEXT NOT NULL DEFAULT ''");
   addColumnIfMissing(db, "map_settings", "pin_theme", "TEXT NOT NULL DEFAULT 'kind'");

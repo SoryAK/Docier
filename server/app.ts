@@ -1,5 +1,27 @@
 import { answerReceivedAsk, readReceivedAsk, ReceivedAskError } from "./received-asks";
 import { linkRolePerson, RolePeopleError, unlinkRolePerson, updateRolePersonLink } from "./role-people";
+import { linkRoleDocument, RoleDocumentError, unlinkRoleDocument, uploadRoleDocument } from "./role-documents";
+import {
+  ToolError,
+  addToolPhotos,
+  bulkChangeTools,
+  duplicateTool,
+  setPhotoOrder,
+  createTool,
+  listTools,
+  loadToolPhoto,
+  removeTool,
+  removeToolPhoto,
+  setToolCover,
+  setPhotoFraming,
+  createKit,
+  listKits,
+  removeKit,
+  renameKit,
+  toolsFromPhotos,
+  updateTool,
+  type ToolPhotoFile,
+} from "./personal-tools";
 import { Hono, type Context } from "hono";
 import type { DatabaseSync } from "node:sqlite";
 import { isFrameTarget, pageAllowsFrame, PRODUCT, type ApplicationStage } from "../core/index";
@@ -304,6 +326,8 @@ import {
   saveWorkMapDetails,
   saveWorkSetup,
   saveGear,
+  saveRoleGlance,
+  saveRoleLinks,
   saveReflection,
   undoRoleEdit,
   savePayAndBenefits,
@@ -1550,6 +1574,46 @@ export function createApp(db: DatabaseSync, options: AppOptions = {}): Hono {
     }
   });
 
+  // Whether a role's pay shows in the line under its name. Never published.
+  app.put("/api/work-map/roles/:id/glance", async (c) => {
+    const occupant = ensureOccupant(db);
+    try {
+      const saved = saveRoleGlance(
+        db,
+        occupant.id,
+        c.req.param("id"),
+        (await c.req.json().catch(() => ({}))) as Record<string, unknown>,
+      );
+      if (!saved.ok) return c.json({ error: saved.error }, 400);
+      return c.json({ details: saved.details });
+    } catch (error) {
+      if (error instanceof WorkMapStoreError) {
+        return c.json({ error: error.code }, 404);
+      }
+      throw error;
+    }
+  });
+
+  app.put("/api/work-map/roles/:id/links", async (c) => {
+    const occupant = ensureOccupant(db);
+    try {
+      const saved = saveRoleLinks(
+        db,
+        occupant.id,
+        c.req.param("id"),
+        // An empty body is refused (as invalid-body) rather than read as "clear every link".
+        (await c.req.json()) as Record<string, unknown>,
+      );
+      if (!saved.ok) return c.json({ error: saved.error, field: saved.field }, 400);
+      return c.json({ details: saved.details });
+    } catch (error) {
+      if (error instanceof WorkMapStoreError) {
+        return c.json({ error: error.code }, 404);
+      }
+      throw error;
+    }
+  });
+
   // How a role looks in hindsight.
   app.put("/api/work-map/roles/:id/reflection", async (c) => {
     const occupant = ensureOccupant(db);
@@ -1612,6 +1676,47 @@ export function createApp(db: DatabaseSync, options: AppOptions = {}): Hono {
       return c.json({ ok: true });
     } catch (error) {
       if (error instanceof RolePeopleError) return c.json({ error: error.code }, rolePeopleStatus(error.code));
+      throw error;
+    }
+  });
+
+  // Documents kept with a role: upload a new file, or link one already in Documents.
+  const roleDocumentStatus = (code: RoleDocumentError["code"]) =>
+    code === "already-linked" ? 409 : code === "role-missing" || code === "link-missing" || code === "document-missing" ? 404 : 400;
+  app.post("/api/work-map/roles/:id/documents", async (c) => {
+    const occupant = ensureOccupant(db);
+    try {
+      if ((c.req.header("content-type") ?? "").includes("multipart/form-data")) {
+        const form = await c.req.formData();
+        const file = form.get("file");
+        if (!(file instanceof File)) return c.json({ error: "file-required" }, 400);
+        const document = uploadRoleDocument(
+          db,
+          occupant.id,
+          uploadsDir,
+          c.req.param("id"),
+          { name: file.name, type: file.type, bytes: new Uint8Array(await file.arrayBuffer()) },
+          typeof form.get("kind") === "string" ? String(form.get("kind")) : "other",
+        );
+        return c.json({ document }, 201);
+      }
+      const body = (await c.req.json().catch(() => ({}))) as { documentId?: unknown };
+      const document = linkRoleDocument(db, occupant.id, c.req.param("id"), body.documentId);
+      return c.json({ document }, 201);
+    } catch (error) {
+      if (error instanceof RoleDocumentError) return c.json({ error: error.code }, roleDocumentStatus(error.code));
+      if (error instanceof DocumentStoreError) return c.json({ error: error.code }, error.code === "file-too-large" ? 413 : 400);
+      throw error;
+    }
+  });
+
+  app.delete("/api/work-map/roles/:id/documents/:linkId", (c) => {
+    const occupant = ensureOccupant(db);
+    try {
+      unlinkRoleDocument(db, occupant.id, c.req.param("id"), c.req.param("linkId"));
+      return c.json({ ok: true });
+    } catch (error) {
+      if (error instanceof RoleDocumentError) return c.json({ error: error.code }, roleDocumentStatus(error.code));
       throw error;
     }
   });
@@ -2535,6 +2640,152 @@ export function createApp(db: DatabaseSync, options: AppOptions = {}): Hono {
         return c.json({ error: error.code }, error.code === "not-found" ? 404 : 400);
       }
       throw error;
+    }
+  });
+
+  // My Tools: your own tools, their photos, and drafts made from photos.
+  const toolStatus = (code: ToolError["code"]) => (code === "not-found" ? 404 : 400);
+  const toolFailure = (c: Context, error: unknown) => {
+    if (error instanceof ToolError) return c.json({ error: error.code }, toolStatus(error.code));
+    throw error;
+  };
+  const photoFiles = async (c: Context): Promise<ToolPhotoFile[] | null> => {
+    const form = await c.req.formData().catch(() => null);
+    if (!form) return null;
+    const files = form.getAll("photos").filter((item): item is File => item instanceof File);
+    return Promise.all(files.map(async (file) => ({ name: file.name, type: file.type, bytes: new Uint8Array(await file.arrayBuffer()) })));
+  };
+  app.get("/api/tools", (c) => c.json({ tools: listTools(db, ensureOccupant(db).id) }));
+  app.get("/api/tools/kits", (c) => c.json({ kits: listKits(db, ensureOccupant(db).id) }));
+  app.post("/api/tools/kits", async (c) => {
+    const occupant = ensureOccupant(db);
+    const body = (await c.req.json().catch(() => null)) as { name?: unknown } | null;
+    try {
+      return c.json({ kit: createKit(db, occupant.id, body?.name) }, 201);
+    } catch (error) {
+      return toolFailure(c, error);
+    }
+  });
+  app.put("/api/tools/kits/:kitId", async (c) => {
+    const occupant = ensureOccupant(db);
+    const body = (await c.req.json().catch(() => null)) as { name?: unknown } | null;
+    try {
+      return c.json({ kit: renameKit(db, occupant.id, c.req.param("kitId"), body?.name) });
+    } catch (error) {
+      return toolFailure(c, error);
+    }
+  });
+  app.delete("/api/tools/kits/:kitId", (c) => {
+    const occupant = ensureOccupant(db);
+    try {
+      removeKit(db, occupant.id, c.req.param("kitId"));
+      return c.json({ ok: true });
+    } catch (error) {
+      return toolFailure(c, error);
+    }
+  });
+  app.post("/api/tools/bulk", async (c) => {
+    const occupant = ensureOccupant(db);
+    try {
+      return c.json(bulkChangeTools(db, occupant.id, uploadsDir, await c.req.json().catch(() => null)));
+    } catch (error) {
+      return toolFailure(c, error);
+    }
+  });
+  app.post("/api/tools/:id/duplicate", async (c) => {
+    const occupant = ensureOccupant(db);
+    try {
+      return c.json({ tool: duplicateTool(db, occupant.id, uploadsDir, c.req.param("id"), await c.req.json().catch(() => null)) }, 201);
+    } catch (error) {
+      return toolFailure(c, error);
+    }
+  });
+  app.put("/api/tools/:id/photos/order", async (c) => {
+    const occupant = ensureOccupant(db);
+    try {
+      return c.json({ tool: setPhotoOrder(db, occupant.id, c.req.param("id"), await c.req.json().catch(() => null)) });
+    } catch (error) {
+      return toolFailure(c, error);
+    }
+  });
+  app.put("/api/tools/:id/photos/:photoId/framing", async (c) => {
+    const occupant = ensureOccupant(db);
+    const body = (await c.req.json().catch(() => null)) as { framing?: unknown } | null;
+    try {
+      return c.json({ tool: setPhotoFraming(db, occupant.id, c.req.param("id"), c.req.param("photoId"), body?.framing) });
+    } catch (error) {
+      return toolFailure(c, error);
+    }
+  });
+  app.post("/api/tools", async (c) => {
+    const occupant = ensureOccupant(db);
+    try {
+      return c.json({ tool: createTool(db, occupant.id, await c.req.json().catch(() => null)) }, 201);
+    } catch (error) {
+      return toolFailure(c, error);
+    }
+  });
+  app.post("/api/tools/from-photos", async (c) => {
+    const occupant = ensureOccupant(db);
+    const files = await photoFiles(c);
+    if (!files || files.length === 0) return c.json({ error: "photos-required" }, 400);
+    return c.json(toolsFromPhotos(db, occupant.id, uploadsDir, files), 201);
+  });
+  app.put("/api/tools/:id", async (c) => {
+    const occupant = ensureOccupant(db);
+    try {
+      return c.json({ tool: updateTool(db, occupant.id, c.req.param("id"), await c.req.json().catch(() => null)) });
+    } catch (error) {
+      return toolFailure(c, error);
+    }
+  });
+  app.delete("/api/tools/:id", (c) => {
+    const occupant = ensureOccupant(db);
+    try {
+      removeTool(db, occupant.id, uploadsDir, c.req.param("id"));
+      return c.json({ ok: true });
+    } catch (error) {
+      return toolFailure(c, error);
+    }
+  });
+  app.post("/api/tools/:id/photos", async (c) => {
+    const occupant = ensureOccupant(db);
+    const files = await photoFiles(c);
+    if (!files || files.length === 0) return c.json({ error: "photos-required" }, 400);
+    try {
+      return c.json({ tool: addToolPhotos(db, occupant.id, uploadsDir, c.req.param("id"), files) }, 201);
+    } catch (error) {
+      return toolFailure(c, error);
+    }
+  });
+  app.delete("/api/tools/:id/photos/:photoId", (c) => {
+    const occupant = ensureOccupant(db);
+    try {
+      return c.json({ tool: removeToolPhoto(db, occupant.id, uploadsDir, c.req.param("id"), c.req.param("photoId")) });
+    } catch (error) {
+      return toolFailure(c, error);
+    }
+  });
+  app.put("/api/tools/:id/photos/:photoId/cover", (c) => {
+    const occupant = ensureOccupant(db);
+    try {
+      return c.json({ tool: setToolCover(db, occupant.id, c.req.param("id"), c.req.param("photoId")) });
+    } catch (error) {
+      return toolFailure(c, error);
+    }
+  });
+  app.get("/api/tools/:id/photos/:photoId", (c) => {
+    const occupant = ensureOccupant(db);
+    try {
+      const photo = loadToolPhoto(db, occupant.id, uploadsDir, c.req.param("id"), c.req.param("photoId"));
+      if (!photo) return c.json({ error: "not-found" }, 404);
+      return c.body(Buffer.from(photo.bytes), 200, {
+        "content-type": photo.type,
+        "cache-control": "private, max-age=31536000, immutable",
+        "x-content-type-options": "nosniff",
+      });
+    } catch (error) {
+      return toolFailure(c, error);
     }
   });
 

@@ -3,15 +3,18 @@ import { CommandPalette } from "@astryxdesign/core/CommandPalette";
 import type { SearchableItem, SearchSource } from "@astryxdesign/core/Typeahead";
 import { formatHistoryPlace } from "@core/career-history";
 import type { WorkMapRole } from "@core/work-map";
+import { roleSearchEntries, type RoleSearchTarget } from "@core/role-search";
+import { EQUIPMENT_CATEGORY_LABEL } from "@core/role-gear";
+import { TOOL_OWNERSHIP_LABEL, toolSearchText, type PersonalTool } from "@core/personal-tools";
 import { liveUpdates } from "./HomeCenter";
 
 const PLACES = [
   { id: "profile", label: "Profile", detail: "Name and links" },
   { id: "history", label: "Career history", detail: "Roles on this board" },
   { id: "map", label: "Map", detail: "Places for the roles" },
-  { id: "updates", label: "Live updates", detail: "Notes from current roles" },
+  { id: "updates", label: "Updates", detail: "Notes from current roles" },
   { id: "media", label: "Media and events", detail: "Photos and events" },
-  { id: "proforna", label: "Docier", detail: "The right panel" },
+  { id: "proforna", label: "Chat", detail: "Ask about your career" },
 ] as const;
 
 export type SearchPlace = (typeof PLACES)[number]["id"];
@@ -28,27 +31,52 @@ export function HomeSearch({
   onPlace,
   onRole,
   onUpdate,
+  onTool,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onPlace: (id: SearchPlace) => void;
-  onRole: (id: string) => void;
+  /** Opens a role, at the thing that was found in it when there is one. */
+  onRole: (id: string, target?: RoleSearchTarget) => void;
   onUpdate: (id: string, roleId: string) => void;
+  /** Opens a tool in My Tools. */
+  onTool: (id: string) => void;
 }) {
   const [roles, setRoles] = useState<WorkMapRole[]>([]);
+  const [tools, setTools] = useState<PersonalTool[]>([]);
 
   useEffect(() => {
     if (!open) return;
+    // Answers to an earlier opening are ignored, so a late one can't bring back a deleted tool or role.
+    let ignore = false;
     void fetch("/api/work-map")
       .then(async (response) => {
         if (!response.ok) return;
         const body = (await response.json()) as { roles?: WorkMapRole[] };
-        setRoles(body.roles ?? []);
+        if (!ignore) setRoles(body.roles ?? []);
       })
-      .catch(() => setRoles([]));
+      .catch(() => {
+        if (!ignore) setRoles([]);
+      });
+    void fetch("/api/tools")
+      .then(async (response) => {
+        if (!response.ok) return;
+        const body = (await response.json()) as { tools?: PersonalTool[] };
+        if (!ignore) setTools(body.tools ?? []);
+      })
+      .catch(() => {
+        if (!ignore) setTools([]);
+      });
+    return () => {
+      ignore = true;
+    };
   }, [open]);
 
-  const palette = useMemo(() => buildPalette(roles), [roles]);
+  const palette = useMemo(() => buildPalette(roles, tools), [roles, tools]);
+  const targets = useMemo(
+    () => new Map(roles.flatMap((role) => roleSearchEntries(role)).map((entry) => [entry.id, entry])),
+    [roles],
+  );
 
   function pick(value: string) {
     const split = value.indexOf(":");
@@ -59,6 +87,11 @@ export function HomeSearch({
       return;
     }
     if (kind === "role") onRole(target);
+    if (kind === "tool") onTool(target);
+    if (kind === "inside") {
+      const entry = targets.get(target);
+      if (entry) onRole(entry.roleId, entry.target);
+    }
     if (kind === "update") {
       const cut = target.indexOf(":");
       if (cut === -1) return;
@@ -84,7 +117,7 @@ export function HomeSearch({
   );
 }
 
-function buildPalette(roles: WorkMapRole[]): SearchSource<PaletteHit> {
+function buildPalette(roles: WorkMapRole[], tools: PersonalTool[]): SearchSource<PaletteHit> {
   const places: PaletteHit[] = PLACES.map((item) => ({
     id: `place:${item.id}`,
     label: item.label,
@@ -103,22 +136,39 @@ function buildPalette(roles: WorkMapRole[]): SearchSource<PaletteHit> {
       auxiliaryData: {
         group: "Roles",
         detail,
-        haystack: `${label} ${detail} ${role.details.summary}`,
+        haystack: [label, detail, role.details.summary, role.description, ...role.details.skills, ...role.details.skillsGained].join(" "),
       },
     };
   });
   const updateHits: PaletteHit[] = roles.flatMap((role) =>
-    liveUpdates([role]).map((item) => ({
+    // Achievements have a group of their own, so Updates leaves them out.
+    liveUpdates([role]).filter((item) => item.kind !== "Achievement").map((item) => ({
       id: `update:${role.id}:${item.id}`,
       label: item.organization,
       auxiliaryData: {
-        group: "Live updates",
+        group: "Updates",
         detail: `${item.kind} · ${item.text}`,
         haystack: `${item.organization} ${item.kind} ${item.text}`,
       },
     })),
   );
-  const all = [...places, ...roleHits, ...updateHits];
+  const insideHits: PaletteHit[] = roles.flatMap((role) =>
+    roleSearchEntries(role).map((entry) => ({
+      id: `inside:${entry.id}`,
+      label: entry.label,
+      auxiliaryData: { group: entry.group, detail: entry.detail, haystack: `${entry.label} ${entry.detail}` },
+    })),
+  );
+  const toolHits: PaletteHit[] = tools.map((tool) => ({
+    id: `tool:${tool.id}`,
+    label: tool.name,
+    auxiliaryData: {
+      group: "Tools",
+      detail: `${TOOL_OWNERSHIP_LABEL[tool.ownership]} · ${EQUIPMENT_CATEGORY_LABEL[tool.category]}`,
+      haystack: toolSearchText(tool),
+    },
+  }));
+  const all = [...places, ...roleHits, ...insideHits, ...toolHits, ...updateHits];
   return {
     bootstrap: () => places,
     search: (query) => {

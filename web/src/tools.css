@@ -1,0 +1,1232 @@
+/* My Tools: a grid of your own tools, and a panel for adding and changing one. */
+/* The grid and the panel scroll on their own, so the heading stays put. */
+.home-story-page:has(> .tools-page) {
+  overflow: auto;
+  container: tools / inline-size;
+}
+
+.tools-page {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  height: 100%;
+  background: #fff;
+  color: #171717;
+}
+
+
+.tools-main {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+  max-height: 100%;
+  box-sizing: border-box;
+  padding: 22px 26px 28px;
+  overflow: auto;
+}
+
+.tools-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.tools-head > div {
+  flex: 1 1 260px;
+}
+
+.tools-head h1 {
+  margin: 0;
+  font-size: 1.375rem;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+}
+
+.tools-head p {
+  margin: 4px 0 0;
+  color: #6b6b70;
+  font-size: 0.8125rem;
+}
+
+.tools-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 34px;
+  padding: 0 14px;
+  border: 1px solid #d4d4d8;
+  border-radius: 8px;
+  background: #fff;
+  color: #171717;
+  font: inherit;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.tools-btn:hover {
+  background: #f4f4f5;
+}
+
+.tools-btn.is-primary {
+  border-color: #171717;
+  background: #171717;
+  color: #fff;
+}
+
+.tools-btn.is-primary:hover {
+  background: #2b2b2e;
+}
+
+.tools-btn[aria-pressed="true"] {
+  border-color: #cd9f5b;
+  background: #fbf6ee;
+}
+
+.tools-btn:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+
+.tools-note {
+  padding: 9px 12px;
+  border: 1px solid #eadfcd;
+  border-radius: 8px;
+  background: #fbf6ee;
+  color: #5f4a35;
+  font-size: 0.8125rem;
+}
+
+.tools-note p {
+  margin: 0;
+}
+
+.tools-note p + p {
+  margin-top: 4px;
+}
+
+.tools-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.tools-search {
+  display: flex;
+  flex: 1 1 220px;
+  align-items: center;
+  gap: 8px;
+  height: 32px;
+  padding: 0 10px;
+  border: 1px solid #e4e4e7;
+  border-radius: 8px;
+  color: #6b6b70;
+}
+
+.tools-search input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: #171717;
+  font: inherit;
+  font-size: 0.8125rem;
+}
+
+.tools-search:focus-within {
+  border-color: #a1a1aa;
+}
+
+.tools-chip {
+  height: 32px;
+  padding: 0 11px;
+  border: 1px solid #e4e4e7;
+  border-radius: 999px;
+  background: #fff;
+  color: #171717;
+  font: inherit;
+  font-size: 0.78rem;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.tools-chip span {
+  color: #6b6b70;
+  font-weight: 400;
+}
+
+.tools-chip.is-drafts span {
+  color: #8a6d4f;
+}
+
+.tools-chip[aria-pressed="true"] {
+  border-color: #171717;
+  background: #f4f4f5;
+}
+
+.tools-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.tools-card {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid #e4e4e7;
+  border-radius: 10px;
+  background: #fff;
+  color: #171717;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.tools-card:hover {
+  border-color: #c8c8cc;
+}
+
+.tools-card[aria-current="true"] {
+  border-color: #cd9f5b;
+  box-shadow: 0 0 0 2px #f6ead3;
+}
+
+.tools-cover {
+  position: relative;
+  display: grid;
+  place-items: center;
+  height: 124px;
+  background: #efebe5;
+  color: #8a8a90;
+}
+
+.tools-cover img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.tools-count,
+.tools-draft {
+  position: absolute;
+  padding: 2px 7px;
+  border-radius: 999px;
+  font-size: 0.6875rem;
+  font-weight: 600;
+}
+
+.tools-count {
+  bottom: 8px;
+  left: 8px;
+  background: rgba(255, 255, 255, 0.92);
+  color: #3f3f46;
+}
+
+.tools-draft {
+  top: 8px;
+  right: 8px;
+  background: #f6ead3;
+  color: #6e5232;
+}
+
+.tools-card-body {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 10px 12px 12px;
+}
+
+.tools-card-body strong {
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.tools-muted {
+  color: #6b6b70;
+  font-size: 0.78rem;
+}
+
+.tools-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 6px 0 4px;
+}
+
+.tools-tags span {
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: #f1f1f2;
+  color: #3f3f46;
+  font-size: 0.72rem;
+}
+
+.tools-empty {
+  margin: 8px 0 0;
+  color: #6b6b70;
+  font-size: 0.8125rem;
+}
+
+.tools-start {
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  padding: 48px 16px;
+  border: 1px dashed #d4d4d8;
+  border-radius: 10px;
+  color: #6b6b70;
+  text-align: center;
+}
+
+.tools-start p {
+  margin: 0;
+  color: #171717;
+  font-size: 0.875rem;
+}
+
+.tools-start .tools-hint {
+  color: #6b6b70;
+  font-size: 0.78rem;
+}
+
+.tools-drop {
+  position: absolute;
+  inset: 8px;
+  z-index: 3;
+  display: grid;
+  place-items: center;
+  border: 2px dashed #cd9f5b;
+  border-radius: 10px;
+  background: rgba(251, 246, 238, 0.9);
+  color: #5f4a35;
+  font-weight: 600;
+  pointer-events: none;
+}
+
+
+
+
+
+.tool-icon-btn {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: #6b6b70;
+  cursor: pointer;
+}
+
+.tool-icon-btn:hover {
+  background: #f1f1f2;
+  color: #171717;
+}
+
+.tool-draft-note {
+  margin: 0;
+  padding: 8px 10px;
+  border: 1px solid #eadfcd;
+  border-radius: 8px;
+  background: #fbf6ee;
+  color: #6e5232;
+  font-size: 0.78rem;
+}
+
+.tool-label {
+  margin: 0 0 6px;
+  font-size: 0.78rem;
+  font-weight: 600;
+}
+
+
+
+
+.tool-cover {
+  position: absolute;
+  bottom: 4px;
+  left: 4px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: #171717;
+  color: #fff;
+  font-size: 0.65rem;
+  font-weight: 600;
+}
+
+
+
+.tool-photo-add {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  width: 76px;
+  height: 76px;
+  border: 1px dashed #c8c8cc;
+  border-radius: 8px;
+  background: #fafafa;
+  color: #6b6b70;
+  font: inherit;
+  font-size: 0.72rem;
+  cursor: pointer;
+}
+
+.tool-photo-add:hover {
+  border-color: #a1a1aa;
+  color: #171717;
+}
+
+.tool-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.tool-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  font-size: 0.78rem;
+  font-weight: 600;
+}
+
+.tool-field input,
+.tool-field select,
+.tool-field textarea {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  height: 34px;
+  padding: 0 10px;
+  border: 1px solid #d4d4d8;
+  border-radius: 7px;
+  background: #fff;
+  color: #171717;
+  font: inherit;
+  font-size: 0.8125rem;
+  font-weight: 400;
+}
+
+.tool-field textarea {
+  height: auto;
+  padding: 8px 10px;
+  resize: vertical;
+}
+
+.tool-field-error {
+  margin: 0;
+  color: #b42318;
+  font-size: 0.75rem;
+  font-weight: 500;
+}
+
+.tool-role-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.tool-role {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 4px 3px 10px;
+  border: 1px solid #eadfcd;
+  border-radius: 999px;
+  background: #fbf6ee;
+  font-size: 0.78rem;
+}
+
+.tool-role button {
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: #6e5232;
+  cursor: pointer;
+}
+
+.tool-role-add {
+  height: 28px;
+  padding: 0 8px;
+  border: 1px dashed #c8c8cc;
+  border-radius: 999px;
+  background: #fff;
+  color: #3f3f46;
+  font: inherit;
+  font-size: 0.78rem;
+}
+
+.tool-panel-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding-top: 10px;
+  border-top: 1px solid #ececee;
+}
+
+.tool-spacer {
+  flex: 1;
+}
+
+.tool-danger {
+  height: 34px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: #b42318;
+  font: inherit;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.tool-danger:hover {
+  background: #fdecea;
+}
+
+.tool-confirm {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.8125rem;
+}
+
+.tool-confirm .tool-danger {
+  background: #b42318;
+  color: #fff;
+}
+
+.tools-page :is(button, input, select, textarea):focus-visible {
+  outline: 2px solid #cd9f5b;
+  outline-offset: 1px;
+}
+
+/* A narrow page (a phone, or a small window beside the menus): the page scrolls as a whole. */
+@container tools (max-width: 760px) {
+  .tools-page {
+    grid-template-columns: minmax(0, 1fr);
+    height: auto;
+  }
+
+  .tools-main {
+    max-height: none;
+    overflow: visible;
+  }
+
+  .tools-main {
+    padding: 16px;
+  }
+
+}
+
+
+/* ---- On a role's Setup: your own tools used there ---- */
+.role-own-tools-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.role-own-tools-list a {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px;
+  border-radius: 8px;
+  color: #171717;
+  text-decoration: none;
+}
+
+.role-own-tools-list a:hover {
+  background: #f4f4f5;
+}
+
+.role-own-tools-list strong {
+  display: block;
+  font-size: 0.8125rem;
+  font-weight: 600;
+}
+
+.role-own-tools-list small {
+  color: #6b6b70;
+  font-size: 0.75rem;
+}
+
+.role-own-tools-thumb {
+  position: relative;
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  overflow: hidden;
+  border-radius: 7px;
+  background: #efebe5;
+  color: #8a8a90;
+}
+
+.role-own-tools-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.role-own-tools-more {
+  display: inline-block;
+  margin: 4px 6px 0;
+  color: #6b6b70;
+  font-size: 0.78rem;
+  text-decoration: none;
+}
+
+.role-own-tools .role-edit {
+  text-decoration: none;
+}
+
+/* ---- Kits, totals ---- */
+.tools-totals {
+  margin: -6px 0 0;
+  color: #6b6b70;
+  font-size: 0.8125rem;
+}
+
+.tools-kits {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.tools-kit-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.tools-chip.is-kit[aria-pressed="true"] {
+  border-color: #cd9f5b;
+  background: #fbf6ee;
+}
+
+.tools-chip.is-add {
+  border-style: dashed;
+  color: #3f3f46;
+}
+
+.tools-kit-form {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.tools-kit-form input {
+  width: 12rem;
+  height: 32px;
+  box-sizing: border-box;
+  padding: 0 10px;
+  border: 1px solid #a1a1aa;
+  border-radius: 999px;
+  font: inherit;
+  font-size: 0.8125rem;
+}
+
+.tools-kit-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  font-size: 0.8125rem;
+}
+
+.tools-link {
+  padding: 2px 0;
+  border: 0;
+  background: transparent;
+  color: #3f3f46;
+  font: inherit;
+  font-size: 0.8125rem;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+
+.tools-link.is-danger {
+  color: #b42318;
+}
+
+.tool-danger.is-solid {
+  background: #b42318;
+  color: #fff;
+}
+
+.tool-role.is-kit {
+  border-color: #e4e4e7;
+  background: #f4f4f5;
+}
+
+/* ---- Photo framing ---- */
+.tools-cover {
+  overflow: hidden;
+}
+
+
+.tool-frame-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 1300;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  background: rgba(20, 20, 20, 0.35);
+}
+
+.tool-frame {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  width: min(420px, 100%);
+  max-height: calc(100vh - 32px);
+  box-sizing: border-box;
+  overflow: auto;
+  padding: 18px 20px;
+  border-radius: 12px;
+  background: #fff;
+  color: #171717;
+  box-shadow: 0 22px 60px rgba(20, 20, 20, 0.22);
+}
+
+.tool-frame h3 {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 650;
+}
+
+.tool-frame-hint {
+  margin: -4px 0 0;
+  color: #6b6b70;
+  font-size: 0.78rem;
+}
+
+/* The whole photo, to point at what stays in view. */
+.tool-frame-pick {
+  display: grid;
+  place-items: center;
+  padding: 8px;
+  border-radius: 10px;
+  background: #f4f4f5;
+}
+
+.tool-frame-photo {
+  position: relative;
+  display: inline-block;
+  line-height: 0;
+  cursor: crosshair;
+  touch-action: none;
+}
+
+.tool-frame-photo img {
+  display: block;
+  max-width: 100%;
+  max-height: 180px;
+  user-select: none;
+  pointer-events: none;
+}
+
+.tool-frame-photo:focus-visible {
+  outline: 2px solid #cd9f5b;
+  outline-offset: 3px;
+}
+
+/* The same shape as a card's cover, so what you see is what the card shows. */
+.tool-frame-view {
+  position: relative;
+  width: min(210px, 100%);
+  align-self: center;
+  aspect-ratio: 210 / 124;
+  overflow: hidden;
+  border-radius: 10px;
+  background: #efebe5;
+}
+
+.tool-frame-view img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  pointer-events: none;
+  user-select: none;
+}
+
+.tool-frame-dot {
+  position: absolute;
+  width: 14px;
+  height: 14px;
+  margin: -7px 0 0 -7px;
+  border: 2px solid #fff;
+  border-radius: 50%;
+  background: rgba(205, 159, 91, 0.9);
+  box-shadow: 0 0 0 1px rgba(20, 20, 20, 0.35);
+  pointer-events: none;
+}
+
+.tool-frame-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+}
+
+.tool-frame-tools .tool-icon-btn[aria-pressed="true"] {
+  background: #f4f4f5;
+  color: #171717;
+}
+
+.tool-frame-zoom {
+  display: flex;
+  flex: 1 1 140px;
+  align-items: center;
+  gap: 8px;
+  margin-left: 6px;
+  font-size: 0.78rem;
+  font-weight: 600;
+}
+
+.tool-frame-zoom input {
+  flex: 1;
+  accent-color: #cd9f5b;
+}
+
+/* Frames a photo can be turned in: the photo sizes itself by its frame. */
+.tools-cover,
+.role-own-tools-thumb,
+.tool-frame-view {
+  container-type: size;
+}
+
+.tools-cover img.is-turned,
+.role-own-tools-thumb img.is-turned,
+.tool-frame-view img.is-turned {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 100cqh;
+  height: 100cqw;
+  translate: -50% -50%;
+}
+
+/* Changing many tools at once: the bar shown while choosing. */
+.tools-bulk {
+  display: grid;
+  gap: 8px;
+  margin: 0 0 14px;
+  padding: 10px 12px;
+  border: 1px solid #e8d8bd;
+  border-radius: 10px;
+  background: #fbf6ee;
+}
+
+.tools-bulk-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  font-size: 0.8125rem;
+}
+
+.tools-bulk-row strong {
+  font-weight: 600;
+}
+
+.tools-bulk select,
+.tools-bulk input {
+  height: 32px;
+  padding: 0 8px;
+  border: 1px solid #d4d4d8;
+  border-radius: 8px;
+  background: #fff;
+  color: #171717;
+  font: inherit;
+  font-size: 0.8125rem;
+}
+
+.tools-bulk input {
+  width: 150px;
+}
+
+.tools-bulk .tools-btn {
+  height: 32px;
+}
+
+.tools-bulk-tags {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.tools-btn.is-danger {
+  border-color: #f0c4bf;
+  color: #b42318;
+}
+
+.tools-bulk-confirm .tools-btn.is-danger {
+  border-color: #b42318;
+  background: #b42318;
+  color: #fff;
+}
+
+.tools-bulk-status:empty {
+  display: none;
+}
+
+.tools-bulk-status {
+  margin: 0;
+  color: #3f3f46;
+  font-size: 0.8125rem;
+}
+
+.tools-card.is-picked {
+  border-color: #cd9f5b;
+  box-shadow: 0 0 0 2px #f6ead3;
+}
+
+/* The pick box, in the cover's top-left corner while choosing. */
+.tools-pick {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border: 1.5px solid #a1a1aa;
+  border-radius: 5px;
+  background: #fff;
+  color: #fff;
+}
+
+.tools-card.is-picked .tools-pick {
+  border-color: #b07f3a;
+  background: #b07f3a;
+}
+
+/* Search matches, marked on the cards. */
+.tools-card mark {
+  border-radius: 3px;
+  background: #f6dfb5;
+  color: inherit;
+}
+
+.tools-tags span.is-own {
+  background: #f6f1e8;
+  color: #6e5232;
+}
+
+/* The `/` hint at the end of the search box. */
+.tools-search-key {
+  flex: none;
+  min-width: 18px;
+  padding: 0 5px;
+  border: 1px solid #d4d4d8;
+  border-radius: 4px;
+  color: #8a8a90;
+  font: inherit;
+  font-size: 0.7rem;
+  line-height: 16px;
+  text-align: center;
+}
+
+.tools-search:focus-within .tools-search-key {
+  display: none;
+}
+
+/*
+ * Quick change on a card: whose it is and its condition. The menus sit outside
+ * the card's open button (a control can't live inside a button) and are laid
+ * over the card's foot, which leaves room for them.
+ */
+.tools-grid > li {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+}
+
+.tools-grid > li:has(.tools-card-quick) .tools-card {
+  padding-bottom: 40px;
+}
+
+.tools-card-quick {
+  position: absolute;
+  right: 12px;
+  bottom: 10px;
+  left: 12px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.tools-card-quick select {
+  height: 24px;
+  padding: 0 6px;
+  border: 1px solid #e4e4e7;
+  border-radius: 999px;
+  background: #fff;
+  color: #3f3f46;
+  font: inherit;
+  font-size: 0.72rem;
+  cursor: pointer;
+}
+
+.tools-card-quick select:hover {
+  border-color: #c8c8cc;
+}
+
+.tools-card-quick .tool-field-error {
+  flex-basis: 100%;
+  margin: 0;
+  font-size: 0.72rem;
+}
+
+/* ---- The tool popout: photos large on one side, details on the other ---- */
+dialog.tool-gallery::backdrop {
+  background: rgba(12, 12, 12, 0.62);
+}
+
+.tool-gallery-sides {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  align-items: stretch;
+}
+
+.tool-gallery-sides.is-large {
+  grid-template-columns: minmax(0, 3fr) minmax(18rem, 2fr);
+}
+
+/* Side by side, the details scroll inside their half: the row is as tall as the photo side. */
+.tool-gallery-info-cell {
+  position: relative;
+  min-width: 0;
+}
+
+.tool-gallery-info-cell > .tool-gallery-info {
+  position: absolute;
+  inset: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+/* A narrow window: the sides stack and the whole card scrolls. */
+@media (max-width: 40rem) {
+  .tool-gallery-sides,
+  .tool-gallery-sides.is-large {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .tool-gallery-info-cell > .tool-gallery-info {
+    position: static;
+    overflow: visible;
+  }
+}
+
+/* The photo side: set apart from the details by a muted ground, edge to edge. */
+.tool-gallery-photos {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+  padding: 16px;
+  background: var(--color-background-muted, #f4f4f5);
+}
+
+.tool-gallery-hero {
+  position: relative;
+}
+
+.tool-gallery-hero img,
+.tool-gallery-empty {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+  border-radius: 12px;
+  background: #e8e6e1;
+  color: #8a8a90;
+  object-fit: contain;
+}
+
+.tool-gallery-hero-tools {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  display: flex;
+  gap: 6px;
+}
+
+.tool-gallery-hero-move {
+  position: absolute;
+  right: 8px;
+  bottom: 8px;
+  display: flex;
+  gap: 6px;
+}
+
+.tool-gallery-hero .tool-cover {
+  bottom: 10px;
+  left: 10px;
+}
+
+/* The other photos scroll out from under the divider; Add photos stays put at the right. */
+.tool-gallery-strip-row {
+  display: flex;
+  align-items: stretch;
+  justify-content: flex-end;
+  gap: 12px;
+}
+
+.tool-gallery-strip {
+  flex: 1;
+  display: flex;
+  gap: 8px;
+  min-width: 0;
+  overflow-x: auto;
+  padding-bottom: 2px;
+  scroll-snap-type: x proximity;
+  scrollbar-width: thin;
+}
+
+.tool-gallery-thumb {
+  flex: none;
+  width: 4.5rem;
+  height: 4.5rem;
+  scroll-snap-align: start;
+}
+
+.tool-gallery-thumb[draggable="true"] {
+  cursor: grab;
+}
+
+.tool-gallery-thumb img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.tool-gallery-divider {
+  flex: none;
+  width: 1px;
+  background: #d4d4d8;
+}
+
+.tool-gallery-strip-row .tool-photo-add {
+  flex: none;
+  width: 4.5rem;
+  height: 4.5rem;
+}
+
+.tool-gallery-info {
+  min-width: 0;
+  padding: 12px 16px 16px;
+}
+
+.tool-gallery-title {
+  overflow-wrap: anywhere;
+}
+
+.tool-gallery-title:focus:not(:focus-visible) {
+  outline: none;
+}
+
+.tool-gallery-form {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.tool-gallery-form-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding-top: 10px;
+  border-top: 1px solid #ececee;
+}
+
+.tool-gallery-pages {
+  padding: 8px;
+}
+
+/* More details: the fields most people skip, a click away. */
+.tool-more {
+  display: inline-flex;
+  align-self: flex-start;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 0;
+  border: 0;
+  background: transparent;
+  color: #3f3f46;
+  font: inherit;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.tool-more:hover {
+  color: #171717;
+}
+
+.tool-more-fields {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+/* Closing with unsaved edits: Save, Discard, or Keep editing. */
+.tool-leave {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px 14px;
+  border: 1px solid #e8d8bd;
+  border-radius: 10px;
+  background: #fbf6ee;
+  font-size: 0.8125rem;
+}
+
+.tool-leave p {
+  margin: 0;
+}
+
+.tool-leave-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}

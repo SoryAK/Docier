@@ -66,7 +66,7 @@ const directTables = [
   "integration_connections",
 ] as const;
 
-const restoreOrder = [
+export const restoreOrder = [
   "profiles",
   "residences",
   "life_anchors",

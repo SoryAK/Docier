@@ -11,8 +11,11 @@ are welcome.
    Standards: it follows this repo. Spec: it does what the issue asks.
    Write both on the pull request. Pushing the branch is allowed; that push
    is what opens the pull request.
-4. The merge gate is [docs/ci.md](docs/ci.md). The `test` check must pass.
+4. Walk the [audit rules](docs/audit.md) for what the change touches: empty,
+   one, lots, loading and error states, privacy, backup, and memory. The pull
+   request template lists them.
+5. The merge gate is [docs/ci.md](docs/ci.md). The `test` check must pass.
    It does not replace the review.
-5. Follow the [Code of Conduct](CODE_OF_CONDUCT.md).
+6. Follow the [Code of Conduct](CODE_OF_CONDUCT.md).
 
 Report vulnerabilities privately — see [SECURITY.md](SECURITY.md).

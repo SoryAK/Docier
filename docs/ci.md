@@ -28,7 +28,12 @@ the pull request is ready to merge:
 - **Standards.** The diff follows the repo's documented standards.
 - **Spec.** The diff does what the linked issue asks.
 
-Write both on the pull request. `test` still has to pass. It does not stand in
+- **Audit.** The [audit rules](audit.md) the change touches: states, privacy,
+  backup, memory. Two of them are tests in the gate:
+  `server/portability-coverage.test.ts` (every record is backed up or says
+  why not) and `core/web-cleanup.test.ts` (what a screen opens, it closes).
+
+Write all three on the pull request. `test` still has to pass. It does not stand in
 for that review.
 
 ## Releases

@@ -10,7 +10,7 @@ body:
       value: |
         A UI change includes at least three detailed mocks. Review picks one variant before implementation.
 
-        Each mock shows the screen: structure, copy, and the states that differ from the other variants. Attach an image, or write a layout specific enough to compare.
+        Each mock shows the screen: structure, copy, and the states that differ from the other variants. Show at least the empty and one-record states as well as the full one ([audit rules](https://github.com/SoryAK/Docier/blob/main/docs/audit.md)). Attach an image, or write a layout specific enough to compare.
   - type: input
     id: focus
     attributes:
@@ -63,4 +63,6 @@ body:
         - label: This request is scoped to a single screen or workflow.
           required: true
         - label: Each variant is a detailed mock, and there are at least three.
+          required: true
+        - label: The mocks show the empty and one-record states, not only the full one.
           required: true

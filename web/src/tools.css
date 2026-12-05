@@ -278,6 +278,16 @@
   font-size: 0.8125rem;
 }
 
+div.tools-empty {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+div.tools-empty p {
+  margin: 0;
+}
+
 .tools-start {
   display: grid;
   justify-items: center;
@@ -576,6 +586,14 @@
 .role-own-tools-list small {
   color: #6b6b70;
   font-size: 0.75rem;
+}
+
+.role-own-tools-public {
+  display: block;
+  color: #166534;
+  font-size: 0.75rem;
+  font-style: normal;
+  font-weight: 500;
 }
 
 .role-own-tools-thumb {

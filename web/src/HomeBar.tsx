@@ -1,4 +1,6 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
+import { publishCareerPage } from "./publish-page";
+import { photosLeftOutNote } from "@core/career-page";
 import { Divider } from "@astryxdesign/core/Divider";
 import { Popover } from "@astryxdesign/core/Popover";
 import { TextInput } from "@astryxdesign/core/TextInput";
@@ -39,10 +41,13 @@ export function HomeBar({
   notice = "",
   onNotice,
   revision = 0,
+  hasCareer = true,
 }: {
   name: string;
   headline: string;
   photoSrc: string | null;
+  /** With no jobs or schools there's nothing to show, so Publish doesn't lead. */
+  hasCareer?: boolean;
   menuExpanded: boolean;
   menuLabel?: string;
   onMenu: () => void;
@@ -100,7 +105,7 @@ export function HomeBar({
     !heldPrivate &&
     (relayState === "unpublished" || relayState === "changed" || relayState === "current");
   const publishLead =
-    relayState === "unpublished" || (relayState === "changed" && (relay?.changes.length ?? 0) > 0);
+    hasCareer && (relayState === "unpublished" || (relayState === "changed" && (relay?.changes.length ?? 0) > 0));
   const publishPlan = describePublish(relay);
   const planId = useId();
   const menuId = useId();
@@ -248,6 +253,12 @@ export function HomeBar({
     if (code === "private-not-publishable") {
       return "A private Work Map cannot be published.";
     }
+    if (code === "photos-too-large" || code === "too-large") {
+      return "Too many photos to publish at once. Make some role photos private, or take some tools off your career page.";
+    }
+    if (code === "photos-invalid") {
+      return "The photos couldn't be prepared. Try publishing again.";
+    }
     return code ?? "The Work Map could not be published.";
   }
 
@@ -257,10 +268,16 @@ export function HomeBar({
     setPublishNote("");
     setMenu(null);
     try {
-      const response = await fetch("/api/work-map/publish", { method: "POST" });
+      const response = await publishCareerPage();
       if (response.ok) {
+        const published = (await response.json().catch(() => ({}))) as { photosLeftOut?: string[] };
         setPublishNote(
-          "Published this Work Map snapshot to the public link. Private edits stay local until you publish an update.",
+          [
+            "Published this Work Map snapshot to the public link. Private edits stay local until you publish an update.",
+            photosLeftOutNote(published.photosLeftOut ?? []),
+          ]
+            .filter(Boolean)
+            .join(" "),
         );
         announceRelayChange();
         return;

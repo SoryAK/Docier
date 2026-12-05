@@ -7,6 +7,12 @@ export function announceRelayChange() {
   window.dispatchEvent(new Event(RELAY_CHANGED));
 }
 
+/** Calls `listener` whenever the page's settings or profile change; returns the way to stop. */
+export function onRelayChange(listener: () => void): () => void {
+  window.addEventListener(RELAY_CHANGED, listener);
+  return () => window.removeEventListener(RELAY_CHANGED, listener);
+}
+
 export function useRelayStatus(revision: number): RelayStatus | null {
   const [status, setStatus] = useState<RelayStatus | null>(null);
   const [pulse, setPulse] = useState(0);

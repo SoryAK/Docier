@@ -1,3 +1,5 @@
+import { careerPageTools, publishesProfilePhoto, type CareerPageTool } from "./career-page";
+import type { PersonalTool } from "./personal-tools";
 import { uniformLine, type EquipmentItem, type UniformItem } from "./role-gear";
 import { EMPTY_COMMUTE, EMPTY_LEAVING, EMPTY_RATINGS, type RoleCommute, type RoleLeaving, type RoleRatings } from "./role-reflection";
 import type { RoleEdit } from "./role-edits";
@@ -422,6 +424,7 @@ export type WorkMapPublishSection =
   | "media"
   | "evidence"
   | "skills"
+  | "tools"
   | "contact";
 
 export type WorkMapPublicationSettings = {
@@ -433,6 +436,8 @@ export type WorkMapPublicationSettings = {
   hideCurrentEmployer: boolean;
   showExactLocations: boolean;
   expiresAt: string | null;
+  /** Saved since Tools became a section, so leaving it out was the owner's choice. */
+  toolsOffered?: boolean;
 };
 
 export function publicationAllowsSnapshot(
@@ -598,6 +603,8 @@ export type WorkMapSnapshot = {
     state: string;
     bio: string;
     links: { linkedin: string; github: string; portfolio: string };
+    /** The owner's photo: a local address until published, then image data, or "". Older pages have none. */
+    photoUrl?: string;
   };
   roles: Array<{
     id: string;
@@ -605,6 +612,10 @@ export type WorkMapSnapshot = {
     title: string;
     organization: string;
     span: string;
+    /** Month dates (YYYY-MM, or ""), so a lone date says whether it's a start or an end. Older pages have none. */
+    startDate?: string;
+    endDate?: string;
+    isCurrent?: boolean;
     place: string;
     description: string;
     achievements: string[];
@@ -634,6 +645,8 @@ export type WorkMapSnapshot = {
     };
   }>;
   skills: string[];
+  /** The tools chosen for the page. Missing on pages published before tools could be. */
+  tools?: CareerPageTool[];
   sections: WorkMapPublishSection[];
   expiresAt: string | null;
   sourceFingerprint: string;
@@ -775,9 +788,12 @@ export function buildWorkMapSnapshot(input: {
     linkedinUrl: string;
     githubUrl: string;
     portfolioUrl: string;
+    /** The owner's own photo, when they've added one. */
+    avatarUrl?: string | null;
   };
   roles: WorkMapRole[];
   skills: string[];
+  tools?: PersonalTool[];
   settings: WorkMapPublicationSettings;
   sourceFingerprint: string;
   createdAt: string;
@@ -801,6 +817,9 @@ export function buildWorkMapSnapshot(input: {
               ? "Verified organization"
               : role.organization,
         span: formatSpan(role.startDate, role.endDate, role.isCurrent),
+        startDate: role.startDate.slice(0, 7),
+        endDate: role.isCurrent ? "" : role.endDate.slice(0, 7),
+        isCurrent: role.isCurrent,
         place: anonymous ? "" : publicRolePlace(role),
         description: anonymous ? "" : role.description,
         achievements: anonymous ? [] : role.achievements,
@@ -855,6 +874,8 @@ export function buildWorkMapSnapshot(input: {
       city: settings.showExactLocations ? input.profile.city : "",
       state: input.profile.state,
       bio: anonymous ? "" : input.profile.bio,
+      // A face says who it is, so a page that hides the owner never shows one.
+      photoUrl: publishesProfilePhoto(settings, input.profile.avatarUrl) ? input.profile.avatarUrl ?? "" : "",
       links: restricted
         ? { linkedin: "", github: "", portfolio: "" }
         : {
@@ -865,6 +886,7 @@ export function buildWorkMapSnapshot(input: {
     },
     roles,
     skills: sections.has("skills") ? input.skills : [],
+    tools: sections.has("tools") ? careerPageTools(input.tools ?? [], roles) : [],
     sections: [...new Set(settings.sections)],
     expiresAt: settings.expiresAt,
     sourceFingerprint: input.sourceFingerprint,
@@ -1325,7 +1347,7 @@ export function workSitePublicationNote(input: {
   isPublic: boolean;
   exactLocations: boolean;
 }): string {
-  if (!input.isPublic) return "Only on this preview";
+  if (!input.isPublic) return "Your page shows the city, not the pin";
   if (!input.exactLocations) return "Included. A publication uses a coarser pin.";
   return "Included";
 }
@@ -1339,7 +1361,7 @@ export function previewRoleMark(
   ) {
     return "Included";
   }
-  return "Only on this preview";
+  return "Your page shows the city, not the pin";
 }
 
 export function recruiterWorkMapSnapshot<
@@ -1396,8 +1418,12 @@ function roundCoordinate(value: number): number {
   return Math.round(value * 10) / 10;
 }
 
+/** "2020-01 — 2022-03"; a lone date keeps its dash ("— 2017-01" ended, "2017-01 —" started). */
 function formatSpan(startDate: string, endDate: string, current: boolean) {
-  return [startDate.slice(0, 7), current ? "Present" : endDate.slice(0, 7)]
-    .filter(Boolean)
-    .join(" — ");
+  const start = startDate.slice(0, 7);
+  const end = current ? "Present" : endDate.slice(0, 7);
+  if (!start && !end) return "";
+  if (!start) return `— ${end}`;
+  if (!end) return `${start} —`;
+  return `${start} — ${end}`;
 }

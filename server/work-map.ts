@@ -1,6 +1,7 @@
 import { moveColleaguesToNetwork, readRolePeople } from "./role-people";
 import { forgetRoleDocumentLinks, readRoleDocuments } from "./role-documents";
-import { forgetToolRoleLinks } from "./personal-tools";
+import { forgetToolRoleLinks, listTools } from "./personal-tools";
+import { careerPageTools, publishesProfilePhoto } from "../core/career-page";
 import { prepareRoleLinks, type RoleLinkKind } from "../core/role-links";
 import { prepareRoleGlance } from "../core/role-glance";
 import {
@@ -1247,7 +1248,13 @@ export function readWorkMapSettings(
       "SELECT settings_json FROM work_map_publication_settings WHERE occupant_id = ?",
     )
     .get(occupantId) as { settings_json: string } | undefined;
-  if (row) return JSON.parse(row.settings_json) as WorkMapPublicationSettings;
+  if (row) {
+    const saved = JSON.parse(row.settings_json) as WorkMapPublicationSettings;
+    // Saved before Tools was a section: the owner never chose to leave it out.
+    // Each tool still has its own switch, so only the ones they picked show.
+    if (!saved.toolsOffered && !saved.sections.includes("tools")) return { ...saved, sections: [...saved.sections, "tools"] };
+    return saved;
+  }
   const profile = readProfile(db, occupantId);
   return {
     slug: normalizeSlug(profile.fullName) || "career-map",
@@ -1262,6 +1269,7 @@ export function readWorkMapSettings(
       "media",
       "evidence",
       "skills",
+      "tools",
       "contact",
     ],
     hideCurrentEmployer: false,
@@ -1284,6 +1292,7 @@ export async function saveWorkMapSettings(
     "media",
     "evidence",
     "skills",
+    "tools",
     "contact",
   ]);
   const settings: WorkMapPublicationSettings = {
@@ -1318,6 +1327,7 @@ export async function saveWorkMapSettings(
         : current.showExactLocations,
     expiresAt:
       "expiresAt" in input ? text(input.expiresAt) || null : current.expiresAt,
+    toolsOffered: true,
   };
   if (!settings.slug) throw new WorkMapStoreError("slug-required");
   const storedUpdatedAt = readWorkMapSettingsUpdatedAt(db, occupantId);
@@ -1395,14 +1405,26 @@ export function composeWorkMapSnapshot(
 ): WorkMapSnapshot {
   const source = readWorkMap(db, occupantId);
   const profile = readProfile(db, occupantId);
+  const tools = listTools(db, occupantId);
   const createdAt = new Date().toISOString();
+  // Tools count only when some are shown, so pages from before tools aren't marked changed.
+  const shownTools = source.settings.sections.includes("tools") ? careerPageTools(tools, source.roles) : [];
   const sourceFingerprint = createHash("sha256")
     .update(
       JSON.stringify({
+        // Goes up when the published page's shape changes, so every page published
+        // before is marked changed once. 2: each role carries its own dates.
+        pageFormat: 2,
         profile,
         roles: source.roles,
         skills: source.skills,
-        settings: source.settings,
+        // Likewise the Tools section itself, so it joining the defaults doesn't mark a page changed.
+        settings: shownTools.length
+          ? source.settings
+          : { ...source.settings, sections: source.settings.sections.filter((section) => section !== "tools") },
+        ...(shownTools.length ? { tools: shownTools } : {}),
+        // Counted only when shown, so a page published before it carried the photo is marked changed.
+        ...(publishesProfilePhoto(source.settings, profile.avatarUrl) ? { profilePhoto: true } : {}),
       }),
     )
     .digest("hex");
@@ -1412,6 +1434,7 @@ export function composeWorkMapSnapshot(
     profile,
     roles: source.roles,
     skills: source.skills,
+    tools,
     settings: source.settings,
     sourceFingerprint,
     createdAt,

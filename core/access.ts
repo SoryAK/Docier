@@ -14,6 +14,7 @@ export const ACCESS_SECTION_LABEL: Record<WorkMapPublishSection, string> = {
   media: "Media",
   evidence: "Evidence",
   skills: "Skills",
+  tools: "Tools",
   contact: "Contact",
 };
 
@@ -114,6 +115,7 @@ export function limitProjection<T extends WorkMapSnapshot | Omit<WorkMapSnapshot
           bio: "",
           city: "",
           links: { linkedin: "", github: "", portfolio: "" },
+          ...("photoUrl" in projection.profile ? { photoUrl: "" } : {}),
         },
     roles: open.has("history")
       ? projection.roles.map((role) => ({
@@ -126,6 +128,12 @@ export function limitProjection<T extends WorkMapSnapshot | Omit<WorkMapSnapshot
         }))
       : [],
     skills: open.has("skills") ? projection.skills : [],
+    // Without career history, a tool doesn't say which jobs it was used at.
+    tools: !open.has("tools")
+      ? []
+      : open.has("history")
+        ? (projection.tools ?? [])
+        : (projection.tools ?? []).map((tool) => ({ ...tool, roleIds: [], facts: tool.facts.filter((fact) => fact.label !== "Used at") })),
   };
 }
 

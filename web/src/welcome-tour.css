@@ -790,3 +790,25 @@
     animation: none;
   }
 }
+
+/* With nothing to open (an empty career), a tile is a step to read, not a
+   button: no card, no glow, so nobody tries to click it. */
+.welcome-card-tile:not(:has(> .welcome-card-tile-button)) {
+  border-color: transparent;
+  background: none;
+  animation: none;
+}
+
+/* A card fitted to a menu item is narrow: words stay whole, and the moves
+   drop under Skip tour rather than squeezing. */
+.tour-card-actions {
+  flex-wrap: wrap;
+}
+
+.tour-card-actions button {
+  white-space: nowrap;
+}
+
+.tour-card-move {
+  margin-left: auto;
+}

@@ -53,7 +53,7 @@ export function useRealApp() {
   };
 }
 
-/** What the test page doesn't have: scrolling an element into view, and media queries. */
+/** What the test page doesn't have: scrolling an element into view, media queries, and size watching. */
 export function stubBrowser() {
   Element.prototype.scrollIntoView ??= function scrollIntoView() {};
   Element.prototype.scrollTo ??= function scrollTo() {};
@@ -67,6 +67,11 @@ export function stubBrowser() {
     removeListener() {},
     dispatchEvent: () => false,
   })) as typeof window.matchMedia;
+  globalThis.ResizeObserver ??= class {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  } as unknown as typeof ResizeObserver;
   let next = 0;
   URL.createObjectURL = () => `blob:docier-test/${(next += 1)}`;
   URL.revokeObjectURL = () => {};

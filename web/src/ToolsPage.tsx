@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type DragEvent } from "react";
-import { Check, Download, ImagePlus, ListChecks, Plus, Search, Wrench } from "lucide-react";
+import { Check, Download, ImagePlus, ListChecks, Plus, Search, Share2, Wrench } from "lucide-react";
 import { EQUIPMENT_CATEGORIES, EQUIPMENT_CATEGORY_LABEL, type EquipmentCategory } from "@core/role-gear";
 import {
   TOOL_CONDITIONS,
@@ -20,6 +20,7 @@ import { ToolBulkBar, type BulkResult } from "./ToolBulkBar";
 import { ToolKits } from "./ToolKits";
 import { FramedPhoto } from "./ToolPhotoFrame";
 import { ToolGallery, type ToolRoleChoice } from "./ToolGallery";
+import { ToolShareDialog } from "./ToolShareDialog";
 import "./tools.css";
 
 /** The tool open in the panel lives in the address, `#/tools/<id>` (or `#/tools/new`). */
@@ -31,6 +32,12 @@ function readOpenTool(): string | null {
   } catch {
     return null;
   }
+}
+
+/** The job whose tools to show, from `#/tools?job=<id>` (a job's page links here). */
+function readJob(): string | null {
+  const query = window.location.hash.split("?")[1];
+  return query ? new URLSearchParams(query).get("job") || null : null;
 }
 
 /** Shows another tool in the open popout without a new history step, so Back returns to the grid. */
@@ -66,7 +73,7 @@ function totalsLine(tools: PersonalTool[]): string {
     `${totals.count} ${totals.count === 1 ? "tool" : "tools"}`,
     totals.paid === null ? "" : `${money(totals.paid)} paid`,
     totals.worth === null ? "" : `worth ${money(totals.worth)} now`,
-    `${totals.withPhotos} with photos`,
+    totals.withPhotos > 0 ? `${totals.withPhotos} with photos` : "",
   ]
     .filter(Boolean)
     .join(" · ");
@@ -101,7 +108,12 @@ export function ToolsPage() {
   const [tools, setTools] = useState<PersonalTool[] | null>(null);
   const [roles, setRoles] = useState<ToolRoleChoice[]>([]);
   const [kits, setKits] = useState<ToolKit[]>([]);
+  // Job and kit names load beside the tools; Share waits for them rather than leaving them off unsaid.
+  const [rolesLoad, setRolesLoad] = useState<"loading" | "ready" | "failed">("loading");
+  const [kitsLoad, setKitsLoad] = useState<"loading" | "ready" | "failed">("loading");
   const [kit, setKit] = useState<string | null>(null);
+  // Only one job's tools, while opened from that job. Opening a tool keeps it.
+  const [job, setJob] = useState<string | null>(readJob);
   const [failed, setFailed] = useState(false);
   const [open, setOpen] = useState<string | null>(readOpenTool);
   const [query, setQuery] = useState("");
@@ -113,6 +125,8 @@ export function ToolsPage() {
   // Choosing: a click picks a card instead of opening it, for changing many at once.
   const [choosing, setChoosing] = useState(false);
   const [picked, setPicked] = useState<string[]>([]);
+  // The Share dialog: a page about the tools shown (or picked) to send someone.
+  const [sharing, setSharing] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
   const searchRef = useRef<HTMLInputElement>(null);
   // With no kits yet, "+ New kit" sits with the page's buttons and asks the kits row to open its name field.
@@ -136,7 +150,11 @@ export function ToolsPage() {
   }, [open]);
 
   useEffect(() => {
-    const onRoute = () => setOpen(readOpenTool());
+    const onRoute = () => {
+      setOpen(readOpenTool());
+      const next = readJob();
+      if (next) setJob(next);
+    };
     window.addEventListener("hashchange", onRoute);
     return () => window.removeEventListener("hashchange", onRoute);
   }, []);
@@ -152,21 +170,39 @@ export function ToolsPage() {
       .catch(() => setFailed(true));
     void fetch("/api/work-map")
       .then(async (response) => {
-        if (!response.ok) return;
+        if (!response.ok) throw new Error("roles");
         const body = (await response.json()) as { roles?: Array<{ id: string; kind: string; organization: string; title: string }> };
         setRoles(
           (body.roles ?? [])
             .filter((role) => role.kind !== "school")
             .map((role) => ({ id: role.id, name: role.organization || role.title || "Untitled role" })),
         );
+        setRolesLoad("ready");
       })
-      .catch(() => setRoles([]));
+      .catch(() => {
+        setRoles([]);
+        setRolesLoad("failed");
+      });
     void fetch("/api/tools/kits")
       .then(async (response) => {
-        if (response.ok) setKits(((await response.json()) as { kits: ToolKit[] }).kits);
+        if (!response.ok) throw new Error("kits");
+        setKits(((await response.json()) as { kits: ToolKit[] }).kits);
+        setKitsLoad("ready");
       })
-      .catch(() => setKits([]));
+      .catch(() => {
+        setKits([]);
+        setKitsLoad("failed");
+      });
   }, []);
+
+  function showAllTools() {
+    setQuery("");
+    setCategory("all");
+    setKit(null);
+    setDraftsOnly(false);
+    setJob(null);
+    if (readJob()) window.location.replace("#/tools");
+  }
 
   function stopChoosing() {
     setChoosing(false);
@@ -238,8 +274,17 @@ export function ToolsPage() {
 
   const all = tools ?? [];
   const visible = useMemo(
-    () => filterTools(all, { query, category, draftsOnly }).filter((tool) => kit === null || tool.kitIds.includes(kit)),
-    [all, query, category, draftsOnly, kit],
+    () =>
+      filterTools(all, { query, category, draftsOnly }).filter(
+        (tool) => (kit === null || tool.kitIds.includes(kit)) && (job === null || tool.roleIds.includes(job)),
+      ),
+    [all, query, category, draftsOnly, kit, job],
+  );
+  // What Share sends: the picked tools while picking (none picked, nothing), else the tools shown.
+  const shareSet = useMemo(
+    () => (choosing ? all.filter((tool) => picked.includes(tool.id)) : visible),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [choosing, picked, visible, tools],
   );
   const roleName = (id: string) => roles.find((role) => role.id === id)?.name;
   const drafts = all.filter((tool) => tool.draft).length;
@@ -330,6 +375,19 @@ export function ToolsPage() {
     void addFromPhotos(event.dataTransfer.files);
   }
 
+  const addButtons = (
+    <>
+      <button type="button" className="tools-btn" disabled={busy} onClick={() => fileRef.current?.click()}>
+        <ImagePlus size={16} aria-hidden="true" />
+        {busy ? "Adding…" : "Add from photos"}
+      </button>
+      <button type="button" className="tools-btn is-primary" title="Add a tool (N)" onClick={addTool}>
+        <Plus size={16} aria-hidden="true" />
+        Add a tool
+      </button>
+    </>
+  );
+
   return (
     <section
       className={["tools-page", dragging ? "is-dragging" : ""].filter(Boolean).join(" ")}
@@ -350,7 +408,7 @@ export function ToolsPage() {
         <header className="tools-head">
           <div>
             <h1>My Tools</h1>
-            <p>Your own tools and equipment, with photos and the jobs you used them on. Only you see these.</p>
+            <p>Your own tools and equipment, with photos and the jobs you used them on. Private unless you put one on your career page.</p>
           </div>
           <input
             ref={fileRef}
@@ -360,7 +418,8 @@ export function ToolsPage() {
             hidden
             onChange={(event) => void addFromPhotos(event.target.files)}
           />
-          {all.length > 0 ? (
+          {/* Picking, kits and a CSV are for several tools; one tool opens and shares on its own. */}
+          {all.length > 1 ? (
             <button
               type="button"
               className="tools-btn"
@@ -378,30 +437,34 @@ export function ToolsPage() {
               Select
             </button>
           ) : null}
-          {all.length > 0 && kits.length === 0 ? (
+          {all.length > 1 && kits.length === 0 ? (
             <button ref={newKitRef} type="button" className="tools-btn" onClick={() => setNewKitRequest((count) => count + 1)}>
               + New kit
             </button>
           ) : null}
           {all.length > 0 ? (
+            <button
+              type="button"
+              className="tools-btn"
+              disabled={shareSet.length === 0}
+              title={choosing && picked.length === 0 ? "Pick tools to share them" : undefined}
+              onClick={() => setSharing(true)}
+            >
+              <Share2 size={16} aria-hidden="true" />
+              Share
+            </button>
+          ) : null}
+          {all.length > 1 ? (
             <button type="button" className="tools-btn" disabled={visible.length === 0} onClick={exportCsv}>
               <Download size={16} aria-hidden="true" />
               Export CSV
             </button>
           ) : null}
-          <button type="button" className="tools-btn" disabled={busy} onClick={() => fileRef.current?.click()}>
-            <ImagePlus size={16} aria-hidden="true" />
-            {busy ? "Adding…" : "Add from photos"}
-          </button>
-          <button
-            type="button"
-            className="tools-btn is-primary"
-            title="Add a tool (N)"
-            onClick={addTool}
-          >
-            <Plus size={16} aria-hidden="true" />
-            Add a tool
-          </button>
+          {/* While there are no tools, these sit with the empty message instead. */}
+          {/* Kept in place (only hidden) so a click made while the list loads isn't lost. */}
+          <span className="tools-head-add" hidden={tools !== null && !failed && all.length === 0}>
+            {addButtons}
+          </span>
         </header>
 
         {note ? (
@@ -439,6 +502,9 @@ export function ToolsPage() {
 
         {all.length > 0 ? (
           <div className="tools-filters">
+            {/* Search and the category chips start at two tools; a job or drafts filter keeps its chip. */}
+            {all.length > 1 ? (
+            <>
             <label className="tools-search">
               <Search size={15} aria-hidden="true" />
               <span className="sr-only">Search tools</span>
@@ -465,6 +531,22 @@ export function ToolsPage() {
                 <span>{key === "all" ? all.length : all.filter((tool) => tool.category === key).length}</span>
               </button>
             ))}
+            </>
+            ) : null}
+            {job ? (
+              <button
+                type="button"
+                className="tools-chip is-job"
+                aria-pressed="true"
+                title="Show all your tools"
+                onClick={() => {
+                  setJob(null);
+                  if (readJob()) window.location.replace("#/tools");
+                }}
+              >
+                Used at {roleName(job) ?? "this job"} <span aria-hidden="true">×</span>
+              </button>
+            ) : null}
             {/* While the filter is on it keeps its button, even with no drafts left, so it can be turned off. */}
             {drafts > 0 || draftsOnly ? (
               <button type="button" className="tools-chip is-drafts" aria-pressed={draftsOnly} onClick={() => setDraftsOnly((on) => !on)}>
@@ -493,10 +575,17 @@ export function ToolsPage() {
           <div className="tools-start">
             <Wrench size={28} aria-hidden="true" />
             <p>Add your first tool, or add several from photos.</p>
+            <div className="tools-start-actions">{addButtons}</div>
             <p className="tools-hint">You can also drop photos anywhere on this page.</p>
           </div>
         ) : visible.length === 0 ? (
-          <p className="tools-empty">No tools match. Clear the search or pick All.</p>
+          <div className="tools-empty">
+            <p>No tools match these filters.</p>
+            {/* Search, category, kit, job and drafts all narrow the list, so one button clears them all. */}
+            <button type="button" className="tools-btn" onClick={showAllTools}>
+              Show all tools
+            </button>
+          </div>
         ) : (
           <ul className="tools-grid">
             {visible.map((tool) => {
@@ -615,6 +704,15 @@ export function ToolsPage() {
           onClose={() => openTool(null)}
           onOpen={showTool}
           nextDraft={nextDraft}
+        />
+      ) : null}
+      {sharing ? (
+        <ToolShareDialog
+          tools={shareSet}
+          roles={roles}
+          kits={kits}
+          names={rolesLoad === "failed" || kitsLoad === "failed" ? "failed" : rolesLoad === "ready" && kitsLoad === "ready" ? "ready" : "loading"}
+          onClose={() => setSharing(false)}
         />
       ) : null}
       {dragging ? <div className="tools-drop" aria-hidden="true">Drop photos to add them as drafts</div> : null}

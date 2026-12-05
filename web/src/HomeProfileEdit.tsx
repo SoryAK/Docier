@@ -175,7 +175,7 @@ export function HomeProfileEdit({
           name="headline"
           value={headline}
           onChange={(e) => setHeadline(e.target.value)}
-          placeholder="e.g. Senior Software Engineer"
+          placeholder="e.g. Registered Nurse, Electrician, Product Designer"
           autoComplete="off"
         />
       </label>

@@ -1,4 +1,4 @@
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useEffect, useState } from "react";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -33,7 +33,8 @@ describe("a role's settings", () => {
     await fetch(`/api/work-map/roles/${roleId}/details`, { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ summary: "Old" }) });
     const user = userEvent.setup();
     render(<Harness roleId={roleId} panel="about" />);
-    const summary = await screen.findByLabelText("Summary");
+    // Wait for the open dialog, not just its fields: a field in a dialog that hasn't opened yet can't take focus.
+    const summary = within(await screen.findByRole("dialog")).getByLabelText("Summary");
     await user.clear(summary);
     await user.type(summary, "New");
     // The links part fails after the summary saved.

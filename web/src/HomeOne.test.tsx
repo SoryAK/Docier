@@ -1,0 +1,79 @@
+import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import type { CareerFile } from "@core/career-file";
+import { Home } from "./Home";
+import { send } from "./test/career-page";
+import { stubBrowser, useRealApp } from "./test/app-fetch";
+import { fakeCanvas } from "./test/canvas";
+
+let server: ReturnType<typeof useRealApp>;
+let canvas: ReturnType<typeof fakeCanvas>;
+beforeEach(async () => {
+  stubBrowser();
+  server = useRealApp();
+  canvas = fakeCanvas();
+  window.localStorage.clear();
+  await send("PUT", "/api/profile", { fullName: "Avery Tester" });
+});
+afterEach(() => {
+  cleanup();
+  canvas.restore();
+  server.close();
+  window.location.hash = "";
+});
+
+async function showHome() {
+  const me = (await (await fetch("/api/me")).json()) as { profile: Parameters<typeof Home>[0]["profile"] };
+  const career = (await (await fetch("/api/history")).json()) as CareerFile;
+  render(<Home profile={me.profile} career={career} careerError={null} onProfileSaved={() => {}} />);
+}
+
+async function oneJob() {
+  await send("POST", "/api/history", {
+    experience: [{ company: "Penn Medicine", title: "Registered Nurse", startDate: "2019-03-01", isCurrent: true }],
+  });
+}
+
+describe("Home with one job", () => {
+  it("names the job in Missing, with one control per step", async () => {
+    await oneJob();
+    await showHome();
+    const missing = await screen.findByRole("region", { name: "Missing" });
+    expect(await within(missing).findByRole("button", { name: "Add skills to Penn Medicine" })).toBeTruthy();
+    expect(within(missing).queryByText(/1 role/)).toBeNull();
+    expect(missing.querySelector(".home-story-gap-box")).toBeNull();
+  });
+});
+
+describe("the New job form", () => {
+  async function openNewJob() {
+    window.location.hash = "#/history";
+    await showHome();
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("button", { name: "Add a job" }));
+    return { user, dialog: await screen.findByRole("dialog", { name: "New job" }) };
+  }
+
+  it("asks whether you still work there right under Start, and drops End when you do", async () => {
+    const { user, dialog } = await openNewJob();
+    const fields = Array.from(dialog.querySelectorAll("input")).map((input) => input.getAttribute("aria-label") || input.labels?.[0]?.textContent || "");
+    const start = fields.findIndex((name) => name.includes("Start"));
+    expect(fields[start + 1]).toContain("I work here now");
+    await user.click(within(dialog).getByRole("checkbox", { name: "I work here now" }));
+    expect(within(dialog).queryByRole("textbox", { name: "End" })).toBeNull();
+    await user.type(within(dialog).getByRole("textbox", { name: /Title/ }), "Registered Nurse");
+    await user.type(within(dialog).getByRole("textbox", { name: "Start" }), "March 2019");
+    await user.click(within(dialog).getByRole("button", { name: "Add" }));
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "New job" })).toBeNull());
+    const roles = (await (await fetch("/api/work-map")).json()) as { roles: Array<{ isCurrent: boolean }> };
+    expect(roles.roles[0]?.isCurrent).toBe(true);
+  });
+
+  it("says the page shows the city and keeps the exact pin private", async () => {
+    const { dialog } = await openNewJob();
+    const place = within(dialog).getByRole("combobox", { name: "Place" });
+    expect(place.getAttribute("aria-describedby")).toBeTruthy();
+    expect(within(dialog).getByText("Your page shows the city. The exact pin stays private.")).toBeTruthy();
+  });
+});

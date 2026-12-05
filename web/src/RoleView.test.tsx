@@ -44,3 +44,26 @@ describe("a role's tabs", () => {
     expect(panel.getAttribute("aria-labelledby")).toBe(tabs[0]!.id);
   });
 });
+
+describe("a job you still hold", () => {
+  it("doesn't ask why you left until it has ended", async () => {
+    await fetch("/api/history", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        experience: [
+          { company: "Penn Medicine", title: "Registered Nurse", startDate: "2019-03-01", isCurrent: true },
+          { company: "Mercy Hospital", title: "Nurse Aide", startDate: "2016-01-01", endDate: "2019-02-01" },
+        ],
+      }),
+    });
+    const roles = ((await (await fetch("/api/work-map")).json()) as { roles: WorkMapRole[] }).roles;
+    const current = roles.find((role) => role.organization === "Penn Medicine")!;
+    const ended = roles.find((role) => role.organization === "Mercy Hospital")!;
+    const view = render(<RoleView role={current} roles={roles} onSaved={() => {}} />);
+    expect(screen.queryByText(/why you left and whether/)).toBeNull();
+    view.unmount();
+    render(<RoleView role={ended} roles={roles} onSaved={() => {}} />);
+    expect(screen.getByText(/why you left and whether/)).toBeTruthy();
+  });
+});

@@ -518,14 +518,32 @@ function renderLinkedEvidence(item: PublishedLinkedEvidence): string {
   return `<li>${link}<span>${meta}</span>${item.quote ? `<q>${escapeHtml(item.quote)}</q>${item.timestamp ? ` <span>at ${escapeHtml(item.timestamp)}</span>` : ""}` : item.timestamp ? `<span>at ${escapeHtml(item.timestamp)}</span>` : ""}${item.contribution ? `<p>${escapeHtml(item.contribution)}</p>` : ""}</li>`;
 }
 
+/** An image the page may draw: prepared image data or a web link. Anything else (like an address on the owner's computer) isn't drawn. */
+/** The owner's photo beside their name, when the page carries one as image data or a web link. */
+function profilePhoto(url: string | undefined): string {
+  const src = imageSource(url ?? "");
+  return src ? `<img class="avatar" src="${escapeHtml(src)}" alt="">` : "";
+}
+
+function imageSource(url: string): string | null {
+  return /^data:image\/jpeg;base64,[A-Za-z0-9+/]+={0,2}$/.test(url) || /^https?:\/\//i.test(url) ? url : null;
+}
+
+function renderTool(tool: NonNullable<RelayProjection["tools"]>[number]): string {
+  const photo = imageSource(tool.photoUrl);
+  return `<li>${photo ? `<img src="${escapeHtml(photo)}" alt="${escapeHtml(tool.name)}">` : ""}<div><b>${escapeHtml(tool.name)}</b>${tool.makerModel ? `<span>${escapeHtml(tool.makerModel)}</span>` : ""}${tool.facts.map((fact) => `<span>${escapeHtml(fact.label)}: ${escapeHtml(fact.value)}</span>`).join("")}</div></li>`;
+}
+
 function renderProjectionHtml(
   projection: RelayProjection,
   view: "list" | "journey",
   embed = false,
 ): string {
+  const tools = projection.tools ?? [];
   const experience = projection.roles
     .map((role) => {
       const evidence = groupLinkedEvidence(role.achievements, role.linkedEvidence);
+      const usedHere = tools.filter((tool) => tool.roleIds.includes(role.id)).map((tool) => tool.name);
       return `<article class="role" data-role="${escapeHtml(role.id)}">
         <p class="span">${escapeHtml(role.span)}</p>
         <h2>${escapeHtml(role.title)}</h2>
@@ -534,6 +552,7 @@ function renderProjectionHtml(
         <ul>${evidence.achievements.map((claim) => `<li>${escapeHtml(claim.statement)}${claim.evidence.length ? `<ul class="evidence">${claim.evidence.map(renderLinkedEvidence).join("")}</ul>` : ""}</li>`).join("")}</ul>
         ${evidence.other.length ? `<h3 class="evidence-title">Evidence</h3><ul class="evidence">${evidence.other.map(renderLinkedEvidence).join("")}</ul>` : ""}
         ${role.techStack.length ? `<p class="skills">${role.techStack.map(escapeHtml).join(" · ")}</p>` : ""}
+        ${usedHere.length ? `<p class="skills">Tools: ${usedHere.map(escapeHtml).join(" · ")}</p>` : ""}
         ${role.growth ? `<p>${escapeHtml(role.growth)}</p>` : ""}
         ${role.departure ? `<p>${escapeHtml(role.departure)}</p>` : ""}
         ${role.schedule ? `<p class="skills">${escapeHtml(scheduleLine(role.schedule))}</p>` : ""}
@@ -548,7 +567,7 @@ function renderProjectionHtml(
         ${role.workplaceRating != null ? `<p class="skills">Workplace ${role.workplaceRating}/5</p>` : ""}
         ${role.compensation?.amount != null ? `<p class="skills">${escapeHtml(String(role.compensation.amount))} ${escapeHtml(role.compensation.currency)} / ${escapeHtml(role.compensation.period)}</p>` : ""}
         ${role.milestones.map((moment) => `<div class="moment"><b>${escapeHtml(moment.title)}</b><span>${escapeHtml(moment.date)}</span><p>${escapeHtml(moment.detail)}</p></div>`).join("")}
-        ${role.media.map((item) => item.kind === "photo" ? `<figure><img src="${escapeHtml(item.url)}" alt="${escapeHtml(item.title)}"><figcaption>${escapeHtml(item.caption || item.title)}</figcaption></figure>` : "").join("")}
+        ${role.media.map((item) => { const src = item.kind === "photo" ? imageSource(item.url) : null; return src ? `<figure><img src="${escapeHtml(src)}" alt="${escapeHtml(item.title)}"><figcaption>${escapeHtml(item.caption || item.title)}</figcaption></figure>` : ""; }).join("")}
       </article>`;
     })
     .join("");
@@ -569,6 +588,7 @@ function renderProjectionHtml(
 :root{color-scheme:dark;font-family:Geist Variable,system-ui,sans-serif;background:#090807;color:#e8e0d1}
 *{box-sizing:border-box}body{margin:0;background:#090807}main{min-height:100vh}
 header{display:flex;justify-content:space-between;gap:2rem;padding:1.5rem 2rem;border-bottom:1px solid #493b2d}
+.who{display:flex;align-items:center;gap:1rem}.avatar{width:3.5rem;height:3.5rem;border-radius:50%;object-fit:cover;flex:none}
 h1{font:italic clamp(2rem,5vw,4rem) Georgia,serif;margin:0}header p,.span,nav a{color:#b89772}
 nav{display:flex;gap:1rem;align-items:end}a{color:#d8b68c}.shell{display:grid;grid-template-columns:minmax(20rem,38rem) 1fr;height:calc(100vh - 7rem)}
 .history{overflow:auto;padding:1rem 2rem 4rem}.map{min-height:30rem}.role{padding:1.5rem 0;border-top:1px solid #302820}
@@ -579,6 +599,8 @@ h2{font:italic 1.6rem Georgia,serif;margin:.3rem 0}p,li{line-height:1.65;color:#
 .evidence span{display:block;color:#87735f;font-size:.75rem}.evidence q{display:block;font-style:italic;color:#c9bdad}.evidence p{margin:.2rem 0}
 .evidence-title{font:600 .75rem system-ui,sans-serif;letter-spacing:.08em;text-transform:uppercase;color:#b89772;margin:1rem 0 0}
 figure{margin:1rem 0}figure img{width:100%;max-height:18rem;object-fit:cover}figcaption{color:#87735f;font-size:.75rem}
+.tools{display:grid;grid-template-columns:repeat(auto-fill,minmax(10rem,1fr));gap:.8rem;list-style:none;padding:0}.tools li{border:1px solid #302820}
+.tools img{display:block;width:100%;height:8rem;object-fit:cover}.tools div{padding:.5rem .65rem .7rem}.tools span{display:block;color:#87735f;font-size:.75rem;line-height:1.5}
 @media(max-width:800px){header{display:block}.shell{display:flex;flex-direction:column;height:auto}.map{order:-1;height:48vh}.history{overflow:visible}}
 html.embed,html.embed body{height:100%;overflow:hidden}
 html.embed main{display:flex;flex-direction:column;height:100%;min-height:0}
@@ -589,11 +611,12 @@ html.embed .history{overflow:auto}
 html.embed .map{min-height:0;height:100%}
 @media(max-width:800px){html.embed .shell{height:100%;overflow:hidden}html.embed .map{flex:none;height:42%;min-height:8rem}html.embed .history{flex:1;min-height:0;overflow:auto}}
 </style></head><body><main class="${view}">
-<header><div><h1>${escapeHtml(projection.profile.displayName)}</h1><p>${escapeHtml(projection.targetRole || projection.profile.headline)}</p></div>
+<header><div class="who">${profilePhoto(projection.profile.photoUrl)}<div><h1>${escapeHtml(projection.profile.displayName)}</h1><p>${escapeHtml(projection.targetRole || projection.profile.headline)}</p></div></div>
 <nav><a href="?view=list${embed ? "&embed=1" : ""}">List</a><a href="?view=journey${embed ? "&embed=1" : ""}">Journey</a></nav></header>
 <div class="shell"><section class="history">${projection.profile.bio ? `<p>${escapeHtml(projection.profile.bio)}</p>` : ""}
 ${experience}
 ${projection.skills.length ? `<section><h2>Skills</h2><p class="skills">${projection.skills.map(escapeHtml).join(" · ")}</p></section>` : ""}
+${tools.length ? `<section><h2>Tools</h2><ul class="tools">${tools.map(renderTool).join("")}</ul></section>` : ""}
 </section><div id="map" class="map" aria-label="Interactive career map"></div></div>
 </main><script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script>

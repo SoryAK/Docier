@@ -60,6 +60,8 @@ const HOLE_PAD = 6;
 const ANCHORS: TourAnchor[] = ["overview", "history-nav", "map", "share", "start", "network", "menu"];
 
 const CARD_WIDTH = 320;
+/** The narrowest a tour card gets, fitted to a menu item. */
+const CARD_MIN_WIDTH = 240;
 const GUTTER = 16;
 
 /**
@@ -815,7 +817,7 @@ function Tour({
         aria-labelledby="tour-card-title"
         aria-describedby="tour-card-body"
         tabIndex={-1}
-        style={{ top: place.top, left: place.left, width: Math.min(CARD_WIDTH, width - GUTTER * 2) }}
+        style={{ top: place.top, left: place.left, width: place.width }}
       >
         <p className="tour-card-count">
           {index + 1} of {steps?.length ?? 0}
@@ -847,21 +849,29 @@ function Tour({
   );
 }
 
-/** Below the highlight when it fits, else above, else beside it; always inside the window. */
-function cardPlace(rect: Rect | undefined, cardHeight: number, width: number, height: number) {
-  const cardWidth = Math.min(CARD_WIDTH, width - GUTTER * 2);
-  const clampLeft = (left: number) => Math.max(GUTTER, Math.min(left, width - cardWidth - GUTTER));
+/**
+ * Below the highlight when it fits, else above, else beside it; always inside
+ * the window. Under or over a narrow highlight (a menu item), the card is no
+ * wider than it, so it doesn't spill over the page next to the menu.
+ */
+export function cardPlace(rect: Rect | undefined, cardHeight: number, width: number, height: number) {
+  const fullWidth = Math.min(CARD_WIDTH, width - GUTTER * 2);
+  // Ends where the highlight's outline ends, starting from where the card can start.
+  const fitted = rect
+    ? Math.max(CARD_MIN_WIDTH, Math.min(fullWidth, rect.left + rect.width + HOLE_PAD - Math.max(GUTTER, rect.left)))
+    : fullWidth;
   const clampTop = (top: number) => Math.max(GUTTER, Math.min(top, height - cardHeight - GUTTER));
-  if (!rect) return { top: clampTop((height - cardHeight) / 2), left: clampLeft((width - cardWidth) / 2) };
+  const clampLeft = (left: number, cardWidth: number) => Math.max(GUTTER, Math.min(left, width - cardWidth - GUTTER));
+  if (!rect) return { top: clampTop((height - cardHeight) / 2), left: clampLeft((width - fullWidth) / 2, fullWidth), width: fullWidth };
   const gap = HOLE_PAD + 12;
   if (rect.top + rect.height + gap + cardHeight <= height - GUTTER) {
-    return { top: clampTop(rect.top + rect.height + gap), left: clampLeft(rect.left) };
+    return { top: clampTop(rect.top + rect.height + gap), left: clampLeft(rect.left, fitted), width: fitted };
   }
   if (rect.top - gap - cardHeight >= GUTTER) {
-    return { top: clampTop(rect.top - gap - cardHeight), left: clampLeft(rect.left) };
+    return { top: clampTop(rect.top - gap - cardHeight), left: clampLeft(rect.left, fitted), width: fitted };
   }
-  if (rect.left + rect.width + gap + cardWidth <= width - GUTTER) {
-    return { top: clampTop(rect.top), left: rect.left + rect.width + gap };
+  if (rect.left + rect.width + gap + fullWidth <= width - GUTTER) {
+    return { top: clampTop(rect.top), left: rect.left + rect.width + gap, width: fullWidth };
   }
-  return { top: clampTop(rect.top), left: clampLeft(rect.left - gap - cardWidth) };
+  return { top: clampTop(rect.top), left: clampLeft(rect.left - gap - fullWidth, fullWidth), width: fullWidth };
 }

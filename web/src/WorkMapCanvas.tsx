@@ -147,6 +147,7 @@ export function WorkMapCanvas({
           attribution="&copy; OpenStreetMap contributors"
           url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
         />
+        <FollowSize />
         <RememberCamera viewKey={viewKey} />
         <FitPoints
           cameraNonce={cameraNonce}
@@ -332,6 +333,18 @@ function MapClickHandler({
   return null;
 }
 
+/** The card around the map can grow after the map is drawn; re-measure so tiles fill it and the view keeps its center. */
+function FollowSize() {
+  const map = useMap();
+  useEffect(() => {
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(() => map.invalidateSize());
+    observer.observe(map.getContainer());
+    return () => observer.disconnect();
+  }, [map]);
+  return null;
+}
+
 function RememberCamera({ viewKey }: { viewKey?: string }) {
   const map = useMap();
   useEffect(() => {
@@ -375,6 +388,7 @@ function FitPoints({
   const boot = useRef<"pending" | "ready">("pending");
   const seen = useRef<string | null>(null);
   const nonceSeen = useRef(0);
+  const checkSaved = useRef(false);
   const target =
     fitMode === "hold"
       ? []
@@ -396,6 +410,8 @@ function FitPoints({
         })
       : [];
     const place = () => {
+      // The card around the map may have grown since it was drawn; measure before centering.
+      map.invalidateSize({ pan: false });
       if (points.length === 1) {
         map.setView(points[0], selectedId ? 12 : 11);
       } else if (points.length > 1) {
@@ -407,6 +423,15 @@ function FitPoints({
           maxZoom: selectedId ? 12 : 11,
         });
       }
+    };
+    /** Once, when pins are known: a saved view showing none of them fits them instead. */
+    const savedViewMissesPins = () => {
+      checkSaved.current = false;
+      const inner = map.getBounds().pad(-0.1);
+      if (points.some((point) => inner.contains(point))) return false;
+      place();
+      seen.current = fitKey;
+      return true;
     };
     if (cameraNonce !== nonceSeen.current) {
       nonceSeen.current = cameraNonce;
@@ -424,9 +449,14 @@ function FitPoints({
     if (boot.current === "pending") {
       const saved = viewKey ? readMapCamera(viewKey) : null;
       if (saved && !selectedId && fitMode !== "pin") {
+        map.invalidateSize({ pan: false });
         map.setView([saved.latitude, saved.longitude], saved.zoom, { animate: false });
+        // A view saved before these pins existed can show none of them, or cut one off at the edge.
+        // Pins often arrive after the map is drawn, so the check waits for them.
         boot.current = "ready";
         seen.current = fitKey;
+        checkSaved.current = true;
+        if (points.length > 0) savedViewMissesPins();
       } else if (fitMode === "hold") {
         boot.current = "ready";
         seen.current = fitKey;
@@ -437,6 +467,7 @@ function FitPoints({
       }
       return;
     }
+    if (checkSaved.current && points.length > 0 && savedViewMissesPins()) return;
     if (fitChanged) {
       place();
       seen.current = fitKey;

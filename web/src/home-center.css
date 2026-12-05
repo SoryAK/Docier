@@ -115,9 +115,22 @@
   flex-direction: column;
 }
 
+/* Without Miles traveled (one place or none), three cards share the row. */
+.home-story.has-three-stats .home-story-stat {
+  grid-column: span 4;
+}
+
 @container (max-width: 34rem) {
   .home-story-stat {
     grid-column: span 6;
+  }
+
+  .home-story.has-three-stats .home-story-stat {
+    grid-column: span 6;
+  }
+
+  .home-story.has-three-stats .home-story-stat:nth-of-type(3) {
+    grid-column: 1 / -1;
   }
 
   .home-story .home-story-highlights,
@@ -212,6 +225,8 @@
   inset: 0;
   width: 100%;
   height: 100%;
+  /* The full map page's 30rem floor would make the map taller than its card, centering pins out of sight. */
+  min-height: 0;
   border-radius: 6px;
 }
 
@@ -257,10 +272,6 @@
   display: inline;
 }
 
-.home-story-panel.home-story-gaps button .home-story-gap-box {
-  display: block;
-}
-
 .home-story-panel.home-story-gaps button {
   flex-direction: row;
   align-items: center;
@@ -275,14 +286,6 @@
 .home-story-panel.home-story-gaps button:hover,
 .home-story-panel.home-story-gaps button:focus-visible {
   background: #f7f7f8;
-}
-
-.home-story-gap-box {
-  flex: none;
-  width: 0.85rem;
-  height: 0.85rem;
-  border: 1.5px solid #71717a;
-  border-radius: 3px;
 }
 
 .home-story-panel.home-story-gaps li span {
@@ -591,9 +594,101 @@
 }
 
 /* The empty story: a first step instead of a blank page. */
+/* Fills the middle and starts on the same line as the menu and the panel. */
 .home-center-start {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+}
+
+.home-center-start-lead > p {
   max-width: 34rem;
-  margin: 1.5rem 0 0;
+}
+
+/* What the page becomes: quiet shapes, not content. */
+.home-center-ghost {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  max-width: 44rem;
+  margin: 1.75rem 0 0;
+}
+
+.home-center-ghost-art {
+  display: grid;
+  height: 11rem;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  gap: 0.75rem;
+}
+
+.home-center-ghost-timeline,
+.home-center-ghost-map {
+  position: relative;
+  border: 1px dashed #dcdce0;
+  border-radius: 8px;
+  background: #fafafa;
+}
+
+.home-center-ghost-timeline {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 1.1rem;
+  padding: 1rem 1rem 1rem 2rem;
+}
+
+.home-center-ghost-timeline::before {
+  position: absolute;
+  top: 1rem;
+  bottom: 1rem;
+  left: 1.1rem;
+  border-left: 2px solid #ececef;
+  content: "";
+}
+
+.home-center-ghost-timeline span {
+  position: relative;
+  display: block;
+  height: 0.6rem;
+  border-radius: 999px;
+  background: #ececef;
+}
+
+.home-center-ghost-timeline span::before {
+  position: absolute;
+  top: 0;
+  left: -1.2rem;
+  width: 0.6rem;
+  height: 0.6rem;
+  border-radius: 50%;
+  background: #dcdce0;
+  content: "";
+}
+
+.home-center-ghost-timeline span:nth-child(2) { width: 70%; }
+.home-center-ghost-timeline span:nth-child(3) { width: 45%; }
+
+.home-center-ghost-map i {
+  position: absolute;
+  width: 0.7rem;
+  height: 0.7rem;
+  border-radius: 50% 50% 50% 0;
+  background: #dcdce0;
+  transform: rotate(-45deg);
+}
+
+.home-center-ghost-map i:nth-child(1) { top: 35%; left: 30%; }
+.home-center-ghost-map i:nth-child(2) { top: 55%; left: 62%; }
+
+.home-center-ghost figcaption {
+  color: #6b6b70;
+  font-size: 0.85rem;
+}
+
+@media (max-width: 640px) {
+  .home-center-ghost-art {
+    grid-template-columns: 1fr;
+  }
 }
 
 .home-center-start h2 {
@@ -1118,4 +1213,17 @@
 
 .career-preview-job .role-evidence-list a {
   color: #1d4ed8;
+}
+
+/* An empty preview: the owner's note in the middle, like the other empty screens. */
+.home-center-empty.career-preview-empty {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  justify-content: center;
+  min-height: 16rem;
+  margin: 0;
+  color: #52525b;
+  font-size: 0.95rem;
+  text-align: center;
 }

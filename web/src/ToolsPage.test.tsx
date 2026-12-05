@@ -231,9 +231,9 @@ describe("kits, totals, and export", () => {
     await addToolThroughApi("Drill", { paid: 100 });
     const user = userEvent.setup();
     render(<ToolsPage />);
-    expect(await screen.findByText("2 tools · $525.50 paid · worth $300 now · 0 with photos")).toBeTruthy();
+    expect(await screen.findByText("2 tools · $525.50 paid · worth $300 now")).toBeTruthy();
     await user.type(screen.getByRole("searchbox", { name: "Search tools" }), "drill");
-    expect(await screen.findByText("1 tool · $100 paid · 0 with photos")).toBeTruthy();
+    expect(await screen.findByText("1 tool · $100 paid")).toBeTruthy();
   });
 
   it("exports the tools shown as CSV", async () => {
@@ -375,6 +375,8 @@ describe("changing many tools at once", () => {
 
   it("a click picks instead of opening while choosing", async () => {
     await addToolThroughApi("Drill");
+    // Picking, search and kits start at two tools.
+    await addToolThroughApi("Saw");
     const user = userEvent.setup();
     render(<ToolsPage />);
     await choose(user, "Drill");
@@ -384,6 +386,8 @@ describe("changing many tools at once", () => {
 
   it("closes an open tool when choosing starts", async () => {
     const id = await addToolThroughApi("Drill");
+    // Picking, search and kits start at two tools.
+    await addToolThroughApi("Saw");
     window.location.hash = `#/tools/${id}`;
     const user = userEvent.setup();
     render(<ToolsPage />);
@@ -486,6 +490,8 @@ describe("changing many tools at once", () => {
 
   it("a failed change says nothing changed", async () => {
     await addToolThroughApi("Drill");
+    // Picking, search and kits start at two tools.
+    await addToolThroughApi("Saw");
     const user = userEvent.setup();
     render(<ToolsPage />);
     await choose(user, "Drill");
@@ -514,6 +520,8 @@ describe("changing many tools at once", () => {
 
   it("Escape backs out of the delete question and keeps the picks", async () => {
     await addToolThroughApi("Drill");
+    // Picking, search and kits start at two tools.
+    await addToolThroughApi("Saw");
     const user = userEvent.setup();
     render(<ToolsPage />);
     await choose(user, "Drill");
@@ -525,6 +533,8 @@ describe("changing many tools at once", () => {
 
   it("Escape in a field of the bar keeps the picks", async () => {
     await addToolThroughApi("Drill");
+    // Picking, search and kits start at two tools.
+    await addToolThroughApi("Saw");
     const user = userEvent.setup();
     render(<ToolsPage />);
     await choose(user, "Drill");
@@ -538,6 +548,8 @@ describe("changing many tools at once", () => {
 
   it("says when a new kit's name is taken", async () => {
     await addToolThroughApi("Drill");
+    // Picking, search and kits start at two tools.
+    await addToolThroughApi("Saw");
     await addKitThroughApi("Truck toolbox");
     const user = userEvent.setup();
     render(<ToolsPage />);
@@ -551,6 +563,8 @@ describe("changing many tools at once", () => {
 
   it("Escape stops choosing", async () => {
     await addToolThroughApi("Drill");
+    // Picking, search and kits start at two tools.
+    await addToolThroughApi("Saw");
     const user = userEvent.setup();
     render(<ToolsPage />);
     await choose(user, "Drill");
@@ -599,6 +613,8 @@ describe("small touches", () => {
 
   it("hides the card menus while choosing", async () => {
     await addToolThroughApi("Drill");
+    // Picking, search and kits start at two tools.
+    await addToolThroughApi("Saw");
     const user = userEvent.setup();
     render(<ToolsPage />);
     await screen.findByLabelText("Whose Drill is");
@@ -609,6 +625,8 @@ describe("small touches", () => {
 
   it("marks what matches the search", async () => {
     await addToolThroughApi("Fluke 87V", { maker: "Fluke", tags: ["fluid"] });
+    // Picking, search and kits start at two tools.
+    await addToolThroughApi("Saw");
     const user = userEvent.setup();
     render(<ToolsPage />);
     await user.type(await screen.findByRole("searchbox"), "flu");
@@ -618,6 +636,8 @@ describe("small touches", () => {
 
   it("slash goes to search and n opens a new tool", async () => {
     await addToolThroughApi("Drill");
+    // Picking, search and kits start at two tools.
+    await addToolThroughApi("Saw");
     const user = userEvent.setup();
     render(<ToolsPage />);
     await screen.findByLabelText("Whose Drill is");
@@ -632,6 +652,8 @@ describe("small touches", () => {
 
   it("shortcuts don't fire while typing", async () => {
     await addToolThroughApi("Drill");
+    // Picking, search and kits start at two tools.
+    await addToolThroughApi("Saw");
     const user = userEvent.setup();
     render(<ToolsPage />);
     await user.type(await screen.findByRole("searchbox"), "n/");
@@ -675,6 +697,8 @@ describe("small touches", () => {
 
   it("n doesn't drop the picks while choosing", async () => {
     await addToolThroughApi("Drill");
+    // Picking, search and kits start at two tools.
+    await addToolThroughApi("Saw");
     const user = userEvent.setup();
     render(<ToolsPage />);
     await user.click(await screen.findByRole("button", { name: "Select" }));
@@ -741,6 +765,8 @@ describe("small touches", () => {
 
   it("keeps the kits row out of the way until there's a kit", async () => {
     await addToolThroughApi("Drill");
+    // Picking, search and kits start at two tools.
+    await addToolThroughApi("Saw");
     const user = userEvent.setup();
     render(<ToolsPage />);
     await screen.findByRole("button", { name: "Open Drill" });
@@ -1518,5 +1544,54 @@ describe("share pages", () => {
     const html = await downloaded(user);
     expect(html).toContain("Saw");
     expect(html).not.toContain("Drill");
+  });
+  /** Holds every request to one path until released, as a slow network would. */
+  function hold(path: string) {
+    const inner = globalThis.fetch;
+    let release = () => {};
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    globalThis.fetch = ((input: RequestInfo | URL, init?: RequestInit) =>
+      String(input).startsWith(path) ? gate.then(() => inner(input, init)) : inner(input, init)) as typeof fetch;
+    return release;
+  }
+
+  it("waits for job and kit names before the page is ready", async () => {
+    const roleId = await server.addRole("Giants Direct");
+    await addToolThroughApi("Drill", { roleIds: [roleId] });
+    const release = hold("/api/work-map");
+    const user = userEvent.setup();
+    render(<ToolsPage />);
+    await user.click(await screen.findByRole("button", { name: "Share" }));
+    const share = screen.getByRole("dialog", { name: "Share your tools" });
+    expect(await within(share).findByText("Getting the page ready…")).toBeTruthy();
+    expect(within(share).queryByRole("button", { name: "Download page" })).toBeNull();
+    release();
+    expect(await downloaded(user)).toContain("Giants Direct");
+  });
+
+  it("says when job names couldn't be loaded, and still offers the page", async () => {
+    const roleId = await server.addRole("Giants Direct");
+    await addToolThroughApi("Drill", { roleIds: [roleId] });
+    server.failWhen((_method, path) => path.startsWith("/api/work-map"));
+    const user = userEvent.setup();
+    render(<ToolsPage />);
+    await user.click(await screen.findByRole("button", { name: "Share" }));
+    const share = screen.getByRole("dialog", { name: "Share your tools" });
+    expect(await within(share).findByText(/Job and kit names couldn't be loaded/)).toBeTruthy();
+    expect(await downloaded(user)).toContain("Drill");
+  });
+
+  it("doesn't wait for your profile once your name is off", async () => {
+    await addToolThroughApi("Drill");
+    hold("/api/me");
+    const user = userEvent.setup();
+    render(<ToolsPage />);
+    await user.click(await screen.findByRole("button", { name: "Share" }));
+    const share = screen.getByRole("dialog", { name: "Share your tools" });
+    expect(await within(share).findByText("Getting the page ready…")).toBeTruthy();
+    await user.click(within(share).getByRole("checkbox", { name: "Put my name on it" }));
+    expect(await within(share).findByRole("button", { name: "Download page" })).toBeTruthy();
+    await user.click(within(share).getByRole("checkbox", { name: "Put my name on it" }));
+    expect(within(share).getByText("Getting the page ready…")).toBeTruthy();
   });
 });

@@ -1196,6 +1196,15 @@ dialog.tool-gallery::backdrop {
   border-top: 1px solid #ececee;
 }
 
+/* Side by side, the details half is only as tall as the photo, so Add tool stays in view while the fields scroll. */
+.tool-gallery-info-cell .tool-gallery-form-foot {
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
+  padding-bottom: 10px;
+  background: #fff;
+}
+
 .tool-gallery-pages {
   padding: 8px;
 }
@@ -1355,4 +1364,21 @@ dialog.tool-share::backdrop {
   display: block;
   color: #6b6b70;
   font-size: 0.78rem;
+}
+
+.tools-head-add {
+  display: contents;
+}
+
+.tools-head-add[hidden] {
+  display: none;
+}
+
+/* No tools yet: both ways in sit with the message. */
+.tools-start-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.5rem;
+  margin: 0.75rem 0 0.25rem;
 }

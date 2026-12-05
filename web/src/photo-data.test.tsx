@@ -1,6 +1,6 @@
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { DEFAULT_FRAMING } from "@core/personal-tools";
-import { photoData } from "./photo-data";
+import { photoData, photoPiece } from "./photo-data";
 import { stubBrowser, useRealApp } from "./test/app-fetch";
 import { fakeCanvas } from "./test/canvas";
 
@@ -42,6 +42,52 @@ describe("preparing a photo", () => {
       expect(canvas.sizes[0]).toEqual({ width: 640, height: 320 });
     } finally {
       canvas.restore();
+    }
+  });
+});
+
+describe("a photo's focal point", () => {
+  it("stays where it was saved when nothing is cut away", async () => {
+    const canvas = fakeCanvas({ width: 1200, height: 800 });
+    try {
+      const piece = await photoPiece(await toolPhotoUrl(), { ...DEFAULT_FRAMING, focusX: 20, focusY: 80 });
+      expect(piece).toMatchObject({ focusX: 20, focusY: 80 });
+    } finally {
+      canvas.restore();
+    }
+  });
+
+  it("moves with the cut when zoomed in near an edge", async () => {
+    const canvas = fakeCanvas({ width: 1200, height: 800 });
+    try {
+      // Zoomed in twice: 600 across is kept, and it can't start left of 0, so 120 across lands at 20%.
+      const piece = await photoPiece(await toolPhotoUrl(), { ...DEFAULT_FRAMING, zoom: 2, focusX: 10, focusY: 50 });
+      expect(piece).toMatchObject({ focusX: 20, focusY: 50 });
+    } finally {
+      canvas.restore();
+    }
+  });
+});
+
+describe("a photo that takes too long", () => {
+  it("is left out once its time is up, even while it is still being read", async () => {
+    const url = await toolPhotoUrl();
+    const real = globalThis.createImageBitmap;
+    let started = () => {};
+    const reading = new Promise<void>((resolve) => (started = resolve));
+    globalThis.createImageBitmap = (() => {
+      started();
+      return new Promise(() => {});
+    }) as never;
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      const result = photoData(url, DEFAULT_FRAMING);
+      await reading;
+      vi.advanceTimersByTime(15000);
+      expect(await result).toBeNull();
+    } finally {
+      vi.useRealTimers();
+      globalThis.createImageBitmap = real;
     }
   });
 });

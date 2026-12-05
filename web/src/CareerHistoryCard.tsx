@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { Badge } from "@astryxdesign/core/Badge";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
@@ -24,7 +24,10 @@ import {
 } from "@core/career-history";
 import { prepareWorkMapRoleDraft, type WorkMapRole } from "@core/work-map";
 import { ArrowLeft, ChevronDown, Plus, SquareCheck } from "lucide-react";
+import { readMonthInput } from "@core/month-input";
 import { addKindLabel, CareerHistoryAddMenu } from "./CareerHistoryAddMenu";
+import type { PlaceHit } from "./place-search";
+import { usePlaceSuggestions } from "./use-place-suggestions";
 import "./career-history-card.css";
 
 export function CareerHistoryCard({
@@ -42,6 +45,7 @@ export function CareerHistoryCard({
   selectedRoleIds,
   onAttachApplied,
   addRequest,
+  onAddHandled,
 }: {
   revision?: number;
   focusRoleId?: string | null;
@@ -59,6 +63,8 @@ export function CareerHistoryCard({
   onAttachApplied?: (nonce: number) => void;
   /** Opens a new job or school to fill in, as from the add menu. */
   addRequest?: { kind: CareerHistorySectionKey; nonce: number } | null;
+  /** Called once the add request has opened its form. */
+  onAddHandled?: () => void;
 }) {
   const [roles, setRoles] = useState<WorkMapRole[]>([]);
   const [ready, setReady] = useState(false);
@@ -169,7 +175,10 @@ export function CareerHistoryCard({
   }
 
   useEffect(() => {
-    if (addRequest) openDraft(addRequest.kind);
+    if (!addRequest) return;
+    openDraft(addRequest.kind);
+    // Used once: a list rebuilt later (after the preview, say) mustn't open it again.
+    onAddHandled?.();
   }, [addRequest?.nonce]);
 
   function closeDraft() {
@@ -436,6 +445,8 @@ export function CareerHistoryCard({
               }
             />
           ) : null}
+          {/* Search and sort wait until there's more than one role to look through. */}
+          {roles.length > 1 ? (
           <div className="pch-controls">
             <div className="pch-controls-bar">
               <TextInput
@@ -480,6 +491,7 @@ export function CareerHistoryCard({
               />
             </div>
           </div>
+          ) : null}
           {note ? <p className="pch-status">{note}</p> : null}
           {error ? <p className="pch-status">{error}</p> : null}
           <ScrollableArea className="pch-groups pch-frame" label="Roles">
@@ -524,11 +536,12 @@ export function CareerHistoryCard({
               );
             })}
             {ready && roles.length === 0 ? (
-              <div className="pch-empty pch-start">
-                <p>No jobs or schools yet.</p>
+              <div className="pch-start">
+                <strong>No jobs or schools yet</strong>
+                <p>Your jobs and schools go here, newest first.</p>
                 <div className="pch-start-actions">
-                  <Button label="Add a job" variant="primary" size="sm" onClick={() => openDraft("job")} />
-                  <Button label="Add a school" variant="secondary" size="sm" onClick={() => openDraft("school")} />
+                  <Button label="Add a job" variant="primary" onClick={() => openDraft("job")} />
+                  <Button label="Add a school" variant="secondary" onClick={() => openDraft("school")} />
                 </div>
               </div>
             ) : ready && shown.length === 0 ? (
@@ -611,6 +624,50 @@ function groups(roles: WorkMapRole[]) {
   ].filter((group) => group.roles.length > 0);
 }
 
+/** Place, with addresses suggested as you type; choosing one also puts the job on the map. */
+function PlaceInput({
+  value,
+  hits,
+  onChange,
+  onChoose,
+}: {
+  value: string;
+  hits: PlaceHit[];
+  onChange: (value: string) => void;
+  onChoose: (hit: PlaceHit) => void;
+}) {
+  const id = useId();
+  return (
+    <div className="pch-place">
+      <label htmlFor={id}>Place</label>
+      <input
+        id={id}
+        value={value}
+        autoComplete="off"
+        role="combobox"
+        aria-expanded={hits.length > 0}
+        aria-controls={`${id}-list`}
+        aria-autocomplete="list"
+        aria-describedby={`${id}-note`}
+        placeholder="Start typing a city or an address"
+        onChange={(event) => onChange(event.target.value)}
+      />
+      {hits.length > 0 ? (
+        <ul id={`${id}-list`} className="pch-place-list" role="listbox" aria-label="Suggested places">
+          {hits.map((hit) => (
+            <li key={`${hit.address}-${hit.latitude}`} role="presentation">
+              <button type="button" role="option" aria-selected={false} onMouseDown={(event) => event.preventDefault()} onClick={() => onChoose(hit)}>
+                {hit.address}
+              </button>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+      <p id={`${id}-note`} className="pch-place-note">Your page shows the city. The exact pin stays private.</p>
+    </div>
+  );
+}
+
 function RoleDraftDialog({
   kind,
   onClose,
@@ -624,6 +681,9 @@ function RoleDraftDialog({
   const [title, setTitle] = useState("");
   const [organization, setOrganization] = useState("");
   const [place, setPlace] = useState("");
+  // The suggestion chosen for Place, so the job lands on the map; typing again lets it go.
+  const [pinned, setPinned] = useState<PlaceHit | null>(null);
+  const placeHits = usePlaceSuggestions(pinned && pinned.address === place ? "" : place);
   const [startDate, setStartDate] = useState("");
   const [endDate, setEndDate] = useState("");
   const [current, setCurrent] = useState(false);
@@ -633,13 +693,19 @@ function RoleDraftDialog({
   const [saving, setSaving] = useState(false);
 
   async function save() {
+    const start = readMonthInput(startDate);
+    const end = current ? "" : readMonthInput(endDate);
+    if (start === null || end === null) {
+      setError(`Write the ${start === null ? "start" : "end"} as a month and year, like March 2019.`);
+      return;
+    }
     const planned = prepareWorkMapRoleDraft({
       kind,
       title,
       organization,
       locationLabel: place,
-      startDate,
-      endDate: current ? "" : endDate,
+      startDate: start,
+      endDate: end,
       isCurrent: current,
       description,
       achievements: achievements.split("\n"),
@@ -659,6 +725,21 @@ function RoleDraftDialog({
       if (!response.ok) {
         setError("That role could not be added.");
         return;
+      }
+      if (pinned && pinned.address === place) {
+        // The role is saved either way; a pin that fails can be placed from the role later.
+        const { role } = (await response.json()) as { role: { id: string } };
+        await fetch(`/api/work-map/roles/${encodeURIComponent(role.id)}/locations`, {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({
+            kind: "primary",
+            label: organization.trim() || pinned.label,
+            address: pinned.address,
+            latitude: pinned.latitude,
+            longitude: pinned.longitude,
+          }),
+        }).catch(() => undefined);
       }
       onSaved();
     } catch {
@@ -694,6 +775,7 @@ function RoleDraftDialog({
               ) : null}
               <TextInput
                 label={school ? "Program" : "Title"}
+                description={school ? "A program or a school is enough to start." : "A title or an organization is enough to start."}
                 value={title}
                 onChange={setTitle}
               />
@@ -702,25 +784,29 @@ function RoleDraftDialog({
                 value={organization}
                 onChange={setOrganization}
               />
-              <TextInput label="Place" value={place} onChange={setPlace} />
+              <PlaceInput value={place} hits={placeHits} onChange={setPlace} onChoose={(hit) => {
+                setPinned(hit);
+                setPlace(hit.address);
+              }} />
               <TextInput
                 label="Start"
                 value={startDate}
-                placeholder="YYYY-MM"
+                placeholder="e.g. March 2019"
                 onChange={setStartDate}
               />
-              <TextInput
-                label="End"
-                value={endDate}
-                placeholder="YYYY-MM"
-                isDisabled={current}
-                onChange={setEndDate}
-              />
               <CheckboxInput
-                label={school ? "Current school" : "Current role"}
+                label={school ? "I study here now" : "I work here now"}
                 value={current}
                 onChange={setCurrent}
               />
+              {current ? null : (
+                <TextInput
+                  label="End"
+                  value={endDate}
+                  placeholder="e.g. June 2022"
+                  onChange={setEndDate}
+                />
+              )}
               <TextArea
                 label={school ? "What it involved" : "What the role involved"}
                 value={description}

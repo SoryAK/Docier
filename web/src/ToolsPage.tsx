@@ -73,7 +73,7 @@ function totalsLine(tools: PersonalTool[]): string {
     `${totals.count} ${totals.count === 1 ? "tool" : "tools"}`,
     totals.paid === null ? "" : `${money(totals.paid)} paid`,
     totals.worth === null ? "" : `worth ${money(totals.worth)} now`,
-    `${totals.withPhotos} with photos`,
+    totals.withPhotos > 0 ? `${totals.withPhotos} with photos` : "",
   ]
     .filter(Boolean)
     .join(" · ");
@@ -108,6 +108,9 @@ export function ToolsPage() {
   const [tools, setTools] = useState<PersonalTool[] | null>(null);
   const [roles, setRoles] = useState<ToolRoleChoice[]>([]);
   const [kits, setKits] = useState<ToolKit[]>([]);
+  // Job and kit names load beside the tools; Share waits for them rather than leaving them off unsaid.
+  const [rolesLoad, setRolesLoad] = useState<"loading" | "ready" | "failed">("loading");
+  const [kitsLoad, setKitsLoad] = useState<"loading" | "ready" | "failed">("loading");
   const [kit, setKit] = useState<string | null>(null);
   // Only one job's tools, while opened from that job. Opening a tool keeps it.
   const [job, setJob] = useState<string | null>(readJob);
@@ -167,20 +170,29 @@ export function ToolsPage() {
       .catch(() => setFailed(true));
     void fetch("/api/work-map")
       .then(async (response) => {
-        if (!response.ok) return;
+        if (!response.ok) throw new Error("roles");
         const body = (await response.json()) as { roles?: Array<{ id: string; kind: string; organization: string; title: string }> };
         setRoles(
           (body.roles ?? [])
             .filter((role) => role.kind !== "school")
             .map((role) => ({ id: role.id, name: role.organization || role.title || "Untitled role" })),
         );
+        setRolesLoad("ready");
       })
-      .catch(() => setRoles([]));
+      .catch(() => {
+        setRoles([]);
+        setRolesLoad("failed");
+      });
     void fetch("/api/tools/kits")
       .then(async (response) => {
-        if (response.ok) setKits(((await response.json()) as { kits: ToolKit[] }).kits);
+        if (!response.ok) throw new Error("kits");
+        setKits(((await response.json()) as { kits: ToolKit[] }).kits);
+        setKitsLoad("ready");
       })
-      .catch(() => setKits([]));
+      .catch(() => {
+        setKits([]);
+        setKitsLoad("failed");
+      });
   }, []);
 
   function showAllTools() {
@@ -363,6 +375,19 @@ export function ToolsPage() {
     void addFromPhotos(event.dataTransfer.files);
   }
 
+  const addButtons = (
+    <>
+      <button type="button" className="tools-btn" disabled={busy} onClick={() => fileRef.current?.click()}>
+        <ImagePlus size={16} aria-hidden="true" />
+        {busy ? "Adding…" : "Add from photos"}
+      </button>
+      <button type="button" className="tools-btn is-primary" title="Add a tool (N)" onClick={addTool}>
+        <Plus size={16} aria-hidden="true" />
+        Add a tool
+      </button>
+    </>
+  );
+
   return (
     <section
       className={["tools-page", dragging ? "is-dragging" : ""].filter(Boolean).join(" ")}
@@ -383,7 +408,7 @@ export function ToolsPage() {
         <header className="tools-head">
           <div>
             <h1>My Tools</h1>
-            <p>Your own tools and equipment, with photos and the jobs you used them on. Only you see these.</p>
+            <p>Your own tools and equipment, with photos and the jobs you used them on. Private unless you put one on your career page.</p>
           </div>
           <input
             ref={fileRef}
@@ -393,7 +418,8 @@ export function ToolsPage() {
             hidden
             onChange={(event) => void addFromPhotos(event.target.files)}
           />
-          {all.length > 0 ? (
+          {/* Picking, kits and a CSV are for several tools; one tool opens and shares on its own. */}
+          {all.length > 1 ? (
             <button
               type="button"
               className="tools-btn"
@@ -411,7 +437,7 @@ export function ToolsPage() {
               Select
             </button>
           ) : null}
-          {all.length > 0 && kits.length === 0 ? (
+          {all.length > 1 && kits.length === 0 ? (
             <button ref={newKitRef} type="button" className="tools-btn" onClick={() => setNewKitRequest((count) => count + 1)}>
               + New kit
             </button>
@@ -428,25 +454,17 @@ export function ToolsPage() {
               Share
             </button>
           ) : null}
-          {all.length > 0 ? (
+          {all.length > 1 ? (
             <button type="button" className="tools-btn" disabled={visible.length === 0} onClick={exportCsv}>
               <Download size={16} aria-hidden="true" />
               Export CSV
             </button>
           ) : null}
-          <button type="button" className="tools-btn" disabled={busy} onClick={() => fileRef.current?.click()}>
-            <ImagePlus size={16} aria-hidden="true" />
-            {busy ? "Adding…" : "Add from photos"}
-          </button>
-          <button
-            type="button"
-            className="tools-btn is-primary"
-            title="Add a tool (N)"
-            onClick={addTool}
-          >
-            <Plus size={16} aria-hidden="true" />
-            Add a tool
-          </button>
+          {/* While there are no tools, these sit with the empty message instead. */}
+          {/* Kept in place (only hidden) so a click made while the list loads isn't lost. */}
+          <span className="tools-head-add" hidden={tools !== null && !failed && all.length === 0}>
+            {addButtons}
+          </span>
         </header>
 
         {note ? (
@@ -484,6 +502,9 @@ export function ToolsPage() {
 
         {all.length > 0 ? (
           <div className="tools-filters">
+            {/* Search and the category chips start at two tools; a job or drafts filter keeps its chip. */}
+            {all.length > 1 ? (
+            <>
             <label className="tools-search">
               <Search size={15} aria-hidden="true" />
               <span className="sr-only">Search tools</span>
@@ -510,6 +531,8 @@ export function ToolsPage() {
                 <span>{key === "all" ? all.length : all.filter((tool) => tool.category === key).length}</span>
               </button>
             ))}
+            </>
+            ) : null}
             {job ? (
               <button
                 type="button"
@@ -552,6 +575,7 @@ export function ToolsPage() {
           <div className="tools-start">
             <Wrench size={28} aria-hidden="true" />
             <p>Add your first tool, or add several from photos.</p>
+            <div className="tools-start-actions">{addButtons}</div>
             <p className="tools-hint">You can also drop photos anywhere on this page.</p>
           </div>
         ) : visible.length === 0 ? (
@@ -687,6 +711,7 @@ export function ToolsPage() {
           tools={shareSet}
           roles={roles}
           kits={kits}
+          names={rolesLoad === "failed" || kitsLoad === "failed" ? "failed" : rolesLoad === "ready" && kitsLoad === "ready" ? "ready" : "loading"}
           onClose={() => setSharing(false)}
         />
       ) : null}

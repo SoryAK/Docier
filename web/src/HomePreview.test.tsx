@@ -56,6 +56,20 @@ describe("previewing the career page from Home", () => {
     expect(screen.queryByRole("button", { name: "Your preview" })).toBeNull();
   });
 
+  it("ends when you go to another page, so Career History opens as your own list again", async () => {
+    window.location.hash = "#/history?preview=bio";
+    const user = userEvent.setup();
+    await showHome();
+    await screen.findByRole("main", { name: "Career page preview" });
+    // A link or the back button, since the menu is hidden while previewing.
+    window.location.hash = "#/documents";
+    window.dispatchEvent(new HashChangeEvent("hashchange"));
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Exit preview" })).toBeNull());
+    await user.click(screen.getByRole("button", { name: "Career History" }));
+    expect(screen.queryByRole("main", { name: "Career page preview" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Your preview" })).toBeNull();
+  });
+
   it("never shows the owner's private bio or street address from the profile card", async () => {
     await send("PUT", "/api/profile", { fullName: "Jordan Avery", bio: "Private bio for me only", address: "123 Main St", city: "York", state: "PA" });
     await send("PUT", "/api/work-map/settings", { slug: "jordan", visibility: "anonymous", sections: ["profile", "history"] });
@@ -63,12 +77,15 @@ describe("previewing the career page from Home", () => {
     const user = userEvent.setup();
     await showHome();
     await screen.findByRole("main", { name: "Career page preview" });
-    await user.click(screen.getByRole("button", { name: "Get to know me" }));
-    // The hidden Settings form holds the owner's own bio; the preview's dialog must not.
-    expect(within(screen.getByRole("dialog", { name: "Get to know me" })).queryByText("Private bio for me only")).toBeNull();
-    await user.click(screen.getByRole("button", { name: "Close" }));
-    await user.click(screen.getByRole("button", { name: "Request location" }));
-    expect(within(screen.getByRole("dialog", { name: "Location" })).queryByText(/123 Main St/)).toBeNull();
+    await waitFor(() => expect(screen.getByRole("region", { name: "Profile" }).querySelector("h2")?.textContent).toBeTruthy());
+    // An anonymous page carries no bio, so there's nothing for Get to know me to open.
+    expect(screen.queryByRole("button", { name: "Get to know me" })).toBeNull();
+    expect(within(screen.getByRole("region", { name: "Profile" })).queryByText("Private bio for me only")).toBeNull();
+    // It carries the state, never the street.
+    await user.click(await screen.findByRole("button", { name: "Request location" }));
+    const place = screen.getByRole("dialog", { name: "Location" });
+    expect(within(place).queryByText(/123 Main St/)).toBeNull();
+    expect(within(place).getByText("PA")).toBeTruthy();
   });
 
   it("follows a change to the page's settings while previewing", async () => {

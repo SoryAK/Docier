@@ -55,7 +55,7 @@ export function CareerPreviewList() {
           <p className="pch-status work-map-preview-note">
             Local preview. Nothing has been published.
             {preview.publishable ? "" : " Visibility is private, so Publish will not send this."}
-            {withheldSite ? " A dashed pin is only on this preview." : ""}
+            {withheldSite ? " A dashed pin stays off your page; the page shows its city." : ""}
             {coarse ? " An included site uses a coarser pin in a publication." : ""}
           </p>
         ) : null}
@@ -71,6 +71,8 @@ export function CareerPreviewList() {
         ) : null}
         {snapshot ? (
           <>
+            {/* Search and sort wait until there's more than one role, as on Career History. */}
+            {snapshot.roles.length > 1 ? (
             <div className="pch-controls">
               <div className="pch-controls-bar">
                 <TextInput
@@ -97,6 +99,7 @@ export function CareerPreviewList() {
                 />
               </div>
             </div>
+            ) : null}
             <ScrollableArea className="pch-groups pch-frame" label="Roles">
               {groups.map((group) => (
                 <section key={group.key}>

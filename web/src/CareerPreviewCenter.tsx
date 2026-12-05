@@ -24,7 +24,8 @@ export function CareerPreviewCenter() {
   if (!preview) return null;
   const { selectedId, setSelectedId, audience } = preview;
   const selected = snapshot?.roles.find((role) => role.id === selectedId) ?? null;
-  const showMap = snapshot?.sections.includes("map") ?? false;
+  // A map with no places would point a visitor at nowhere in particular.
+  const showMap = (snapshot?.sections.includes("map") ?? false) && roles.some((role) => role.locations.length > 0);
 
   return (
     <div className="home-center">
@@ -43,8 +44,10 @@ export function CareerPreviewCenter() {
                   onBack={() => setSelectedId(null)}
                 />
               </div>
+            ) : roles.length === 0 ? (
+              <p className="home-center-empty career-preview-empty">Nothing is on your page yet. Add your first job and it shows here.</p>
             ) : (
-              <div className="home-story">
+              <div className={stats.miles > 0 ? "home-story" : "home-story has-three-stats"}>
                 <article className="home-story-stat">
                   <span>Jobs</span>
                   <strong>{story.jobs}</strong>
@@ -53,10 +56,12 @@ export function CareerPreviewCenter() {
                   <span>Tenure</span>
                   <strong>{stats.tenure || "—"}</strong>
                 </article>
-                <article className="home-story-stat">
-                  <span>Miles traveled</span>
-                  <strong>{stats.miles}</strong>
-                </article>
+                {stats.miles > 0 ? (
+                  <article className="home-story-stat">
+                    <span>Miles traveled</span>
+                    <strong>{stats.miles}</strong>
+                  </article>
+                ) : null}
                 <article className="home-story-stat">
                   <span>Cities</span>
                   <strong>{stats.cities}</strong>
@@ -75,7 +80,7 @@ export function CareerPreviewCenter() {
                             <button type="button" onClick={() => setSelectedId(item.id)}>
                               <strong>{item.title}</strong>
                               {item.line ? <span>{item.line}</span> : null}
-                              <span>{item.text}</span>
+                              {item.text ? <span>{item.text}</span> : null}
                             </button>
                           </li>
                         ))}

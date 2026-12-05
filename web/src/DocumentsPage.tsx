@@ -11,7 +11,7 @@ import { Selector } from "@astryxdesign/core/Selector";
 import { pixel, proportional, Table } from "@astryxdesign/core/Table";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { VStack } from "@astryxdesign/core/VStack";
-import { DOCUMENT_KIND_LABEL, DOCUMENT_KINDS, type DocumentKind } from "@core/document-vault";
+import { DOCUMENT_KIND_LABEL, DOCUMENT_KINDS, DOCUMENT_MAX_BYTES, type DocumentKind } from "@core/document-vault";
 import { File as FileIcon, Upload } from "lucide-react";
 import { getDocument, GlobalWorkerOptions, type PDFDocumentProxy, type RenderTask } from "pdfjs-dist";
 import workerUrl from "pdfjs-dist/build/pdf.worker.min.mjs?url";
@@ -35,6 +35,8 @@ type FileSort = "newest" | "name" | "size";
 
 export function DocumentsPage() {
   const [documents, setDocuments] = useState<VaultDocument[]>([]);
+  // "No files yet" waits for the first answer, so it never flashes over files that are on their way.
+  const [loaded, setLoaded] = useState(false);
   const [loadError, setLoadError] = useState("");
   const [message, setMessage] = useState("");
   const loadGeneration = useRef(0);
@@ -63,6 +65,7 @@ export function DocumentsPage() {
       const payload = (await response.json()) as { documents: VaultDocument[] };
       if (generation !== loadGeneration.current) return;
       setDocuments(payload.documents);
+      setLoaded(true);
       setLoadError("");
     } catch {
       if (generation !== loadGeneration.current) return;
@@ -120,14 +123,11 @@ export function DocumentsPage() {
     await load();
   }
 
-  const uploadControl = (
-    <>
-      <Button
-        label="Upload"
-        variant="primary"
-        icon={<Upload size={16} aria-hidden="true" />}
-        onClick={() => uploadRef.current?.click()}
-      />
+  const empty = loaded && documents.length === 0 && !loadError;
+  const uploadButton = (
+    <Button label="Upload" variant="primary" icon={<Upload size={16} aria-hidden="true" />} onClick={() => uploadRef.current?.click()} />
+  );
+  const uploadInput = (
       <input
         ref={uploadRef}
         className="documents-upload-input"
@@ -141,7 +141,6 @@ export function DocumentsPage() {
           if (picked.length > 0) void upload(picked);
         }}
       />
-    </>
   );
 
   const recent = [...documents].sort(byNewest).slice(0, 5);
@@ -149,13 +148,19 @@ export function DocumentsPage() {
 
   return (
     <section className="career-page documents-page">
-      <h1 className="documents-title">My Docs</h1>
+      <header className="page-head">
+        <h1>My Docs</h1>
+        <p>Resumes, evidence and certificates you keep here. Only you see these.</p>
+      </header>
+      {uploadInput}
       <Layout
         height="fill"
         header={
+          // While there are no files, Upload sits with the empty message and the bar goes away.
+          empty ? undefined : (
           <HStack className="documents-toolbar" hAlign="between" vAlign="center" style={{ width: "100%" }}>
-            {uploadControl}
-            {documents.length > 0 ? (
+            {uploadButton}
+            {documents.length > 1 ? (
               <Selector
                 label="Sort"
                 value={sort}
@@ -171,6 +176,7 @@ export function DocumentsPage() {
               />
             ) : null}
           </HStack>
+          )
         }
         content={
           <LayoutContent label="My Docs">
@@ -182,14 +188,19 @@ export function DocumentsPage() {
                   <Button label="Try again" variant="secondary" onClick={() => void load()} />
                 </VStack>
               ) : null}
-              {documents.length === 0 && !loadError ? (
-                <EmptyState
-                  title="No files yet"
-                  description="Upload evidence, a resume, an offer, or a certificate."
-                  icon={<FileIcon size={28} aria-hidden="true" />}
-                />
-              ) : (
+              {!loaded && !loadError ? null : empty ? (
+                <div className="documents-empty">
+                  <EmptyState
+                    title="No files yet"
+                    description={`Upload a resume, evidence, or a certificate. Any file up to ${Math.round(DOCUMENT_MAX_BYTES / (1024 * 1024))} MB.`}
+                    icon={<FileIcon size={28} aria-hidden="true" />}
+                    actions={uploadButton}
+                  />
+                </div>
+              ) : documents.length === 0 ? null : (
                 <>
+                  {/* Recently added only helps once it holds fewer files than the full list. */}
+                  {documents.length > recent.length ? (
                   <section className="documents-block" aria-labelledby="documents-recent-title">
                     <h2 id="documents-recent-title">Recently added</h2>
                     <div className="documents-recent">
@@ -217,6 +228,7 @@ export function DocumentsPage() {
                       ))}
                     </div>
                   </section>
+                  ) : null}
                   <section className="documents-block" aria-labelledby="documents-all-title">
                     <h2 id="documents-all-title">All files</h2>
                     <Table

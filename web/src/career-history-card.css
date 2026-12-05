@@ -240,16 +240,42 @@
   font-size: 0.875rem;
 }
 
-/* No roles at all: say so, and offer the first one. */
+/* No roles at all: in the middle of the list, say so and offer the first one. */
+/* The list's inner box fills the card; let the empty block fill it, so it sits in the middle. */
+.pch-groups > div:has(> .pch-start) {
+  display: flex;
+  flex-direction: column;
+}
+
+.pch-start {
+  display: flex;
+  flex: 1;
+  min-height: 14rem;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35rem;
+  padding: 1.5rem 1rem;
+  text-align: center;
+}
+
+.pch-start strong {
+  font-size: 0.95rem;
+  font-weight: 600;
+}
+
 .pch-start p {
   margin: 0;
+  color: #6b6b70;
+  font-size: 0.85rem;
 }
 
 .pch-start-actions {
   display: flex;
   flex-wrap: wrap;
+  justify-content: center;
   gap: 0.5rem;
-  margin-top: 0.6rem;
+  margin-top: 0.75rem;
 }
 
 .pch-bulk .astryx-toolbar {
@@ -518,4 +544,63 @@
   padding: 0.5rem 0.85rem;
   color: #52525b;
   font-size: 0.8rem;
+}
+
+/* Place in the New job form: a plain field with suggested addresses under it. */
+.pch-place {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+.pch-place label {
+  font-size: 0.8125rem;
+  font-weight: 500;
+}
+
+.pch-place input {
+  height: 2rem;
+  padding: 0 0.6rem;
+  border: 1px solid #d4d4d8;
+  border-radius: 6px;
+  font: inherit;
+  font-size: 0.875rem;
+}
+
+.pch-place input:focus-visible {
+  outline: 2px solid #2563eb;
+  outline-offset: 1px;
+}
+
+.pch-place-list {
+  margin: 0;
+  padding: 0.25rem;
+  border: 1px solid #e4e4e7;
+  border-radius: 6px;
+  background: #fff;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.08);
+  list-style: none;
+}
+
+.pch-place-list button {
+  width: 100%;
+  padding: 0.4rem 0.5rem;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  font: inherit;
+  font-size: 0.85rem;
+  text-align: left;
+  cursor: pointer;
+}
+
+.pch-place-list button:hover {
+  background: #f4f4f5;
+}
+
+.pch-place-note {
+  margin: 0;
+  font-size: 0.8125rem;
+  color: #52525b;
 }

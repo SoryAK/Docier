@@ -2,8 +2,8 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Dialog } from "@astryxdesign/core/Dialog";
 import { Download, Printer, X } from "lucide-react";
 import { DEFAULT_FRAMING, type PersonalTool, type ToolKit } from "@core/personal-tools";
-import { SHARE_AUDIENCE_LABEL, SHARE_FILE_NAME, shareTools, toolShareHtml, type ShareAudience } from "@core/tool-share";
-import { AT_ONCE, fewAtATime, photoData } from "./photo-data";
+import { SHARE_AUDIENCE_LABEL, SHARE_FILE_NAME, shareTools, toolShareHtml, type ShareAudience, type SharePhoto } from "@core/tool-share";
+import { AT_ONCE, fewAtATime, photoPiece } from "./photo-data";
 import type { ToolRoleChoice } from "./ToolGallery";
 
 /**
@@ -15,17 +15,20 @@ export function ToolShareDialog({
   tools,
   roles,
   kits,
+  names,
   onClose,
 }: {
   tools: PersonalTool[];
   roles: ToolRoleChoice[];
   kits: ToolKit[];
+  /** Whether the job and kit names have arrived: the page waits for them, or says they're missing. */
+  names: "loading" | "ready" | "failed";
   onClose: () => void;
 }) {
   const [audience, setAudience] = useState<ShareAudience>("employer");
   const [named, setNamed] = useState(true);
   const [owner, setOwner] = useState<{ name: string; headline: string } | null>(null);
-  const [photos, setPhotos] = useState<Record<string, string> | null>(null);
+  const [photos, setPhotos] = useState<Record<string, SharePhoto> | null>(null);
   const frameRef = useRef<HTMLIFrameElement>(null);
 
   const shared = useMemo(
@@ -52,18 +55,19 @@ export function ToolShareDialog({
         .filter((tool) => !tool.draft && tool.photos.length)
         .map((tool) => async () => {
           const cover = tool.photos.find((photo) => photo.cover) ?? tool.photos[0]!;
-          return [tool.id, await photoData(cover.url, cover.framing ?? DEFAULT_FRAMING)] as const;
+          return [tool.id, await photoPiece(cover.url, cover.framing ?? DEFAULT_FRAMING)] as const;
         }),
       AT_ONCE,
     ).then((pairs) => {
-      if (live) setPhotos(Object.fromEntries(pairs.filter((pair): pair is readonly [string, string] => pair[1] !== null)));
+      if (live) setPhotos(Object.fromEntries(pairs.filter((pair): pair is readonly [string, SharePhoto] => pair[1] !== null)));
     });
     return () => {
       live = false;
     };
   }, [tools]);
 
-  const ready = photos !== null && owner !== null;
+  // The profile is only needed while the name goes on the page.
+  const ready = photos !== null && names !== "loading" && (!named || owner !== null);
   const month = new Date().toLocaleString("en-US", { month: "short", year: "numeric" });
   const html = useMemo(
     () =>
@@ -131,6 +135,11 @@ export function ToolShareDialog({
           </p>
         ) : (
           <>
+            {names === "failed" ? (
+              <p className="tool-share-note" role="status">
+                Job and kit names couldn't be loaded, so they're left off this page. Reload to try again.
+              </p>
+            ) : null}
             {/*
               A preview with no scripts: the page is only text and image data. Same-origin
               is what lets Print reach it. Never add allow-scripts here: with same-origin,

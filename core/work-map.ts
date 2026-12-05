@@ -1347,7 +1347,7 @@ export function workSitePublicationNote(input: {
   isPublic: boolean;
   exactLocations: boolean;
 }): string {
-  if (!input.isPublic) return "Only on this preview";
+  if (!input.isPublic) return "Your page shows the city, not the pin";
   if (!input.exactLocations) return "Included. A publication uses a coarser pin.";
   return "Included";
 }
@@ -1361,7 +1361,7 @@ export function previewRoleMark(
   ) {
     return "Included";
   }
-  return "Only on this preview";
+  return "Your page shows the city, not the pin";
 }
 
 export function recruiterWorkMapSnapshot<

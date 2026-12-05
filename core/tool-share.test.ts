@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { PersonalTool } from "./personal-tools";
-import { SHARE_FILE_NAME, shareTools, toolShareHtml } from "./tool-share";
+import { SHARE_FILE_NAME, shareTools, toolShareHtml, type SharePhoto } from "./tool-share";
 
 const tool = (fields: Partial<PersonalTool>): PersonalTool => ({
   id: "t1",
@@ -28,7 +28,7 @@ const tool = (fields: Partial<PersonalTool>): PersonalTool => ({
   ...fields,
 });
 const names = { roleName: (id: string) => (id === "r1" ? "Giants Direct" : undefined), kitName: (id: string) => (id === "k1" ? "Truck toolbox" : undefined) };
-const page = (audience: "employer" | "crew", tools: PersonalTool[], photos: Record<string, string> = {}) =>
+const page = (audience: "employer" | "crew", tools: PersonalTool[], photos: Record<string, SharePhoto> = {}) =>
   toolShareHtml({ audience, tools: shareTools(tools, audience, names), photos, owner: { name: "Sam Rivera", headline: "Robotics technician" }, month: "Nov 2026" });
 
 describe("share pages", () => {
@@ -67,9 +67,21 @@ describe("share pages", () => {
 
   it("puts in only image data as photos", () => {
     const withPhoto = tool({ photos: [{ id: "p1", url: "/x", cover: true, framing: { rotation: 0, flipH: false, flipV: false, zoom: 1, focusX: 50, focusY: 50 } }] });
-    expect(page("crew", [withPhoto], { t1: "data:image/jpeg;base64,AAAA" })).toContain('src="data:image/jpeg;base64,AAAA"');
-    const bad = page("crew", [withPhoto], { t1: 'javascript:alert(1)"' });
+    expect(page("crew", [withPhoto], { t1: { src: "data:image/jpeg;base64,AAAA", focusX: 50, focusY: 50 } })).toContain('src="data:image/jpeg;base64,AAAA"');
+    const bad = page("crew", [withPhoto], { t1: { src: 'javascript:alert(1)"', focusX: 50, focusY: 50 } });
     expect(bad).not.toContain("javascript:");
+  });
+
+  it("keeps each photo's focal point in its box, as the card does", () => {
+    const withPhoto = tool({ photos: [{ id: "p1", url: "/x", cover: true, framing: { rotation: 0, flipH: false, flipV: false, zoom: 1, focusX: 20, focusY: 80 } }] });
+    const html = toolShareHtml({
+      audience: "crew",
+      tools: shareTools([withPhoto], "crew", names),
+      photos: { t1: { src: "data:image/jpeg;base64,AAAA", focusX: 20, focusY: 80 } },
+      owner: null,
+      month: "Nov 2026",
+    });
+    expect(html).toContain('style="object-position:20% 80%"');
   });
 
   it("leaves the name off when asked, and names the file by audience", () => {

@@ -5,7 +5,7 @@ import { pageSettings, send, toolWithPhoto } from "./test/career-page";
 import { stubBrowser, useRealApp } from "./test/app-fetch";
 import { fakeCanvas } from "./test/canvas";
 
-const JPEG = "data:image/jpeg;base64,U0hSVU5L";
+const JPEG = "data:image/jpeg;base64,/9j/U0hSVU5L";
 
 let server: ReturnType<typeof useRealApp>;
 let canvas: ReturnType<typeof fakeCanvas>;

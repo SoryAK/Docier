@@ -183,6 +183,15 @@ export function ToolsPage() {
       .catch(() => setKits([]));
   }, []);
 
+  function showAllTools() {
+    setQuery("");
+    setCategory("all");
+    setKit(null);
+    setDraftsOnly(false);
+    setJob(null);
+    if (readJob()) window.location.replace("#/tools");
+  }
+
   function stopChoosing() {
     setChoosing(false);
     setPicked([]);
@@ -546,7 +555,13 @@ export function ToolsPage() {
             <p className="tools-hint">You can also drop photos anywhere on this page.</p>
           </div>
         ) : visible.length === 0 ? (
-          <p className="tools-empty">No tools match. Clear the search or pick All.</p>
+          <div className="tools-empty">
+            <p>No tools match these filters.</p>
+            {/* Search, category, kit, job and drafts all narrow the list, so one button clears them all. */}
+            <button type="button" className="tools-btn" onClick={showAllTools}>
+              Show all tools
+            </button>
+          </div>
         ) : (
           <ul className="tools-grid">
             {visible.map((tool) => {

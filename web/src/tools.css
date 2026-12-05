@@ -278,6 +278,16 @@
   font-size: 0.8125rem;
 }
 
+div.tools-empty {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+div.tools-empty p {
+  margin: 0;
+}
+
 .tools-start {
   display: grid;
   justify-items: center;

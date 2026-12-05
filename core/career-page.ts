@@ -38,7 +38,9 @@ export const PUBLIC_PHOTO_MAX = 400_000;
 /** The most image data one page may carry (the relay takes 10 MB in all). */
 export const PUBLIC_PHOTOS_TOTAL_MAX = 8_000_000;
 
-const JPEG_DATA = /^data:image\/jpeg;base64,[A-Za-z0-9+/]+={0,2}$/;
+// JPEG data that really is a JPEG: "/9j/" is how a JPEG's first bytes (FF D8 FF) look in base64,
+// so data that's only labelled JPEG is left off.
+const JPEG_DATA = /^data:image\/jpeg;base64,\/9j\/[A-Za-z0-9+/]*={0,2}$/;
 const WEB_LINK = /^https?:\/\//i;
 
 /** The chosen tools, as the page shows them, tied to the page's own jobs (so a redacted page names them as redacted). */

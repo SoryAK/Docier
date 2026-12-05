@@ -27,7 +27,7 @@ export function fakeCanvas(bitmapSize: { width: number; height: number } = { wid
       },
     } as never;
   } as never;
-  HTMLCanvasElement.prototype.toDataURL = () => "data:image/jpeg;base64,U0hSVU5L";
+  HTMLCanvasElement.prototype.toDataURL = () => "data:image/jpeg;base64,/9j/U0hSVU5L";
   return {
     drawn,
     sizes,

@@ -156,6 +156,20 @@ describe("one job's tools", () => {
     expect(screen.queryByRole("button", { name: /Used at Giants Direct/ })).toBeNull();
     expect(window.location.hash).toBe("#/tools");
   });
+
+  it("offers a way back when the job has no tools, even with only one tool", async () => {
+    const roleId = await server.addRole("Giants Direct");
+    await addToolThroughApi("Saw");
+    window.location.hash = `#/tools?job=${encodeURIComponent(roleId)}`;
+    const user = userEvent.setup();
+    render(<ToolsPage />);
+    expect(await screen.findByText(/No tools match these filters/)).toBeTruthy();
+    expect(screen.queryByText(/pick All/)).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Show all tools" }));
+    await waitFor(() => expect(cardNames()).toEqual(["Open Saw"]));
+    expect(screen.queryByRole("button", { name: /Used at Giants Direct/ })).toBeNull();
+    expect(window.location.hash).toBe("#/tools");
+  });
 });
 
 describe("kits, totals, and export", () => {
@@ -1426,7 +1440,7 @@ describe("share pages", () => {
     expect(html).toContain("Giants Direct");
     expect(html).toContain("4 of 5");
     // The photo goes in shrunk and re-encoded (which drops its location data), never as the original file.
-    expect(html).toContain("data:image/jpeg;base64,U0hSVU5L");
+    expect(html).toContain("data:image/jpeg;base64,/9j/U0hSVU5L");
     expect(html).not.toContain("data:image/png");
     expect(canvas.closed()).toBe(1);
     for (const secret of ["SN-SECRET-1", "159", "Garage shelf B"]) expect(html).not.toContain(secret);

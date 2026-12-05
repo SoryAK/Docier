@@ -5,7 +5,7 @@ import { WorkMapPreview, WorkMapPreviewPage, type PublicWorkMapSnapshot } from "
 import { stubBrowser, useRealApp } from "./test/app-fetch";
 import { fakeCanvas } from "./test/canvas";
 
-const JPEG = "data:image/jpeg;base64,U0hSVU5L";
+const JPEG = "data:image/jpeg;base64,/9j/U0hSVU5L";
 const PNG = Uint8Array.from([137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 13]);
 
 let server: ReturnType<typeof useRealApp>;

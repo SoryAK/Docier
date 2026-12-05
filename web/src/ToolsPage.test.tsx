@@ -1440,7 +1440,7 @@ describe("share pages", () => {
     expect(html).toContain("Giants Direct");
     expect(html).toContain("4 of 5");
     // The photo goes in shrunk and re-encoded (which drops its location data), never as the original file.
-    expect(html).toContain("data:image/jpeg;base64,U0hSVU5L");
+    expect(html).toContain("data:image/jpeg;base64,/9j/U0hSVU5L");
     expect(html).not.toContain("data:image/png");
     expect(canvas.closed()).toBe(1);
     for (const secret of ["SN-SECRET-1", "159", "Garage shelf B"]) expect(html).not.toContain(secret);

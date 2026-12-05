@@ -201,13 +201,21 @@ describe("embedding photos", () => {
     expect(photosLeftOutNote(many)).toBe("6 photos couldn't be added: a, b, c, d, and 2 more.");
   });
 
+  it("leaves off a photo whose data isn't a JPEG, whatever it's labelled", () => {
+    for (const fake of ["data:image/jpeg;base64,QQ==", "data:image/jpeg;base64,iVBORw0KGgo=", "data:image/jpeg;base64,/9g="]) {
+      const done = embedPublicPhotos(snapshot(), { "media:m1": fake, "tool:t1": JPEG });
+      expect(done.ok && done.value.roles[0]!.media.map((item) => item.id)).toEqual(["m2"]);
+      expect(done.ok && done.leftOut.length).toBe(1);
+    }
+  });
+
   it("leaves off a photo that's too big, and refuses too much in all", () => {
     const big = `data:image/jpeg;base64,${"A".repeat(PUBLIC_PHOTO_MAX)}`;
     const one = embedPublicPhotos(snapshot(), { "media:m1": big });
     expect(one.ok && one.value.roles[0]!.media.map((item) => item.id)).toEqual(["m2"]);
 
     const tools = Array.from({ length: 30 }, (_, i) => tool({ id: `t${i}` }));
-    const near = `data:image/jpeg;base64,${"A".repeat(PUBLIC_PHOTO_MAX - 40)}`;
+    const near = `data:image/jpeg;base64,/9j/${"A".repeat(PUBLIC_PHOTO_MAX - 44)}`;
     const photos = Object.fromEntries(tools.map((item) => [`tool:${item.id}`, near]));
     expect(30 * near.length).toBeGreaterThan(PUBLIC_PHOTOS_TOTAL_MAX);
     expect(embedPublicPhotos(snapshot({ tools }), photos)).toEqual({ ok: false, error: "photos-too-large" });

@@ -1,0 +1,23 @@
+## What changed
+
+## Issue
+
+Closes #
+
+## Review
+
+- **Standards:** 
+- **Spec:** 
+
+## Audit ([docs/audit.md](../blob/main/docs/audit.md))
+
+Tick what you checked; strike out what doesn't apply.
+
+- [ ] States: empty, one, typical, lots, loading, error, at desktop and phone width
+- [ ] Records: add, read, change and remove, with the same fields to add and change
+- [ ] Private stays private: the preview and published page show only the publish copy
+- [ ] Keep and leave: new records are in backup and restore; older saved data still reads
+- [ ] Memory and speed: what a screen opens it closes; lots of records stays fast
+- [ ] Keyboard: reachable, Escape closes, focus returns, things have names
+- [ ] Words: plain, the empty state invites a step, errors say what to do
+- [ ] Missing pieces: relay off, offline, no map key

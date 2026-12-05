@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { limitProjection } from "./access";
-import { PUBLIC_PHOTO_MAX, PUBLIC_PHOTOS_TOTAL_MAX, careerPageTools, embedPublicPhotos, photosLeftOutNote, publicPhotoJobs } from "./career-page";
+import { PUBLIC_PHOTO_MAX, PUBLIC_PHOTOS_TOTAL_MAX, careerPageTools, embedPublicPhotos, photosLeftOutNote, publicPhotoJobs, publishesProfilePhoto } from "./career-page";
 import type { PersonalTool } from "./personal-tools";
 import { describeRelayChanges } from "./projection";
 import { EMPTY_WORK_MAP_DETAILS, buildWorkMapSnapshot, type WorkMapPublishSection, type WorkMapRole } from "./work-map";
@@ -63,11 +63,11 @@ const role = (fields: Partial<WorkMapRole> = {}): WorkMapRole => ({
   ...fields,
 });
 
-function snapshot(options: { sections?: WorkMapPublishSection[]; tools?: PersonalTool[]; visibility?: "unlisted" | "anonymous" } = {}) {
+function snapshot(options: { sections?: WorkMapPublishSection[]; tools?: PersonalTool[]; visibility?: "unlisted" | "anonymous" | "stealth"; avatarUrl?: string | null } = {}) {
   return buildWorkMapSnapshot({
     id: "s1",
     occupantId: "local",
-    profile: { fullName: "Sory Kaba", headline: "", city: "", state: "", bio: "", linkedinUrl: "", githubUrl: "", portfolioUrl: "" },
+    profile: { fullName: "Sory Kaba", headline: "", city: "", state: "", bio: "", linkedinUrl: "", githubUrl: "", portfolioUrl: "", avatarUrl: options.avatarUrl ?? null },
     roles: [role()],
     skills: [],
     tools: options.tools ?? [tool({})],
@@ -224,5 +224,59 @@ describe("embedding photos", () => {
   it("refuses photos that aren't a list of names and images", () => {
     expect(embedPublicPhotos(snapshot(), ["x"])).toEqual({ ok: false, error: "photos-invalid" });
     expect(embedPublicPhotos(snapshot(), { "media:m1": 5 })).toEqual({ ok: false, error: "photos-invalid" });
+  });
+});
+
+describe("the profile photo on the career page", () => {
+  it("shows the owner's photo with the profile, unless the page hides who they are", () => {
+    expect(snapshot({ sections: ["profile"], avatarUrl: "/api/profile/avatar" }).profile.photoUrl).toBe("/api/profile/avatar");
+    expect(snapshot({ sections: ["profile"] }).profile.photoUrl).toBe("");
+    expect(snapshot({ sections: ["history"], avatarUrl: "/api/profile/avatar" }).profile.photoUrl).toBe("");
+    expect(snapshot({ sections: ["profile"], visibility: "anonymous", avatarUrl: "/api/profile/avatar" }).profile.photoUrl).toBe("");
+    expect(snapshot({ sections: ["profile"], visibility: "stealth", avatarUrl: "/api/profile/avatar" }).profile.photoUrl).toBe("");
+  });
+
+  it("prepares it like every other photo, and names it when it's left off", () => {
+    const page = snapshot({ sections: ["profile"], avatarUrl: "/api/profile/avatar" });
+    expect(publicPhotoJobs(page)).toContainEqual({ key: "profile:photo", url: "/api/profile/avatar", framing: null });
+    const done = embedPublicPhotos(page, { "profile:photo": JPEG });
+    expect(done.ok && done.value.profile.photoUrl).toBe(JPEG);
+    const missing = embedPublicPhotos(page, {});
+    expect(missing.ok && missing.value.profile.photoUrl).toBe("");
+    expect(missing.ok && missing.leftOut).toEqual(["Your profile photo"]);
+  });
+
+  it("a link that doesn't open the profile shows no photo", () => {
+    const page = snapshot({ sections: ["profile", "history"], avatarUrl: "/api/profile/avatar" });
+    expect(limitProjection(page, ["history"]).profile.photoUrl).toBe("");
+    expect(limitProjection(page, ["profile"]).profile.photoUrl).toBe("/api/profile/avatar");
+  });
+
+  it("says when the page carries the photo, in one place", () => {
+    const settings = { visibility: "unlisted" as const, sections: ["profile" as const] };
+    expect(publishesProfilePhoto(settings, "/api/profile/avatar")).toBe(true);
+    expect(publishesProfilePhoto(settings, null)).toBe(false);
+    expect(publishesProfilePhoto({ ...settings, visibility: "anonymous" }, "/api/profile/avatar")).toBe(false);
+    expect(publishesProfilePhoto({ ...settings, sections: ["history"] }, "/api/profile/avatar")).toBe(false);
+  });
+});
+
+describe("dates on the career page", () => {
+  it("each job carries its own start and end, and a lone date says which it is", () => {
+    const page = (dates: Partial<WorkMapRole>) =>
+      buildWorkMapSnapshot({
+        id: "s1",
+        occupantId: "local",
+        profile: { fullName: "Sory Kaba", headline: "", city: "", state: "", bio: "", linkedinUrl: "", githubUrl: "", portfolioUrl: "" },
+        roles: [role(dates)],
+        skills: [],
+        settings: { slug: "sory", targetRole: "", theme: "dark", visibility: "unlisted", sections: ["history"], hideCurrentEmployer: false, showExactLocations: false, expiresAt: null },
+        sourceFingerprint: "f",
+        createdAt: "",
+      }).roles[0]!;
+    expect(page({ startDate: "2020-01-01", endDate: "2022-03-01" })).toMatchObject({ startDate: "2020-01", endDate: "2022-03", isCurrent: false, span: "2020-01 — 2022-03" });
+    expect(page({ startDate: "", endDate: "2017-01-01" })).toMatchObject({ startDate: "", endDate: "2017-01", span: "— 2017-01" });
+    expect(page({ startDate: "2017-01-01", endDate: "" })).toMatchObject({ startDate: "2017-01", endDate: "", span: "2017-01 —" });
+    expect(page({ startDate: "", endDate: "", isCurrent: true })).toMatchObject({ isCurrent: true, span: "— Present" });
   });
 });

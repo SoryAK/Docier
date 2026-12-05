@@ -1,4 +1,7 @@
 import { useEffect, useRef, useState } from "react";
+import { CareerPreviewProvider, useCareerPreview } from "./CareerPreviewData";
+import { CareerPreviewCenter } from "./CareerPreviewCenter";
+import { CareerPreviewList } from "./CareerPreviewList";
 import type { CanvasBoard } from "@core/canvas-board";
 import type { WorkMapRole } from "@core/work-map";
 import type { CareerFile } from "@core/career-file";
@@ -117,12 +120,6 @@ export function Home({
   const [bioDialog, setBioDialog] = useState<"know" | "contact" | "place" | null>(null);
   const [desktop, setDesktop] = useState(readDesktop);
   const leftClosed = desktop && collapsed;
-  const place = [
-    profile.address,
-    [profile.city, profile.state].filter(Boolean).join(", "),
-  ]
-    .filter(Boolean)
-    .join(", ");
   const photoSrc = profile.avatarUrl
     ? `${profile.avatarUrl}?v=${photoTick}`
     : null;
@@ -349,6 +346,7 @@ export function Home({
   }
 
   function openSearchRole(id: string, target?: RoleSearchTarget) {
+    leavePreview();
     showLeft();
     setEditing(false);
     setFocusJobId(id);
@@ -365,6 +363,7 @@ export function Home({
   }
 
   function openSearchUpdate(id: string, roleId: string) {
+    leavePreview();
     showCenter();
     setFocusJobId(roleId);
     setCenterView({ id: Date.now(), updates: true, updateId: id });
@@ -384,6 +383,14 @@ export function Home({
     if (window.location.hash !== next) window.location.hash = next;
   }
 
+  // The top-bar Preview: Career History drawn from the page as it would publish.
+  const previewing = page === "history" && bioMode === "preview";
+
+  /** A search result is the owner's own record, so it opens outside the preview. */
+  function leavePreview() {
+    if (bioMode === "preview") chooseBioMode("browse");
+  }
+
   function openCareerPreview(where: "here" | "window") {
     if (where === "window") {
       const opened = window.open(
@@ -400,6 +407,7 @@ export function Home({
   }
 
   return (
+    <CareerPreviewProvider active={previewing} revision={careerRevision}>
     <div className="home">
       <HomeSearch
         open={searchOpen}
@@ -503,34 +511,7 @@ export function Home({
                 </div>
               ) : (
                 <>
-                  <div className="home-bio-row">
-                    <Avatar
-                      name={profile.fullName || "Career"}
-                      src={photoSrc ?? undefined}
-                      size={48}
-                      tooltip={false}
-                    />
-                    <div className="home-bio-id">
-                      <h2>{profile.fullName || "Career"}</h2>
-                      {profile.headline.trim() ? <p>{profile.headline.trim()}</p> : null}
-                    </div>
-                    <div className="home-bio-socials">
-                      <button type="button" aria-label="Request location" onClick={() => setBioDialog("place")}>
-                        <Icon className="home-bio-pin" icon={MapPin} size="sm" />
-                      </button>
-                      {bioSocials(profile).map((item) =>
-                        item.url ? (
-                          <a key={item.name} href={item.url} target="_blank" rel="noreferrer" aria-label={item.name}>
-                            <SocialMark kind={item.kind} />
-                          </a>
-                        ) : (
-                          <span key={item.name} aria-label={`${item.name}, not added`} title={item.name}>
-                            <SocialMark kind={item.kind} />
-                          </span>
-                        ),
-                      )}
-                    </div>
-                  </div>
+                  <PreviewIdentity onRequestPlace={() => setBioDialog("place")} />
                   <div className="home-bio-actions">
                     <Button
                       label="Contact"
@@ -570,7 +551,9 @@ export function Home({
                 onCanvas={setCanvasFromNav}
                 canvasOpen={canvasFromNav}
                 history={
-                  page === "history" ? (
+                  previewing ? (
+                    <CareerPreviewList />
+                  ) : page === "history" ? (
                     <CareerHistoryCard
                       revision={careerRevision}
                       focusRoleId={focusJobId}
@@ -656,6 +639,8 @@ export function Home({
               }}
             />
           </main>
+        ) : previewing ? (
+          <CareerPreviewCenter />
         ) : (
           <HomeCenter
             revision={careerRevision}
@@ -738,11 +723,7 @@ export function Home({
               <h2>{bioDialog === "know" ? "Get to know me" : "Location"}</h2>
               <Button label="Close" variant="ghost" size="sm" onClick={() => setBioDialog(null)} />
             </header>
-            {bioDialog === "know" ? (
-              <p>{profile.bio.trim() || "Nothing written yet."}</p>
-            ) : (
-              <p>{place || "No location yet."}</p>
-            )}
+            <PreviewBioText kind={bioDialog} />
           </ScrollableArea>
         </div>
       ) : null}
@@ -803,6 +784,7 @@ export function Home({
         }}
       />
     </div>
+    </CareerPreviewProvider>
   );
 }
 
@@ -1263,16 +1245,54 @@ function writeAssistant(state: AssistantState) {
   }
 }
 
-function bioSocials(profile: {
-  linkedinUrl: string;
-  githubUrl: string;
-  portfolioUrl: string;
-}): Array<{ name: string; kind: "linkedin" | "github" | "site"; url: string | null }> {
+/**
+ * What "Get to know me" and the location pin show in the preview: the page's
+ * own bio and city, never the owner's private bio or street address.
+ */
+function PreviewBioText({ kind }: { kind: "know" | "place" }) {
+  const profile = useCareerPreview()?.snapshot?.profile;
+  if (kind === "know") return <p>{profile?.bio.trim() || "Nothing written yet."}</p>;
+  const place = profile ? [profile.city, profile.state].filter(Boolean).join(", ") : "";
+  return <p>{place || "No location yet."}</p>;
+}
+
+/** The links the page carries, each only when it's set. */
+function bioSocials(links: { linkedin: string; github: string; portfolio: string }): Array<{ name: string; kind: "linkedin" | "github" | "site"; url: string }> {
   return [
-    { name: "LinkedIn", kind: "linkedin", url: httpUrl(profile.linkedinUrl) },
-    { name: "GitHub", kind: "github", url: httpUrl(profile.githubUrl) },
-    { name: "Site", kind: "site", url: httpUrl(profile.portfolioUrl) },
-  ];
+    { name: "LinkedIn", kind: "linkedin" as const, url: httpUrl(links.linkedin) },
+    { name: "GitHub", kind: "github" as const, url: httpUrl(links.github) },
+    { name: "Site", kind: "site" as const, url: httpUrl(links.portfolio) },
+  ].filter((item): item is { name: string; kind: "linkedin" | "github" | "site"; url: string } => Boolean(item.url));
+}
+
+/**
+ * The preview's name, photo, headline and links, as the page publishes them.
+ */
+function PreviewIdentity({ onRequestPlace }: { onRequestPlace: () => void }) {
+  const profile = useCareerPreview()?.snapshot?.profile;
+  // Blank until the page is read, so no stand-in name flashes first.
+  const name = profile ? profile.displayName || "Career" : "";
+  return (
+    <div className="home-bio-row">
+      <Avatar name={name || " "} src={profile?.photoUrl || undefined} size={48} tooltip={false} />
+      <div className="home-bio-id">
+        <h2>{name}</h2>
+        {profile?.headline.trim() ? <p>{profile.headline.trim()}</p> : null}
+      </div>
+      <div className="home-bio-socials">
+        <button type="button" aria-label="Request location" onClick={onRequestPlace}>
+          <Icon className="home-bio-pin" icon={MapPin} size="sm" />
+        </button>
+        {profile
+          ? bioSocials(profile.links).map((item) => (
+              <a key={item.name} href={item.url} target="_blank" rel="noreferrer" aria-label={item.name}>
+                <SocialMark kind={item.kind} />
+              </a>
+            ))
+          : null}
+      </div>
+    </div>
+  );
 }
 
 function httpUrl(value: string): string | null {

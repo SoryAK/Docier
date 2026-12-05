@@ -77,11 +77,16 @@ export async function fewAtATime<T>(jobs: Array<() => Promise<T>>, size: number)
 }
 
 /**
- * The career page's photos, prepared for publishing: each role photo kept on
- * this computer and each shown tool's cover, by the key the server looks for.
+ * The career page's photos, prepared for publishing: the profile photo, each
+ * role photo kept on this computer and each shown tool's cover, by the key
+ * the server looks for.
  * A photo that can't be prepared is left out, so the page goes without it.
  */
-export async function preparePublicPhotos(page: { roles: Array<{ media: WorkMapMedia[] }>; tools?: CareerPageTool[] }): Promise<Record<string, string>> {
+export async function preparePublicPhotos(page: {
+  profile: { photoUrl?: string };
+  roles: Array<{ media: WorkMapMedia[] }>;
+  tools?: CareerPageTool[];
+}): Promise<Record<string, string>> {
   const jobs = publicPhotoJobs(page);
   const done = await fewAtATime(
     jobs.map((job) => async () => [job.key, await photoData(job.url, job.framing ?? DEFAULT_FRAMING)] as const),

@@ -115,6 +115,7 @@ export function limitProjection<T extends WorkMapSnapshot | Omit<WorkMapSnapshot
           bio: "",
           city: "",
           links: { linkedin: "", github: "", portfolio: "" },
+          ...("photoUrl" in projection.profile ? { photoUrl: "" } : {}),
         },
     roles: open.has("history")
       ? projection.roles.map((role) => ({

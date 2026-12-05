@@ -149,6 +149,14 @@ describe("tools and photos on a publication", () => {
     expect(html).not.toContain("Drill <b>");
   });
 
+  it("shows the profile photo beside the name, only as image data", async () => {
+    const html = await page({ profile: { ...projection.profile, photoUrl: JPEG } });
+    expect(html).toContain(`<img class="avatar" src="${JPEG}" alt="">`);
+    const local = await page({ profile: { ...projection.profile, photoUrl: "/api/profile/avatar" } });
+    expect(local).not.toContain("/api/");
+    expect(local).not.toContain('class="avatar"');
+  });
+
   it("draws only image data or web links, never another address", async () => {
     const role = projection.roles[0]!;
     const html = await page(

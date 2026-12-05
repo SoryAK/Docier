@@ -519,6 +519,12 @@ function renderLinkedEvidence(item: PublishedLinkedEvidence): string {
 }
 
 /** An image the page may draw: prepared image data or a web link. Anything else (like an address on the owner's computer) isn't drawn. */
+/** The owner's photo beside their name, when the page carries one as image data or a web link. */
+function profilePhoto(url: string | undefined): string {
+  const src = imageSource(url ?? "");
+  return src ? `<img class="avatar" src="${escapeHtml(src)}" alt="">` : "";
+}
+
 function imageSource(url: string): string | null {
   return /^data:image\/jpeg;base64,[A-Za-z0-9+/]+={0,2}$/.test(url) || /^https?:\/\//i.test(url) ? url : null;
 }
@@ -582,6 +588,7 @@ function renderProjectionHtml(
 :root{color-scheme:dark;font-family:Geist Variable,system-ui,sans-serif;background:#090807;color:#e8e0d1}
 *{box-sizing:border-box}body{margin:0;background:#090807}main{min-height:100vh}
 header{display:flex;justify-content:space-between;gap:2rem;padding:1.5rem 2rem;border-bottom:1px solid #493b2d}
+.who{display:flex;align-items:center;gap:1rem}.avatar{width:3.5rem;height:3.5rem;border-radius:50%;object-fit:cover;flex:none}
 h1{font:italic clamp(2rem,5vw,4rem) Georgia,serif;margin:0}header p,.span,nav a{color:#b89772}
 nav{display:flex;gap:1rem;align-items:end}a{color:#d8b68c}.shell{display:grid;grid-template-columns:minmax(20rem,38rem) 1fr;height:calc(100vh - 7rem)}
 .history{overflow:auto;padding:1rem 2rem 4rem}.map{min-height:30rem}.role{padding:1.5rem 0;border-top:1px solid #302820}
@@ -604,7 +611,7 @@ html.embed .history{overflow:auto}
 html.embed .map{min-height:0;height:100%}
 @media(max-width:800px){html.embed .shell{height:100%;overflow:hidden}html.embed .map{flex:none;height:42%;min-height:8rem}html.embed .history{flex:1;min-height:0;overflow:auto}}
 </style></head><body><main class="${view}">
-<header><div><h1>${escapeHtml(projection.profile.displayName)}</h1><p>${escapeHtml(projection.targetRole || projection.profile.headline)}</p></div>
+<header><div class="who">${profilePhoto(projection.profile.photoUrl)}<div><h1>${escapeHtml(projection.profile.displayName)}</h1><p>${escapeHtml(projection.targetRole || projection.profile.headline)}</p></div></div>
 <nav><a href="?view=list${embed ? "&embed=1" : ""}">List</a><a href="?view=journey${embed ? "&embed=1" : ""}">Journey</a></nav></header>
 <div class="shell"><section class="history">${projection.profile.bio ? `<p>${escapeHtml(projection.profile.bio)}</p>` : ""}
 ${experience}

@@ -47,7 +47,8 @@ const panel = (name: string | RegExp) => screen.getByRole("dialog", { name });
 const pageFiles = (container: HTMLElement) => container.querySelector<HTMLInputElement>(".tools-head input[type=file]")!;
 /** Opens a tool's fields from its popout's read view. */
 async function startEditing(user: ReturnType<typeof userEvent.setup>, name: string) {
-  await user.click(within(await screen.findByRole("dialog", { name })).getByRole("button", { name: "Edit" }));
+  // Wait for Edit itself: after paging, the popout takes the new name one render before it leaves the old tool's form.
+  await user.click(await within(await screen.findByRole("dialog", { name })).findByRole("button", { name: "Edit" }));
 }
 const panelFiles = (name: string | RegExp) => panel(name).querySelector<HTMLInputElement>("input[type=file]")!;
 

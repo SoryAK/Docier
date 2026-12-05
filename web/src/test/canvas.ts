@@ -23,7 +23,7 @@ export function fakeCanvas() {
       },
     } as never;
   } as never;
-  HTMLCanvasElement.prototype.toDataURL = () => "data:image/jpeg;base64,U0hSVU5L";
+  HTMLCanvasElement.prototype.toDataURL = () => "data:image/jpeg;base64,/9j/U0hSVU5L";
   return {
     drawn,
     closed: () => closed,

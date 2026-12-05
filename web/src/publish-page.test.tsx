@@ -32,7 +32,7 @@ describe("publishing the career page", () => {
     expect(response.status).toBe(201);
     const row = server.db.prepare("SELECT projection_json FROM interactive_projections").get() as { projection_json: string };
     const page = JSON.parse(row.projection_json) as { tools: Array<{ photoUrl: string }> };
-    expect(page.tools[0]?.photoUrl).toBe("data:image/jpeg;base64,U0hSVU5L");
+    expect(page.tools[0]?.photoUrl).toBe("data:image/jpeg;base64,/9j/U0hSVU5L");
     expect(row.projection_json).not.toContain("/api/");
   });
 

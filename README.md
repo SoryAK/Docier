@@ -61,6 +61,16 @@ pnpm dev
 
 UI: [http://localhost:5173](http://localhost:5173). API: [http://localhost:3000/api/health](http://localhost:3000/api/health).
 
+### Open it on your phone
+
+Docier opens only on this computer. It has no login, so anyone who can reach it can read your career and download a backup. On a home network you trust, let other devices in with `WEB_HOST`:
+
+```bash
+WEB_HOST=0.0.0.0 pnpm dev
+```
+
+In PowerShell: `$env:WEB_HOST = "0.0.0.0"; pnpm dev`. Then open the Network address it prints. Close that terminal when you're done, so the setting doesn't carry over.
+
 ## Resources
 
 Marks and icons: [docs/resources.md](docs/resources.md).

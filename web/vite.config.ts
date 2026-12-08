@@ -19,7 +19,9 @@ export default defineConfig({
     emptyOutDir: true,
   },
   server: {
-    host: true,
+    // Only this machine by default: there is no login, and /api below hands out
+    // the whole career. WEB_HOST=0.0.0.0 opens it to the network, for a phone.
+    host: process.env.WEB_HOST || "127.0.0.1",
     port: 5173,
     fs: { allow: [repoRoot] },
     proxy: {

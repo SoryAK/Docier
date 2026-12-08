@@ -60,7 +60,8 @@ function loadSignInFile(path: string) {
 
 const port = Number(process.env.PORT ?? 3000);
 // Only this machine by default. The web dev server forwards /api here, so a
-// tablet on the same Wi-Fi still works. Set HOST=0.0.0.0 to open the API itself.
+// phone only needs WEB_HOST (see web/vite.config.ts). Set HOST=0.0.0.0 to open
+// the API itself.
 const hostname = process.env.HOST ?? "127.0.0.1";
 serve({ fetch: app.fetch, port, hostname });
 console.log(`Docier http://${hostname}:${port}`);

@@ -14,6 +14,7 @@ import {
   validatePortableManifest,
   type PortableManifest,
 } from "../core/index";
+import { mergeRestoredBoards } from "../core/canvas-board";
 
 type JsonRow = Record<string, string | number | null>;
 
@@ -64,6 +65,12 @@ const directTables = [
   "tool_kits",
   "tool_kit_items",
   "integration_connections",
+  "canvas_library",
+  "role_contacts",
+  "role_edits",
+  "resume_set_asides",
+  "resume_import_markers",
+  "import_fact_pending",
 ] as const;
 
 export const restoreOrder = [
@@ -118,6 +125,12 @@ export const restoreOrder = [
   "tool_kits",
   "tool_kit_items",
   "integration_connections",
+  "canvas_library",
+  "role_contacts",
+  "role_edits",
+  "resume_set_asides",
+  "resume_import_markers",
+  "import_fact_pending",
 ] as const;
 
 export function createPortableArchive(
@@ -352,7 +365,8 @@ export function restorePortableArchive(
             safeUploadPath(uploadsDir, storedName);
           }
         }
-        insertRow(db, table, row);
+        if (table === "resume_set_asides" && hasSameAside(db, row)) continue;
+        insertRow(db, table, table === "canvas_library" ? withBoardsHere(db, occupantId, row) : row);
         restoredRows += 1;
       }
     }
@@ -395,6 +409,50 @@ function insertRow(db: DatabaseSync, table: string, row: JsonRow) {
   db.prepare(
     `INSERT OR REPLACE INTO ${table} (${quoted}) VALUES (${placeholders})`,
   ).run(...names.map((name) => row[name]));
+}
+
+/**
+ * Every Canvas board sits in one row, so the backup's row is joined with the
+ * one here instead of replacing it. The revision moves past both, so a Canvas
+ * page left open from before the restore can't save over the result.
+ */
+function withBoardsHere(db: DatabaseSync, occupantId: string, row: JsonRow): JsonRow {
+  const here = db
+    .prepare("SELECT boards_json, revision FROM canvas_library WHERE occupant_id = ?")
+    .get(occupantId) as { boards_json: string; revision: number } | undefined;
+  return {
+    ...row,
+    boards_json: JSON.stringify(mergeRestoredBoards(parseJson(here?.boards_json), parseJson(row.boards_json))),
+    revision: Math.max(Number(here?.revision) || 0, Number(row.revision) || 0) + 1,
+  };
+}
+
+/** Saving set-asides gives each a new id, so the same entry is known by what it says. */
+function hasSameAside(db: DatabaseSync, row: JsonRow): boolean {
+  const same = db
+    .prepare(
+      `SELECT 1 FROM resume_set_asides
+       WHERE occupant_id IS ? AND kind IS ? AND title IS ? AND organization IS ?
+         AND start_date IS ? AND end_date IS ?`,
+    )
+    .get(
+      row.occupant_id ?? null,
+      row.kind ?? null,
+      row.title ?? null,
+      row.organization ?? null,
+      row.start_date ?? null,
+      row.end_date ?? null,
+    );
+  return same !== undefined;
+}
+
+function parseJson(value: unknown): unknown {
+  if (typeof value !== "string") return null;
+  try {
+    return JSON.parse(value);
+  } catch {
+    return null;
+  }
 }
 
 function addStoredName(row: JsonRow, names: Set<string>) {

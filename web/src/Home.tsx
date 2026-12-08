@@ -31,6 +31,7 @@ import { HomeNav, type HomePage } from "./HomeNav";
 import { HomeProfileEdit } from "./HomeProfileEdit";
 import { HomeSearch, type SearchPlace } from "./HomeSearch";
 import { HomeSettings, type SettingsSection } from "./HomeSettings";
+import { RestoreBackup } from "./RestoreBackup";
 import { ResumeImport } from "./ResumeImport";
 import { SocialMark } from "./SocialMark";
 import type { DetailTab } from "./RoleDetailPanel";
@@ -92,6 +93,7 @@ export function Home({
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [settingsSection, setSettingsSection] = useState<SettingsSection>("profile");
   const [importOpen, setImportOpen] = useState(false);
+  const [restoreOpen, setRestoreOpen] = useState(false);
   // A first job or school started from the empty Home opens in Career History.
   const [addRequest, setAddRequest] = useState<{ kind: "job" | "school"; nonce: number } | null>(null);
   const [careerRevision, setCareerRevision] = useState(0);
@@ -452,6 +454,7 @@ export function Home({
         }}
         onMapsSaved={() => setMapRevision((n) => n + 1)}
       />
+      {restoreOpen ? <RestoreBackup onClose={() => setRestoreOpen(false)} onRestored={() => window.location.reload()} /> : null}
       {importOpen ? (
         <ResumeImport
           onClose={() => setImportOpen(false)}
@@ -496,6 +499,7 @@ export function Home({
             setSettingsOpen(true);
           }}
           onTour={() => setTourRequest((count) => count + 1)}
+          onRestore={() => setRestoreOpen(true)}
           onSearch={() => setSearchOpen(true)}
           assistant={assistant}
           onAssist={assist}

@@ -29,6 +29,7 @@ export function HomeBar({
   onMenu,
   onSettings,
   onTour,
+  onRestore,
   onSearch,
   onAssist,
   onRequests,
@@ -54,6 +55,8 @@ export function HomeBar({
   onSettings: (section?: "profile" | "publication") => void;
   /** Starts the tour of Home again. */
   onTour?: () => void;
+  /** Opens the dialog that puts a backup back. */
+  onRestore: () => void;
   onSearch: () => void;
   /** The chat icon, its menu, and the assistant panel button. */
   onAssist?: (action: AssistantAction) => void;
@@ -969,6 +972,17 @@ export function HomeBar({
               >
                 Export backup
               </a>
+              <button
+                type="button"
+                className="home-user-item"
+                role="menuitem"
+                onClick={() => {
+                  setMenu(null);
+                  onRestore();
+                }}
+              >
+                Restore backup
+              </button>
             </div>
           ) : null}
         </div>

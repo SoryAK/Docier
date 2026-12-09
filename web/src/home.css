@@ -1386,15 +1386,6 @@ button.home-nav-item:focus-visible {
     min-height: max-content;
     overflow: visible;
   }
-
-  .home-sheet .home-proforna.is-open {
-    position: relative;
-    top: auto;
-    right: auto;
-    bottom: auto;
-    transform: none;
-    width: auto;
-  }
 }
 
 .home-bar-end {
@@ -1741,10 +1732,8 @@ button.home-nav-item:focus-visible {
 .home-user-chip {
   display: flex;
   align-items: center;
-  gap: 0.45rem;
-  max-width: 15rem;
   min-height: 28px;
-  padding: 2px 6px 2px 2px;
+  padding: 2px;
   border: 0;
   border-radius: 6px;
   background: transparent;
@@ -1781,13 +1770,6 @@ button.home-nav-item:focus-visible {
   font-size: 0.7rem;
 }
 
-.home-user-copy {
-  display: none;
-  min-width: 0;
-  flex-direction: column;
-  text-align: left;
-}
-
 .home-user-name {
   margin: 0;
   overflow: hidden;
@@ -1808,12 +1790,6 @@ button.home-nav-item:focus-visible {
   line-height: 1.2;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-.home-user-caret {
-  display: none;
-  flex-shrink: 0;
-  color: #8b8b90;
 }
 
 .home-user-menu {
@@ -1868,16 +1844,6 @@ a.home-user-item {
   height: 1px;
   margin: 4px 0;
   background: #ececee;
-}
-
-@media (min-width: 1024px) {
-  .home-user-copy {
-    display: flex;
-  }
-
-  .home-user-caret {
-    display: block;
-  }
 }
 
 .home-file {

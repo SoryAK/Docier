@@ -1,20 +1,19 @@
 import { cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterEach, describe, expect, it } from "vitest";
-import { INITIAL_ASSISTANT } from "@core/assistant-panel";
-import { AssistantTools } from "./AssistantPanel";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { AssistantToggle } from "./AssistantPanel";
 
 afterEach(cleanup);
 
-describe("the Chat options menu", () => {
-  it("returns focus to its button when Escape closes it", async () => {
+describe("the top bar's assistant panel button", () => {
+  it("is the only button, and opens or closes the panel", async () => {
     const user = userEvent.setup();
-    render(<AssistantTools state={INITIAL_ASSISTANT} onAssist={() => {}} />);
-    await user.click(screen.getByRole("button", { name: "Chat options" }));
-    const item = screen.getAllByRole("menuitem")[0]!;
-    item.focus();
-    await user.keyboard("{Escape}");
-    expect(screen.queryByRole("menu")).toBeNull();
-    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Chat options" }));
+    const onAssist = vi.fn();
+    const { rerender } = render(<AssistantToggle open={false} onAssist={onAssist} />);
+    expect(screen.getAllByRole("button")).toHaveLength(1);
+    await user.click(screen.getByRole("button", { name: "Open the assistant panel" }));
+    expect(onAssist).toHaveBeenCalledWith("togglePanel");
+    rerender(<AssistantToggle open onAssist={onAssist} />);
+    expect(screen.getByRole("button", { name: "Close the assistant panel" }).getAttribute("aria-pressed")).toBe("true");
   });
 });

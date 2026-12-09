@@ -8,7 +8,7 @@ import type { OccupantNoticeHref } from "@core/notices";
 import type { RelayStatus } from "@core/projection";
 import { normalizeSlug, publicationLink, type WorkMapPublicationSettings } from "@core/work-map";
 import { HOME_NAV_ID, Icon } from "./HomeNav";
-import { AssistantTools } from "./AssistantPanel";
+import { AssistantToggle } from "./AssistantPanel";
 import type { AssistantAction, AssistantState } from "@core/assistant-panel";
 import { HomeNotices } from "./HomeNotices";
 import { RequestsMenu, useRequestsWaiting, type RequestsTab } from "./Requests";
@@ -58,7 +58,7 @@ export function HomeBar({
   /** Opens the dialog that puts a backup back. */
   onRestore: () => void;
   onSearch: () => void;
-  /** The chat icon, its menu, and the assistant panel button. */
+  /** The assistant panel button. */
   onAssist?: (action: AssistantAction) => void;
   /** Opens the full Requests dialog on a tab, optionally on one request. */
   onRequests?: (tab: RequestsTab, id?: string) => void;
@@ -866,7 +866,7 @@ export function HomeBar({
           </span>
         ) : null}
         {onAssist && assistant ? (
-          <AssistantTools state={assistant} onAssist={onAssist} />
+          <AssistantToggle open={assistant.open} onAssist={onAssist} />
         ) : null}
         <HomeNotices
           open={menu === "notices"}
@@ -897,20 +897,6 @@ export function HomeBar({
                 {letters}
               </span>
             )}
-            <span className="home-user-copy">
-              <span className="home-user-name">{name}</span>
-              {headline ? <span className="home-user-role">{headline}</span> : null}
-            </span>
-            <svg className="home-user-caret" width="12" height="12" viewBox="0 0 12 12" aria-hidden="true">
-              <path
-                d="M3 4.5 L6 7.5 L9 4.5"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="1.25"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              />
-            </svg>
           </button>
           {menu === "user" ? (
             <div className="home-user-menu" id={menuId} role="menu">

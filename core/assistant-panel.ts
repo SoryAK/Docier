@@ -30,7 +30,6 @@ export type AssistantState = {
 export type AssistantAction =
   | "openChat"
   | "closeChat"
-  | "toggleChat"
   | "popOut"
   | "dock"
   | "showHistory"
@@ -75,8 +74,6 @@ function step(state: AssistantState, action: AssistantAction): AssistantState {
       if (state.chat === "floating") return { ...state, chat: "closed", last: "floating", minimized: false };
       if (state.chat === "docked") return { ...state, chat: "closed", last: "docked", tab: "history" };
       return state;
-    case "toggleChat":
-      return assistantReducer(state, chatShowing(state) ? "closeChat" : "openChat");
     case "popOut":
       return { ...state, chat: "floating", last: "floating", tab: "history", minimized: false };
     case "dock":
@@ -92,25 +89,6 @@ function step(state: AssistantState, action: AssistantAction): AssistantState {
     case "togglePanel":
       return { ...state, open: !state.open };
   }
-}
-
-export type ChatMenuItem = { action: AssistantAction; label: string };
-
-/** The choices under the chat icon's menu, only those that would change something. */
-export function chatMenu(state: AssistantState): ChatMenuItem[] {
-  const items: ChatMenuItem[] = [];
-  if (!chatShowing(state)) {
-    const label = state.minimized
-      ? "Restore chat"
-      : state.last === "floating"
-        ? "Open chat (popped out)"
-        : "Open chat";
-    items.push({ action: "openChat", label });
-  }
-  if (state.chat !== "floating") items.push({ action: "popOut", label: "Pop out chat" });
-  if (!chatInPanel(state)) items.push({ action: "dock", label: "Open in the assistant panel" });
-  if (chatShowing(state) || state.minimized) items.push({ action: "closeChat", label: "Close chat" });
-  return items;
 }
 
 /**

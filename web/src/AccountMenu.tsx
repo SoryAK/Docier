@@ -1,0 +1,207 @@
+import { useEffect, useId, useRef, useState } from "react";
+import { ChevronsUpDown, Settings } from "lucide-react";
+import { noteBackup } from "./backup-age";
+import { useRequestsWaiting, type RequestsTab } from "./Requests";
+
+/**
+ * Your photo, name and headline at the foot of the left menu. It opens the
+ * account menu upward. With the menu down to icons it shows the photo alone.
+ * A gear beside your name opens Settings. Requests are the "Rq" button in the
+ * top bar, not here.
+ */
+export function AccountMenu({
+  name,
+  headline,
+  photoSrc,
+  slim = false,
+  onSettings,
+  onTour,
+  onRestore,
+}: {
+  name: string;
+  headline: string;
+  photoSrc: string | null;
+  slim?: boolean;
+  onSettings: (section?: "profile" | "publication") => void;
+  onTour?: () => void;
+  onRestore: () => void;
+}) {
+  const [open, setOpen] = useState(false);
+  // The icons-only menu is too narrow to hold the list, so there it is pinned to the window beside the photo.
+  const [pinned, setPinned] = useState<{ left: number; bottom: number } | null>(null);
+  const menuId = useId();
+  const root = useRef<HTMLDivElement>(null);
+  const trigger = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    requestAnimationFrame(() => {
+      root.current?.querySelector<HTMLElement>('[role="menuitem"]')?.focus();
+    });
+    function onPointer(event: MouseEvent) {
+      if (!root.current?.contains(event.target as Node)) setOpen(false);
+    }
+    function onKey(event: KeyboardEvent) {
+      if (event.key !== "Escape") return;
+      setOpen(false);
+      trigger.current?.focus();
+    }
+    document.addEventListener("mousedown", onPointer);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("mousedown", onPointer);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [open]);
+
+  function choose(run: () => void) {
+    setOpen(false);
+    run();
+  }
+
+  function move(event: React.KeyboardEvent<HTMLDivElement>) {
+    if (!["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) return;
+    const items = [...event.currentTarget.querySelectorAll<HTMLElement>('[role="menuitem"]')];
+    if (items.length === 0) return;
+    event.preventDefault();
+    const at = items.indexOf(document.activeElement as HTMLElement);
+    const next =
+      event.key === "Home"
+        ? 0
+        : event.key === "End"
+          ? items.length - 1
+          : (Math.max(at, 0) + (event.key === "ArrowDown" ? 1 : -1) + items.length) % items.length;
+    items[next]?.focus();
+  }
+
+  const photo = (size: number) =>
+    photoSrc ? (
+      <img className="home-user-photo" src={photoSrc} alt="" width={size} height={size} />
+    ) : (
+      <span className="home-user-photo home-user-fallback" aria-hidden="true">
+        {initials(name)}
+      </span>
+    );
+
+  return (
+    <div className={`home-account${slim ? " is-slim" : ""}`} ref={root}>
+      {open ? (
+        <div
+          className="home-user-menu home-account-menu"
+          id={menuId}
+          role="menu"
+          aria-label="Account"
+          onKeyDown={move}
+          style={pinned ? { position: "fixed", left: pinned.left, bottom: pinned.bottom } : undefined}
+        >
+          <div className="home-user-card">
+            {photo(36)}
+            <div>
+              <p className="home-user-name">{name}</p>
+              {headline ? <p className="home-user-role">{headline}</p> : null}
+            </div>
+          </div>
+          <button type="button" className="home-user-item" role="menuitem" onClick={() => choose(() => onSettings("publication"))}>
+            Publication
+          </button>
+          <button type="button" className="home-user-item" role="menuitem" onClick={() => choose(() => onSettings())}>
+            Settings
+          </button>
+          {onTour ? (
+            <button type="button" className="home-user-item" role="menuitem" onClick={() => choose(onTour)}>
+              Take the tour
+            </button>
+          ) : null}
+          <div className="home-user-separator" role="separator" />
+          <a
+            className="home-user-item"
+            role="menuitem"
+            href="/api/portability/export"
+            download="docier-backup.zip"
+            onClick={() => {
+              setOpen(false);
+              noteBackup();
+            }}
+          >
+            Export backup
+          </a>
+          <button type="button" className="home-user-item" role="menuitem" onClick={() => choose(onRestore)}>
+            Restore backup
+          </button>
+        </div>
+      ) : null}
+      <button
+        ref={trigger}
+        type="button"
+        className="home-account-chip"
+        aria-label={headline ? `${name}, ${headline}` : name}
+        title={slim ? name : undefined}
+        aria-expanded={open}
+        aria-haspopup="menu"
+        aria-controls={open ? menuId : undefined}
+        onClick={(event) => {
+          const box = event.currentTarget.getBoundingClientRect();
+          setPinned(slim ? { left: box.right + 8, bottom: window.innerHeight - box.bottom } : null);
+          setOpen((current) => !current);
+        }}
+      >
+        <span className="home-account-photo">
+          {photo(28)}
+        </span>
+        {slim ? null : (
+          <>
+            <span className="home-account-text">
+              <span className="home-user-name">{name}</span>
+              {headline ? <span className="home-user-role">{headline}</span> : null}
+            </span>
+            <ChevronsUpDown className="home-account-caret" size={14} strokeWidth={1.5} aria-hidden="true" />
+          </>
+        )}
+      </button>
+      {slim ? null : (
+        <button
+          type="button"
+          className="home-account-requests home-account-settings"
+          aria-label="Settings"
+          title="Settings"
+          onClick={() => {
+            setOpen(false);
+            onSettings();
+          }}
+        >
+          <Settings size={17} strokeWidth={1.5} aria-hidden="true" />
+        </button>
+      )}
+    </div>
+  );
+}
+
+function initials(name: string): string {
+  return name
+    .trim()
+    .split(/\s+/)
+    .slice(0, 2)
+    .map((part) => part[0]?.toUpperCase() ?? "")
+    .join("");
+}
+
+/** "Rq" in a circle, with a count of requests waiting on you. Opens the Requests window. */
+export function RequestsButton({ onRequests }: { onRequests: (tab: RequestsTab) => void }) {
+  const waiting = useRequestsWaiting();
+  return (
+    <button
+      type="button"
+      className="home-account-requests home-bar-requests"
+      aria-label={waiting ? `Requests, ${waiting} waiting on you` : "Requests"}
+      title={waiting ? `Requests: ${waiting} waiting on you` : "Requests"}
+      onClick={() => onRequests(waiting ? "received" : "sent")}
+    >
+      <span className="home-account-rq" aria-hidden="true">Rq</span>
+      {waiting ? (
+        <span className="home-notice-count" aria-hidden="true">
+          {waiting > 9 ? "9+" : waiting}
+        </span>
+      ) : null}
+    </button>
+  );
+}

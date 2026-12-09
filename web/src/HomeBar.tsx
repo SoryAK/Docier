@@ -2,17 +2,17 @@ import { useEffect, useId, useRef, useState, type KeyboardEvent as ReactKeyboard
 import { publishCareerPage } from "./publish-page";
 import { photosLeftOutNote } from "@core/career-page";
 import { Divider } from "@astryxdesign/core/Divider";
-import { Popover } from "@astryxdesign/core/Popover";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import type { OccupantNoticeHref } from "@core/notices";
 import type { RelayStatus } from "@core/projection";
 import { normalizeSlug, publicationLink, type WorkMapPublicationSettings } from "@core/work-map";
 import { HOME_NAV_ID, Icon } from "./HomeNav";
 import { AssistantToggle } from "./AssistantPanel";
-import type { AssistantAction, AssistantState } from "@core/assistant-panel";
-import { HomeNotices } from "./HomeNotices";
-import { RequestsMenu, useRequestsWaiting, type RequestsTab } from "./Requests";
-import { Share2 } from "lucide-react";
+import { chatShowing, type AssistantAction, type AssistantState } from "@core/assistant-panel";
+import { noteBackup } from "./backup-age";
+import type { RequestsTab } from "./Requests";
+import { RequestsButton } from "./AccountMenu";
+import { ArrowLeft, ArrowRight, ChevronDown, Menu as MenuIcon, MessageSquareText, Share2 } from "lucide-react";
 import { AccessMenuSection, openAccess } from "./Access";
 import mark from "./branding/docier-mark.svg";
 import { readPreviewPlacement } from "./preview-placement";
@@ -22,8 +22,6 @@ export type HomeBioMode = "browse" | "preview" | "share";
 
 export function HomeBar({
   name,
-  headline,
-  photoSrc,
   menuExpanded,
   menuLabel,
   onMenu,
@@ -40,13 +38,11 @@ export function HomeBar({
   previewOpen = false,
   onExitPreview,
   notice = "",
-  onNotice,
+  relayRequest = 0,
   revision = 0,
   hasCareer = true,
 }: {
   name: string;
-  headline: string;
-  photoSrc: string | null;
   /** With no jobs or schools there's nothing to show, so Publish doesn't lead. */
   hasCareer?: boolean;
   menuExpanded: boolean;
@@ -69,10 +65,11 @@ export function HomeBar({
   previewOpen?: boolean;
   onExitPreview?: () => void;
   notice?: string;
-  onNotice: (href: OccupantNoticeHref) => void;
+  /** Goes up by one each time something outside the bar asks to open the Relay menu. */
+  relayRequest?: number;
   revision?: number;
 }) {
-  const [menu, setMenu] = useState<"user" | "notices" | "publish" | "preview" | "relay" | "requests" | null>(null);
+  const [menu, setMenu] = useState<BarMenu | null>(null);
   const [publishing, setPublishing] = useState(false);
   const [publication, setPublication] = useState<PublicationDraft | null>(null);
   const [slugDraft, setSlugDraft] = useState("");
@@ -90,8 +87,6 @@ export function HomeBar({
   const [withdrawing, setWithdrawing] = useState(false);
   const searchRef = useRef<HTMLDivElement>(null);
   const barRef = useRef<HTMLElement>(null);
-  // Popover needs a ref it can treat as set; the wrapper renders whenever Request does.
-  const requestAnchor = useRef<HTMLDivElement>(null!);
   const menuTrigger = useRef<HTMLElement | null>(null);
   const shownMenu = useRef<typeof menu>(null);
   const root = useRef<HTMLDivElement>(null);
@@ -111,11 +106,8 @@ export function HomeBar({
     hasCareer && (relayState === "unpublished" || (relayState === "changed" && (relay?.changes.length ?? 0) > 0));
   const publishPlan = describePublish(relay);
   const planId = useId();
-  const menuId = useId();
   const visibilityId = useId();
-  const letters = initials(name);
   const previewPlacement = readPreviewPlacement();
-  const requestsWaiting = useRequestsWaiting();
 
   // Opening a menu moves focus into it; closing it gives focus back to the
   // button that opened it, unless the person already moved on elsewhere.
@@ -147,17 +139,6 @@ export function HomeBar({
     }
   }, [menu]);
 
-  // A phone has no room for the dropdown, so Request opens the full dialog there.
-  function openRequests() {
-    if (!onRequests) return;
-    if (window.matchMedia("(max-width: 767px)").matches) {
-      setMenu(null);
-      onRequests("sent");
-      return;
-    }
-    setMenu((current) => (current === "requests" ? null : "requests"));
-  }
-
   function moveInMenu(event: ReactKeyboardEvent<HTMLElement>) {
     if (!["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) return;
     const target = event.target as HTMLElement;
@@ -185,6 +166,11 @@ export function HomeBar({
   useEffect(() => {
     if (relay && relay.state !== "private") setHeldPrivate(false);
   }, [relay]);
+
+  useEffect(() => {
+    // The status bar's Relay box opens and closes the Relay menu.
+    if (relayRequest > 0) setMenu((current) => (current === "relay" ? null : "relay"));
+  }, [relayRequest]);
 
   useEffect(() => {
     if (menu === "publish" && !showPublish) setMenu(null);
@@ -231,7 +217,10 @@ export function HomeBar({
     if (!menu) return;
     function onPointer(event: MouseEvent) {
       const target = event.target as Node;
-      const insideBar = root.current?.contains(target);
+      // The status bar's Relay box toggles the menu itself.
+      if (target instanceof Element && target.closest("[data-relay-toggle]")) return;
+      // The whole bar counts: the window menus sit at its start.
+      const insideBar = barRef.current?.contains(target) || root.current?.contains(target);
       const insideSearch = searchRef.current?.contains(target);
       if (!insideBar && !insideSearch) setMenu(null);
     }
@@ -446,37 +435,133 @@ export function HomeBar({
     );
   }
 
+  // The window menus, as a desktop program has them. Each runs something the bar can already do.
+  const appMenuItems: AppMenu[] = [
+    {
+      id: "app:career",
+      label: "Career",
+      items: [
+        { label: "Search…", keys: shortcutLabel(), run: onSearch },
+        ...(onRequests ? [{ label: "New request…", run: () => onRequests("new") }] : []),
+        { label: "Settings", run: () => onSettings() },
+        "separator",
+        { label: "Export backup", href: "/api/portability/export", download: "docier-backup.zip", run: () => noteBackup() },
+        { label: "Restore backup…", run: onRestore },
+      ],
+    },
+    {
+      id: "app:view",
+      label: "View",
+      items: [
+        { label: menuExpanded ? "Hide the side menu" : "Show the side menu", run: onMenu },
+        ...(onAssist && assistant
+          ? [{ label: assistant.open ? "Hide the assistant panel" : "Show the assistant panel", run: () => onAssist("togglePanel") }]
+          : []),
+        "separator" as const,
+        previewOpen || bioMode === "preview"
+          ? { label: "Exit preview", run: () => (previewOpen ? onExitPreview?.() : onBioMode("browse")) }
+          : {
+              label: "Preview your career page",
+              run: () => {
+                const placement = readPreviewPlacement();
+                if (placement === "ask") setMenu("preview");
+                else onPreview(placement);
+              },
+            },
+      ],
+    },
+    {
+      id: "app:publish",
+      label: "Publish",
+      items: [
+        ...(showPublish ? [{ label: "Publish…", run: () => setMenu("publish") }] : []),
+        { label: "Relay and public link…", run: () => setMenu("relay") },
+        { label: "Publication settings", run: () => onSettings("publication") },
+      ],
+    },
+    ...(onTour ? [{ id: "app:help" as const, label: "Help", items: [{ label: "Take the tour", run: onTour }] }] : []),
+  ];
+
   return (
-    <header className="home-bar" ref={barRef} onKeyDown={moveInMenu}>
+    <header className="home-bar is-desktop" ref={barRef} onKeyDown={moveInMenu}>
       <div className="home-bar-start">
-        <button
-          type="button"
-          className="home-menu-btn"
-          data-tour="menu"
-          aria-label={
-            menuLabel ?? (menuExpanded ? "Collapse menu" : "Expand menu")
-          }
-          title={menuLabel ?? (menuExpanded ? "Collapse menu" : "Expand menu")}
-          aria-expanded={menuLabel ? undefined : menuExpanded}
-          aria-controls={menuLabel ? undefined : HOME_NAV_ID}
-          onClick={onMenu}
-        >
-          <Icon name={menuExpanded ? "rail" : "railOff"} />
-        </button>
         <img className="home-bar-mark" src={mark} alt="" />
-        <p className="home-bar-brand">Docier</p>
+        <AppMenus
+          open={menu}
+          onOpen={setMenu}
+          items={appMenuItems}
+        />
       </div>
       <div className="home-bar-search" ref={searchRef}>
-        <button
-          type="button"
-          className="home-search-pill"
-          aria-label="Search"
-          onClick={onSearch}
-        >
-          <Icon name="search" />
-          <span>Search…</span>
-          <kbd>{shortcutLabel()}</kbd>
+        <button type="button" className="home-bar-nav" aria-label="Go back" title="Go back (Alt+Left)" onClick={() => window.history.back()}>
+          <ArrowLeft size={16} strokeWidth={1.5} aria-hidden="true" />
         </button>
+        <button type="button" className="home-bar-nav" aria-label="Go forward" title="Go forward (Alt+Right)" onClick={() => window.history.forward()}>
+          <ArrowRight size={16} strokeWidth={1.5} aria-hidden="true" />
+        </button>
+        {/* Search with chat joined onto its end, one piece, as in a code editor's title bar. */}
+        <div className={`home-command${onAssist && assistant ? " has-chat" : ""}`}>
+          <button
+            type="button"
+            className="home-search-pill"
+            aria-label="Search"
+            onClick={onSearch}
+          >
+            <Icon name="search" />
+            <span>Search</span>
+            <kbd>{shortcutLabel()}</kbd>
+          </button>
+          {onAssist && assistant ? (
+            <div className="home-command-chat">
+              <button
+                type="button"
+                className="home-command-btn"
+                aria-label={chatShowing(assistant) ? "Close chat" : "Open chat"}
+                title={chatShowing(assistant) ? "Close chat" : "Open chat"}
+                aria-pressed={chatShowing(assistant)}
+                onClick={() => {
+                  setMenu(null);
+                  onAssist(chatShowing(assistant) ? "closeChat" : "openChat");
+                }}
+              >
+                <MessageSquareText size={15} strokeWidth={1.5} aria-hidden="true" />
+              </button>
+              <button
+                type="button"
+                className="home-command-btn is-caret"
+                aria-label="Chat options"
+                title="Chat options"
+                aria-haspopup="menu"
+                aria-expanded={menu === "chat"}
+                onClick={() => setMenu((current) => (current === "chat" ? null : "chat"))}
+              >
+                <ChevronDown size={13} strokeWidth={1.6} aria-hidden="true" />
+              </button>
+              {menu === "chat" ? (
+                <div className="home-appmenu-list home-command-menu" role="menu" aria-label="Chat">
+                  {[
+                    { label: "Chat in the side panel", action: "dock" as const },
+                    { label: "Chat in its own window", action: "popOut" as const },
+                    ...(chatShowing(assistant) ? [{ label: "Close chat", action: "closeChat" as const }] : []),
+                  ].map((item) => (
+                    <button
+                      key={item.action}
+                      type="button"
+                      className="home-appmenu-item"
+                      role="menuitem"
+                      onClick={() => {
+                        setMenu(null);
+                        onAssist(item.action);
+                      }}
+                    >
+                      <span>{item.label}</span>
+                    </button>
+                  ))}
+                </div>
+              ) : null}
+            </div>
+          ) : null}
+        </div>
         <button
           type="button"
           className="home-search-icon"
@@ -486,74 +571,23 @@ export function HomeBar({
         >
           <Icon name="search" />
         </button>
-        <div className={`home-sync is-${relayState ?? "unknown"}`} data-tour="share">
+        {previewOpen || bioMode === "preview" ? (
           <button
             type="button"
-            className="home-sync-track"
-            aria-expanded={menu === "relay"}
-            aria-label={relayName(relay)}
-            onClick={() => setMenu((current) => (current === "relay" ? null : "relay"))}
+            className="home-sync-ghost"
+            onClick={() => {
+              if (previewOpen) onExitPreview?.();
+              else onBioMode("browse");
+              setMenu(null);
+            }}
           >
-            <span className="home-sync-node is-you" aria-hidden="true" />
-            <svg className="home-sync-link" viewBox="0 0 40 8" preserveAspectRatio="none" aria-hidden="true">
-              <path d="M1 4H39" />
-            </svg>
-            <span className="home-sync-node is-relay" aria-hidden="true" />
-            <span className="home-sync-label">Relay</span>
-            {relayState === "changed" && (relay?.changes.length ?? 0) > 0 ? (
-              <span className="home-sync-count">{relay?.changes.length}</span>
-            ) : null}
+            Exit preview
           </button>
-          {previewOpen || bioMode === "preview" ? (
-            <button
-              type="button"
-              className="home-sync-ghost"
-              onClick={() => {
-                if (previewOpen) onExitPreview?.();
-                else onBioMode("browse");
-                setMenu(null);
-              }}
-            >
-              Exit preview
-            </button>
-          ) : (
-            <button
-              type="button"
-              className="home-sync-ghost is-preview"
-              aria-expanded={previewPlacement === "ask" ? menu === "preview" : undefined}
-              aria-haspopup={previewPlacement === "ask" ? "menu" : undefined}
-              title={
-                previewPlacement === "here"
-                  ? "Preview in this window"
-                  : previewPlacement === "window"
-                    ? "Preview in a new window"
-                    : "Preview"
-              }
-              onClick={() => {
-                // Settings → Publication chooses where Preview opens; it only asks when set to ask.
-                const placement = readPreviewPlacement();
-                if (placement !== "ask") {
-                  setMenu(null);
-                  onPreview(placement);
-                  return;
-                }
-                setMenu((current) => (current === "preview" ? null : "preview"));
-              }}
-            >
-              Preview
-            </button>
-          )}
-          {showPublish ? (
-            <button
-              type="button"
-              className={publishLead ? "home-sync-send is-lead" : "home-sync-send"}
-              aria-expanded={menu === "publish"}
-              aria-haspopup="menu"
-              onClick={() => setMenu((current) => (current === "publish" ? null : "publish"))}
-            >
-              Publish
-            </button>
-          ) : null}
+        ) : null}
+        {/* Requests sit right beside the search box. */}
+        {onRequests ? <RequestsButton onRequests={(tab) => onRequests(tab)} /> : null}
+        {/* The Relay's menus open from the status bar's Relay box; this holds them above it. */}
+        <div className={`home-sync is-${relayState ?? "unknown"} is-from-status`}>
           {menu === "relay" ? (
             <div className="home-pub-menu home-sync-menu home-sync-settings">
               <div className="home-pub-plan">
@@ -579,8 +613,19 @@ export function HomeBar({
                   </ul>
                 ) : null}
               </div>
+              {showPublish ? (
+                <div className="home-sync-preview" role="group" aria-label="Publish">
+                  <button
+                    type="button"
+                    className={publishLead ? "home-sync-send is-lead" : "home-sync-send"}
+                    onClick={() => setMenu("publish")}
+                  >
+                    Publish…
+                  </button>
+                </div>
+              ) : null}
               {bioMode !== "preview" && !previewOpen ? (
-                // Shown only on narrow screens, where the Preview button is hidden.
+                // Preview lives here and in the View menu, not on the bar.
                 <div className="home-sync-preview" role="group" aria-label="Preview">
                   {previewPlacement === "ask" ? (
                     <>
@@ -798,180 +843,23 @@ export function HomeBar({
             {publishNote || notice}
           </p>
         ) : null}
-        {onRequests ? (
-          <div className="home-request" ref={requestAnchor}>
-            <button
-              type="button"
-              className="home-request-btn"
-              aria-label={requestsWaiting ? `Request, ${requestsWaiting} waiting on you` : undefined}
-              aria-expanded={menu === "requests"}
-              aria-haspopup="menu"
-              onClick={openRequests}
-            >
-              <span className="home-request-plane" aria-hidden="true">
-                <Icon name="request" />
-              </span>
-              <span className="home-request-label">Request</span>
-              {requestsWaiting ? (
-                <span className="home-notice-count" aria-hidden="true">
-                  {requestsWaiting > 9 ? "9+" : requestsWaiting}
-                </span>
-              ) : null}
-            </button>
-            <button
-              type="button"
-              className="home-notice-btn home-request-icon"
-              aria-label={requestsWaiting ? `Request, ${requestsWaiting} waiting on you` : "Request"}
-              title="Request"
-              aria-expanded={menu === "requests"}
-              aria-haspopup="menu"
-              onClick={openRequests}
-            >
-              <Icon name="request" />
-              {requestsWaiting ? (
-                <span className="home-notice-count" aria-hidden="true">
-                  {requestsWaiting > 9 ? "9+" : requestsWaiting}
-                </span>
-              ) : null}
-            </button>
-            <Popover
-              anchorRef={requestAnchor}
-              isOpen={menu === "requests"}
-              onOpenChange={(open) => {
-                if (!open) setMenu((current) => (current === "requests" ? null : current));
-              }}
-              placement="below"
-              alignment="end"
-              width={380}
-              padding={0}
-              label="Requests"
-              content={
-                <RequestsMenu
-                  onNew={() => {
-                    setMenu(null);
-                    onRequests("new");
-                  }}
-                  onOpen={(tab, id) => {
-                    setMenu(null);
-                    onRequests(tab, id);
-                  }}
-                />
-              }
-            />
-          </div>
-        ) : null}
-        {onRequests && onAssist ? (
-          <span className="home-bar-request-divider">
-            <Divider orientation="vertical" variant="strong" />
-          </span>
-        ) : null}
+        <button
+          type="button"
+          className="home-menu-btn"
+          data-tour="menu"
+          aria-label={
+            menuLabel ?? (menuExpanded ? "Collapse menu" : "Expand menu")
+          }
+          title={menuLabel ?? (menuExpanded ? "Collapse menu" : "Expand menu")}
+          aria-expanded={menuLabel ? undefined : menuExpanded}
+          aria-controls={menuLabel ? undefined : HOME_NAV_ID}
+          onClick={onMenu}
+        >
+          <Icon name={menuExpanded ? "rail" : "railOff"} />
+        </button>
         {onAssist && assistant ? (
           <AssistantToggle open={assistant.open} onAssist={onAssist} />
         ) : null}
-        <HomeNotices
-          open={menu === "notices"}
-          onToggle={() =>
-            setMenu((current) => (current === "notices" ? null : "notices"))
-          }
-          onSelect={(href) => {
-            setMenu(null);
-            onNotice(href);
-          }}
-        />
-        <div className="home-user">
-          <button
-            type="button"
-            className="home-user-chip"
-            aria-label={headline ? `${name}, ${headline}` : name}
-            aria-expanded={menu === "user"}
-            aria-haspopup="menu"
-            aria-controls={menuId}
-            onClick={() =>
-              setMenu((current) => (current === "user" ? null : "user"))
-            }
-          >
-            {photoSrc ? (
-              <img className="home-user-photo" src={photoSrc} alt="" width={32} height={32} />
-            ) : (
-              <span className="home-user-photo home-user-fallback" aria-hidden="true">
-                {letters}
-              </span>
-            )}
-          </button>
-          {menu === "user" ? (
-            <div className="home-user-menu" id={menuId} role="menu">
-              <div className="home-user-card">
-                {photoSrc ? (
-                  <img className="home-user-photo" src={photoSrc} alt="" width={36} height={36} />
-                ) : (
-                  <span className="home-user-photo home-user-fallback" aria-hidden="true">
-                    {letters}
-                  </span>
-                )}
-                <div>
-                  <p className="home-user-name">{name}</p>
-                  {headline ? <p className="home-user-role">{headline}</p> : null}
-                </div>
-              </div>
-              <button
-                type="button"
-                className="home-user-item"
-                role="menuitem"
-                onClick={() => {
-                  setMenu(null);
-                  onSettings("publication");
-                }}
-              >
-                Publication
-              </button>
-              <button
-                type="button"
-                className="home-user-item"
-                role="menuitem"
-                onClick={() => {
-                  setMenu(null);
-                  onSettings();
-                }}
-              >
-                Settings
-              </button>
-              {onTour ? (
-                <button
-                  type="button"
-                  className="home-user-item"
-                  role="menuitem"
-                  onClick={() => {
-                    setMenu(null);
-                    onTour();
-                  }}
-                >
-                  Take the tour
-                </button>
-              ) : null}
-              <div className="home-user-separator" role="separator" />
-              <a
-                className="home-user-item"
-                role="menuitem"
-                href="/api/portability/export"
-                download="docier-backup.zip"
-                onClick={() => setMenu(null)}
-              >
-                Export backup
-              </a>
-              <button
-                type="button"
-                className="home-user-item"
-                role="menuitem"
-                onClick={() => {
-                  setMenu(null);
-                  onRestore();
-                }}
-              >
-                Restore backup
-              </button>
-            </div>
-          ) : null}
-        </div>
       </div>
     </header>
   );
@@ -1043,18 +931,115 @@ function describePublish(relay: RelayStatus | null): { lead: string; lines: stri
     : { lead: "Only private details changed. The Relay looks the same.", lines: [] };
 }
 
-function initials(name: string): string {
-  return name
-    .trim()
-    .split(/\s+/)
-    .slice(0, 2)
-    .map((part) => part[0]?.toUpperCase() ?? "")
-    .join("");
-}
-
 function shortcutLabel(): string {
   if (typeof navigator !== "undefined" && /Mac|iPhone|iPad/i.test(navigator.platform)) {
     return "⌘K";
   }
   return "Ctrl K";
+}
+
+
+type BarMenu = "user" | "notices" | "publish" | "preview" | "relay" | "requests" | "chat" | AppMenu["id"] | "app:all";
+type AppMenuItem = { label: string; keys?: string; run?: () => void; href?: string; download?: string } | "separator";
+type AppMenu = { id: "app:career" | "app:view" | "app:publish" | "app:help"; label: string; items: AppMenuItem[] };
+
+/**
+ * Career, View, Publish and Help across the start of the bar. With one open,
+ * pointing at another opens that one instead. A narrow window folds them into
+ * one button.
+ */
+function AppMenus({
+  open,
+  onOpen,
+  items,
+}: {
+  open: BarMenu | null;
+  onOpen: (menu: BarMenu | null) => void;
+  items: AppMenu[];
+}) {
+  const anyOpen = typeof open === "string" && open.startsWith("app:");
+  const list = (entries: AppMenuItem[], key: string) =>
+    entries.map((item, index) =>
+      item === "separator" ? (
+        <div key={`${key}-sep-${index}`} className="home-appmenu-separator" role="separator" />
+      ) : item.href ? (
+        <a
+          key={item.label}
+          className="home-appmenu-item"
+          role="menuitem"
+          href={item.href}
+          download={item.download}
+          onClick={() => {
+            onOpen(null);
+            item.run?.();
+          }}
+        >
+          <span>{item.label}</span>
+        </a>
+      ) : (
+        <button
+          key={item.label}
+          type="button"
+          className="home-appmenu-item"
+          role="menuitem"
+          onClick={() => {
+            onOpen(null);
+            item.run?.();
+          }}
+        >
+          <span>{item.label}</span>
+          {item.keys ? <kbd>{item.keys}</kbd> : null}
+        </button>
+      ),
+    );
+  return (
+    <nav className="home-appmenu" aria-label="Application menu">
+      <div className="home-appmenu-all">
+        <button
+          type="button"
+          className="home-appmenu-top"
+          aria-label="Application menu"
+          title="Application menu"
+          aria-haspopup="menu"
+          aria-expanded={open === "app:all"}
+          onClick={() => onOpen(open === "app:all" ? null : "app:all")}
+        >
+          <MenuIcon size={16} strokeWidth={1.5} aria-hidden="true" />
+        </button>
+        {open === "app:all" ? (
+          <div className="home-appmenu-list" role="menu" aria-label="Application menu">
+            {items.map((menu, index) => (
+              <div key={menu.id} role="group" aria-label={menu.label}>
+                {index ? <div className="home-appmenu-separator" role="separator" /> : null}
+                <p className="home-appmenu-heading">{menu.label}</p>
+                {list(menu.items, menu.id)}
+              </div>
+            ))}
+          </div>
+        ) : null}
+      </div>
+      {items.map((menu) => (
+        <div key={menu.id} className="home-appmenu-one">
+          <button
+            type="button"
+            className="home-appmenu-top"
+            aria-label={`${menu.label} menu`}
+            aria-haspopup="menu"
+            aria-expanded={open === menu.id}
+            onClick={() => onOpen(open === menu.id ? null : menu.id)}
+            onMouseEnter={() => {
+              if (anyOpen && open !== menu.id) onOpen(menu.id);
+            }}
+          >
+            {menu.label}
+          </button>
+          {open === menu.id ? (
+            <div className="home-appmenu-list" role="menu" aria-label={menu.label}>
+              {list(menu.items, menu.id)}
+            </div>
+          ) : null}
+        </div>
+      ))}
+    </nav>
+  );
 }

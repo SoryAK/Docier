@@ -3114,3 +3114,748 @@ a.home-user-item {
     margin-left: 0.75rem;
   }
 }
+
+/*
+ * The top bar as a desktop window's title bar: a thin grey strip from edge to
+ * edge, window menus at the start, back and forward and the search box in the
+ * middle, and the rest at the end.
+ */
+.home-bar.is-desktop {
+  min-height: 35px;
+  margin-top: 0;
+  padding-block: 0;
+  gap: 0.5rem;
+  font: 13px/18px "Segoe UI", system-ui, sans-serif;
+  border-image: conic-gradient(#f8f8f8 0 0) fill 0 // 0 100vw;
+}
+
+.home-bar.is-desktop::after {
+  content: "";
+  position: absolute;
+  left: -100vw;
+  right: -100vw;
+  bottom: 0;
+  height: 1px;
+  background: #e5e5e5;
+  pointer-events: none;
+}
+
+.home-sheet > .home-bar.is-desktop {
+  margin-bottom: -0.25rem;
+}
+
+.home-bar.is-desktop .home-bar-mark {
+  width: 20px;
+  height: 20px;
+  margin: 0 4px 0 2px;
+}
+
+.home-appmenu {
+  display: flex;
+  align-items: center;
+}
+
+.home-appmenu-all,
+.home-appmenu-one {
+  position: relative;
+}
+
+.home-appmenu-all {
+  display: none;
+}
+
+.home-appmenu-top {
+  display: grid;
+  place-items: center;
+  height: 26px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: #3b3b3b;
+  font: inherit;
+  cursor: default;
+}
+
+.home-appmenu-top:hover,
+.home-appmenu-top[aria-expanded="true"] {
+  background: rgba(184, 184, 184, 0.31);
+}
+
+.home-appmenu-top:focus-visible {
+  outline: 1px solid #005fb8;
+  outline-offset: -1px;
+}
+
+.home-appmenu-list {
+  position: absolute;
+  top: calc(100% + 2px);
+  left: 0;
+  z-index: 30;
+  min-width: 15rem;
+  padding: 4px;
+  border: 1px solid #e5e5e5;
+  border-radius: 5px;
+  background: #fff;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.16);
+}
+
+.home-appmenu-item {
+  display: flex;
+  align-items: center;
+  gap: 2rem;
+  width: 100%;
+  height: 24px;
+  padding: 0 10px 0 14px;
+  border: 0;
+  border-radius: 3px;
+  background: transparent;
+  color: #3b3b3b;
+  font: inherit;
+  text-align: left;
+  text-decoration: none;
+  white-space: nowrap;
+  cursor: default;
+}
+
+.home-appmenu-item span {
+  flex: 1;
+}
+
+.home-appmenu-item kbd {
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  opacity: 0.75;
+}
+
+.home-appmenu-item:hover,
+.home-appmenu-item:focus-visible {
+  background: #005fb8;
+  color: #fff;
+  outline: none;
+}
+
+.home-appmenu-separator {
+  height: 1px;
+  margin: 4px 0;
+  background: #e5e5e5;
+}
+
+.home-appmenu-heading {
+  margin: 4px 0 2px;
+  padding: 0 14px;
+  color: #767676;
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+}
+
+.home-bar.is-desktop .home-bar-search {
+  gap: 4px;
+  margin-right: 0;
+}
+
+.home-bar-nav {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: #616161;
+}
+
+.home-bar-nav:hover {
+  background: rgba(184, 184, 184, 0.31);
+  color: #1f1f1f;
+}
+
+/* The search box shows whose career this is, centred, the way a window title would. */
+.home-bar.is-desktop .home-search-pill {
+  flex: 0 1 38rem;
+  justify-content: center;
+  height: 24px;
+  border-color: #e5e5e5;
+  border-radius: 6px;
+  background: #fff;
+  color: #616161;
+  font: inherit;
+}
+
+.home-bar.is-desktop .home-search-pill:hover {
+  border-color: #d4d4d4;
+  background: #f2f2f2;
+}
+
+.home-bar.is-desktop .home-search-pill span {
+  flex: 0 1 auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.home-bar.is-desktop .home-search-pill kbd {
+  display: none;
+}
+
+.home-bar.is-desktop .home-bar-end {
+  gap: 2px;
+}
+
+.home-bar.is-desktop .home-bar-end > .home-sync {
+  margin-right: 6px;
+}
+
+.home-bar.is-desktop .home-menu-btn,
+.home-bar.is-desktop .home-notice-btn {
+  width: 26px;
+  height: 26px;
+  border-radius: 5px;
+}
+
+.home-bar.is-desktop .home-menu-btn svg,
+.home-bar.is-desktop .home-notice-btn svg {
+  width: 16px;
+  height: 16px;
+}
+
+.home-bar.is-desktop .home-user-chip .home-user-photo {
+  width: 24px;
+  height: 24px;
+  font-size: 10px;
+}
+
+/* A narrow window folds the menus into one button. */
+@media (max-width: 1100px) {
+  .home-appmenu-one {
+    display: none;
+  }
+
+  .home-appmenu-all {
+    display: block;
+  }
+}
+
+/* Your photo, name and headline at the foot of the left menu; the menu opens upward. */
+.home-account {
+  position: relative;
+  margin-top: 4px;
+  padding-top: 6px;
+  border-top: 1px solid #e4e4e7;
+}
+
+.home-account-chip {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-width: 0;
+  padding: 5px 6px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: #3f3f46;
+  text-align: left;
+}
+
+.home-account-chip:hover,
+.home-account-chip:focus-visible,
+.home-account-chip[aria-expanded="true"] {
+  background: #ececee;
+  color: #171717;
+}
+
+.home-account-chip .home-user-photo {
+  width: 28px;
+  height: 28px;
+}
+
+.home-account-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.home-account-text .home-user-name,
+.home-account-text .home-user-role {
+  display: block;
+}
+
+.home-account-caret {
+  flex: none;
+  color: #8b8b90;
+}
+
+.home-account.is-slim .home-account-chip {
+  justify-content: center;
+  padding: 4px;
+}
+
+.home-account-menu {
+  top: auto;
+  right: auto;
+  bottom: calc(100% + 0.4rem);
+  left: 0;
+  width: max(100%, 15rem);
+}
+
+.home-account.is-slim .home-account-menu {
+  z-index: 1300;
+  width: 15rem;
+}
+
+/* The status bar along the bottom of the window, edge to edge. */
+.home-sheet {
+  margin-bottom: 0.75rem;
+}
+
+.home-status {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 2px;
+  height: 22px;
+  padding: 0 4px 0 0;
+  border-top: 1px solid #e5e5e5;
+  background: #f8f8f8;
+  color: #3b3b3b;
+  font: 12px/22px "Segoe UI", system-ui, sans-serif;
+}
+
+.home-status-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 22px;
+  padding: 0 8px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-decoration: none;
+  white-space: nowrap;
+  cursor: default;
+}
+
+a.home-status-item:hover,
+button.home-status-item:hover {
+  background: rgba(31, 31, 31, 0.08);
+}
+
+.home-status-item.is-plain {
+  color: #616161;
+}
+
+.home-status-item.is-warn {
+  color: #9a6700;
+}
+
+/* The Relay sits in a coloured block on the left, like a remote connection. */
+.home-status-relay {
+  padding: 0 10px;
+  background: #0d345e;
+  color: #fff;
+}
+
+.home-status-relay:hover {
+  background: #164a82 !important;
+}
+
+/* Brighter only when publishing is worth doing: not for an empty career. */
+.home-status-relay.is-lead {
+  background: #005fb8;
+}
+
+.home-status-gap {
+  flex: 1;
+}
+
+.home-status-bell .home-notice-btn {
+  width: 22px;
+  height: 20px;
+  border-radius: 3px;
+}
+
+.home-status-bell .home-notice-btn svg {
+  width: 14px;
+  height: 14px;
+}
+
+.home-status-bell .home-notice-count {
+  top: -3px;
+  right: -4px;
+}
+
+.home-status-bell .home-notice-panel {
+  top: auto;
+  bottom: calc(100% + 6px);
+  right: 0;
+}
+
+.home-status-bell .home-notice {
+  position: relative;
+}
+
+/* Relay as an icon in the title bar; Preview and Publish live in its menu. */
+.home-bar.is-desktop .home-sync {
+  height: 26px;
+  gap: 2px;
+}
+
+.home-bar.is-desktop .home-sync-preview {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.home-relay-icon.is-lead {
+  color: #005fb8;
+}
+
+.home-relay-dot {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  width: 7px;
+  height: 7px;
+  border: 1.5px solid #f8f8f8;
+  border-radius: 50%;
+  background: #005fb8;
+}
+
+/* The Relay sits right beside the search box, in the middle of the bar. */
+.home-bar-search > .home-sync {
+  margin-left: 2px;
+}
+
+/*
+ * The cards sit an even 8px from the top bar, the window's sides and the
+ * status bar, with their rounded corners: a desktop window, still with cards.
+ */
+.home .home-sheet,
+.home .home-sheet.is-home {
+  margin: 0;
+  padding: 0 8px 8px;
+  row-gap: 8px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.home .home-sheet > .home-bar {
+  margin-bottom: 0;
+}
+
+.home .home-sheet {
+  column-gap: 8px;
+}
+
+/* The grid's 8px gap is the only space between cards; older rules added margins on top. */
+.home .home-sheet.home-sheet > .home-center,
+.home .home-sheet.home-sheet > .home-stage,
+.home .home-sheet.home-sheet.is-home:not(.is-left-closed) > .home-center,
+.home .home-sheet.home-sheet.is-home:not(.is-left-closed) > .home-stage,
+.home .home-sheet.home-sheet.is-home.has-rail > .home-center,
+.home .home-sheet.home-sheet.is-home.has-rail > .home-stage,
+.home .home-sheet.home-sheet.is-right-open > .home-proforna:not(.is-floating) {
+  margin-left: 0;
+}
+
+/* Requests beside you in the account row: the paper plane after your name. */
+.home-account {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.home-account-chip {
+  flex: 1;
+}
+
+.home-account-requests {
+  position: relative;
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: #3f3f46;
+}
+
+.home-account-requests:hover,
+.home-account-requests:focus-visible {
+  background: #ececee;
+  color: #171717;
+}
+
+.home-account-requests svg {
+  width: 17px;
+  height: 17px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.home-account-requests .home-notice-count {
+  top: 1px;
+  right: 0;
+}
+
+.home-account-photo {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+}
+
+/* With the menu down to icons, the waiting count sits on your photo. */
+.home-account-dot {
+  position: absolute;
+  top: -4px;
+  right: -5px;
+  display: grid;
+  place-items: center;
+  min-width: 15px;
+  height: 15px;
+  padding: 0 3px;
+  border: 1.5px solid #fff;
+  border-radius: 999px;
+  background: #005fb8;
+  color: #fff;
+  font-size: 9px;
+  font-weight: 600;
+}
+
+.home-account-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.home-account-badge {
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: #e6f0fa;
+  color: #005fb8;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+/* Requests as "Rq" in a circle, sized to sit beside your photo. */
+.home-account-rq {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border: 1.5px solid currentColor;
+  border-radius: 50%;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  line-height: 1;
+}
+
+.home-account-requests .home-notice-count {
+  top: -1px;
+  right: -2px;
+}
+
+/* Rq in the top bar, the size of the buttons beside it. */
+.home-bar .home-bar-requests {
+  width: 26px;
+  height: 26px;
+  border-radius: 5px;
+  margin-right: 2px;
+}
+
+.home-bar .home-bar-requests .home-account-rq {
+  width: 20px;
+  height: 20px;
+  font-size: 9px;
+}
+
+/*
+ * The search box grows with the window instead of holding its full width, so
+ * on smaller windows the icons around it get room to breathe.
+ */
+.home-bar.is-desktop .home-search-pill {
+  flex: 0 1 min(38rem, 40vw);
+  min-width: 9rem;
+}
+
+@media (max-width: 1280px) {
+  .home-bar.is-desktop .home-search-pill {
+    flex-basis: min(38rem, 34vw);
+  }
+
+  .home-bar.is-desktop .home-bar-search {
+    gap: 6px;
+  }
+
+  .home-bar.is-desktop .home-bar-end {
+    gap: 8px;
+  }
+
+  .home-bar.is-desktop .home-bar-search > .home-sync {
+    margin-left: 4px;
+  }
+}
+
+/*
+ * The Relay lives in the status bar only. Its menus (Relay, Publish, Preview)
+ * open upward from the Relay box at the bottom left.
+ */
+.home-bar .home-sync.is-from-status {
+  position: fixed;
+  left: 8px;
+  bottom: 27px;
+  z-index: 1250;
+  width: 0;
+  height: 0;
+  margin: 0;
+}
+
+.home-bar .home-sync.is-from-status .home-pub-menu,
+.home-bar .home-sync.is-from-status .home-pub-menu.is-publish {
+  top: auto;
+  right: auto;
+  bottom: 0;
+  left: 0;
+  max-height: calc(100vh - 6rem);
+  overflow: auto;
+}
+
+/* Rq beside the search box, where the Relay icon was. */
+.home-bar-search > .home-bar-requests {
+  margin-left: 4px;
+  margin-right: 0;
+}
+
+/* The search box: icon and "Search" on the left, the shortcut on the right. */
+.home-bar.is-desktop .home-search-pill {
+  justify-content: flex-start;
+  gap: 6px;
+  padding: 0 6px 0 8px;
+}
+
+.home-bar.is-desktop .home-search-pill span {
+  flex: 1 1 auto;
+  text-align: left;
+}
+
+.home-bar.is-desktop .home-search-pill kbd {
+  display: inline;
+  padding: 0 4px;
+  border: 0;
+  background: transparent;
+  color: #8b8b90;
+  font-size: 11px;
+}
+
+.home-bar-chat {
+  margin-left: 2px;
+}
+
+.home-bar-chat[aria-pressed="true"] {
+  background: rgba(184, 184, 184, 0.31);
+  color: #1f1f1f;
+}
+
+/*
+ * Search and chat as one piece: one border around both, a thin line between,
+ * the chat icon and its options arrow at the end.
+ */
+.home-bar.is-desktop .home-command {
+  position: relative;
+  display: flex;
+  flex: 0 1 min(38rem, 40vw);
+  align-items: stretch;
+  min-width: 11rem;
+  height: 24px;
+  border: 1px solid #e5e5e5;
+  border-radius: 6px;
+  background: #fff;
+}
+
+@media (max-width: 1280px) {
+  .home-bar.is-desktop .home-command {
+    flex-basis: min(38rem, 34vw);
+  }
+}
+
+.home-bar.is-desktop .home-command:hover {
+  border-color: #d4d4d4;
+}
+
+.home-bar.is-desktop .home-command .home-search-pill {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 22px;
+  border: 0;
+  border-radius: 5px 0 0 5px;
+  background: transparent;
+}
+
+.home-bar.is-desktop .home-command .home-search-pill:hover {
+  background: #f2f2f2;
+}
+
+.home-bar.is-desktop .home-command .home-search-pill:focus-visible {
+  outline: 1px solid #005fb8;
+  outline-offset: -1px;
+}
+
+.home-command-chat {
+  display: flex;
+  flex: none;
+  align-items: stretch;
+  border-left: 1px solid #e5e5e5;
+}
+
+.home-command-btn {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: #616161;
+}
+
+.home-command-btn.is-caret {
+  width: 16px;
+  border-radius: 0 5px 5px 0;
+}
+
+.home-command-btn:hover,
+.home-command-btn[aria-expanded="true"] {
+  background: #f2f2f2;
+  color: #1f1f1f;
+}
+
+.home-command-btn[aria-pressed="true"] {
+  color: #005fb8;
+}
+
+.home-command-btn:focus-visible {
+  outline: 1px solid #005fb8;
+  outline-offset: -1px;
+}
+
+.home-command-menu {
+  left: auto;
+  right: 0;
+  min-width: 13rem;
+}

@@ -40,6 +40,7 @@ export function HomeNav({
   onCanvas,
   canvasOpen = false,
   history,
+  account,
 }: {
   collapsed: boolean;
   mobileOpen: boolean;
@@ -54,6 +55,8 @@ export function HomeNav({
   onCanvas: (open: boolean) => void;
   canvasOpen?: boolean;
   history?: ReactNode;
+  /** Your photo and the account menu, at the very bottom. */
+  account?: ReactNode;
 }) {
   const slim = collapsed && !mobileOpen;
   const [customId, setCustomId] = useState<string | null>(null);
@@ -208,6 +211,7 @@ export function HomeNav({
               onSelect={() => chooseCustom(item.id)}
             />
           ))}
+          {account}
         </div>
       </nav>
     </>

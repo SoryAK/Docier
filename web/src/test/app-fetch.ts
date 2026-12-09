@@ -10,10 +10,10 @@ import type { PersonalTool } from "@core/personal-tools";
  * server with an in-memory database and a temporary uploads folder. A test can
  * make one kind of request fail (`failWhen`) to check what the screen says.
  */
-export function useRealApp() {
+export function useRealApp(options: Pick<NonNullable<Parameters<typeof createApp>[1]>, "places"> = {}) {
   const db = openDatabase(":memory:");
   const uploadsDir = mkdtempSync(join(tmpdir(), "docier-web-"));
-  const app = createApp(db, { uploadsDir });
+  const app = createApp(db, { uploadsDir, ...options });
   const requests: Array<{ method: string; path: string }> = [];
   let failWhen: ((method: string, path: string) => boolean) | null = null;
 

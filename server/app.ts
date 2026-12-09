@@ -129,6 +129,7 @@ import {
 } from "./models";
 import type { WorkMapPlace } from "../core/work-map";
 import { lookupGooglePlaces, reverseGooglePlace } from "./google-geocode";
+import { placeRoles } from "./role-places";
 import { MapSettingsError, readMapSettings, saveMapSettings } from "./map-settings";
 import { VaultKeyError } from "./vault-key";
 import { prepareProfile } from "../core/profile";
@@ -1321,6 +1322,19 @@ export function createApp(db: DatabaseSync, options: AppOptions = {}): Hono {
       return c.json({ error: "place-missing", place: null, ...found }, 404);
     }
     return c.json({ place: found.places[0], ...found });
+  });
+
+  // Puts roles that have a written place and no pin on the map.
+  app.post("/api/work-map/place-roles", async (c) => {
+    const occupant = ensureOccupant(db);
+    return c.json(
+      await placeRoles(
+        db,
+        occupant.id,
+        (query) => lookupPlace(occupant.id, query),
+        options.places?.lookup ? async () => {} : undefined,
+      ),
+    );
   });
 
   app.post("/api/work-map/roles", async (c) => {

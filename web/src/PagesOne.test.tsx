@@ -37,7 +37,7 @@ describe("My Tools with one tool", () => {
     expect(await screen.findByText("1 tool")).toBeTruthy();
     expect(screen.getByRole("button", { name: /Add a tool/ })).toBeTruthy();
     expect(screen.getByRole("button", { name: /Share/ })).toBeTruthy();
-    for (const name of ["Select", "+ New kit", "Export CSV"]) expect(screen.queryByRole("button", { name })).toBeNull();
+    for (const name of ["Select", "More tool actions"]) expect(screen.queryByRole("button", { name })).toBeNull();
     expect(screen.queryByRole("searchbox", { name: "Search tools" })).toBeNull();
     expect(document.querySelector(".tools-totals")?.textContent).toBe("1 tool");
   });

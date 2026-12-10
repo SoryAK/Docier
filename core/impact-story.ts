@@ -1,0 +1,207 @@
+/** One figure that backs a story, such as "40%" with the words "faster orders". */
+export type StoryNumber = { value: string; label: string };
+
+/** A photo on a story, from the media already uploaded; it shows the problem or the result. */
+export type StoryPhoto = { mediaId: string; when: "before" | "after"; caption: string };
+
+/** The answer to "is this story still true?" and the hash of what it was given on. */
+export type StoryCheck = { hash: string; decision: "confirmed" | "left-off"; at: string };
+
+/** An achievement told as a problem, what I did, and the result. */
+export type AchievementStory = {
+  problem: string;
+  action: string;
+  result: string;
+  numbers: StoryNumber[];
+  photos: StoryPhoto[];
+  /** Other roles this story also belongs on (never the role it lives on). */
+  alsoOn: string[];
+  featured: boolean;
+  unmatched?: boolean;
+  check: StoryCheck | null;
+};
+
+/** Which part of the story a source backs: the problem, or what I did about it. */
+export type StorySide = "problem" | "response";
+
+const PART_MAX = 4000;
+const NUMBERS_MAX = 12;
+const PHOTOS_MAX = 12;
+const NUMBER_VALUE_MAX = 60;
+const NUMBER_LABEL_MAX = 120;
+const CAPTION_MAX = 300;
+const ALSO_ON_MAX = 50;
+
+function text(value: unknown): string {
+  return typeof value === "string" ? value.trim() : "";
+}
+
+function list(value: unknown): unknown[] | null {
+  if (value === undefined || value === null) return [];
+  return Array.isArray(value) ? value : null;
+}
+
+function ids(value: unknown): string[] {
+  if (!Array.isArray(value)) return [];
+  const clean = value.filter((item): item is string => typeof item === "string" && item.trim() !== "").map((item) => item.trim());
+  return [...new Set(clean)].slice(0, ALSO_ON_MAX);
+}
+
+/**
+ * A story as sent to save it. `check` and `unmatched` are never taken from the
+ * sender: the caller keeps the ones already stored.
+ */
+export function prepareStory(
+  value: unknown,
+): { ok: true; value: AchievementStory } | { ok: false; error: "story-invalid" | "story-too-long" } {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return { ok: false, error: "story-invalid" };
+  const record = value as Record<string, unknown>;
+  const parts = [record.problem, record.action, record.result];
+  if (parts.some((part) => part !== undefined && typeof part !== "string")) return { ok: false, error: "story-invalid" };
+  const [problem, action, result] = parts.map(text);
+  const rawNumbers = list(record.numbers);
+  const rawPhotos = list(record.photos);
+  if (!rawNumbers || !rawPhotos) return { ok: false, error: "story-invalid" };
+  if (record.featured !== undefined && typeof record.featured !== "boolean") return { ok: false, error: "story-invalid" };
+  if (record.alsoOn !== undefined && !Array.isArray(record.alsoOn)) return { ok: false, error: "story-invalid" };
+
+  const numbers: StoryNumber[] = [];
+  for (const item of rawNumbers) {
+    if (!item || typeof item !== "object") return { ok: false, error: "story-invalid" };
+    const number = item as Record<string, unknown>;
+    const figure = text(number.value);
+    const label = text(number.label);
+    if (!figure) continue;
+    if (figure.length > NUMBER_VALUE_MAX || label.length > NUMBER_LABEL_MAX) return { ok: false, error: "story-too-long" };
+    numbers.push({ value: figure, label });
+  }
+
+  const photos: StoryPhoto[] = [];
+  for (const item of rawPhotos) {
+    if (!item || typeof item !== "object") return { ok: false, error: "story-invalid" };
+    const photo = item as Record<string, unknown>;
+    const mediaId = text(photo.mediaId);
+    if (!mediaId || (photo.when !== "before" && photo.when !== "after")) return { ok: false, error: "story-invalid" };
+    const caption = text(photo.caption);
+    if (caption.length > CAPTION_MAX) return { ok: false, error: "story-too-long" };
+    photos.push({ mediaId, when: photo.when, caption });
+  }
+
+  if ([problem, action, result].some((part) => part.length > PART_MAX) || numbers.length > NUMBERS_MAX || photos.length > PHOTOS_MAX) {
+    return { ok: false, error: "story-too-long" };
+  }
+  return {
+    ok: true,
+    value: { problem, action, result, numbers, photos, alsoOn: ids(record.alsoOn), featured: record.featured === true, check: null },
+  };
+}
+
+/** Stored story JSON, read leniently: anything that doesn't fit is dropped, and it never throws. */
+export function readStory(value: unknown): AchievementStory | null {
+  let parsed = value;
+  if (typeof value === "string") {
+    try {
+      parsed = JSON.parse(value);
+    } catch {
+      return null;
+    }
+  }
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return null;
+  const record = parsed as Record<string, unknown>;
+  const numbers: StoryNumber[] = [];
+  for (const item of Array.isArray(record.numbers) ? record.numbers : []) {
+    if (!item || typeof item !== "object") continue;
+    const number = item as Record<string, unknown>;
+    const figure = text(number.value);
+    if (figure) numbers.push({ value: figure, label: text(number.label) });
+  }
+  const photos: StoryPhoto[] = [];
+  for (const item of Array.isArray(record.photos) ? record.photos : []) {
+    if (!item || typeof item !== "object") continue;
+    const photo = item as Record<string, unknown>;
+    const mediaId = text(photo.mediaId);
+    if (mediaId && (photo.when === "before" || photo.when === "after")) photos.push({ mediaId, when: photo.when, caption: text(photo.caption) });
+  }
+  const check = record.check as Record<string, unknown> | null | undefined;
+  const validCheck =
+    check &&
+    typeof check === "object" &&
+    typeof check.hash === "string" &&
+    (check.decision === "confirmed" || check.decision === "left-off") &&
+    typeof check.at === "string";
+  return {
+    problem: text(record.problem),
+    action: text(record.action),
+    result: text(record.result),
+    numbers,
+    photos,
+    alsoOn: ids(record.alsoOn),
+    featured: record.featured === true,
+    ...(record.unmatched === true ? { unmatched: true } : {}),
+    check: validCheck ? { hash: check.hash as string, decision: check.decision as StoryCheck["decision"], at: check.at as string } : null,
+  };
+}
+
+/** A story can be shown once the problem, what I did and the result are all written. */
+export function storyReady(story: AchievementStory): boolean {
+  return [story.problem, story.action, story.result].every((part) => part.trim() !== "");
+}
+
+/** The side a source backs; a pin that never said is taken as my own part. */
+export function storySide(pin: { side?: unknown } | null | undefined): StorySide {
+  return pin?.side === "problem" ? "problem" : "response";
+}
+
+/** A story without the jobs and photos that have since been removed. */
+export function cleanStory(
+  story: AchievementStory,
+  roleIds: ReadonlySet<string>,
+  mediaIds: ReadonlySet<string>,
+  homeRoleId: string,
+): AchievementStory {
+  return {
+    ...story,
+    alsoOn: story.alsoOn.filter((id) => id !== homeRoleId && roleIds.has(id)),
+    photos: story.photos.filter((photo) => mediaIds.has(photo.mediaId)),
+  };
+}
+
+/** Small and deterministic on purpose: core/ runs in the browser, so no Node crypto. */
+function fnv1a(input: string): string {
+  let hash = 0x811c9dc5;
+  for (let i = 0; i < input.length; i++) {
+    hash ^= input.charCodeAt(i);
+    hash = Math.imul(hash, 0x01000193) >>> 0;
+  }
+  return hash.toString(16).padStart(8, "0");
+}
+
+/**
+ * What the owner last vouched for, as a string. It covers the achievement and
+ * everything shown with it, so a change asks again; featuring and the answer
+ * itself are left out, as they are not part of what is told.
+ */
+export function storyHash(input: {
+  title: string;
+  statement: string;
+  date: string;
+  story: AchievementStory;
+  photosPublic: Record<string, boolean>;
+  sources: Array<{ title: string; outlet: string; publishedOn: string; quote: string; side: StorySide }>;
+}): string {
+  const { story } = input;
+  // Fixed key order, so the same story always gives the same text.
+  const canonical = JSON.stringify([
+    input.title,
+    input.statement,
+    input.date,
+    story.problem,
+    story.action,
+    story.result,
+    story.numbers.map((number) => [number.value, number.label]),
+    story.photos.map((photo) => [photo.mediaId, photo.when, photo.caption, input.photosPublic[photo.mediaId] === true]),
+    story.alsoOn,
+    input.sources.map((source) => [source.title, source.outlet, source.publishedOn, source.quote, source.side]),
+  ]);
+  return fnv1a(canonical);
+}

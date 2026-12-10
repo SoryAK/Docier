@@ -108,6 +108,15 @@ describe("records a backup brings back", () => {
     expect(stale).toEqual({ status: 409, body: { error: "restored" } });
     expect(boardNames(source)).toEqual(["Hinge story"]);
 
+    // Caught up on the revision, but still the window that started before the restore.
+    const caughtUp = await source.send("PUT", "/api/work-map/canvas", {
+      boards: [],
+      revision: source.revision(),
+      basedOn: openPage,
+      roleRevisions: {},
+    });
+    expect(caughtUp).toEqual({ status: 409, body: { error: "restored" } });
+
     saveBoards(source, [board("a", "Hinge story, after")]);
     expect(boardNames(source)).toEqual(["Hinge story, after"]);
   });

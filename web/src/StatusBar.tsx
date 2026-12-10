@@ -3,6 +3,7 @@ import { Check, Radio } from "lucide-react";
 import type { OccupantNoticeHref } from "@core/notices";
 import type { RelayStatus } from "@core/projection";
 import { HomeNotices } from "./HomeNotices";
+import { useFocusFirstItem } from "./menu-focus";
 import { useRelayStatus } from "./relay-status";
 import { backupAge, exportBackup, useBackupFailed, useLastBackup } from "./backup-age";
 
@@ -32,6 +33,9 @@ export function StatusBar({
   const [noticesOpen, setNoticesOpen] = useState(false);
   const bell = useRef<HTMLDivElement>(null);
   const age = backupAge(lastBackup);
+  // Opening the list moves focus to its first notice, as the top bar's menus do,
+  // including notices that finish loading after it opens.
+  useFocusFirstItem(bell, noticesOpen);
 
   function noticeItems() {
     return [...(bell.current?.querySelectorAll<HTMLElement>('[role="menu"] [role="menuitem"]:not([disabled])') ?? [])];
@@ -56,8 +60,6 @@ export function StatusBar({
 
   useEffect(() => {
     if (!noticesOpen) return;
-    // Opening the list moves focus to its first notice, as the top bar's menus do.
-    const frame = requestAnimationFrame(() => noticeItems()[0]?.focus());
     function onPointer(event: MouseEvent) {
       if (!bell.current?.contains(event.target as Node)) setNoticesOpen(false);
     }
@@ -71,7 +73,6 @@ export function StatusBar({
     document.addEventListener("mousedown", onPointer);
     document.addEventListener("keydown", onKey);
     return () => {
-      cancelAnimationFrame(frame);
       document.removeEventListener("mousedown", onPointer);
       document.removeEventListener("keydown", onKey);
     };

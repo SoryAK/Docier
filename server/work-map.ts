@@ -1579,7 +1579,13 @@ export function saveSharedCanvas(db: DatabaseSync, occupantId: string, input: Js
   }
   db.exec("BEGIN");
   try {
-    const library = writeStudyBoards(db, occupantId, studies, input.revision);
+    const library = writeStudyBoards(
+      db,
+      occupantId,
+      studies,
+      input.revision,
+      typeof input.basedOn === "number" ? input.basedOn : undefined,
+    );
     const savedRoles: Record<string, number> = {};
     for (const board of owned) {
       const existing = readRoleCanvasRecord(db, occupantId, board.id).boards;
@@ -1714,9 +1720,16 @@ function writeStudyBoards(
   occupantId: string,
   boards: CanvasBoard[],
   expected?: number,
+  /**
+   * The revision the saving window first loaded. A window catching up after a
+   * stale save adopts newer revisions, but where it started stays put, so a
+   * restore in between is still noticed.
+   */
+  basedOn?: number,
 ) {
   const current = readStudyRevision(db, occupantId);
-  if (expected !== undefined && expected < readRestoredRevision(db, occupantId)) {
+  const restored = readRestoredRevision(db, occupantId);
+  if (expected !== undefined && (expected < restored || (basedOn !== undefined && basedOn < restored))) {
     // Made before a backup was restored: not to be merged into what the restore put back.
     throw new WorkMapStoreError("restored");
   }

@@ -133,6 +133,24 @@ function writeViewport(roleId: string, boardId: string, viewport: CanvasViewport
   }
 }
 
+/** The shared-board save, for tests of how it behaves around a restore. */
+export const sharedCanvasSave = {
+  start(studyRevision: number, boards: CanvasBoard[] = []) {
+    sharedBoardsCache = boards;
+    sharedPending = null;
+    sharedStudyRevision = null;
+    sharedStartRevision = null;
+    sharedRoleRevisions.clear();
+    sharedSaveTail = Promise.resolve();
+    rememberSharedRevisions(studyRevision, []);
+  },
+  save: (boards: CanvasBoard[]) => scheduleSharedSave(boards, []),
+  onBoards(sink: (boards: CanvasBoard[]) => void) {
+    sharedBoardSinks.add(sink);
+    return () => sharedBoardSinks.delete(sink);
+  },
+};
+
 export function boardsForRole(role: WorkMapRole): CanvasBoard[] {
   return [
     {
@@ -351,6 +369,12 @@ let sharedBoardsCache: CanvasBoard[] | null = null;
 let sharedSaveTail: Promise<void> = Promise.resolve();
 let sharedPending: { boards: CanvasBoard[]; roleIds: string[] } | null = null;
 let sharedStudyRevision: number | null = null;
+/**
+ * The library revision this window started from. Catching up after a stale save
+ * moves sharedStudyRevision on, but not this, so the server can still tell a
+ * save made before a backup was restored.
+ */
+let sharedStartRevision: number | null = null;
 const sharedRoleRevisions = new Map<string, number>();
 const sharedBoardSinks = new Set<(boards: CanvasBoard[]) => void>();
 let sharedBoardVersion = 0;
@@ -369,6 +393,7 @@ function rememberSharedRevisions(
   roles: readonly { id: string; canvasRevision?: number }[],
 ) {
   if (sharedStudyRevision == null) sharedStudyRevision = studyRevision;
+  if (sharedStartRevision == null) sharedStartRevision = studyRevision;
   for (const role of roles) {
     if (!sharedRoleRevisions.has(role.id) && typeof role.canvasRevision === "number") {
       sharedRoleRevisions.set(role.id, role.canvasRevision);
@@ -481,6 +506,7 @@ async function flushSharedSave(retry = true): Promise<void> {
       body: JSON.stringify({
         boards: job.boards,
         revision: sharedStudyRevision ?? 0,
+        basedOn: sharedStartRevision ?? sharedStudyRevision ?? 0,
         roleRevisions: Object.fromEntries(
           job.roleIds.map((id) => [id, sharedRoleRevisions.get(id) ?? 0]),
         ),
@@ -494,10 +520,14 @@ async function flushSharedSave(retry = true): Promise<void> {
     const refusal = (await response.clone().json().catch(() => null)) as { error?: unknown } | null;
     if (refusal?.error === "restored") {
       // A backup was restored after this window loaded its boards. Show what the
-      // restore put back instead of merging older edits into it.
+      // restore put back instead of merging older edits into it, and drop any
+      // save queued meanwhile: it was made from the same pre-restore boards.
+      sharedPending = null;
       const loaded = await loadSharedMap().catch(() => null);
       if (loaded) {
         const remote = remoteSharedBoards(loaded, job.roleIds);
+        sharedPending = null;
+        sharedStartRevision = loaded.studyRevision;
         adoptSharedRevisions(loaded);
         rememberRemoteBaseline(remote, job.roleIds);
         for (const sink of sharedBoardSinks) sink(remote);

@@ -47,7 +47,8 @@ export async function placeRoles(
     const open = new Map(rolesToPlace(readWorkMap(db, occupantId).roles).map((role) => [role.id, role]));
     for (const id of ids) {
       const role = open.get(id);
-      if (!role) continue;
+      // Skip a role whose place was rewritten during the lookup; the next request looks up the new one.
+      if (!role || role.locationLabel.trim() !== place) continue;
       addWorkMapLocation(db, occupantId, id, {
         kind: "primary",
         label: role.organization || found.label,

@@ -63,4 +63,21 @@ describe("Restore backup", () => {
     expect(await screen.findByText(/didn't finish/)).toBeTruthy();
     await waitFor(() => expect(restoreButton().disabled).toBe(false));
   });
+
+  it("reloads on leaving when a restore may have half happened, but not after a refusal", async () => {
+    const refused = open();
+    await choose(refused.user, new File(["not a zip"], "holiday.zip"));
+    await refused.user.click(restoreButton());
+    await screen.findByText(/isn't a Docier backup/);
+    await refused.user.click(screen.getByRole("button", { name: "Cancel", hidden: true }));
+    expect([refused.onClose.mock.calls.length, refused.onRestored.mock.calls.length]).toEqual([1, 0]);
+    cleanup();
+
+    const unsure = open();
+    await choose(unsure.user, new File(["anything"], "docier-backup.zip"));
+    server.failWhen((method) => method === "POST");
+    await unsure.user.click(restoreButton());
+    await unsure.user.click(await screen.findByRole("button", { name: "Close and reload", hidden: true }));
+    expect([unsure.onClose.mock.calls.length, unsure.onRestored.mock.calls.length]).toEqual([0, 1]);
+  });
 });

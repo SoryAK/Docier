@@ -491,6 +491,19 @@ async function flushSharedSave(retry = true): Promise<void> {
     throw new Error("save failed");
   }
   if (response.status === 409) {
+    const refusal = (await response.clone().json().catch(() => null)) as { error?: unknown } | null;
+    if (refusal?.error === "restored") {
+      // A backup was restored after this window loaded its boards. Show what the
+      // restore put back instead of merging older edits into it.
+      const loaded = await loadSharedMap().catch(() => null);
+      if (loaded) {
+        const remote = remoteSharedBoards(loaded, job.roleIds);
+        adoptSharedRevisions(loaded);
+        rememberRemoteBaseline(remote, job.roleIds);
+        for (const sink of sharedBoardSinks) sink(remote);
+      }
+      throw new Error("save restored");
+    }
     if (!retry) {
       keepPendingSave(job);
       throw new Error("save stale");

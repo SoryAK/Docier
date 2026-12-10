@@ -94,8 +94,22 @@ describe("records a backup brings back", () => {
     source.restore(backup);
 
     expect(boardNames(source)).toEqual(["Hinge story", "Made later"]);
-    // A Canvas page left open from before the restore can't save over it.
-    expect(() => saveSharedCanvas(source.db, source.occupantId, { boards: [], revision: openPage })).toThrow("revision-stale");
+    // A Canvas page left open from before the restore can't save over it, and is told why.
+    expect(() => saveSharedCanvas(source.db, source.occupantId, { boards: [], revision: openPage })).toThrow("restored");
+  });
+
+  it("refuses a page's save made before the restore, but takes saves made after it", async () => {
+    saveBoards(source, [board("a", "Hinge story")]);
+    const backup = source.backup();
+    const openPage = source.revision();
+    source.restore(backup);
+
+    const stale = await source.send("PUT", "/api/work-map/canvas", { boards: [], revision: openPage, roleRevisions: {} });
+    expect(stale).toEqual({ status: 409, body: { error: "restored" } });
+    expect(boardNames(source)).toEqual(["Hinge story"]);
+
+    saveBoards(source, [board("a", "Hinge story, after")]);
+    expect(boardNames(source)).toEqual(["Hinge story, after"]);
   });
 
   it("keeps the boards here when the backup has none", () => {

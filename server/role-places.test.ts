@@ -1,9 +1,16 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { createApp } from "./app";
 import { openDatabase } from "./db";
 import { ensureOccupant } from "./occupant";
 import { placeRoles } from "./role-places";
-import { createWorkMapRole, readWorkMap, removeWorkMapLocation } from "./work-map";
+import {
+  createWorkMapRole,
+  lookupNominatimPlaces,
+  PlaceLookupFailed,
+  readWorkMap,
+  removeWorkMapLocation,
+  updateWorkMapRole,
+} from "./work-map";
 
 const camden = { label: "Camden", address: "Camden, New Jersey", latitude: 39.94, longitude: -75.12 };
 const noPause = async () => {};
@@ -48,5 +55,27 @@ describe("placing roles", () => {
     await createApp(db, { places: { lookup: async () => camden } }).request("/api/work-map");
     expect(readWorkMap(db, occupantId).roles[0]!.locations).toEqual([]);
     db.close();
+  });
+
+  it("doesn't pin the old place on a role whose place changed during the lookup", async () => {
+    const { db, occupantId } = await career(["Camden, NJ"]);
+    const role = readWorkMap(db, occupantId).roles[0]!;
+    const result = await placeRoles(db, occupantId, async () => {
+      await updateWorkMapRole(db, occupantId, role.id, { locationLabel: "Boston, MA" });
+      return camden;
+    }, noPause);
+    expect(result.placed).toEqual([]);
+    expect(readWorkMap(db, occupantId).roles[0]!.locations).toEqual([]);
+    db.close();
+  });
+});
+
+describe("the place service refusing", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("is a failure for a bulk lookup, not a place nobody knows", async () => {
+    vi.stubGlobal("fetch", async () => new Response("slow down", { status: 429 }));
+    await expect(lookupNominatimPlaces("Camden, NJ", true)).rejects.toBeInstanceOf(PlaceLookupFailed);
+    await expect(lookupNominatimPlaces("Camden, NJ")).resolves.toEqual([]);
   });
 });

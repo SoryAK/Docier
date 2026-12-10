@@ -1,7 +1,8 @@
 /** What restoring does, said before it happens. Restore joins the backup with what is here. */
 export const RESTORE_EFFECTS = [
   "Anything that's also in the backup goes back to the backup's version.",
-  "Anything you've added since the backup stays.",
+  "Anything new you've added since the backup stays, like a new job or a new board.",
+  "Changes inside something that's also in the backup go back too, like an achievement added to a job the backup already has.",
   "Things you've deleted since the backup can come back.",
   "Gmail and other sign-ins aren't in a backup, so connect those again if you need to. On another computer, enter your AI model keys again too.",
 ] as const;
@@ -28,6 +29,11 @@ const PROBLEMS: Record<string, string> = {
  * backup can safely be restored again.
  */
 export function restoreProblem(code: unknown): string {
-  if (typeof code === "string" && Object.hasOwn(PROBLEMS, code)) return PROBLEMS[code]!;
-  return "The restore didn't finish. Check that Docier is still running, then try the same backup again.";
+  if (restoreRefused(code)) return PROBLEMS[code as string]!;
+  return "The restore didn't finish, and part of it may have been put back. Docier reloads when you close this. Check that Docier is still running, then try the same backup again.";
+}
+
+/** The server turned the backup away before writing anything, so what's on screen is still true. */
+export function restoreRefused(code: unknown): boolean {
+  return typeof code === "string" && Object.hasOwn(PROBLEMS, code);
 }

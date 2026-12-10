@@ -9,7 +9,7 @@ import { normalizeSlug, publicationLink, type WorkMapPublicationSettings } from 
 import { HOME_NAV_ID, Icon } from "./HomeNav";
 import { AssistantToggle } from "./AssistantPanel";
 import { chatShowing, type AssistantAction, type AssistantState } from "@core/assistant-panel";
-import { noteBackup } from "./backup-age";
+import { exportBackup } from "./backup-age";
 import type { RequestsTab } from "./Requests";
 import { RequestsButton } from "./AccountMenu";
 import { ArrowLeft, ArrowRight, ChevronDown, Menu as MenuIcon, MessageSquareText, Share2 } from "lucide-react";
@@ -118,10 +118,12 @@ export function HomeBar({
     shownMenu.current = menu;
     if (menu && menu !== was) {
       const active = document.activeElement;
-      menuTrigger.current =
-        active instanceof HTMLElement && bar.contains(active) && active.getAttribute("aria-expanded") !== null
-          ? active
-          : bar.querySelector<HTMLElement>('[aria-expanded="true"]');
+      // The status bar's Relay box opens the Relay menu from outside the bar; it gets focus back too.
+      const opener =
+        active instanceof HTMLElement &&
+        ((bar.contains(active) && active.getAttribute("aria-expanded") !== null) ||
+          (menu === "relay" && active.matches("[data-relay-toggle]")));
+      menuTrigger.current = opener ? active : bar.querySelector<HTMLElement>('[aria-expanded="true"]');
       requestAnimationFrame(() => {
         const panel = bar.querySelector<HTMLElement>('[role="menu"], .home-sync-settings');
         const first =
@@ -445,7 +447,7 @@ export function HomeBar({
         ...(onRequests ? [{ label: "New request…", run: () => onRequests("new") }] : []),
         { label: "Settings", run: () => onSettings() },
         "separator",
-        { label: "Export backup", href: "/api/portability/export", download: "docier-backup.zip", run: () => noteBackup() },
+        { label: "Export backup", run: () => void exportBackup() },
         { label: "Restore backup…", run: onRestore },
       ],
     },

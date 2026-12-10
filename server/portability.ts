@@ -413,17 +413,20 @@ function insertRow(db: DatabaseSync, table: string, row: JsonRow) {
 
 /**
  * Every Canvas board sits in one row, so the backup's row is joined with the
- * one here instead of replacing it. The revision moves past both, so a Canvas
- * page left open from before the restore can't save over the result.
+ * one here instead of replacing it. The revision moves past both and is kept
+ * as the restore's mark, so a Canvas page left open from before the restore
+ * can't save over the result, even by merging and trying again.
  */
 function withBoardsHere(db: DatabaseSync, occupantId: string, row: JsonRow): JsonRow {
   const here = db
     .prepare("SELECT boards_json, revision FROM canvas_library WHERE occupant_id = ?")
     .get(occupantId) as { boards_json: string; revision: number } | undefined;
+  const revision = Math.max(Number(here?.revision) || 0, Number(row.revision) || 0) + 1;
   return {
     ...row,
     boards_json: JSON.stringify(mergeRestoredBoards(parseJson(here?.boards_json), parseJson(row.boards_json))),
-    revision: Math.max(Number(here?.revision) || 0, Number(row.revision) || 0) + 1,
+    revision,
+    restored_revision: revision,
   };
 }
 

@@ -235,7 +235,9 @@ export function HomeCenter({
                     steps={story.missing}
                     onSelect={onSelectRole}
                     onPlaced={(unknown) => {
-                      setUnknownPlaces(unknown);
+                      setUnknownPlaces(
+                        roles.filter((role) => unknown.includes(role.id)).map(unknownPlaceKey),
+                      );
                       onRoleSaved?.();
                     }}
                   />
@@ -615,6 +617,11 @@ type StoryHighlight = {
   text: string;
 };
 
+/** A role and the place it was looked up under, so a corrected place is tried again. */
+export function unknownPlaceKey(role: Pick<WorkMapRole, "id" | "locationLabel">): string {
+  return `${role.id}\n${role.locationLabel.trim()}`;
+}
+
 export function storyFeed(roles: WorkMapRole[], unknownPlaces: string[] = []): StoryFeed {
   const stats = presentCareerHistoryStats(roles);
   return {
@@ -662,7 +669,8 @@ function storyMissing(roles: WorkMapRole[], unknownPlaces: string[]): StoryGap[]
         ]
       : [];
   const newest = roles.slice().sort((a, b) => b.startDate.localeCompare(a.startDate));
-  const placeable = new Set(rolesToPlace(newest).filter((role) => !unknownPlaces.includes(role.id)));
+  // A place stays "not found" only while it reads the same; rewriting it offers the lookup again.
+  const placeable = new Set(rolesToPlace(newest).filter((role) => !unknownPlaces.includes(unknownPlaceKey(role))));
   // Most useful first: what you did, then where (it fills the map), then the detail.
   const gaps: Array<{ verb: string; end?: string; place?: boolean; lacks: (role: WorkMapRole) => boolean }> = [
     {

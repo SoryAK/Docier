@@ -7,7 +7,8 @@ import { HStack } from "@astryxdesign/core/HStack";
 import { Layout, LayoutContent, LayoutFooter } from "@astryxdesign/core/Layout";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
-import { RESTORE_EFFECTS, restoreProblem } from "@core/restore-backup";
+import { RESTORE_EFFECTS, restoreProblem, restoreRefused } from "@core/restore-backup";
+import { exportBackup } from "./backup-age";
 import "./restore-backup.css";
 
 /**
@@ -18,6 +19,9 @@ export function RestoreBackup({ onClose, onRestored }: { onClose: () => void; on
   const [file, setFile] = useState<File | null>(null);
   const [phase, setPhase] = useState<"pick" | "restoring" | "done">("pick");
   const [error, setError] = useState<string | null>(null);
+  // A failure the server didn't refuse up front may have changed records, so leaving reloads.
+  const [uncertain, setUncertain] = useState(false);
+  const leave = uncertain ? onRestored : onClose;
 
   async function restore() {
     if (!file || phase !== "pick") return;
@@ -37,6 +41,7 @@ export function RestoreBackup({ onClose, onRestored }: { onClose: () => void; on
       code = undefined;
     }
     setError(restoreProblem(code));
+    if (!restoreRefused(code)) setUncertain(true);
     setPhase("pick");
   }
 
@@ -45,7 +50,7 @@ export function RestoreBackup({ onClose, onRestored }: { onClose: () => void; on
     <Dialog
       isOpen
       onOpenChange={(next) => {
-        if (!next && phase === "pick") onClose();
+        if (!next && phase === "pick") leave();
       }}
       purpose={phase === "pick" ? "form" : "required"}
       width={520}
@@ -59,7 +64,7 @@ export function RestoreBackup({ onClose, onRestored }: { onClose: () => void; on
           <DialogHeader
             title={done ? "Backup restored" : "Restore backup"}
             hasDivider
-            onOpenChange={phase === "pick" ? () => onClose() : undefined}
+            onOpenChange={phase === "pick" ? () => leave() : undefined}
           />
         }
         content={
@@ -91,7 +96,13 @@ export function RestoreBackup({ onClose, onRestored }: { onClose: () => void; on
                 </ul>
                 <Text display="block">
                   This can't be undone.{" "}
-                  <a href="/api/portability/export" download="docier-backup.zip">
+                  <a
+                    href="/api/portability/export"
+                    onClick={(event) => {
+                      event.preventDefault();
+                      void exportBackup();
+                    }}
+                  >
                     Export a backup of what's here now
                   </a>{" "}
                   first if you might want it back.
@@ -108,7 +119,12 @@ export function RestoreBackup({ onClose, onRestored }: { onClose: () => void; on
                 <Button label="Reload Docier" variant="primary" onClick={onRestored} />
               ) : (
                 <>
-                  <Button label="Cancel" variant="ghost" isDisabled={phase === "restoring"} onClick={onClose} />
+                  <Button
+                    label={uncertain ? "Close and reload" : "Cancel"}
+                    variant="ghost"
+                    isDisabled={phase === "restoring"}
+                    onClick={leave}
+                  />
                   <Button
                     label={phase === "restoring" ? "Restoring…" : "Restore"}
                     variant="primary"

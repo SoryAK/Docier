@@ -695,14 +695,24 @@ export async function lookupNominatimPlace(
   return places[0] ?? null;
 }
 
-export async function lookupNominatimPlaces(query: string): Promise<WorkMapPlace[]> {
+/** The place service answered with an error, so "nothing found" can't be trusted. */
+export class PlaceLookupFailed extends Error {}
+
+export async function lookupNominatimPlaces(
+  query: string,
+  /** Throw on a refused or failed request instead of answering "nothing found". */
+  strict = false,
+): Promise<WorkMapPlace[]> {
   const url = new URL("https://nominatim.openstreetmap.org/search");
   url.searchParams.set("q", query);
   url.searchParams.set("format", "jsonv2");
   url.searchParams.set("addressdetails", "1");
   url.searchParams.set("limit", "5");
   const response = await fetch(url, { headers: nominatimHeaders });
-  if (!response.ok) return [];
+  if (!response.ok) {
+    if (strict) throw new PlaceLookupFailed(`place lookup answered ${response.status}`);
+    return [];
+  }
   const hits = (await response.json()) as NominatimHit[];
   return hits.flatMap((hit) => {
     const place = placeFromNominatim(hit);
@@ -1692,6 +1702,13 @@ function readStudyRevision(db: DatabaseSync, occupantId: string) {
   return row ? Number(row.revision) || 0 : 0;
 }
 
+function readRestoredRevision(db: DatabaseSync, occupantId: string) {
+  const row = db
+    .prepare(`SELECT restored_revision FROM canvas_library WHERE occupant_id = ?`)
+    .get(occupantId) as { restored_revision: number } | undefined;
+  return row ? Number(row.restored_revision) || 0 : 0;
+}
+
 function writeStudyBoards(
   db: DatabaseSync,
   occupantId: string,
@@ -1699,6 +1716,10 @@ function writeStudyBoards(
   expected?: number,
 ) {
   const current = readStudyRevision(db, occupantId);
+  if (expected !== undefined && expected < readRestoredRevision(db, occupantId)) {
+    // Made before a backup was restored: not to be merged into what the restore put back.
+    throw new WorkMapStoreError("restored");
+  }
   if (expected !== undefined && expected !== current) throw new WorkMapStoreError("revision-stale");
   const next = current + 1;
   const json = JSON.stringify(boards);

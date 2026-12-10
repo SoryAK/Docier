@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { useFullscreenChatFocus } from "./fullscreen-chat";
 import { Button } from "@astryxdesign/core/Button";
 import {
   ChatComposer,
@@ -91,6 +92,8 @@ export function HomeProforna({
   const floating = place === "floating";
   const floatBox = useFloatingBox(floating, float, size, onMove, onResize);
   const railBox = useRailBox(place === "docked" && overRail);
+  const panelRef = useRef<HTMLElement>(null);
+  useFullscreenChatFocus(panelRef, place === "docked" && !overRail);
   const [sessions, setSessions] = useState<SessionSummary[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const selectedIdRef = useRef<string | null>(null);
@@ -466,6 +469,7 @@ export function HomeProforna({
 
   return (
     <aside
+      ref={panelRef}
       className={
         floating
           ? minimized

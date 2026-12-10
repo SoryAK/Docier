@@ -4,8 +4,9 @@ import { useEffect, useState } from "react";
 // so it is per window profile and forgets on a cleared browser.
 const KEY = "docier:last-backup";
 const CHANGED = "docier:backup-changed";
+const FAILED = "docier:backup-failed";
 
-/** Call when an export starts, so the status bar can say how old the last backup is. */
+/** Call once a backup has been made, so the status bar can say how old the last one is. */
 export function noteBackup(at = new Date()) {
   try {
     window.localStorage.setItem(KEY, at.toISOString());
@@ -13,6 +14,47 @@ export function noteBackup(at = new Date()) {
     /* storage can be off; the status bar then keeps saying never */
   }
   window.dispatchEvent(new Event(CHANGED));
+}
+
+/**
+ * Makes a backup and saves it as a download. The time is recorded only once the
+ * archive has arrived, so a refused export (too large, say) doesn't count as a backup.
+ */
+export async function exportBackup(fetcher: typeof fetch = fetch): Promise<boolean> {
+  try {
+    const response = await fetcher("/api/portability/export");
+    if (!response.ok) throw new Error(`export ${response.status}`);
+    const archive = await response.blob();
+    const url = URL.createObjectURL(archive);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = "docier-backup.zip";
+    document.body.append(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 60_000);
+    noteBackup();
+    return true;
+  } catch {
+    window.dispatchEvent(new Event(FAILED));
+    return false;
+  }
+}
+
+/** True after an export fails, until the next one succeeds. */
+export function useBackupFailed(): boolean {
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    const fail = () => setFailed(true);
+    const clear = () => setFailed(false);
+    window.addEventListener(FAILED, fail);
+    window.addEventListener(CHANGED, clear);
+    return () => {
+      window.removeEventListener(FAILED, fail);
+      window.removeEventListener(CHANGED, clear);
+    };
+  }, []);
+  return failed;
 }
 
 function readBackup(): Date | null {

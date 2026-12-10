@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { ChevronsUpDown, Settings } from "lucide-react";
-import { noteBackup } from "./backup-age";
+import { exportBackup } from "./backup-age";
 import { useRequestsWaiting, type RequestsTab } from "./Requests";
 
 /**
@@ -113,18 +113,17 @@ export function AccountMenu({
             </button>
           ) : null}
           <div className="home-user-separator" role="separator" />
-          <a
+          <button
+            type="button"
             className="home-user-item"
             role="menuitem"
-            href="/api/portability/export"
-            download="docier-backup.zip"
             onClick={() => {
               setOpen(false);
-              noteBackup();
+              void exportBackup();
             }}
           >
             Export backup
-          </a>
+          </button>
           <button type="button" className="home-user-item" role="menuitem" onClick={() => choose(onRestore)}>
             Restore backup
           </button>

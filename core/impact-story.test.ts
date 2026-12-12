@@ -77,6 +77,14 @@ describe("impact story rules", () => {
     expect(cleaned.photos.map((photo) => photo.mediaId)).toEqual(["m1"]);
   });
 
+  it("keeps the other jobs in one order, so ticking one off and on again changes nothing", () => {
+    const first = prepareStory({ problem: "a", action: "b", result: "c", alsoOn: ["job-b", "job-a"] });
+    const again = prepareStory({ problem: "a", action: "b", result: "c", alsoOn: ["job-a", "job-b"] });
+    expect(first.ok && first.value.alsoOn).toEqual(["job-a", "job-b"]);
+    const hashOf = (story: AchievementStory) => storyHash({ title: "", statement: "s", date: "", story, photosPublic: {}, sources: [] });
+    expect(first.ok && again.ok && hashOf(first.value) === hashOf(again.value)).toBe(true);
+  });
+
   it("refuses a story that is too long or malformed", () => {
     expect(prepareStory({ problem: "x".repeat(4001), action: "", result: "" })).toEqual({ ok: false, error: "story-too-long" });
     expect(prepareStory("nope")).toEqual({ ok: false, error: "story-invalid" });

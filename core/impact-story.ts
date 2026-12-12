@@ -105,7 +105,8 @@ export function prepareStory(
   }
   return {
     ok: true,
-    value: { problem, action, result, numbers, photos, alsoOn: ids(record.alsoOn), featured: record.featured === true, check: null },
+    // Sorted, so ticking a job off and on again leaves the story, and its check, as it was.
+    value: { problem, action, result, numbers, photos, alsoOn: ids(record.alsoOn).sort(), featured: record.featured === true, check: null },
   };
 }
 

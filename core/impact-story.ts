@@ -501,6 +501,11 @@ function storyWords(text: string): Set<string> {
   return new Set(words.filter((word) => word.length > 2 && !STORY_STOP_WORDS.has(word)));
 }
 
+/** Whether the text names a story, as a whole word: "history" and "storyboard" do not. */
+export function mentionsStory(text: string): boolean {
+  return /\bstor(?:y|ies)\b/i.test(text);
+}
+
 /**
  * Which achievements a request for help with a story is about, found on the
  * computer by shared words with each one's title and wording; nothing is sent
@@ -513,7 +518,7 @@ export function matchStoryRequest(
     Pick<WorkMapRole, "id" | "title" | "organization" | "achievements" | "achievementIds" | "achievementTitles">
   >,
 ): Array<{ roleId: string; achievementId: string; label: string }> {
-  if (!/\bstor(?:y|ies)\b/i.test(text)) return [];
+  if (!mentionsStory(text)) return [];
   const asked = storyWords(text);
   const found: Array<{ roleId: string; achievementId: string; label: string; score: number }> = [];
   for (const role of roles) {

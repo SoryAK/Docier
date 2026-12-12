@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { STORY_LIMITS, matchStoryRequest, cleanStory, parseStoryDraft, prepareStory, storyHash, storyReady, storySide, storySourceGroups, storyState, type AchievementStory } from "./impact-story";
+import { STORY_LIMITS, matchStoryRequest, mentionsStory, cleanStory, parseStoryDraft, prepareStory, storyHash, storyReady, storySide, storySourceGroups, storyState, type AchievementStory } from "./impact-story";
 
 const story = (over: Partial<AchievementStory> = {}): AchievementStory => ({
   problem: "Orders were late.",
@@ -363,5 +363,13 @@ describe("matching a story request", () => {
   it("offers nothing when the message isn't about a story", () => {
     expect(matchStoryRequest("tell me about the hinge", roles)).toEqual([]);
     expect(matchStoryRequest("a story about nothing relevant", roles)).toEqual([]);
+  });
+});
+
+describe("mentioning a story", () => {
+  it("takes only the whole word", () => {
+    expect(mentionsStory("show my history")).toBe(false);
+    expect(mentionsStory("help with my stories")).toBe(true);
+    expect(mentionsStory("storyboard")).toBe(false);
   });
 });

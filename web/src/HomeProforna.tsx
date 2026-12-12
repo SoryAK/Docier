@@ -14,7 +14,7 @@ import { DropdownMenu } from "@astryxdesign/core/DropdownMenu";
 import { Icon } from "@astryxdesign/core/Icon";
 import { Markdown } from "@astryxdesign/core/Markdown";
 import { formatHistoryPeriod } from "@core/career-history";
-import { matchStoryRequest } from "@core/impact-story";
+import { matchStoryRequest, mentionsStory } from "@core/impact-story";
 import type { WorkMapRole } from "@core/work-map";
 import { ArrowLeft, AtSign, Check, ChevronDown, Copy, Paperclip, Pencil, Plus, Trash2 } from "lucide-react";
 import type { AssistantAction } from "@core/assistant-panel";
@@ -118,8 +118,10 @@ export function HomeProforna({
   const [copiedId, setCopiedId] = useState<string | null>(null);
   // The jobs with their achievements, read only once the owner asks about a story.
   const [storyRoles, setStoryRoles] = useState<WorkMapRole[] | null>(null);
+  // Bumped after a save so the roles reload in place, keeping the editor mounted.
+  const [storyReload, setStoryReload] = useState(0);
   const [storyOpen, setStoryOpen] = useState<{ roleId: string; achievementId: string } | null>(null);
-  const asksAboutStory = messages.some((message) => message.speaker === "occupant" && STORY_WORD.test(message.body));
+  const asksAboutStory = messages.some((message) => message.speaker === "occupant" && mentionsStory(message.body));
   const picked = useRef(false);
   const sessionLoad = useRef(0);
   const abortRef = useRef<AbortController | null>(null);
@@ -139,11 +141,10 @@ export function HomeProforna({
 
   useEffect(() => {
     setCatalog([]);
-    setStoryRoles(null);
   }, [careerRevision]);
 
   useEffect(() => {
-    if (!asksAboutStory || storyRoles) return;
+    if (!asksAboutStory) return;
     let live = true;
     void fetch("/api/work-map")
       .then(async (response) => (response.ok ? ((await response.json()) as { roles?: WorkMapRole[] }) : null))
@@ -154,7 +155,14 @@ export function HomeProforna({
     return () => {
       live = false;
     };
-  }, [asksAboutStory, storyRoles, careerRevision]);
+  }, [asksAboutStory, careerRevision, storyReload]);
+
+  // A reload can drop the job or achievement the editor was opened on.
+  useEffect(() => {
+    if (!storyOpen || !storyRoles) return;
+    const role = storyRoles.find((item) => item.id === storyOpen.roleId);
+    if (!role?.achievementIds?.includes(storyOpen.achievementId)) setStoryOpen(null);
+  }, [storyRoles, storyOpen]);
 
   useEffect(() => {
     if (picked.current || selectedId || sessions.length === 0) return;
@@ -832,14 +840,14 @@ export function HomeProforna({
           </ChatLayout>
         </>
       ) : null}
-      {storyOpen && storyRoles?.some((role) => role.id === storyOpen.roleId) ? (
+      {storyOpen && storyRoles?.some((role) => role.id === storyOpen.roleId && role.achievementIds?.includes(storyOpen.achievementId)) ? (
         <AchievementPopout
           role={storyRoles.find((role) => role.id === storyOpen.roleId)!}
           roles={storyRoles}
           achievementId={storyOpen.achievementId}
           onClose={() => setStoryOpen(null)}
           onSaved={() => {
-            setStoryRoles(null);
+            setStoryReload((n) => n + 1);
             onStorySaved?.();
           }}
           openStory
@@ -848,8 +856,6 @@ export function HomeProforna({
     </aside>
   );
 }
-
-const STORY_WORD = /stor(?:y|ies)/i;
 
 /**
  * Below the owner's message: the achievements it seems to be about, each with a

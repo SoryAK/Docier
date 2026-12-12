@@ -312,6 +312,42 @@ describe("stories on a publication", () => {
     expect(html).toContain("from Shift Lead at Beta Works");
   });
 
+  it("shows no story through a link opened for career history only", async () => {
+    const db = openRelayDatabase(":memory:");
+    const app = createRelayApp(db, "owner-secret");
+    const owner = { authorization: "Bearer owner-secret", "content-type": "application/json" };
+    try {
+      await app.request("/relay/publications/stories", {
+        method: "PUT",
+        headers: owner,
+        body: JSON.stringify({
+          projection: {
+            ...projection,
+            slug: "stories",
+            visibility: "access-controlled",
+            sections: [...projection.sections, "stories"],
+            roles: [role({ stories: [story()] })],
+            featuredStory: { roleId: "role-1", achievementId: "a1" },
+          },
+        }),
+      });
+      await app.request("/relay/publications/stories/grants", {
+        method: "POST",
+        headers: owner,
+        body: JSON.stringify({ token: "history-only", expiresAt: "2099-01-01T00:00:00.000Z", sections: ["history"] }),
+      });
+      const opened = await app.request("https://relay.test/r/stories?token=history-only");
+      const cookie = (opened.headers.get("set-cookie") ?? "").split(";")[0]!;
+      const html = await (await app.request("https://relay.test/r/stories", { headers: { cookie } })).text();
+      expect(html).toContain("Cut recovery from 42 to 11 minutes.");
+      expect(html).not.toContain("Read the story");
+      expect(html).not.toContain("Outages ran long");
+      expect(html).not.toContain('class="featured"');
+    } finally {
+      db.close();
+    }
+  });
+
   it("opens a page published before stories existed", async () => {
     const html = await render([role()]);
     expect(html).toContain("Cut recovery from 42 to 11 minutes.");

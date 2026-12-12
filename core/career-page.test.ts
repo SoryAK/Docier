@@ -298,3 +298,40 @@ describe("story photos on the career page", () => {
     if (none.ok) expect(none.value.roles[0]!.stories![0]!.photos.map((item) => item.url)).toEqual(["https://example.com/a.jpg"]);
   });
 });
+
+describe("stories through a link that opens only some sections", () => {
+  const withStory = () => {
+    const page = snapshot({ sections: ["history", "media", "evidence", "stories"] });
+    const source = { id: "e1", url: "https://news.example/a", title: "Piece", outlet: "News", kind: "article", credit: "about-my-work", publishedOn: "", quote: "", isPublic: true, pin: null, side: "problem" as const };
+    const story = {
+      achievementId: "a1",
+      statement: "Fixed the hinge",
+      title: "",
+      date: "",
+      problem: "Doors jammed.",
+      action: "Swapped it.",
+      result: "No jams.",
+      numbers: [],
+      photos: [{ url: "data:image/jpeg;base64,AAAA", caption: "Before", when: "before" as const }],
+      sources: [source],
+      checked: true,
+    };
+    return { ...page, roles: page.roles.map((role) => ({ ...role, stories: [story] })), featuredStory: { roleId: "r1", achievementId: "a1" } } as unknown as typeof page;
+  };
+
+  it("shows no story, and none featured, unless the link opens stories", () => {
+    const limited = limitProjection(withStory(), ["history", "media", "evidence"]);
+    expect(limited.roles[0]!.stories).toEqual([]);
+    expect(limited.featuredStory).toBeUndefined();
+    expect(JSON.stringify(limited)).not.toContain("Doors jammed.");
+  });
+
+  it("shows a story's photos only with photos open, and its sources only with evidence open", () => {
+    const all = limitProjection(withStory(), ["history", "media", "evidence", "stories"]).roles[0]!.stories[0]!;
+    expect(all.photos).toHaveLength(1);
+    expect(all.sources).toHaveLength(1);
+    const bare = limitProjection(withStory(), ["history", "stories"]);
+    expect(bare.roles[0]!.stories[0]).toMatchObject({ problem: "Doors jammed.", photos: [], sources: [] });
+    expect(bare.featuredStory).toEqual({ roleId: "r1", achievementId: "a1" });
+  });
+});

@@ -105,8 +105,11 @@ export function limitProjection<T extends WorkMapSnapshot | Omit<WorkMapSnapshot
 ): T {
   if (!sections) return projection;
   const open = new Set(effectiveSections(sections, projection.sections));
+  // A story is its own section, and its photos and sources still follow theirs.
+  const storiesOpen = open.has("history") && open.has("stories");
   return {
     ...projection,
+    featuredStory: storiesOpen ? projection.featuredStory : undefined,
     sections: projection.sections.filter((section) => open.has(section)),
     profile: open.has("profile")
       ? projection.profile
@@ -126,6 +129,13 @@ export function limitProjection<T extends WorkMapSnapshot | Omit<WorkMapSnapshot
           linkedEvidence: open.has("evidence") ? role.linkedEvidence : [],
           milestones: open.has("milestones") ? role.milestones : [],
           events: open.has("milestones") ? role.events : [],
+          stories: storiesOpen
+            ? (role.stories ?? []).map((story) => ({
+                ...story,
+                photos: open.has("media") ? story.photos : [],
+                sources: open.has("evidence") ? story.sources : [],
+              }))
+            : [],
         }))
       : [],
     skills: open.has("skills") ? projection.skills : [],

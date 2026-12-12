@@ -9,7 +9,7 @@ import { EMPTY_SCHEDULE, EMPTY_TEAM, type RolePromotion, type RoleSchedule, type
 import type { RolePerson } from "./role-people";
 import type { RoleDocument } from "./role-documents";
 import type { AchievementLinks } from "./role-achievements";
-import type { AchievementStory } from "./impact-story";
+import type { AchievementStory, StorySide } from "./impact-story";
 import type { CanvasBoard } from "./canvas-board";
 import { formatHistoryPlace } from "./career-history";
 import type { ProjectionVisibility } from "./projection";
@@ -78,7 +78,7 @@ export type LinkedEvidence = {
    * may carry the statement alone.
    */
   pin:
-    | { kind: "achievement"; id?: string; statement: string }
+    | { kind: "achievement"; id?: string; statement: string; side?: StorySide }
     | { kind: "event"; id: string }
     | null;
   isPublic: boolean;
@@ -173,15 +173,18 @@ export function resolveAchievementPin(
 ): LinkedEvidence["pin"] {
   if (!pin || pin.kind !== "achievement") return pin;
   const ids = achievementIds ?? [];
+  const side = pin.side ? { side: pin.side } : {};
   if (pin.id) {
     const index = ids.indexOf(pin.id);
-    return index >= 0 ? { kind: "achievement", id: pin.id, statement: achievements[index]!.trim() } : null;
+    return index >= 0 ? { kind: "achievement", id: pin.id, statement: achievements[index]!.trim(), ...side } : null;
   }
   const wanted = pin.statement.trim().toLowerCase();
   const index = achievements.findIndex((achievement) => achievement.trim().toLowerCase() === wanted);
   if (index < 0) return pin;
   const id = ids[index];
-  return id ? { kind: "achievement", id, statement: achievements[index]!.trim() } : { kind: "achievement", statement: achievements[index]!.trim() };
+  return id
+    ? { kind: "achievement", id, statement: achievements[index]!.trim(), ...side }
+    : { kind: "achievement", statement: achievements[index]!.trim(), ...side };
 }
 
 export function prepareLinkedEvidenceDelete(input: {
@@ -231,13 +234,14 @@ function linkedEvidencePin(
   }
   if (pin.kind === "achievement") {
     const id = text(pin.id);
+    const side: { side?: StorySide } = pin.side === "problem" || pin.side === "response" ? { side: pin.side } : {};
     if (id) {
       return (role.achievementIds ?? []).includes(id)
-        ? resolveAchievementPin({ kind: "achievement", id, statement: "" }, role.achievements, role.achievementIds) ?? undefined
+        ? resolveAchievementPin({ kind: "achievement", id, statement: "", ...side }, role.achievements, role.achievementIds) ?? undefined
         : undefined;
     }
     const resolved = resolveAchievementPin(
-      { kind: "achievement", statement: text(pin.statement) },
+      { kind: "achievement", statement: text(pin.statement), ...side },
       role.achievements,
       role.achievementIds,
     );

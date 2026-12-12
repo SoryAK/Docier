@@ -128,6 +128,8 @@ import {
   removeModelConnection,
 } from "./models";
 import type { WorkMapPlace } from "../core/work-map";
+import type { StorySide } from "../core/impact-story";
+import { removeAchievementStory, saveAchievementStory, setStorySourceSide } from "./impact-stories";
 import { lookupGooglePlaces, reverseGooglePlace } from "./google-geocode";
 import { MapSettingsError, readMapSettings, saveMapSettings } from "./map-settings";
 import { VaultKeyError } from "./vault-key";
@@ -1479,6 +1481,51 @@ export function createApp(db: DatabaseSync, options: AppOptions = {}): Hono {
         );
       }
       throw error;
+    }
+  });
+
+  // The story on one achievement: the same fields write it and change it.
+  const storyError = (error: unknown, c: Context) => {
+    if (error instanceof WorkMapStoreError) {
+      return c.json({ error: error.code }, error.code.endsWith("-missing") ? 404 : 400);
+    }
+    throw error;
+  };
+  app.put("/api/work-map/roles/:id/achievements/:achievementId/story", async (c) => {
+    const occupant = ensureOccupant(db);
+    try {
+      const story = saveAchievementStory(
+        db,
+        occupant.id,
+        c.req.param("id"),
+        c.req.param("achievementId"),
+        (await c.req.json()) as Record<string, unknown>,
+      );
+      return c.json({ story });
+    } catch (error) {
+      return storyError(error, c);
+    }
+  });
+
+  app.delete("/api/work-map/roles/:id/achievements/:achievementId/story", (c) => {
+    const occupant = ensureOccupant(db);
+    try {
+      removeAchievementStory(db, occupant.id, c.req.param("id"), c.req.param("achievementId"));
+      return c.body(null, 204);
+    } catch (error) {
+      return storyError(error, c);
+    }
+  });
+
+  // Which part of the story a pinned source backs.
+  app.put("/api/work-map/roles/:id/linked-evidence/:evidenceId/side", async (c) => {
+    const occupant = ensureOccupant(db);
+    try {
+      const body = (await c.req.json()) as { side?: unknown };
+      setStorySourceSide(db, occupant.id, c.req.param("id"), c.req.param("evidenceId"), body.side as StorySide);
+      return c.body(null, 204);
+    } catch (error) {
+      return storyError(error, c);
     }
   });
 

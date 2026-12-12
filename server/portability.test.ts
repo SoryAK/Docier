@@ -97,6 +97,69 @@ describe("document portability", () => {
     }
   });
 
+  it("brings a story and its sources' sides back from a backup", async () => {
+    const sourceDb = openDatabase(":memory:");
+    const targetDb = openDatabase(":memory:");
+    const source = createApp(sourceDb, {
+      pages: { fetch: async (url) => ({ url, contentType: "text/html", html: "<title>Piece</title>" }) },
+    });
+    const target = createApp(targetDb);
+    const json = (method: string, body: unknown) => ({
+      method,
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(body),
+    });
+    try {
+      await source.request(
+        "/api/history",
+        json("POST", { experience: [{ company: "Acme", title: "Lead", isCurrent: true, achievements: ["Cut late orders."] }] }),
+      );
+      const read = async (app: typeof source) =>
+        (
+          (await (await app.request("/api/work-map")).json()) as {
+            roles: Array<{
+              id: string;
+              achievementIds: string[];
+              achievementStories: Array<{ problem: string; featured: boolean } | null>;
+              linkedEvidence: Array<{ pin: { side?: string } | null }>;
+            }>;
+          }
+        ).roles[0]!;
+      const role = await read(source);
+      const achievementId = role.achievementIds[0]!;
+      const created = await source.request(
+        `/api/work-map/roles/${role.id}/linked-evidence`,
+        json("POST", {
+          url: "https://news.example/piece",
+          title: "Piece",
+          outlet: "News",
+          kind: "article",
+          credit: "about-my-work",
+          pin: { kind: "achievement", id: achievementId },
+          isPublic: true,
+        }),
+      );
+      const { linkedEvidence } = (await created.json()) as { linkedEvidence: { id: string } };
+      await source.request(
+        `/api/work-map/roles/${role.id}/achievements/${achievementId}/story`,
+        json("PUT", { problem: "Orders were late.", action: "I rebuilt the route.", result: "On time.", featured: true }),
+      );
+      await source.request(`/api/work-map/roles/${role.id}/linked-evidence/${linkedEvidence.id}/side`, json("PUT", { side: "problem" }));
+
+      const archive = await source.request("/api/portability/export");
+      const form = new FormData();
+      form.set("archive", new File([await archive.arrayBuffer()], "proforna-export.zip", { type: "application/zip" }));
+      expect((await target.request("/api/portability/restore", { method: "POST", body: form })).status).toBe(200);
+
+      const restored = await read(target);
+      expect(restored.achievementStories[0]).toMatchObject({ problem: "Orders were late.", featured: true, check: null });
+      expect(restored.linkedEvidence[0]!.pin).toMatchObject({ side: "problem" });
+    } finally {
+      sourceDb.close();
+      targetDb.close();
+    }
+  });
+
   it("configures adapter metadata without accepting embedded secrets", async () => {
     const db = openDatabase(":memory:");
     const app = createApp(db);

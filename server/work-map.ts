@@ -3,7 +3,7 @@ import { forgetRoleDocumentLinks, readRoleDocuments } from "./role-documents";
 import { forgetToolRoleLinks, listTools } from "./personal-tools";
 import { careerPageTools, publishesProfilePhoto } from "../core/career-page";
 import { prepareRoleLinks, type RoleLinkKind } from "../core/role-links";
-import type { AchievementStory } from "../core/impact-story";
+import { cleanStory, type AchievementStory, type StorySide } from "../core/impact-story";
 import { prepareRoleGlance } from "../core/role-glance";
 import {
   logRoleEvent,
@@ -108,9 +108,18 @@ export function readWorkMap(db: DatabaseSync, occupantId: string) {
        FROM work_history WHERE occupant_id = ? ORDER BY created_at, rowid`,
     )
     .all(occupantId) as JsonObject[];
-  const roles = records.map((row) =>
+  const mapped = records.map((row) =>
     attachFactsToWorkMapRole(mapRole(db, occupantId, row), facts),
   );
+  // A story reads without the jobs and photos that have since been removed.
+  const roleIds = new Set(mapped.map((role) => role.id));
+  const roles = mapped.map((role) => {
+    const mediaIds = new Set(role.media.map((item) => item.id));
+    return {
+      ...role,
+      achievementStories: role.achievementStories?.map((story) => (story ? cleanStory(story, roleIds, mediaIds, role.id) : null)),
+    };
+  });
   return {
     profile: readProfile(db, occupantId),
     roles,
@@ -1015,6 +1024,14 @@ export async function updateLinkedEvidence(
   const existing = requireLinkedEvidence(db, occupantId, roleId, linkedId);
   const prepared = prepareLinkedEvidence(input, role);
   if (!prepared.ok) throw new WorkMapStoreError(prepared.error);
+  const before = existing.pin;
+  const after = prepared.value.pin;
+  if (
+    before?.kind === "achievement" && before.side && after?.kind === "achievement" && !after.side &&
+    (after.id ? after.id === before.id : after.statement === before.statement)
+  ) {
+    prepared.value.pin = { ...after, side: before.side };
+  }
   const evidenceId =
     existing.url === prepared.value.url && existing.evidenceId
       ? existing.evidenceId
@@ -1212,9 +1229,10 @@ function parsePin(value: unknown): LinkedEvidence["pin"] {
       return { kind: "event", id: pin.id };
     }
     if (pin.kind === "achievement" && typeof pin.statement === "string") {
+      const side: { side?: StorySide } = pin.side === "problem" || pin.side === "response" ? { side: pin.side } : {};
       return typeof pin.id === "string" && pin.id
-        ? { kind: "achievement", id: pin.id, statement: pin.statement }
-        : { kind: "achievement", statement: pin.statement };
+        ? { kind: "achievement", id: pin.id, statement: pin.statement, ...side }
+        : { kind: "achievement", statement: pin.statement, ...side };
     }
     return null;
   } catch {

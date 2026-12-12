@@ -91,6 +91,9 @@ function describeAchievements(before: RoleAchievement[], after: RoleAchievement[
     if ((old.title ?? "") !== (item.title ?? "")) parts.push(item.title ? `Titled an achievement: ${clip(item.title)}` : `Removed an achievement's title: ${name}`);
     if ((old.date ?? "") !== (item.date ?? "")) parts.push(item.date ? `Dated an achievement: ${name}` : `Removed an achievement's date: ${name}`);
     if (!sameValue(old.links, item.links)) parts.push(`Changed what an achievement is linked to: ${name}`);
+    if (!sameValue(old.story, item.story)) {
+      parts.push(!old.story ? `Wrote the story for ${name}` : !item.story ? `Removed the story for ${name}` : `Changed the story for ${name}`);
+    }
   }
   for (const item of before) {
     if (!now.has(item.id)) parts.push(`Removed an achievement: ${clip(item.title || item.statement)}`);

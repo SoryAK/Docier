@@ -161,6 +161,37 @@ export function AchievementDetail({
     }
   }
 
+  function saveLines(lines: string[], ids: string[]) {
+    return fetch(`/api/work-map/roles/${encodeURIComponent(role.id)}`, {
+      method: "PUT",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ achievements: lines, achievementIds: ids }),
+    });
+  }
+
+  /** Deletes this achievement the usual way: the role's lines saved without it. Its story goes with it. */
+  async function deleteAchievement() {
+    if (index < 0 || !window.confirm("Delete this achievement and its story?")) return;
+    setBusy(true);
+    setMessage("");
+    try {
+      const response = await saveLines(
+        role.achievements.filter((_, at) => at !== index),
+        (role.achievementIds ?? []).filter((_, at) => at !== index),
+      );
+      if (!response.ok) {
+        setMessage("The achievement could not be deleted. Try again.");
+        return;
+      }
+      onSaved();
+      onBack();
+    } catch {
+      setMessage("The achievement could not be deleted. Check your connection and try again.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
   // The wording is saved with the role's achievements, so its facts stay in step.
   async function saveText(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -170,11 +201,8 @@ export function AchievementDetail({
     setMessage("");
     try {
       const lines = role.achievements.map((line, at) => (at === index ? wording : line));
-      const response = await fetch(`/api/work-map/roles/${encodeURIComponent(role.id)}`, {
-        method: "PUT",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ achievements: lines }),
-      });
+      // Sent with the ids, so the reworded line keeps its story, month and links.
+      const response = await saveLines(lines, role.achievementIds ?? []);
       if (!response.ok) {
         setMessage("The wording could not be saved. Try again.");
         return;
@@ -329,7 +357,10 @@ export function AchievementDetail({
         </span>
         {story?.unmatched ? (
           <p className="achievement-story-flag" role="note">
-            This story&apos;s line wasn&apos;t found in your last import. Merge it into another achievement or remove it.{" "}
+            Your last resume import didn&apos;t include this line, so it was kept here for its story. Delete it, or save the story or the wording to keep it.{" "}
+            <button type="button" className="role-view-text" disabled={busy} onClick={() => void deleteAchievement()}>
+              Delete this achievement
+            </button>{" "}
             <button
               type="button"
               className="role-view-text"

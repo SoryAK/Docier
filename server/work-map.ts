@@ -59,6 +59,8 @@ import {
   liveAchievementLinks,
   type AchievementLinks,
   readRoleAchievements,
+  readAchievementEdit,
+  editRoleAchievements,
   reconcileRoleAchievements,
   resolveAchievementPin,
   nominatimAddressLine,
@@ -153,13 +155,14 @@ export async function updateWorkMapRole(
        FROM work_history WHERE id = ? AND occupant_id = ?`,
     )
     .get(roleId, occupantId) as JsonObject;
-  const achievementLines = stringArray(input.achievements);
+  // The owner editing a job: a line keeps its id when reworded, and a line left out is deleted.
+  const achievementEdit = readAchievementEdit(input.achievements, input.achievementIds);
   const previousAchievements = readRoleAchievements(
     existing.achievements_json,
     randomUUID,
   ).items;
-  const achievements = achievementLines.length
-    ? reconcileRoleAchievements(previousAchievements, achievementLines, randomUUID)
+  const achievements = achievementEdit
+    ? editRoleAchievements(previousAchievements, achievementEdit, randomUUID)
     : previousAchievements;
   const nextKind = "kind" in input
     ? prepareWorkMapRoleCreate({ kind: input.kind })
@@ -188,7 +191,7 @@ export async function updateWorkMapRole(
       ? Number(input.isCurrent)
       : Number(existing.is_current),
     "description" in input ? text(input.description) : String(existing.description),
-    achievementLines.length
+    achievementEdit
       ? JSON.stringify(achievements)
       : String(existing.achievements_json),
     roleId,

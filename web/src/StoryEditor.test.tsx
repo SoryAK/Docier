@@ -378,3 +378,40 @@ describe("the story editor", () => {
     }
   });
 });
+
+describe("rewording or deleting an achievement with a story", () => {
+  const story = { problem: "Returns piled up.", action: "I rewrote the guide.", result: "Fewer returns.", numbers: [], photos: [], alsoOn: [], featured: false };
+
+  it("keeps the story when the wording is edited", async () => {
+    const { roleId, achievementId } = await jobWithAchievement();
+    await send("PUT", `/api/work-map/roles/${roleId}/achievements/${achievementId}/story`, story);
+    const user = userEvent.setup();
+    render(<Harness roleId={roleId} achievementId={achievementId} />);
+    const section = (await screen.findByRole("heading", { name: "Description" })).closest("section")!;
+    await user.click(within(section).getByRole("button", { name: /Edit/ }));
+    await user.clear(screen.getByLabelText("Description"));
+    await user.paste("Cut returns by a third");
+    await user.click(within(section).getByRole("button", { name: "Save" }));
+    await waitFor(async () => expect((await readRole(roleId)).achievements).toEqual(["Cut returns by a third"]));
+    const role = await readRole(roleId);
+    expect(role.achievementIds).toEqual([achievementId]);
+    expect(role.achievementStories?.[0]).toMatchObject({ problem: "Returns piled up." });
+  });
+
+  it("offers to delete a line an import left out, and deleting takes its story too", async () => {
+    const { roleId, achievementId } = await jobWithAchievement();
+    await send("PUT", `/api/work-map/roles/${roleId}/achievements/${achievementId}/story`, story);
+    // A later resume import that didn't have the line flags it.
+    server.db.prepare("UPDATE work_history SET achievements_json = json_set(achievements_json, '$[0].story.unmatched', json('true')) WHERE id = ?").run(roleId);
+    vi.spyOn(window, "confirm").mockReturnValue(true);
+    const onBack = vi.fn();
+    const user = userEvent.setup();
+    render(<Harness roleId={roleId} achievementId={achievementId} onBack={onBack} />);
+    const note = await screen.findByRole("note");
+    expect(note.textContent).toContain("Your last resume import didn't include this line");
+    expect(note.textContent).not.toMatch(/merge/i);
+    await user.click(within(note).getByRole("button", { name: "Delete this achievement" }));
+    await waitFor(async () => expect((await readRole(roleId)).achievements).toEqual([]));
+    expect(onBack).toHaveBeenCalled();
+  });
+});

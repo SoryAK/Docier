@@ -1685,3 +1685,45 @@ describe("POST /api/history retry", () => {
     }
   });
 });
+
+describe("a resume import and a story", () => {
+  it("keeps a line with a story that the import leaves out, flagged for the owner", async () => {
+    const ctx = setupUploads();
+    try {
+      const form = new FormData();
+      form.append("file", new File(["%PDF-1.4 story-import"], "cv.pdf", { type: "application/pdf" }));
+      const stored = (await (await ctx.app.request("/api/resumes", { method: "POST", body: form })).json()) as { resume: { id: string } };
+      const post = (achievements: string[]) =>
+        ctx.app.request("/api/history", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({
+            experience: [{ company: "Acme", title: "Lead", startDate: "2024-01-01", isCurrent: true, achievements }],
+            education: [],
+            skills: [],
+            roleIds: ["file-0-job-0"],
+            resumeId: stored.resume.id,
+          }),
+        });
+      expect((await post(["Fixed the hinge"])).status).toBe(201);
+      type Role = { id: string; achievements: string[]; achievementIds: string[]; achievementStories: Array<{ unmatched?: boolean } | null> };
+      const read = async () => ((await (await ctx.app.request("/api/work-map")).json()) as { roles: Role[] }).roles[0]!;
+      const role = await read();
+      const story = await ctx.app.request(`/api/work-map/roles/${role.id}/achievements/${role.achievementIds[0]}/story`, {
+        method: "PUT",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ problem: "Doors jammed.", action: "Swapped the hinge.", result: "No more jams.", numbers: [], photos: [], alsoOn: [], featured: false }),
+      });
+      expect(story.status).toBe(200);
+
+      expect((await post(["Fixed the hinges on line 2"])).status).toBe(201);
+      const after = await read();
+      expect(after.achievements).toEqual(["Fixed the hinges on line 2", "Fixed the hinge"]);
+      expect(after.achievementIds[1]).toBe(role.achievementIds[0]);
+      expect(after.achievementStories[0]).toBeNull();
+      expect(after.achievementStories[1]).toMatchObject({ problem: "Doors jammed.", unmatched: true });
+    } finally {
+      ctx.close();
+    }
+  });
+});

@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
+  achievementIdsForLines,
   achievementStatement,
+  editRoleAchievements,
+  readAchievementEdit,
   prepareAchievementDate,
   prepareAchievementLinks,
   prepareAchievementTitle,
@@ -178,5 +181,70 @@ describe("stories on achievements", () => {
   it("still reuses a leftover without a story by position", () => {
     const previous = [{ id: "a", statement: "Fixed the hinge" }];
     expect(reconcileRoleAchievements(previous, ["Fixed the hinges"], () => "new")).toEqual([{ id: "a", statement: "Fixed the hinges" }]);
+  });
+});
+
+describe("the owner's own edits to achievements", () => {
+  const story = { problem: "Doors jammed", action: "Swapped the hinge", result: "No more jams", numbers: [], photos: [], alsoOn: [], featured: false, check: null };
+  const hinge = { id: "a", statement: "Fixed the hinge", title: "Hinge", date: "2024-03", links: { people: ["p1"], moments: [], places: [], skills: [] }, story };
+
+  it("keeps the id, story and other fields when a line is reworded", () => {
+    const result = editRoleAchievements([hinge], [{ id: "a", statement: "Fixed the hinges on line 2" }], () => "new");
+    expect(result).toEqual([{ ...hinge, statement: "Fixed the hinges on line 2" }]);
+  });
+
+  it("deletes a line the owner leaves out, story included", () => {
+    const other = { id: "b", statement: "Trained techs" };
+    expect(editRoleAchievements([hinge, other], [{ id: "b", statement: "Trained techs" }], () => "new")).toEqual([other]);
+    expect(editRoleAchievements([hinge], [], () => "new")).toEqual([]);
+  });
+
+  it("gives a new line its own id, never a removed line's story", () => {
+    expect(editRoleAchievements([hinge], [{ statement: "Cut stops by 30%" }], () => "new")).toEqual([{ id: "new", statement: "Cut stops by 30%" }]);
+  });
+
+  it("matches by wording when no id is sent, and ignores an id it doesn't know", () => {
+    const result = editRoleAchievements([hinge], [{ id: "gone", statement: "Fixed the hinge" }], () => "new");
+    expect(result).toEqual([hinge]);
+  });
+
+  it("clears the import flag once the owner rewords the line", () => {
+    const flagged = { ...hinge, story: { ...story, unmatched: true } };
+    expect(editRoleAchievements([flagged], [{ id: "a", statement: "Fixed the hinge" }], () => "new")[0]!.story?.unmatched).toBe(true);
+    expect(editRoleAchievements([flagged], [{ id: "a", statement: "Fixed both hinges" }], () => "new")[0]!.story?.unmatched).toBeUndefined();
+  });
+
+  it("reads the lines and ids sent to change a role", () => {
+    expect(readAchievementEdit([" One ", "", "Two"], ["a", "x", ""])).toEqual([{ id: "a", statement: "One" }, { statement: "Two" }]);
+    expect(readAchievementEdit(["One"], undefined)).toEqual([{ statement: "One" }]);
+    // An empty list with no ids leaves the lines alone; with ids it removes them all.
+    expect(readAchievementEdit([], undefined)).toBeNull();
+    expect(readAchievementEdit([], [])).toEqual([]);
+    expect(readAchievementEdit(undefined, ["a"])).toBeNull();
+  });
+});
+
+describe("ids for lines edited as text", () => {
+  const role = { achievements: ["Fixed the hinge", "Trained techs", "Cut stops"], achievementIds: ["a", "b", "c"] };
+
+  it("keeps ids for unchanged and moved lines", () => {
+    expect(achievementIdsForLines(role, ["Cut stops", "Fixed the hinge", "Trained techs"])).toEqual(["c", "a", "b"]);
+  });
+
+  it("takes a line changed in place as the same line reworded", () => {
+    expect(achievementIdsForLines(role, ["Fixed the hinges on line 2", "Trained techs", "Cut stops"])).toEqual(["a", "b", "c"]);
+  });
+
+  it("takes a removed line as removed, and an added one as new", () => {
+    expect(achievementIdsForLines(role, ["Fixed the hinge", "Cut stops"])).toEqual(["a", "c"]);
+    expect(achievementIdsForLines(role, ["Fixed the hinge", "Trained techs", "New one", "Cut stops"])).toEqual(["a", "b", "", "c"]);
+  });
+
+  it("doesn't guess when lines were both removed and changed in one place", () => {
+    expect(achievementIdsForLines(role, ["Something else", "Cut stops"])).toEqual(["", "c"]);
+  });
+
+  it("gives blank lines no id", () => {
+    expect(achievementIdsForLines(role, ["Fixed the hinge", "  ", "Trained techs", "Cut stops"])).toEqual(["a", "", "b", "c"]);
   });
 });

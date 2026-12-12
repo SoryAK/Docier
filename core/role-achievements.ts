@@ -165,46 +165,178 @@ export function readRoleAchievements(
   return { items, changed };
 }
 
-export function reconcileRoleAchievements(
-  previous: readonly RoleAchievement[],
-  lines: readonly string[],
-  mintId: () => string,
-): RoleAchievement[] {
-  const wanted = lines.map((line) => line.trim()).filter(Boolean);
-  const pool = previous.map((item) => ({ ...item, used: false }));
-  // An achievement's month follows its id, so rewording or moving it keeps the date.
-  // Its links follow it too.
-  const keep = (from: RoleAchievement, statement: string): RoleAchievement => ({
+// An achievement's month follows its id, so rewording or moving it keeps the date.
+// Its title, links and story follow it too.
+function keepAchievement(from: RoleAchievement, statement: string): RoleAchievement {
+  return {
     id: from.id,
     statement,
     ...(from.title ? { title: from.title } : {}),
     ...(from.date ? { date: from.date } : {}),
     ...(from.links ? { links: from.links } : {}),
     ...(from.story ? { story: from.story } : {}),
-  });
-  const matched = wanted.map((statement) => {
-    const found = pool.find((item) => !item.used && item.statement === statement);
-    if (!found) return null;
-    found.used = true;
-    return keep(found, statement);
-  });
-  const unmatched = pool.filter((item) => !item.used);
-  // A story is about one thing that happened, so a reworded line never inherits
-  // another line's story: only leftovers without one are reused by position.
-  const leftover = unmatched.filter((item) => !item.story);
+  };
+}
+
+/**
+ * Matches lines to the achievements already there: by id when one is given,
+ * then by exact wording, then a leftover without a story by position. A story
+ * is about one thing that happened, so a line never inherits another line's
+ * story by position.
+ */
+function matchAchievements(
+  previous: readonly RoleAchievement[],
+  lines: ReadonlyArray<{ id?: string; statement: string }>,
+  mintId: () => string,
+): { result: RoleAchievement[]; unmatched: RoleAchievement[] } {
+  const pool = previous.map((item) => ({ item, used: false }));
+  const take = (find: (item: RoleAchievement) => boolean) => {
+    const found = pool.find((entry) => !entry.used && find(entry.item));
+    if (found) found.used = true;
+    return found?.item;
+  };
+  const byId = lines.map((line) => (line.id ? take((item) => item.id === line.id) : undefined));
+  const matched = lines.map((line, index) => byId[index] ?? take((item) => item.statement === line.statement));
+  const leftover = pool.filter((entry) => !entry.used && !entry.item.story);
   let cursor = 0;
-  const result = matched.map((item, index) => {
-    if (item) return item;
+  const result = lines.map((line, index) => {
+    const found = matched[index];
+    if (found) return keepAchievement(found, line.statement);
     const reuse = leftover[cursor];
     cursor += 1;
-    if (reuse) return keep(reuse, wanted[index] ?? "");
-    return { id: mintId(), statement: wanted[index] ?? "" };
+    if (reuse) {
+      reuse.used = true;
+      return keepAchievement(reuse.item, line.statement);
+    }
+    return { id: mintId(), statement: line.statement };
   });
-  // A story whose line can't be matched is kept and flagged, never dropped.
+  return { result, unmatched: pool.filter((entry) => !entry.used).map((entry) => entry.item) };
+}
+
+/**
+ * Lines from a resume import, matched to the achievements already there. An
+ * import can't say a line was removed on purpose, so a line with a story that
+ * isn't in the import is kept and flagged for the owner to look at.
+ */
+export function reconcileRoleAchievements(
+  previous: readonly RoleAchievement[],
+  lines: readonly string[],
+  mintId: () => string,
+): RoleAchievement[] {
+  const wanted = lines.map((line) => line.trim()).filter(Boolean).map((statement) => ({ statement }));
+  const { result, unmatched } = matchAchievements(previous, wanted, mintId);
   for (const item of unmatched) {
-    if (item.story) result.push({ ...keep(item, item.statement), story: { ...item.story, unmatched: true } });
+    if (item.story) result.push({ ...keepAchievement(item, item.statement), story: { ...item.story, unmatched: true } });
   }
   return result;
+}
+
+/** One line as the owner sends it to change a role: its id when it was already there. */
+export type AchievementEditLine = { id?: string; statement: string };
+
+/**
+ * The lines and their ids sent to change a role, or null to leave the lines as
+ * they are. Ids sit beside the lines, one each ("" for a new line). An empty
+ * list removes every line only when ids are sent with it, so an older caller
+ * sending nothing doesn't wipe them.
+ */
+export function readAchievementEdit(achievements: unknown, achievementIds: unknown): AchievementEditLine[] | null {
+  if (!Array.isArray(achievements)) return null;
+  const ids = Array.isArray(achievementIds) ? achievementIds : null;
+  const lines: AchievementEditLine[] = [];
+  achievements.forEach((line, at) => {
+    if (typeof line !== "string" || !line.trim()) return;
+    const sent = ids?.[at];
+    const id = typeof sent === "string" ? sent.trim() : "";
+    lines.push({ ...(id ? { id } : {}), statement: line.trim() });
+  });
+  if (lines.length === 0 && !ids) return null;
+  return lines;
+}
+
+/**
+ * The owner's own change to a role's lines. A line keeps its id, and with it
+ * its title, month, links and story, however it is reworded; a reworded story
+ * asks for its check again because its wording is part of what was checked. A
+ * line the owner leaves out is deleted, story included.
+ */
+export function editRoleAchievements(
+  previous: readonly RoleAchievement[],
+  lines: readonly AchievementEditLine[],
+  mintId: () => string,
+): RoleAchievement[] {
+  const before = new Map(previous.map((item) => [item.id, item.statement]));
+  return matchAchievements(previous, lines, mintId).result.map((item) => {
+    // Rewording a flagged line is the owner taking it back, so the flag goes.
+    if (!item.story?.unmatched || before.get(item.id) === item.statement) return item;
+    const { unmatched: _flag, ...story } = item.story;
+    return { ...item, story };
+  });
+}
+
+/**
+ * The id for each line of a role's achievements edited as plain text, "" for a
+ * new or blank line. Unchanged lines keep theirs wherever they moved. Between
+ * two unchanged lines, as many changed lines as there were before are the same
+ * lines reworded, in order. Anything else is a line removed and a line added,
+ * so a story is never handed to a different line by guessing.
+ */
+export function achievementIdsForLines(
+  role: { achievements: readonly string[]; achievementIds?: readonly string[] },
+  lines: readonly string[],
+): string[] {
+  const old = role.achievements
+    .map((line, at) => ({ statement: line.trim(), id: role.achievementIds?.[at] ?? "" }))
+    .filter((item) => item.statement && item.id);
+  const fresh = lines.map((line, at) => ({ statement: line.trim(), at })).filter((item) => item.statement);
+  const ids = lines.map(() => "");
+  // The longest run of lines left as they were, in order.
+  const table = Array.from({ length: old.length + 1 }, () => new Array<number>(fresh.length + 1).fill(0));
+  for (let i = old.length - 1; i >= 0; i--) {
+    for (let j = fresh.length - 1; j >= 0; j--) {
+      table[i]![j] =
+        old[i]!.statement === fresh[j]!.statement ? table[i + 1]![j + 1]! + 1 : Math.max(table[i + 1]![j]!, table[i]![j + 1]!);
+    }
+  }
+  const usedOld = new Set<number>();
+  const usedNew = new Set<number>();
+  const anchors: Array<[number, number]> = [];
+  for (let i = 0, j = 0; i < old.length && j < fresh.length; ) {
+    if (old[i]!.statement === fresh[j]!.statement) {
+      anchors.push([i, j]);
+      i += 1;
+      j += 1;
+    } else if (table[i + 1]![j]! >= table[i]![j + 1]!) i += 1;
+    else j += 1;
+  }
+  for (const [i, j] of anchors) {
+    ids[fresh[j]!.at] = old[i]!.id;
+    usedOld.add(i);
+    usedNew.add(j);
+  }
+  // A line that only moved still has its wording somewhere else in the old list.
+  fresh.forEach((line, j) => {
+    if (usedNew.has(j)) return;
+    const i = old.findIndex((item, at) => !usedOld.has(at) && item.statement === line.statement);
+    if (i < 0) return;
+    ids[line.at] = old[i]!.id;
+    usedOld.add(i);
+    usedNew.add(j);
+  });
+  const edges: Array<[number, number]> = [[-1, -1], ...anchors, [old.length, fresh.length]];
+  for (let k = 0; k + 1 < edges.length; k++) {
+    const oldGap = range(edges[k]![0] + 1, edges[k + 1]![0]).filter((i) => !usedOld.has(i));
+    const newGap = range(edges[k]![1] + 1, edges[k + 1]![1]).filter((j) => !usedNew.has(j));
+    if (oldGap.length === 0 || oldGap.length !== newGap.length) continue;
+    oldGap.forEach((i, n) => {
+      ids[fresh[newGap[n]!]!.at] = old[i]!.id;
+    });
+  }
+  return ids;
+}
+
+function range(from: number, to: number): number[] {
+  return Array.from({ length: Math.max(0, to - from) }, (_, n) => from + n);
 }
 
 export function achievementStatement(

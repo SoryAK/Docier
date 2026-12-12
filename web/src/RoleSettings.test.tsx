@@ -20,7 +20,7 @@ const roleOf = async (id: string) =>
   ((await (await fetch("/api/work-map")).json()) as { roles: WorkMapRole[] }).roles.find((item) => item.id === id)!;
 
 /** The settings for one role, kept open, reloading the role after each save as the role page does. */
-function Harness({ roleId, panel }: { roleId: string; panel: "about" | "basics" }) {
+function Harness({ roleId, panel }: { roleId: string; panel: "about" | "basics" | "achievements" }) {
   const [role, setRole] = useState<WorkMapRole | null>(null);
   const load = () => void roleOf(roleId).then(setRole);
   useEffect(load, [roleId]);
@@ -50,5 +50,34 @@ describe("a role's settings", () => {
     await user.type(screen.getByLabelText("Summary"), "Old");
     await user.click(screen.getByRole("button", { name: "Save" }));
     await waitFor(async () => expect((await roleOf(roleId)).details.summary).toBe("Old"));
+  });
+
+  it("keeps a story with its line when the line is reworded in the text, and deletes it with the line", async () => {
+    const roleId = await server.addRole("Giants Direct");
+    const send = (method: string, path: string, body: unknown) =>
+      fetch(path, { method, headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+    await send("PUT", `/api/work-map/roles/${roleId}`, { achievements: ["Fixed the hinge", "Trained techs"] });
+    const [hinge, techs] = (await roleOf(roleId)).achievementIds!;
+    await send("PUT", `/api/work-map/roles/${roleId}/achievements/${hinge}/story`, {
+      problem: "Doors jammed.", action: "Swapped the hinge.", result: "No more jams.", numbers: [], photos: [], alsoOn: [], featured: false,
+    });
+    const user = userEvent.setup();
+    render(<Harness roleId={roleId} panel="achievements" />);
+    const box = within(await screen.findByRole("dialog")).getByLabelText("Achievements");
+    await user.clear(box);
+    await user.type(box, "Fixed the hinges on line 2{Enter}Trained techs");
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(async () => expect((await roleOf(roleId)).achievements).toEqual(["Fixed the hinges on line 2", "Trained techs"]));
+    let role = await roleOf(roleId);
+    expect(role.achievementIds).toEqual([hinge, techs]);
+    expect(role.achievementStories?.[0]).toMatchObject({ problem: "Doors jammed." });
+
+    await user.clear(screen.getByLabelText("Achievements"));
+    await user.type(screen.getByLabelText("Achievements"), "Trained techs");
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(async () => expect((await roleOf(roleId)).achievements).toEqual(["Trained techs"]));
+    role = await roleOf(roleId);
+    expect(role.achievementIds).toEqual([techs]);
+    expect(role.achievementStories).toEqual([null]);
   });
 });

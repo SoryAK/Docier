@@ -494,7 +494,11 @@ export {
   type CanvasStroke,
 } from "./canvas-board";
 export {
+  achievementIdsForLines,
   achievementStatement,
+  editRoleAchievements,
+  readAchievementEdit,
+  type AchievementEditLine,
   prepareAchievementDate,
   prepareAchievementLinks,
   prepareAchievementTitle,

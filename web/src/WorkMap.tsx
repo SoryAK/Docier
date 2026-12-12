@@ -29,6 +29,7 @@ import {
   type WorkMapPublicationSettings,
   type WorkMapRole,
 } from "@core/work-map";
+import { achievementIdsForLines } from "@core/role-achievements";
 import { residenceForMap, type Residence } from "@core/residence";
 import { HomesPanel } from "./HomesPanel";
 import { CareerMap } from "./CareerMap";
@@ -677,7 +678,7 @@ export function WorkMap({
     const saved = await fetch(`/api/work-map/roles/${roleId}`, {
       method: "PUT",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify(draft),
+      body: JSON.stringify(withLineIds(draft, data.roles.find((role) => role.id === draft.sourceRoleId))),
     });
     if (!saved.ok) {
       setReviewNotice("Could not save that role.");
@@ -705,7 +706,7 @@ export function WorkMap({
       const saved = await fetch(`/api/work-map/roles/${keeperId}`, {
         method: "PUT",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify(request.keeperPatch),
+        body: JSON.stringify(withLineIds(request.keeperPatch, data?.roles.find((role) => role.id === keeperId))),
       });
       if (!saved.ok) {
         setReviewNotice("Could not keep the values you chose.");
@@ -731,7 +732,7 @@ export function WorkMap({
       const saved = await fetch(`/api/work-map/roles/${roleId}`, {
         method: "PUT",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify(draft),
+        body: JSON.stringify(withLineIds(draft, data?.roles.find((role) => role.id === draft.sourceRoleId))),
       });
       if (!saved.ok) {
         setReviewNotice("Could not keep that copy.");
@@ -1708,6 +1709,11 @@ function SelectIcon() {
       <path d="m8 12.2 2.6 2.6L16.2 9" />
     </svg>
   );
+}
+
+/** A role's fields with each line's id, so a reworded line keeps its story and a deleted one goes. */
+function withLineIds<T extends { achievements: string[] }>(fields: T, role: WorkMapRole | undefined): T & { achievementIds?: string[] } {
+  return role ? { ...fields, achievementIds: achievementIdsForLines(role, fields.achievements) } : fields;
 }
 
 function roleIdentity(role: WorkMapRole): CareerHistoryIdentity {

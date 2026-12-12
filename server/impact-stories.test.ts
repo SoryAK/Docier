@@ -342,3 +342,66 @@ describe("the check before a story is published", () => {
     }
   });
 });
+
+describe("the owner rewording or deleting an achievement with a story", () => {
+  it("keeps the id, story, title and month when the line is reworded, and asks for the check again", async () => {
+    const { db, app, read, a } = await checkSetup();
+    try {
+      const achievementId = a.achievementIds[0]!;
+      await app.request(`/api/work-map/roles/${a.id}/achievements/${achievementId}`, json("PUT", { title: "Late orders", date: "2024-03" }));
+      const [pending] = await (await app.request("/api/work-map/stories/to-check")).json().then((body) => (body as { stories: Check[] }).stories);
+      await app.request(`/api/work-map/roles/${a.id}/achievements/${achievementId}/story/check`, json("POST", { hash: pending!.hash, decision: "confirmed" }));
+      expect((await app.request("/api/work-map/publish", json("POST", {}))).status).toBe(201);
+
+      const put = await app.request(`/api/work-map/roles/${a.id}`, json("PUT", { achievements: ["Cut late orders by half."], achievementIds: [achievementId] }));
+      expect(put.status).toBe(200);
+      const role = (await read()).find((item) => item.id === a.id)! as Role & { achievementTitles: string[]; achievementDates: string[] };
+      expect(role.achievements).toEqual(["Cut late orders by half."]);
+      expect(role.achievementIds).toEqual([achievementId]);
+      expect(role.achievementTitles).toEqual(["Late orders"]);
+      expect(role.achievementDates).toEqual(["2024-03"]);
+      expect(role.achievementStories[0]).toMatchObject({ problem: "Orders were late.", check: { decision: "confirmed" } });
+      expect((role.achievementStories[0] as Story & { unmatched?: boolean }).unmatched).toBeUndefined();
+
+      // The wording is part of what was checked, so the next publish asks again.
+      const stopped = await app.request("/api/work-map/publish", json("POST", {}));
+      expect(stopped.status).toBe(409);
+      expect(((await stopped.json()) as { stories: Check[] }).stories).toEqual([
+        expect.objectContaining({ achievementId, statement: "Cut late orders by half." }),
+      ]);
+    } finally {
+      db.close();
+    }
+  });
+
+  it("deletes the line and its story when the owner leaves it out, and it stays gone", async () => {
+    const { db, app, read, a } = await setup();
+    try {
+      const first = a.achievementIds[0]!;
+      await app.request(`/api/work-map/roles/${a.id}`, json("PUT", { achievements: ["Cut late orders.", "Trained the pickers."], achievementIds: [first, ""] }));
+      const [kept, second] = (await read()).find((item) => item.id === a.id)!.achievementIds;
+      expect(kept).toBe(first);
+      await app.request(`/api/work-map/roles/${a.id}/achievements/${first}/story`, json("PUT", story()));
+
+      const put = await app.request(`/api/work-map/roles/${a.id}`, json("PUT", { achievements: ["Trained the pickers."], achievementIds: [second] }));
+      expect(put.status).toBe(200);
+      let role = (await read()).find((item) => item.id === a.id)!;
+      expect(role.achievements).toEqual(["Trained the pickers."]);
+      expect(role.achievementStories).toEqual([null]);
+
+      // A later edit of another field, or of the lines, doesn't bring it back.
+      await app.request(`/api/work-map/roles/${a.id}`, json("PUT", { description: "Ran the floor." }));
+      await app.request(`/api/work-map/roles/${a.id}`, json("PUT", { achievements: ["Trained all the pickers."], achievementIds: [second] }));
+      role = (await read()).find((item) => item.id === a.id)!;
+      expect(role.achievements).toEqual(["Trained all the pickers."]);
+      expect(role.achievementIds).toEqual([second]);
+      expect(JSON.stringify(role)).not.toContain("Orders were late.");
+
+      // The last line can go too, when its id list says so.
+      await app.request(`/api/work-map/roles/${a.id}`, json("PUT", { achievements: [], achievementIds: [] }));
+      expect((await read()).find((item) => item.id === a.id)!.achievements).toEqual([]);
+    } finally {
+      db.close();
+    }
+  });
+});

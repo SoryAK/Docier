@@ -6,6 +6,7 @@ import {
   tenureMonths,
   type CareerHistoryItem,
 } from "@core/career-history";
+import { achievementIdsForLines } from "@core/role-achievements";
 import {
   LINKED_EVIDENCE_KINDS,
   isLinkedEvidenceUrl,
@@ -111,7 +112,8 @@ export function RoleDetailPanel({
     const response = await fetch(`/api/work-map/roles/${role.id}`, {
       method: "PUT",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify(draft),
+      // With their ids, so a reworded line keeps its story and a deleted one goes.
+      body: JSON.stringify({ ...draft, achievementIds: achievementIdsForLines(role, draft.achievements) }),
     });
     await finish(response, "Role story saved.");
   }

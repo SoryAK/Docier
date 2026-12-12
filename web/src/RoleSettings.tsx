@@ -50,6 +50,7 @@ import {
   WrenchScrewdriverIcon,
 } from "@heroicons/react/24/outline";
 import { formatHistoryPlace } from "@core/career-history";
+import { achievementIdsForLines } from "@core/role-achievements";
 import { ROLE_LINK_KINDS, ROLE_LINK_LABEL, type RoleLinkKind, type RoleLinks } from "@core/role-links";
 import {
   SCHEDULE_TYPES,
@@ -394,6 +395,7 @@ export function RoleSettings({
         const pinned = /^\d+$/.test(role.locationLabel.trim());
         // A month field shows YYYY-MM; an unchanged date keeps what was saved.
         const keep = (value: string, saved: string) => (value === saved.slice(0, 7) ? saved : value);
+        const lines = draft.achievements.split("\n").map((line) => line.trim()).filter(Boolean);
         const response = await fetch(`/api/work-map/roles/${encodeURIComponent(role.id)}`, {
           method: "PUT",
           headers: { "content-type": "application/json" },
@@ -406,10 +408,9 @@ export function RoleSettings({
             endDate: draft.current ? "" : keep(draft.end, role.endDate),
             isCurrent: draft.current,
             description: draft.description.trim(),
-            achievements: draft.achievements
-              .split("\n")
-              .map((line) => line.trim())
-              .filter(Boolean),
+            // With their ids, so a reworded line keeps its story and a deleted one goes.
+            achievements: lines,
+            achievementIds: achievementIdsForLines(role, lines),
           }),
         });
         if (!response.ok) {

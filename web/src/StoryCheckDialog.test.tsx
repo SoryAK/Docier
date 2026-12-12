@@ -138,4 +138,38 @@ describe("the story check in the publish flow", () => {
     expect(posts).toHaveLength(2);
     expect(server.db.prepare("SELECT COUNT(*) AS n FROM interactive_projections").get()).toEqual({ n: 1 });
   });
+
+  it("publishes without a story changed while the Publish button's check was open, then says it is waiting", async () => {
+    const stories = await twoStories();
+    const user = userEvent.setup();
+    const calls = vi.spyOn(globalThis, "fetch");
+    render(
+      <HomeBar name="Sory" headline="" photoSrc={null} menuExpanded={false} onMenu={() => {}} onSettings={() => {}} onSearch={() => {}} bioMode={"view" as never} onBioMode={() => {}} onPreview={() => {}} onNotice={() => {}} />,
+    );
+    await user.click(await screen.findByRole("button", { name: "Publish" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Confirm publish" }));
+    await screen.findAllByRole("button", { name: "Confirm" });
+    // Edited in another window while the check is open: its old hash no longer matches.
+    const changed = stories[0]!;
+    const edit = { problem: "Changed problem.", action: "I rebuilt the route.", result: "Changed result.", numbers: [], photos: [], alsoOn: [], featured: false };
+    expect((await fetch(`/api/work-map/roles/${changed.roleId}/achievements/${changed.achievementId}/story`, json("PUT", edit))).ok).toBe(true);
+    for (let i = 0; i < 2; i += 1) await user.click((await screen.findAllByRole("button", { name: "Confirm" }))[0]!);
+    await waitFor(() => expect(screen.getByText(/Published this Work Map snapshot/)).toBeTruthy());
+
+    const posts = calls.mock.calls.filter(([url, init]) => String(url).endsWith("/api/work-map/publish") && init?.method === "POST");
+    expect(posts).toHaveLength(2);
+    expect(JSON.parse(String(posts[0]![1]!.body))).not.toHaveProperty("skipUnchecked");
+    expect(JSON.parse(String(posts[1]![1]!.body))).toMatchObject({ skipUnchecked: true });
+    const row = server.db.prepare("SELECT projection_json FROM interactive_projections").get() as { projection_json: string };
+    expect(row.projection_json).toContain("Beta orders were late.");
+    expect(row.projection_json).not.toContain("Changed problem.");
+
+    // The changed story still waits for its check, so the Relay doesn't read as up to date.
+    await waitFor(async () => {
+      const relay = ((await (await fetch("/api/work-map/relay")).json()) as { relay: { changes?: string[] } }).relay;
+      expect(relay.changes).toContain("1 story waiting for its check");
+    });
+    await user.click(await screen.findByRole("button", { name: "Publish" }));
+    expect(await screen.findByText("1 story waiting for its check")).toBeTruthy();
+  });
 });

@@ -136,4 +136,32 @@ describe("a story draft from the assistant", () => {
       expect(parseStoryDraft(text, "", [])).toEqual({ ok: false, error: "draft-unreadable" });
     }
   });
+
+  const kept = (numbers: Array<{ value: string; label: string }>, material: string) => {
+    const parsed = parseStoryDraft(reply({ numbers }), material, []);
+    if (!parsed.ok) throw new Error("unreadable");
+    return parsed.value.numbers.map((number) => number.value);
+  };
+
+  it("doesn't let labels or the parts of a date vouch for a small number", () => {
+    // The material is only what the owner wrote: no "Source 2", but a date.
+    expect(kept([{ value: "2", label: "teams" }, { value: "01", label: "x" }, { value: "2024", label: "year" }], "Started 2024-01-01 on the desk")).toEqual(["2024"]);
+  });
+
+  it("keeps the unit: a percent is not days, and a million is not a billion", () => {
+    expect(kept([{ value: "40%", label: "" }], "It took 40 days")).toEqual([]);
+    expect(kept([{ value: "$40", label: "" }], "It took 40 days")).toEqual([]);
+    expect(kept([{ value: "$3m", label: "" }], "worth 3 billion")).toEqual([]);
+    expect(kept([{ value: "$3m", label: "" }], "worth $3 million")).toEqual(["$3m"]);
+    expect(kept([{ value: "40%", label: "" }], "down 40 percent")).toEqual(["40%"]);
+    // A bare figure claims less, so any unit in the material backs it.
+    expect(kept([{ value: "40", label: "" }], "down 40%")).toEqual(["40"]);
+  });
+
+  it("removes a sentence with an invented figure and asks about it, keeping supported ones", () => {
+    const parsed = parseStoryDraft(reply({ result: "Returns fell 75%. Customers were happier. Orders rose 40%." }), "orders rose 40%", []);
+    if (!parsed.ok) throw new Error("unreadable");
+    expect(parsed.value.result).toBe("Customers were happier. Orders rose 40%.");
+    expect(parsed.value.questions).toEqual(["What was the figure for: Returns fell 75%?"]);
+  });
 });

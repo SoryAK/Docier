@@ -220,17 +220,61 @@ export type StoryDraft = {
 
 const DRAFT_QUESTIONS_MAX = 10;
 
-/** Every figure in a text, with thousands separators removed: "$1,200" gives "1200". */
-function figures(value: string): string[] {
-  return value.replace(/(?<=\d),(?=\d{3}(?!\d))/g, "").match(/\d+(?:\.\d+)?/g) ?? [];
+type Figure = { digits: string; unit: string };
+
+const UNIT_WORDS: Record<string, string> = {
+  "%": "%", percent: "%", "per cent": "%",
+  k: "k", thousand: "k",
+  m: "m", million: "m",
+  b: "bn", bn: "bn", billion: "bn",
+  usd: "$", dollar: "$", dollars: "$",
+  eur: "€", euro: "€", euros: "€",
+  gbp: "£", pound: "£", pounds: "£",
+};
+
+const FIGURE = /(?<![\d.\w])([$£€])?\s?(\d+(?:\.\d+)?)(?!\d)(?:\s?(%|per cent|percent|thousand|million|billion|bn|usd|eur|gbp|dollars?|euros?|pounds?|k|m|b)(?![a-z]))?/gi;
+
+/**
+ * The figures in a text, each with its unit (%, a currency, a scale such as k or
+ * million). Thousands separators go, and a date only vouches for its whole year,
+ * never for its month or day.
+ */
+function figures(value: string): Figure[] {
+  const clean = value.replace(/(?<=\d),(?=\d{3}(?!\d))/g, "").replace(/\b(\d{4})-\d{2}(?:-\d{2})?\b/g, "$1");
+  return [...clean.matchAll(FIGURE)].map((match) => {
+    const symbol = match[1] ?? "";
+    const word = UNIT_WORDS[(match[3] ?? "").toLowerCase()] ?? "";
+    const parts = [symbol, word].filter(Boolean);
+    const currency = parts.find((part) => "$€£".includes(part)) ?? "";
+    const scale = parts.find((part) => part === "k" || part === "m" || part === "bn") ?? "";
+    const percent = parts.includes("%") ? "%" : "";
+    return { digits: match[2]!, unit: [currency, scale, percent].join(",") };
+  });
 }
 
-/** True when each figure in `value` stands on its own in the material, so "40" is not found inside "140". */
-function inMaterial(value: string, material: string): boolean {
+const BARE = ",,";
+
+/** A figure with a unit needs the same unit in the material; a bare one claims less, so any unit will do. */
+function supported(wanted: Figure, found: readonly Figure[]): boolean {
+  return found.some((figure) => figure.digits === wanted.digits && (wanted.unit === BARE || wanted.unit === figure.unit));
+}
+
+function inMaterial(value: string, material: readonly Figure[]): boolean {
   const wanted = figures(value);
-  if (wanted.length === 0) return false;
-  const found = new Set(figures(material));
-  return wanted.every((figure) => found.has(figure));
+  return wanted.length > 0 && wanted.every((figure) => supported(figure, material));
+}
+
+/** A part of the story without the sentences that state a figure the material doesn't contain. */
+function withoutInvented(part: string, material: readonly Figure[], questions: string[]): string {
+  const sentences = part.split(/(?<=[.!?])\s+/);
+  const kept = sentences.filter((sentence) => {
+    if (figures(sentence).every((figure) => supported(figure, material))) return true;
+    const plain = sentence.replace(/[.!?]+$/, "");
+    const gist = plain.length > 60 ? plain.slice(0, 57).trimEnd() + "..." : plain;
+    questions.push(`What was the figure for: ${gist}?`);
+    return false;
+  });
+  return kept.length === sentences.length ? part : kept.join(" ");
 }
 
 /**
@@ -254,12 +298,13 @@ export function parseStoryDraft(
   if (typeof record.problem !== "string" || typeof record.action !== "string" || typeof record.result !== "string") {
     return { ok: false, error: "draft-unreadable" };
   }
+  const inMaterialFigures = figures(material);
   const numbers: StoryNumber[] = [];
   for (const item of Array.isArray(record.numbers) ? record.numbers : []) {
     if (!item || typeof item !== "object") continue;
     const number = item as Record<string, unknown>;
     const value = text(number.value);
-    if (!value || value.length > NUMBER_VALUE_MAX || !inMaterial(value, material)) continue;
+    if (!value || value.length > NUMBER_VALUE_MAX || !inMaterial(value, inMaterialFigures)) continue;
     numbers.push({ value, label: text(number.label).slice(0, NUMBER_LABEL_MAX) });
   }
   const known = new Set(evidenceIds);
@@ -274,17 +319,19 @@ export function parseStoryDraft(
   }
   const questions = (Array.isArray(record.questions) ? record.questions : [])
     .map(text)
-    .filter(Boolean)
-    .slice(0, DRAFT_QUESTIONS_MAX);
+    .filter(Boolean);
+  const [problem, action, result] = [record.problem, record.action, record.result].map((part) =>
+    withoutInvented((part as string).trim().slice(0, PART_MAX), inMaterialFigures, questions),
+  );
   return {
     ok: true,
     value: {
-      problem: record.problem.trim().slice(0, PART_MAX),
-      action: record.action.trim().slice(0, PART_MAX),
-      result: record.result.trim().slice(0, PART_MAX),
+      problem: problem!,
+      action: action!,
+      result: result!,
       numbers: numbers.slice(0, NUMBERS_MAX),
       sides,
-      questions,
+      questions: questions.slice(0, DRAFT_QUESTIONS_MAX),
     },
   };
 }

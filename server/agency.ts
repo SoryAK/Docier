@@ -650,47 +650,57 @@ function storyContext(
   const sources = role.linkedEvidence
     .filter((item) => item.pin?.kind === "achievement" && item.pin.id === achievementId)
     .slice(0, STORY_SOURCES_MAX);
-  const build = (withIds: boolean) =>
-    [
-      `Achievement: ${title || statement}`,
-      title ? `What happened: ${statement}` : "",
-      date ? `Date: ${date}` : "",
-      `Job: ${role.title}${role.organization ? ` at ${role.organization}` : ""}`,
-      `Dates: ${role.startDate}${role.isCurrent ? " to now" : role.endDate ? ` to ${role.endDate}` : ""}`,
-      role.description ? `Job description: ${role.description}` : "",
-      story && (story.problem || story.action || story.result || story.numbers.length)
-        ? [
-            "Story so far:",
-            story.problem ? `Problem: ${story.problem}` : "",
-            story.action ? `What I did: ${story.action}` : "",
-            story.result ? `Result: ${story.result}` : "",
-            ...story.numbers.map((number) => `Number: ${number.value} ${number.label}`.trim()),
-          ]
-            .filter(Boolean)
-            .join("\n")
-        : "",
-      ...sources.map((item, position) => {
-        const page = capturedPageText(db, occupantId, item.evidenceId);
-        return [
-          `Source ${position + 1}${withIds ? ` (id: ${item.id})` : ""}: ${item.title}`,
-          item.outlet ? `Outlet: ${item.outlet}` : "",
-          item.publishedOn ? `Published: ${item.publishedOn}` : "",
-          `Currently backs: ${storySide(item.pin?.kind === "achievement" ? item.pin : null) === "problem" ? "the problem" : "my response"}`,
-          item.quote ? `Quote: ${item.quote}` : "",
-          page ? `Page text: ${page}` : "",
-        ]
-          .filter(Boolean)
-          .join("\n");
-      }),
-    ]
-      .filter(Boolean)
-      .join("\n");
+  // Each line is a label for the model and the owner's own value. Only values
+  // count as material, so a label such as "Source 2" never vouches for a number.
+  const lines: Array<{ label: string; value: string }> = [];
+  const add = (label: string, value: string) => {
+    if (value) lines.push({ label, value });
+  };
+  add("Achievement", title || statement);
+  if (title) add("What happened", statement);
+  add("Date", date);
+  add("Job", `${role.title}${role.organization ? ` at ${role.organization}` : ""}`);
+  add("Dates", `${role.startDate}${role.isCurrent ? " to now" : role.endDate ? ` to ${role.endDate}` : ""}`);
+  add("Job description", role.description);
+  if (story) {
+    add("Story so far, problem", story.problem);
+    add("Story so far, what I did", story.action);
+    add("Story so far, result", story.result);
+    for (const number of story.numbers) add("Story so far, number", `${number.value} ${number.label}`.trim());
+  }
+  const sourceLines: Array<{ heading: string; id: string; fields: Array<[string, string]> }> = sources.map((item, position) => ({
+    heading: `Source ${position + 1}`,
+    id: item.id,
+    fields: [
+      ["Title", item.title],
+      ["Outlet", item.outlet],
+      ["Published", item.publishedOn],
+      ["Quote", item.quote],
+      ["Page text", capturedPageText(db, occupantId, item.evidenceId)],
+    ],
+  }));
+  const material = [
+    ...lines.map((line) => line.value),
+    ...sourceLines.flatMap((source) => source.fields.map(([, value]) => value)),
+  ]
+    .filter(Boolean)
+    .join("\n");
+  const userContent = [
+    ...lines.map((line) => `${line.label}: ${line.value}`),
+    ...sourceLines.flatMap((source, position) => {
+      const side = storySide(sources[position]!.pin?.kind === "achievement" ? sources[position]!.pin : null);
+      return [
+        `${source.heading} (id: ${source.id}), currently backs ${side === "problem" ? "the problem" : "my response"}:`,
+        ...source.fields.filter(([, value]) => value).map(([label, value]) => `${label}: ${value}`),
+      ];
+    }),
+  ].join("\n");
   return {
     ok: true,
     prompt: DRAFT_STORY_SYSTEM_PROMPT,
     jsonObject: true,
-    userContent: build(true),
-    story: { material: build(false), evidenceIds: sources.map((item) => item.id) },
+    userContent,
+    story: { material, evidenceIds: sources.map((item) => item.id) },
   };
 }
 

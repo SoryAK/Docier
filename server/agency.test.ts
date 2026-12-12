@@ -779,6 +779,25 @@ describe("draft-story", () => {
     }
   });
 
+  it("doesn't let Docier's own labels or date parts vouch for a number", async () => {
+    const { db, complete, role, achievementId, run } = await storySetup("local", "");
+    try {
+      complete.mockResolvedValueOnce({
+        text: JSON.stringify({
+          problem: "p.",
+          action: "a.",
+          result: "r.",
+          numbers: [{ value: "1", label: "source label" }, { value: "01", label: "date part" }, { value: "2024", label: "year" }, { value: "40%", label: "real" }],
+        }),
+        model: "local-test",
+      });
+      const ran = await run({ type: "achievement", roleId: role.id, achievementId });
+      expect(ran.body.run.storyDraft.numbers.map((number: { value: string }) => number.value)).toEqual(["2024", "40%"]);
+    } finally {
+      db.close();
+    }
+  });
+
   it("says clearly when the reply can't be read and saves nothing", async () => {
     const { db, complete, role, achievementId, run } = await storySetup("local", "Here is a story!");
     try {

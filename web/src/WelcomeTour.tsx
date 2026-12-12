@@ -386,7 +386,7 @@ function WelcomeCard({
             <ArrowRight size={16} strokeWidth={2} aria-hidden="true" />
           </button>
         </div>
-        <p className="welcome-card-later">You can take the tour anytime from your menu.</p>
+        <p className="welcome-card-later">You can take the tour anytime from the Help menu.</p>
       </div>
     </dialog>
   );

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { Button } from "@astryxdesign/core/Button";
 import { Dialog, DialogHeader } from "@astryxdesign/core/Dialog";
 import { Icon } from "@astryxdesign/core/Icon";
@@ -11,8 +11,9 @@ import { MagnifyingGlassIcon } from "@heroicons/react/24/outline";
 import { formatHistoryPeriod, presentCareerHistoryStats } from "@core/career-history";
 import { careerMonth, rolesToConfirmCurrent } from "@core/career-timeline";
 import type { MapSettings } from "@core/map-settings";
+import { rolesToPlace } from "@core/role-places";
 import { roleCoverPhoto, type WorkMapRole } from "@core/work-map";
-import { ArrowLeft } from "lucide-react";
+import { ArrowLeft, BriefcaseBusiness, FileText, GraduationCap, MapPin, type LucideIcon } from "lucide-react";
 import { CareerMap } from "./CareerMap";
 import type { MapFitMode } from "./map-camera";
 import { AchievementPopout } from "./AchievementPopout";
@@ -141,7 +142,9 @@ export function HomeCenter({
     .sort((left, right) => compareRecent(left, right, recentSort));
   const placed = roles.filter(roleHasPlace);
   const mapFit: MapFitMode = focus && roleHasPlace(focus) ? "pin" : focus ? "hold" : "visible";
-  const story = useMemo(() => storyFeed(roles), [roles]);
+  // Roles whose written place the lookup doesn't know; they ask for a workplace instead.
+  const [unknownPlaces, setUnknownPlaces] = useState<string[]>([]);
+  const story = useMemo(() => storyFeed(roles, unknownPlaces), [roles, unknownPlaces]);
 
   useEffect(() => {
     const timer = window.setInterval(() => setNow(new Date()), 30_000);
@@ -208,6 +211,10 @@ export function HomeCenter({
               </div>
             ) : story.roles > 0 ? (
               <div className="home-story">
+                  <header className="home-story-title">
+                    <h1>Your career</h1>
+                    <p>What you&apos;ve done so far, and what to add next.</p>
+                  </header>
                   <article className="home-story-stat" data-tour="overview">
                     <span>Jobs</span>
                     <strong>{story.jobs}</strong>
@@ -224,6 +231,16 @@ export function HomeCenter({
                     <span>Places</span>
                     <strong>{placed.length}</strong>
                   </article>
+                  <NextSteps
+                    steps={story.missing}
+                    onSelect={onSelectRole}
+                    onPlaced={(unknown) => {
+                      setUnknownPlaces(
+                        roles.filter((role) => unknown.includes(role.id)).map(unknownPlaceKey),
+                      );
+                      onRoleSaved?.();
+                    }}
+                  />
                   <section className="home-story-panel home-story-timeline" aria-label="Career timeline" data-tour="overview">
                     <h2>Career timeline</h2>
                     <StoryTimeline roles={roles} now={now} onSelect={onSelectRole} />
@@ -267,23 +284,6 @@ export function HomeCenter({
                       </button>
                     </div>
                   </section>
-                  <section className="home-story-panel home-story-gaps" aria-label="Missing">
-                    <h2>Missing</h2>
-                    {story.missing.length > 0 ? (
-                      <ul>
-                        {story.missing.map((gap) => (
-                          <li key={gap.label}>
-                            <button type="button" onClick={() => onSelectRole(gap.roleId)}>
-                              <span>{gap.label}</span>
-                              <span className="home-story-gap-go" aria-hidden="true">›</span>
-                            </button>
-                          </li>
-                        ))}
-                      </ul>
-                    ) : (
-                      <p>The main pieces are here.</p>
-                    )}
-                  </section>
                 </div>
               ) : (
                 error || !loaded || !onStart ? (
@@ -299,9 +299,13 @@ export function HomeCenter({
                     </p>
                     <div className="home-center-start-actions">
                       {/* On Career History the empty list holds these, so they show once. */}
-                      {roleView ? null : <Button label="Add your first job" variant="primary" onClick={() => onStart("job")} />}
-                      {roleView ? null : <Button label="Add a school" variant="secondary" onClick={() => onStart("school")} />}
-                      <Button label="Read a resume" variant={roleView ? "secondary" : "ghost"} onClick={() => onStart("import")} />
+                      {roleView ? null : (
+                        <StartChoice lead icon={BriefcaseBusiness} label="Add your first job" hint="A title or an organization is enough to start." onClick={() => onStart("job")} />
+                      )}
+                      <StartChoice icon={FileText} label="Read a resume" hint="Fills in several jobs at once. Needs an AI model." onClick={() => onStart("import")} />
+                      {roleView ? null : (
+                        <StartChoice icon={GraduationCap} label="Add a school" hint="A program or a school is enough to start." onClick={() => onStart("school")} />
+                      )}
                     </div>
                     </div>
                     <StartPreview />
@@ -594,6 +598,8 @@ function monthIndex(value: string): number | null {
 type StoryGap = {
   label: string;
   roleId: string;
+  /** Looks up the roles' written places instead of opening a role. */
+  place?: boolean;
 };
 
 type StoryFeed = {
@@ -611,14 +617,19 @@ type StoryHighlight = {
   text: string;
 };
 
-export function storyFeed(roles: WorkMapRole[]): StoryFeed {
+/** A role and the place it was looked up under, so a corrected place is tried again. */
+export function unknownPlaceKey(role: Pick<WorkMapRole, "id" | "locationLabel">): string {
+  return `${role.id}\n${role.locationLabel.trim()}`;
+}
+
+export function storyFeed(roles: WorkMapRole[], unknownPlaces: string[] = []): StoryFeed {
   const stats = presentCareerHistoryStats(roles);
   return {
     jobs: roles.filter((role) => role.kind === "job").length,
     roles: roles.length,
     tenure: stats.tenure || "—",
     highlights: storyHighlights(roles),
-    missing: storyMissing(roles),
+    missing: storyMissing(roles, unknownPlaces),
   };
 }
 
@@ -646,7 +657,7 @@ function roleName(role: WorkMapRole): string {
   return role.organization || role.title || "this role";
 }
 
-function storyMissing(roles: WorkMapRole[]): StoryGap[] {
+function storyMissing(roles: WorkMapRole[], unknownPlaces: string[]): StoryGap[] {
   const unsure = rolesToConfirmCurrent(roles).sort((a, b) => a.startDate.localeCompare(b.startDate));
   const check: StoryGap[] =
     unsure.length > 0
@@ -658,11 +669,10 @@ function storyMissing(roles: WorkMapRole[]): StoryGap[] {
         ]
       : [];
   const newest = roles.slice().sort((a, b) => b.startDate.localeCompare(a.startDate));
-  const gaps = [
-    { verb: "Add skills to", lacks: (role: WorkMapRole) => role.details.skills.length === 0 },
-    { verb: "Add milestones to", lacks: (role: WorkMapRole) => role.details.milestones.length === 0 },
-    { verb: "Add a workplace to", lacks: (role: WorkMapRole) => !roleHasPlace(role) },
-    { verb: "Add a photo to", lacks: (role: WorkMapRole) => !roleCoverPhoto(role.media) },
+  // A place stays "not found" only while it reads the same; rewriting it offers the lookup again.
+  const placeable = new Set(rolesToPlace(newest).filter((role) => !unknownPlaces.includes(unknownPlaceKey(role))));
+  // Most useful first: what you did, then where (it fills the map), then the detail.
+  const gaps: Array<{ verb: string; end?: string; place?: boolean; lacks: (role: WorkMapRole) => boolean }> = [
     {
       verb: "Write what you did for",
       lacks: (role: WorkMapRole) =>
@@ -672,6 +682,17 @@ function storyMissing(roles: WorkMapRole[]): StoryGap[] {
           role.description.trim()
         ),
     },
+    {
+      verb: "Put",
+      end: " on the map",
+      // Their places are already written, so one click does it.
+      place: true,
+      lacks: (role: WorkMapRole) => placeable.has(role),
+    },
+    { verb: "Add a workplace to", lacks: (role: WorkMapRole) => !roleHasPlace(role) && !placeable.has(role) },
+    { verb: "Add skills to", lacks: (role: WorkMapRole) => role.details.skills.length === 0 },
+    { verb: "Add a photo to", lacks: (role: WorkMapRole) => !roleCoverPhoto(role.media) },
+    { verb: "Add milestones to", lacks: (role: WorkMapRole) => role.details.milestones.length === 0 },
   ];
   return [
     ...check,
@@ -681,8 +702,9 @@ function storyMissing(roles: WorkMapRole[]): StoryGap[] {
       return [
         {
           // One role is named; "1 role" makes the owner work out which.
-          label: `${gap.verb} ${lacking.length === 1 ? roleName(lacking[0]) : `${lacking.length} roles`}`,
+          label: `${gap.verb} ${lacking.length === 1 ? roleName(lacking[0]) : `${lacking.length} roles`}${gap.end ?? ""}`,
           roleId: lacking[0].id,
+          place: gap.place,
         },
       ];
     }),
@@ -776,6 +798,108 @@ function inboxStamp(value: string, now = new Date()): string {
 function roleHasPlace(role: WorkMapRole): boolean {
   return role.locations.some(
     (location) => Number.isFinite(location.latitude) && Number.isFinite(location.longitude),
+  );
+}
+
+/** How many next steps show before "Show all". */
+const FIRST_STEPS = 3;
+
+/** What to add next, most useful first. Gone once nothing is missing. */
+function NextSteps({
+  steps,
+  onSelect,
+  onPlaced,
+}: {
+  steps: StoryGap[];
+  onSelect: (id: string) => void;
+  onPlaced: (unknown: string[]) => void;
+}) {
+  const [all, setAll] = useState(false);
+  const [placing, setPlacing] = useState(false);
+  const [note, setNote] = useState("");
+  const listId = useId();
+
+  async function placeRoles() {
+    if (placing) return;
+    setPlacing(true);
+    setNote("");
+    try {
+      const response = await fetch("/api/work-map/place-roles", { method: "POST" });
+      if (!response.ok) throw new Error("place-roles");
+      const result = (await response.json()) as { placed: string[]; unknown: string[]; failed: string[] };
+      if (result.failed.length > 0) setNote("Some places couldn't be looked up. Check your connection and try again.");
+      else if (result.unknown.length > 0) setNote("Some places weren't found. Open the role to add its workplace.");
+      onPlaced(result.unknown);
+    } catch {
+      setNote("The places couldn't be looked up. Try again.");
+    } finally {
+      setPlacing(false);
+    }
+  }
+
+  if (steps.length === 0) return null;
+  return (
+    <section className="home-story-panel home-story-gaps" aria-label="Next steps">
+      <header>
+        <h2>Next steps</h2>
+        {steps.length > FIRST_STEPS ? (
+          <button type="button" className="home-story-gaps-all" aria-expanded={all} aria-controls={listId} onClick={() => setAll(!all)}>
+            {all ? "Show fewer" : `Show all ${steps.length}`}
+          </button>
+        ) : null}
+      </header>
+      <ul id={listId}>
+        {(all ? steps : steps.slice(0, FIRST_STEPS)).map((gap) => (
+          <li key={gap.label}>
+            <button
+              type="button"
+              aria-disabled={gap.place && placing ? true : undefined}
+              onClick={() => (gap.place ? void placeRoles() : onSelect(gap.roleId))}
+            >
+              <span>{gap.place && placing ? "Finding places…" : gap.label}</span>
+              {gap.place ? (
+                <MapPin className="home-story-gap-go" size={14} aria-hidden="true" />
+              ) : (
+                <span className="home-story-gap-go" aria-hidden="true">›</span>
+              )}
+            </button>
+          </li>
+        ))}
+      </ul>
+      <p className="home-story-gaps-note" role="status">
+        {note}
+      </p>
+    </section>
+  );
+}
+
+/** One way to begin, as a card: what it does and what it takes. */
+function StartChoice({
+  icon: Mark,
+  label,
+  hint,
+  lead = false,
+  onClick,
+}: {
+  icon: LucideIcon;
+  label: string;
+  hint: string;
+  lead?: boolean;
+  onClick: () => void;
+}) {
+  const id = useId();
+  return (
+    <button
+      type="button"
+      className={lead ? "home-center-choice is-lead" : "home-center-choice"}
+      aria-labelledby={`${id}-label`}
+      aria-describedby={`${id}-hint`}
+      onClick={onClick}
+    >
+      <Mark size={22} strokeWidth={1.6} aria-hidden="true" />
+      <strong id={`${id}-label`}>{label}</strong>
+      <span id={`${id}-hint`}>{hint}</span>
+    </button>
   );
 }
 

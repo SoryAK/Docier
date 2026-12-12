@@ -40,7 +40,7 @@ const FULL_TOUR: TourStep[] = [
     id: "overview",
     anchors: ["overview"],
     title: "Your career at a glance",
-    body: "Jobs, roles, tenure, and places, with a timeline of where you've been.",
+    body: "Jobs, roles, tenure, and places, what to add next, and a timeline of where you've been.",
   },
   {
     id: "history",
@@ -55,7 +55,7 @@ const FULL_TOUR: TourStep[] = [
     anchors: ["share"],
     title: "Share when you're ready",
     // Only the page's privacy is promised: a cloud model, if chosen, already reads resumes.
-    body: "Preview your page, then publish it. Your page stays private until you publish.",
+    body: "Relay, at the bottom left, is where you preview your page and publish it. Your page stays private until you publish.",
   },
 ];
 

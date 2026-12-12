@@ -45,6 +45,12 @@ const cardNames = () => screen.queryAllByRole("button", { name: /^Open / }).map(
 
 const panel = (name: string | RegExp) => screen.getByRole("dialog", { name });
 const pageFiles = (container: HTMLElement) => container.querySelector<HTMLInputElement>(".tools-head input[type=file]")!;
+/** Picks an action from the page's More menu. */
+async function chooseMore(user: ReturnType<typeof userEvent.setup>, name: string) {
+  await user.click(screen.getByRole("button", { name: "More tool actions" }));
+  await user.click(await screen.findByRole("menuitem", { name }));
+}
+
 /** Opens a tool's fields from its popout's read view. */
 async function startEditing(user: ReturnType<typeof userEvent.setup>, name: string) {
   // Wait for Edit itself: after paging, the popout takes the new name one render before it leaves the old tool's form.
@@ -181,7 +187,7 @@ describe("kits, totals, and export", () => {
     render(<ToolsPage />);
     await screen.findByRole("button", { name: "Open Meter" });
 
-    await user.click(screen.getByRole("button", { name: "+ New kit" }));
+    await chooseMore(user, "New kit");
     await user.type(screen.getByRole("textbox", { name: "Kit name" }), "Electrical{Enter}");
     expect(await screen.findByRole("button", { name: "Electrical 0" })).toBeTruthy();
 
@@ -253,7 +259,7 @@ describe("kits, totals, and export", () => {
     const user = userEvent.setup();
     render(<ToolsPage />);
     await user.type(await screen.findByRole("searchbox", { name: "Search tools" }), "fluke");
-    await user.click(screen.getByRole("button", { name: "Export CSV" }));
+    await chooseMore(user, "Export CSV");
     HTMLAnchorElement.prototype.click = click;
 
     expect(downloaded).toBe("my-tools.csv");
@@ -774,14 +780,14 @@ describe("small touches", () => {
     expect(screen.queryByRole("group", { name: "Kits" })).toBeNull();
     expect(screen.queryByRole("button", { name: "All tools" })).toBeNull();
 
-    // + New kit sits with the page's buttons, and opens the name field.
-    await user.click(screen.getByRole("button", { name: "+ New kit" }));
+    // New kit sits in the More menu, and opens the name field.
+    await chooseMore(user, "New kit");
     const field = screen.getByRole("textbox", { name: "Kit name" });
-    expect(document.activeElement).toBe(field);
+    await waitFor(() => expect(document.activeElement).toBe(field));
     await user.keyboard("{Escape}");
     expect(screen.queryByRole("textbox", { name: "Kit name" })).toBeNull();
 
-    await user.click(screen.getByRole("button", { name: "+ New kit" }));
+    await chooseMore(user, "New kit");
     await user.type(screen.getByRole("textbox", { name: "Kit name" }), "Van{Enter}");
     expect(await screen.findByRole("group", { name: "Kits" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "All tools" })).toBeTruthy();

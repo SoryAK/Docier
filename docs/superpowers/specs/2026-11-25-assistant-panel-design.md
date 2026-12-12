@@ -17,11 +17,9 @@ whatever page you're on, the way a site's help chat floats in the corner.
 
 ## The design (as decided, from the clickable mockup)
 
-- **Top bar:** a chat icon (a speech bubble with a small spark) is shaded while
-  chat is open. Clicking it closes chat, or reopens it the way it was last used
-  (docked or popped out). A ▾ beside it lists only the choices that change
-  something: Open chat, Pop out chat, Open in the assistant panel, Close chat.
-  Next to it, a panel button opens and closes the assistant panel.
+- **Top bar:** one panel button opens and closes the assistant panel. Chat opens
+  from the panel's Chat tab, or from search. (The bar first had a chat icon with
+  its own menu; it was removed on 2026-12-08.)
 - **Assistant panel:** its top has a History | Chat switch (Updates | Chat on the
   story) and ✕ to close the panel. While Chat is showing there's also a pop-out
   button. While chat is popped out, the panel says "Chat is popped out", and its
@@ -34,14 +32,16 @@ whatever page you're on, the way a site's help chat floats in the corner.
   keeps the conversation. It stays open when the panel closes or the page
   changes. On phones it fills the screen.
 - **Minimized:** chat shrinks to a small "Chat" bar at the bottom right. Clicking
-  the bar, its restore button, or the chat icon brings it back as it was. The ▾
-  menu offers "Restore chat".
+  the bar or its restore button brings it back as it was.
 - **Closed panel:** the main card takes its width.
 - Switching between History and Chat moves nothing else. On screens wider than
   800 px, docked chat lies over History's own place, which stays laid out
   underneath and hidden. Chat follows that place's position and size, and is
   cut off at the center card's edges when History sits below the main content
-  and scrolls. On phones, docked chat takes a row of its own as before.
+  and scrolls. On phones, docked chat fills the
+  screen, and its Updates and ✕ buttons lead back.
+- Where there's no room beside a page, the open panel sits below it on every
+  page, as it does on Home.
 - The last state (where chat is, how it was last open, the panel's tab, whether
   the panel is open, whether chat is minimized, and the popped-out position and
   size) is remembered in the browser.
@@ -59,8 +59,8 @@ whatever page you're on, the way a site's help chat floats in the corner.
 
 ## Where it lives
 
-- `core/assistant-panel.ts`: the state, its actions, the menu's choices, reading
+- `core/assistant-panel.ts`: the state, its actions, reading
   saved state, and keeping the window on screen (tested).
-- `web/src/AssistantPanel.tsx` and `assistant-panel.css`: the top-bar tools, the
+- `web/src/AssistantPanel.tsx` and `assistant-panel.css`: the top-bar button, the
   panel's top, and the popped-out chat's top.
 - `HomeProforna` takes `place` (closed, docked, or floating) in place of `open`.

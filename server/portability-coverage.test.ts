@@ -22,14 +22,7 @@ const LEFT_OUT_ON_PURPOSE: Record<string, string> = {
  * Tables that should be in the backup and aren't yet. Each is a gap to close,
  * not a choice; take a table off this list when export and restore carry it.
  */
-const NOT_YET_IN_BACKUP: Record<string, string> = {
-  canvas_library: "Canvas boards.",
-  role_contacts: "People linked to a job.",
-  role_edits: "A job's edit history and undo.",
-  resume_set_asides: "Resume entries set aside during review.",
-  resume_import_markers: "Which resume items were already imported.",
-  import_fact_pending: "Imported facts waiting to be applied.",
-};
+const NOT_YET_IN_BACKUP: Record<string, string> = {};
 
 function occupantTables(): string[] {
   const db = openDatabase(":memory:");

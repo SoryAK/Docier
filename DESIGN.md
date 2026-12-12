@@ -161,7 +161,7 @@ The palette is warm, nocturnal, and deliberately narrow; pale paper and map grou
 
 Reading and profile surfaces center content between roughly 40 and 58rem with generous page padding. Operating surfaces may use the full available width: a command layer sits above persistent navigation or a split ledger-and-stage workspace. Fine borders establish columns and sections instead of detached cards.
 
-Spacing follows a compact 4/8/16/24/40px rhythm, with denser controls permitted inside ledgers and panels. Workspaces collapse columns at approximately 760px; side panels become full-width fixed sheets, paired fields stack by 480–640px, and navigation simplifies without hiding primary content.
+Spacing follows a compact 4/8/16/24/40px rhythm, with denser controls permitted inside ledgers and panels. The app is a desktop window no smaller than 1024 × 640 ([ADR 0006](docs/adr/0006-docier-is-a-desktop-app.md)), so its workspaces are designed for that width and up. The published career page is the part people open on phones: there, columns collapse at approximately 760px, side panels become full-width fixed sheets, paired fields stack by 480–640px, and navigation simplifies without hiding primary content.
 
 **The Context-Before-Cards Rule.** Keep related records, controls, and their current visual context adjacent; do not break operating workflows into a grid of generic cards.
 

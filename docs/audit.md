@@ -17,7 +17,7 @@ Most new users will see a screen empty or with one record for their first days. 
 | **Loading** | A slow network (browser tools) | No flash of stand-in content, such as a placeholder name. The layout doesn't jump when the data arrives. |
 | **Error** | A failing request (`useRealApp()` can fail one) | It says what went wrong and what to do next. A failed load clears the old error and the old results. |
 
-Check each state at desktop width and at phone width.
+Check each state in the app at its smallest window (1024 × 640) and at a full laptop screen. Check the preview and the published page at phone width too: the page is the website, and the app is a desktop app ([ADR 0006](adr/0006-docier-is-a-desktop-app.md)).
 
 Three rules for the empty state, learned from the first audit:
 

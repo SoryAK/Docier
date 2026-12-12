@@ -31,6 +31,7 @@ import { HomeNav, type HomePage } from "./HomeNav";
 import { HomeProfileEdit } from "./HomeProfileEdit";
 import { HomeSearch, type SearchPlace } from "./HomeSearch";
 import { HomeSettings, type SettingsSection } from "./HomeSettings";
+import { RestoreBackup } from "./RestoreBackup";
 import { ResumeImport } from "./ResumeImport";
 import { SocialMark } from "./SocialMark";
 import type { DetailTab } from "./RoleDetailPanel";
@@ -55,6 +56,9 @@ import { clearEvidenceRole } from "./onboarding-evidence";
 import { careerPreviewWindowUrl, isCareerPreview } from "./preview-placement";
 import type { RoleSearchTarget } from "@core/role-search";
 import type { RoleFocusRequest } from "./RoleView";
+import { AccountMenu } from "./AccountMenu";
+import { StatusBar } from "./StatusBar";
+import type { OccupantNoticeHref } from "@core/notices";
 import "./home.css";
 
 const NAV_COLLAPSED_KEY = "proforna.navCollapsed";
@@ -92,11 +96,17 @@ export function Home({
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [settingsSection, setSettingsSection] = useState<SettingsSection>("profile");
   const [importOpen, setImportOpen] = useState(false);
+  const [restoreOpen, setRestoreOpen] = useState(false);
+  const [relayRequest, setRelayRequest] = useState(0);
   // A first job or school started from the empty Home opens in Career History.
   const [addRequest, setAddRequest] = useState<{ kind: "job" | "school"; nonce: number } | null>(null);
   const [careerRevision, setCareerRevision] = useState(0);
   // Whether there's any job or school yet; follows adds and removals made here.
   const [hasCareer, setHasCareer] = useState(career.jobs.length + career.schools.length > 0);
+  // Home can open before the career has loaded; check again once it arrives.
+  useEffect(() => {
+    setHasCareer(career.jobs.length + career.schools.length > 0);
+  }, [career]);
   useEffect(() => {
     if (careerRevision === 0) return;
     let live = true;
@@ -427,6 +437,36 @@ export function Home({
     }
   }
 
+  const openNotice = (href: OccupantNoticeHref) => {
+      setEditing(false);
+      setMobileOpen(false);
+      if (href === "worklog") {
+        goHome();
+        return;
+      }
+      if (href === "requests") {
+        openRequests("received");
+        return;
+      }
+      goPage(href);
+    };
+
+  // Your photo and account menu sit at the foot of the left menu, as in a desktop program.
+  const accountMenu = (slim: boolean) => (
+    <AccountMenu
+      slim={slim}
+      name={profile.fullName}
+      headline={profile.headline}
+      photoSrc={photoSrc}
+      onSettings={(section = "profile") => {
+        setSettingsSection(section);
+        setSettingsOpen(true);
+      }}
+      onTour={() => setTourRequest((count) => count + 1)}
+      onRestore={() => setRestoreOpen(true)}
+    />
+  );
+
   return (
     <CareerPreviewProvider active={previewing} revision={careerRevision}>
     <div className="home">
@@ -452,6 +492,7 @@ export function Home({
         }}
         onMapsSaved={() => setMapRevision((n) => n + 1)}
       />
+      {restoreOpen ? <RestoreBackup onClose={() => setRestoreOpen(false)} onRestored={() => window.location.reload()} /> : null}
       {importOpen ? (
         <ResumeImport
           onClose={() => setImportOpen(false)}
@@ -477,8 +518,6 @@ export function Home({
         <HomeBar
           hasCareer={hasCareer}
           name={profile.fullName}
-          headline={profile.headline}
-          photoSrc={photoSrc}
           menuExpanded={desktop ? !collapsed : mobileOpen}
           menuLabel={page === "history" && !desktop ? "Home" : undefined}
           onMenu={() => {
@@ -496,6 +535,7 @@ export function Home({
             setSettingsOpen(true);
           }}
           onTour={() => setTourRequest((count) => count + 1)}
+          onRestore={() => setRestoreOpen(true)}
           onSearch={() => setSearchOpen(true)}
           assistant={assistant}
           onAssist={assist}
@@ -506,19 +546,7 @@ export function Home({
           onPreview={openCareerPreview}
           onExitPreview={() => chooseBioMode("browse")}
           revision={careerRevision}
-          onNotice={(href) => {
-            setEditing(false);
-            setMobileOpen(false);
-            if (href === "worklog") {
-              goHome();
-              return;
-            }
-            if (href === "requests") {
-              openRequests("received");
-              return;
-            }
-            goPage(href);
-          }}
+          relayRequest={relayRequest}
         />
         {leftClosed ? null : (
           <>
@@ -563,6 +591,7 @@ export function Home({
                 }}
                 onCanvas={setCanvasFromNav}
                 canvasOpen={canvasFromNav}
+                account={accountMenu(false)}
                 history={
                   previewing ? (
                     <CareerPreviewList />
@@ -633,6 +662,7 @@ export function Home({
               }}
               onCanvas={setCanvasFromNav}
               canvasOpen={canvasFromNav}
+              account={accountMenu(true)}
             />
           </section>
         ) : null}
@@ -717,6 +747,7 @@ export function Home({
           <HomeCanvas onClose={() => setCanvasFromNav(false)} />
         ) : null}
       </div>
+      <StatusBar revision={careerRevision} hasCareer={hasCareer} onRelay={() => setRelayRequest((n) => n + 1)} onNotice={openNotice} />
       {bioDialog === "know" || bioDialog === "place" ? (
         <div
           ref={bioPopRef}

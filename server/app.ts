@@ -129,6 +129,7 @@ import {
 } from "./models";
 import type { WorkMapPlace } from "../core/work-map";
 import { lookupGooglePlaces, reverseGooglePlace } from "./google-geocode";
+import { placeRoles } from "./role-places";
 import { MapSettingsError, readMapSettings, saveMapSettings } from "./map-settings";
 import { VaultKeyError } from "./vault-key";
 import { prepareProfile } from "../core/profile";
@@ -388,23 +389,23 @@ export function createApp(db: DatabaseSync, options: AppOptions = {}): Hono {
   const complete = options.complete;
   const fetchPage = options.pages?.fetch ?? fetchPublicPage;
   const readFrameHeaders = options.frameHeaders ?? fetchPublicFrameHeaders;
-  async function fallbackPlaces(query: string) {
+  async function fallbackPlaces(query: string, strict = false) {
     if (options.places?.lookup) {
       const found = await options.places.lookup(query);
       return found ? [found] : [];
     }
-    return lookupNominatimPlaces(query);
+    return lookupNominatimPlaces(query, strict);
   }
   async function fallbackReverse(latitude: number, longitude: number) {
     if (options.places?.lookup) return [];
     const found = await reverseNominatimPlace(latitude, longitude);
     return found ? [found] : [];
   }
-  async function searchPlaces(occupantId: string, query: string) {
+  async function searchPlaces(occupantId: string, query: string, strict = false) {
     return resolvePlaces(
       occupantId,
       () => lookupGooglePlaces(query, readMapSettings(db, occupantId).googleMapsApiKey),
-      () => fallbackPlaces(query),
+      () => fallbackPlaces(query, strict),
     );
   }
   async function reversePlaces(occupantId: string, latitude: number, longitude: number) {
@@ -459,8 +460,9 @@ export function createApp(db: DatabaseSync, options: AppOptions = {}): Hono {
       googleLookup: "unused",
     };
   }
+  /** One place for a bulk lookup; a refused or failed request throws, so the role can be tried again. */
   async function lookupPlace(occupantId: string, query: string) {
-    const found = await searchPlaces(occupantId, query);
+    const found = await searchPlaces(occupantId, query, true);
     return found.places[0] ?? null;
   }
   const app = new Hono();
@@ -1323,6 +1325,19 @@ export function createApp(db: DatabaseSync, options: AppOptions = {}): Hono {
     return c.json({ place: found.places[0], ...found });
   });
 
+  // Puts roles that have a written place and no pin on the map.
+  app.post("/api/work-map/place-roles", async (c) => {
+    const occupant = ensureOccupant(db);
+    return c.json(
+      await placeRoles(
+        db,
+        occupant.id,
+        (query) => lookupPlace(occupant.id, query),
+        options.places?.lookup ? async () => {} : undefined,
+      ),
+    );
+  });
+
   app.post("/api/work-map/roles", async (c) => {
     const occupant = ensureOccupant(db);
     try {
@@ -1414,7 +1429,7 @@ export function createApp(db: DatabaseSync, options: AppOptions = {}): Hono {
       return c.json(saved);
     } catch (error) {
       if (error instanceof WorkMapStoreError) {
-        return c.json({ error: error.code }, error.code === "revision-stale" ? 409 : 400);
+        return c.json({ error: error.code }, error.code === "revision-stale" || error.code === "restored" ? 409 : 400);
       }
       throw error;
     }
@@ -1435,7 +1450,10 @@ export function createApp(db: DatabaseSync, options: AppOptions = {}): Hono {
       return c.json({ board: result.board, boards: result.boards, revision: result.revision });
     } catch (error) {
       if (error instanceof WorkMapStoreError) {
-        return c.json({ error: error.code }, error.code === "revision-stale" ? 409 : error.code === "role-missing" ? 404 : 400);
+        return c.json(
+          { error: error.code },
+          error.code === "revision-stale" || error.code === "restored" ? 409 : error.code === "role-missing" ? 404 : 400,
+        );
       }
       throw error;
     }

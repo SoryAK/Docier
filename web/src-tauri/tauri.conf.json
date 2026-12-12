@@ -17,6 +17,8 @@
         "url": "http://127.0.0.1:5173/",
         "width": 1240,
         "height": 820,
+        "minWidth": 1024,
+        "minHeight": 640,
         "resizable": true,
         "center": true
       }

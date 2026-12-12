@@ -1,90 +1,4 @@
-/* The assistant panel's top, the top bar's chat tools, and the popped-out chat. */
-
-/* ---- Top bar: chat icon, its menu, and the panel button ---- */
-.assistant-tools {
-  display: inline-flex;
-  align-items: center;
-  gap: 2px;
-}
-
-.assistant-chat-tool {
-  position: relative;
-  display: inline-flex;
-  align-items: center;
-  border-radius: 6px;
-}
-
-.assistant-chat-tool .assistant-chat-btn {
-  border-radius: 6px 0 0 6px;
-}
-
-.home-notice-btn.assistant-chat-caret {
-  width: 18px;
-  border-radius: 0 6px 6px 0;
-  color: #6b6b70;
-}
-
-.home-notice-btn.assistant-chat-caret svg {
-  width: 14px;
-  height: 14px;
-}
-
-/* Chat is open: the icon and its caret are shaded together. */
-.assistant-chat-tool.is-current {
-  background: #ececee;
-}
-
-.assistant-chat-tool.is-current .home-notice-btn {
-  color: #171717;
-}
-
-.assistant-chat-tool .home-notice-btn[aria-pressed="true"],
-.assistant-chat-tool.is-current .home-notice-btn:not(:hover):not(:focus-visible) {
-  background: transparent;
-}
-
-.assistant-chat-tool:not(.is-current) .home-notice-btn:hover,
-.assistant-chat-tool:not(.is-current) .home-notice-btn:focus-visible {
-  background: #ececee;
-}
-
-.assistant-chat-tool.is-current .home-notice-btn:hover,
-.assistant-chat-tool.is-current .home-notice-btn:focus-visible {
-  background: #e0e0e3;
-}
-
-.assistant-menu {
-  position: absolute;
-  top: calc(100% + 6px);
-  right: 0;
-  z-index: 70;
-  display: flex;
-  flex-direction: column;
-  min-width: 13.5rem;
-  padding: 4px;
-  border: 1px solid #e4e4e7;
-  border-radius: 8px;
-  background: #fff;
-  box-shadow: 0 12px 32px rgba(20, 20, 20, 0.12);
-}
-
-.assistant-menu button {
-  padding: 7px 10px;
-  border: 0;
-  border-radius: 5px;
-  background: transparent;
-  color: #171717;
-  font: inherit;
-  font-size: 0.8125rem;
-  text-align: left;
-  white-space: nowrap;
-  cursor: pointer;
-}
-
-.assistant-menu button:hover,
-.assistant-menu button:focus-visible {
-  background: #f4f4f5;
-}
+/* The assistant panel's top and the popped-out chat. */
 
 /* ---- The panel's top: History | Chat, pop out, close ---- */
 .assistant-head {
@@ -243,6 +157,8 @@
 @media (max-width: 800px) {
   .home-sheet > .home-proforna.is-floating {
     inset: 0;
+    /* Over the top bar (1200), which would cover chat's own buttons. */
+    z-index: 1210;
     left: 0 !important;
     top: 0 !important;
     width: 100% !important;
@@ -364,6 +280,26 @@
     border: 1px solid #e4e4e7;
     border-radius: 10px;
     padding-top: 0;
+  }
+}
+
+/*
+ * Docked on phones: there's no room beside or below the page, so chat fills the
+ * screen, as it does popped out. Its own Updates and close buttons lead back.
+ */
+@media (max-width: 800px) {
+  .home-sheet.is-right-open > .home-proforna.is-open:not(.is-floating) {
+    position: fixed;
+    inset: 0;
+    z-index: 1210;
+    box-sizing: border-box;
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    border: 0;
+    border-radius: 0;
+    transform: none;
+    padding-top: max(1rem, env(safe-area-inset-top));
   }
 }
 

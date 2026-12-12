@@ -181,7 +181,7 @@
 }
 
 .home-story-panel .home-story-timeline-bar.is-current {
-  background: #b93a17;
+  background: #0d345e;
   color: #fff;
 }
 
@@ -257,9 +257,16 @@
   background: #ececee;
 }
 
+.home-story-gaps header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
 .home-story-gaps ul {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
   gap: 0.4rem 0.75rem;
   margin: 0.45rem 0 0.2rem;
 }
@@ -286,6 +293,24 @@
 .home-story-panel.home-story-gaps button:hover,
 .home-story-panel.home-story-gaps button:focus-visible {
   background: #f7f7f8;
+}
+
+.home-story-gaps-note {
+  margin: 0.35rem 0 0.2rem;
+  color: #5b5b61;
+  font-size: 0.8125rem;
+}
+
+.home-story-gaps-note:empty {
+  margin: 0;
+}
+
+.home-story-panel.home-story-gaps .home-story-gaps-all {
+  width: auto;
+  flex: none;
+  padding: 0.2rem 0.45rem;
+  border-color: transparent;
+  color: #5b5b61;
 }
 
 .home-story-panel.home-story-gaps li span {
@@ -321,16 +346,6 @@
      page in the center (My Network, My Docs) gets only the top part. */
   .home-sheet.is-right-open .home-story-layout {
     grid-template-rows: minmax(0, 1fr);
-  }
-
-  /* A page in the center (My Docs, My Network) gets the whole height when
-     there's no room beside it; Recent stays on the story. */
-  .home-story-layout:has(> .home-story-page) {
-    grid-template-rows: minmax(0, 1fr);
-  }
-
-  .home-story-layout:has(> .home-story-page) > .home-story-recent {
-    display: none;
   }
 
   .home-story-recent {
@@ -594,15 +609,24 @@
 }
 
 /* The empty story: a first step instead of a blank page. */
-/* Fills the middle and starts on the same line as the menu and the panel. */
+/* Fills the page with its content in the middle; on a short page it starts at the top and scrolls. */
 .home-center-start {
   display: flex;
   flex-direction: column;
+  align-items: center;
+  justify-content: safe center;
+  overflow-y: auto;
   margin: 0;
+  text-align: center;
+}
+
+.home-center-start > * {
+  width: min(48rem, 100%);
 }
 
 .home-center-start-lead > p {
   max-width: 34rem;
+  margin-inline: auto;
 }
 
 /* What the page becomes: quiet shapes, not content. */
@@ -610,13 +634,12 @@
   display: flex;
   flex-direction: column;
   gap: 0.75rem;
-  max-width: 44rem;
-  margin: 1.75rem 0 0;
+  margin: 1.5rem 0 0;
 }
 
 .home-center-ghost-art {
   display: grid;
-  height: 11rem;
+  height: 8rem;
   grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
   gap: 0.75rem;
 }
@@ -692,24 +715,89 @@
 }
 
 .home-center-start h2 {
-  margin: 0;
-  font-size: 1.25rem;
+  font-size: 1.85rem;
   font-weight: 600;
-  color: var(--color-text-primary, #1c1c1e);
+  letter-spacing: -0.02em;
+  line-height: 1.2;
 }
 
 .home-center-start p {
-  margin: 0.4rem 0 0;
-  color: #6b6b70;
-  font-size: 0.9rem;
+  margin-top: 0.5rem;
+  margin-bottom: 0;
+  color: #5b5b61;
+  font-size: 1rem;
   line-height: 1.5;
 }
 
 .home-center-start-actions {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.5rem;
-  margin-top: 1rem;
+  justify-content: center;
+  gap: 0.75rem;
+  margin-top: 1.5rem;
+}
+
+.home-center-choice {
+  display: flex;
+  flex: 1 1 9rem;
+  max-width: 18rem;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.25rem;
+  padding: 1rem;
+  border: 1px solid #dcdce0;
+  border-radius: 10px;
+  background: #fff;
+  color: #171717;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.home-center-choice svg {
+  margin-bottom: 0.5rem;
+}
+
+.home-center-choice strong {
+  font-size: 1rem;
+  font-weight: 600;
+}
+
+.home-center-choice span {
+  color: #5b5b61;
+  font-size: 0.85rem;
+  line-height: 1.4;
+}
+
+.home-center-choice:hover {
+  border-color: #a1a1aa;
+  background: #fafafa;
+}
+
+.home-center-choice:focus-visible {
+  outline: 2px solid #005fb8;
+  outline-offset: 2px;
+}
+
+.home-center-choice.is-lead {
+  border-color: #171717;
+  background: #171717;
+  color: #fff;
+}
+
+.home-center-choice.is-lead span {
+  color: #d4d4d8;
+}
+
+.home-center-choice.is-lead:hover {
+  background: #2e2e32;
+}
+
+@media (max-width: 640px) {
+  .home-center-choice {
+    max-width: none;
+    flex-basis: 100%;
+  }
 }
 
 .home-center-live:has(.home-story-layout) .home-center-stage {
@@ -1226,4 +1314,35 @@
   color: #52525b;
   font-size: 0.95rem;
   text-align: center;
+}
+
+/* Home's title, the same as the other pages' titles. */
+.home-story-title {
+  grid-column: 1 / -1;
+  margin: 1rem 0 0.35rem;
+}
+
+.home-story-title h1 {
+  margin: 0;
+  color: #171717;
+  font-size: 1.375rem;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+}
+
+.home-story-title p {
+  margin: 4px 0 0;
+  color: #5b5b61;
+  font-size: 0.875rem;
+}
+
+/* With room to spare, Home starts where My Network, My Docs and My Tools start. */
+@media (min-width: 1100px) {
+  .home-sheet:not(.is-right-open) .home-center.is-split .home-story-layout > .home-story:has(> .home-story-title) {
+    padding: 39px 41px 1.5rem;
+  }
+
+  .home-story-title {
+    margin-top: 0;
+  }
 }

@@ -5,6 +5,7 @@ import type { WorkMapRole } from "@core/work-map";
 import { ArrowLeft, CalendarDays, ChevronDown, Link2, MapPin, Pencil, Plus, UserRound, Wrench, X } from "lucide-react";
 import { AchievementProof } from "./AchievementProof";
 import { AchievementDate } from "./AchievementDate";
+import { STORY_BADGE, StoryEditor, removeStory, roleStory, roleStoryState } from "./StoryEditor";
 
 type Group = "people" | "moments" | "places" | "skills";
 
@@ -17,12 +18,15 @@ const EMPTY: AchievementLinks = { people: [], moments: [], places: [], skills: [
  */
 export function AchievementDetail({
   role,
+  roles,
   achievementId,
   onBack,
   onSaved,
   backLabel = "All achievements",
 }: {
   role: WorkMapRole;
+  /** Every job, for a story that also appears on others; just this one when not given. */
+  roles?: WorkMapRole[];
   achievementId: string;
   onBack: () => void;
   onSaved: () => void;
@@ -42,6 +46,10 @@ export function AchievementDetail({
   const [adding, setAdding] = useState<Group | null>(null);
   const [linkMenu, setLinkMenu] = useState(false);
   const [evidenceRequest, setEvidenceRequest] = useState(0);
+  // Kept by achievement, so moving to another one closes it without an effect racing a quick click.
+  const [storyOpenFor, setStoryOpenFor] = useState<string | null>(null);
+  const storyOpen = storyOpenFor === achievementId;
+  const setStoryOpen = (open: boolean) => setStoryOpenFor(open ? achievementId : null);
   const menuRef = useRef<HTMLSpanElement>(null);
   useEffect(() => {
     if (!linkMenu) return;
@@ -166,6 +174,9 @@ export function AchievementDetail({
       setBusy(false);
     }
   }
+
+  const story = roleStory(role, achievementId);
+  const storyBadge = roleStoryState(role, achievementId);
 
   const add = (group: Group, value: string) =>
     void saveLinks({ ...links, [group]: [...links[group], value] } as AchievementLinks);
@@ -297,6 +308,49 @@ export function AchievementDetail({
         ) : (
           <p className="achievement-detail-description">{statement}</p>
         )}
+      </section>
+
+      <section className="achievement-detail-section achievement-story">
+        <span className="achievement-detail-section-head">
+          <h3>Story</h3>
+        </span>
+        {story?.unmatched ? (
+          <p className="achievement-story-flag" role="note">
+            This story&apos;s line wasn&apos;t found in your last import. Merge it into another achievement or remove it.{" "}
+            <button
+              type="button"
+              className="role-view-text"
+              disabled={busy}
+              onClick={async () => {
+                const gone = await removeStory(role.id, achievementId);
+                if (gone === "failed") setMessage("The story could not be removed. Try again.");
+                if (gone !== true) return;
+                setStoryOpen(false);
+                onSaved();
+              }}
+            >
+              Remove the story
+            </button>
+          </p>
+        ) : null}
+        <button
+          type="button"
+          className={`achievement-story-badge is-${storyBadge}`}
+          aria-expanded={storyOpen}
+          onClick={() => setStoryOpen(!storyOpen)}
+        >
+          {STORY_BADGE[storyBadge]}
+        </button>
+        {storyOpen ? (
+          <StoryEditor
+            key={achievementId}
+            role={role}
+            roles={roles ?? [role]}
+            achievementId={achievementId}
+            onSaved={onSaved}
+            onClose={() => setStoryOpen(false)}
+          />
+        ) : null}
       </section>
 
       <section className="achievement-detail-section achievement-backing">

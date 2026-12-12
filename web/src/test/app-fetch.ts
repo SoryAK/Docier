@@ -1,7 +1,7 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { createApp } from "../../../server/app";
+import { createApp, type AppOptions } from "../../../server/app";
 import { openDatabase } from "../../../server/db";
 import type { PersonalTool } from "@core/personal-tools";
 
@@ -10,10 +10,10 @@ import type { PersonalTool } from "@core/personal-tools";
  * server with an in-memory database and a temporary uploads folder. A test can
  * make one kind of request fail (`failWhen`) to check what the screen says.
  */
-export function useRealApp() {
+export function useRealApp(options: Omit<AppOptions, "uploadsDir"> = {}) {
   const db = openDatabase(":memory:");
   const uploadsDir = mkdtempSync(join(tmpdir(), "docier-web-"));
-  const app = createApp(db, { uploadsDir });
+  const app = createApp(db, { ...options, uploadsDir });
   const requests: Array<{ method: string; path: string }> = [];
   let failWhen: ((method: string, path: string) => boolean) | null = null;
 

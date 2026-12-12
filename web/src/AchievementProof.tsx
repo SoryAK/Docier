@@ -44,6 +44,7 @@ export function AchievementProof({
   inline = false,
   bare = false,
   addRequest = 0,
+  formOnly = false,
 }: {
   role: WorkMapRole;
   achievementId: string;
@@ -55,6 +56,8 @@ export function AchievementProof({
   bare?: boolean;
   /** Changes to open the form for new evidence, from an add button outside. */
   addRequest?: number;
+  /** Only the add-and-change form, for a screen that lists the evidence its own way. */
+  formOnly?: boolean;
 }) {
   const [openState, setOpen] = useState(false);
   const open = inline || openState;
@@ -166,6 +169,7 @@ export function AchievementProof({
 
   // Shown bare, with nothing yet and no form open: nothing to show.
   if (bare && !draft && items.length === 0 && !message) return null;
+  if (formOnly && !draft && !message) return null;
 
   const blank: Draft = { id: null, url: "", title: "", outlet: "", publishedOn: "", kind: "article", credit: "about-my-work", contribution: "", isPublic: false };
 
@@ -260,7 +264,7 @@ export function AchievementProof({
                   <span className="role-proof-for">{statement}</span>
                 </>
               )}
-              {items.length > 0 ? (
+              {formOnly ? null : items.length > 0 ? (
                 <ul className="role-proof-list">
                   {items.map((item) => (
                     <li key={item.id}>

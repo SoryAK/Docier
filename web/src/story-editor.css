@@ -1,0 +1,319 @@
+/* An achievement's story, opened in place under its Story control. */
+.achievement-story-badge {
+  justify-self: start;
+  padding: 4px 12px;
+  border: 1px dashed #d6d0c6;
+  border-radius: 999px;
+  background: none;
+  color: #8a6d4f;
+  font: inherit;
+  font-size: 0.875rem;
+  cursor: pointer;
+}
+
+.achievement-story-badge:not(.is-none) {
+  border-style: solid;
+  background: #faf9f7;
+  color: #27272a;
+}
+
+.achievement-story-badge.is-ready {
+  border-color: #b9d3bd;
+  background: #f1f7f2;
+  color: #24532d;
+}
+
+.achievement-story-badge.is-left-off {
+  color: #6b6b70;
+}
+
+.achievement-story-flag {
+  margin: 0;
+  padding: 8px 10px;
+  border: 1px solid #ecd9b3;
+  border-radius: 10px;
+  background: #fdf7ea;
+  color: #5c4520;
+  font-size: 0.8125rem;
+  line-height: 1.45;
+}
+
+.story-editor {
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+  padding: 14px;
+  border: 1px solid #ebe8e4;
+  border-radius: 12px;
+  background: #fff;
+  color: #171717;
+}
+
+.story-editor-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.story-editor-head p {
+  min-width: 0;
+  margin: 0;
+  overflow-wrap: anywhere;
+  font-size: 0.875rem;
+}
+
+.story-editor-head span {
+  color: #6b6b70;
+}
+
+.story-editor-head .role-view-text,
+.story-editor-add {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+}
+
+.story-editor-add {
+  justify-self: start;
+}
+
+.story-editor-part {
+  display: grid;
+  gap: 8px;
+}
+
+.story-editor-label {
+  display: grid;
+  gap: 4px;
+  font-size: 0.8125rem;
+  font-weight: 600;
+}
+
+.story-editor-label small {
+  color: #6b6b70;
+  font-weight: 400;
+}
+
+.story-editor textarea,
+.story-editor input:not([type="checkbox"]),
+.story-editor select {
+  box-sizing: border-box;
+  min-width: 0;
+  max-width: 100%;
+  padding: 7px 10px;
+  border: 1px solid #d4d4d8;
+  border-radius: 10px;
+  background: #fff;
+  color: #171717;
+  font: inherit;
+  font-size: 0.875rem;
+  font-weight: 400;
+}
+
+.story-editor textarea {
+  width: 100%;
+  line-height: 1.45;
+  resize: vertical;
+}
+
+.story-editor-group {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.story-editor-group legend,
+.story-editor h4 {
+  margin: 0 0 4px;
+  padding: 0;
+  color: #5b5b61;
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.story-editor-number {
+  display: grid;
+  grid-template-columns: minmax(0, 7rem) minmax(0, 1fr) auto;
+  gap: 6px;
+  align-items: center;
+}
+
+.story-editor-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.story-editor-row input {
+  flex: 1;
+}
+
+.story-editor-photo {
+  display: grid;
+  grid-template-columns: 56px minmax(0, 1fr);
+  gap: 10px;
+  align-items: start;
+}
+
+.story-editor-photo img {
+  width: 56px;
+  height: 56px;
+  border-radius: 8px;
+  object-fit: cover;
+  background: #f4f4f5;
+}
+
+.story-editor-photo-fields {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+
+.story-editor-check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.875rem;
+  overflow-wrap: anywhere;
+}
+
+.story-editor-private {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  color: #8a5a12;
+  font-size: 0.8125rem;
+}
+
+.story-editor-sources ul,
+.story-editor-suggestion ul,
+.story-editor-questions ul,
+.story-editor-check-box ul {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.story-editor-sources li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 10px;
+  min-width: 0;
+}
+
+.story-editor-sources a {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  color: #171717;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.story-editor-sources small {
+  color: #6b6b70;
+}
+
+.story-editor-suggestion,
+.story-editor-questions,
+.story-editor-check-box {
+  display: grid;
+  gap: 6px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  font-size: 0.875rem;
+}
+
+.story-editor-suggestion {
+  border: 1px dashed #d6c3a5;
+  background: #fbf7f0;
+}
+
+.story-editor-suggestion p {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.story-editor-suggestion li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.story-editor-suggestion-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: #8a6d4f;
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+
+.story-editor-questions {
+  border: 1px solid #ebe8e4;
+  background: #faf9f7;
+}
+
+.story-editor-questions li::before {
+  content: "? ";
+  color: #8a6d4f;
+  font-weight: 600;
+}
+
+.story-editor-check-box {
+  border: 1px solid #d4d4d8;
+  background: #faf9f7;
+}
+
+.story-editor-check-box li::before {
+  content: "• ";
+}
+
+.story-editor-note {
+  margin: 0;
+  color: #24532d;
+  font-size: 0.8125rem;
+}
+
+.story-editor-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding-top: 12px;
+  border-top: 1px solid #ebe8e4;
+}
+
+.story-editor-actions .role-view-ghost {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.story-editor-actions-end {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+}
+
+.story-editor-remove {
+  color: #a1332b;
+}

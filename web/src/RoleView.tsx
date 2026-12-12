@@ -393,7 +393,7 @@ export function RoleView({
           ) : (
             <div className="role-view-pane" role="tabpanel" id={panelId} aria-labelledby={tabId(tab)}>
               {openAchievement ? (
-                <AchievementDetail role={role} achievementId={openAchievement} onBack={() => setOpenAchievement(null)} onSaved={onSaved} />
+                <AchievementDetail role={role} roles={roles} achievementId={openAchievement} onBack={() => setOpenAchievement(null)} onSaved={onSaved} />
               ) : role.achievements.length > 0 ? (
                 <ol className="achievement-rows">
                   {role.achievements.map((achievement, index) => {

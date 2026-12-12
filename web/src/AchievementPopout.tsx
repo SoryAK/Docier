@@ -9,11 +9,13 @@ import { AchievementDetail } from "./AchievementDetail";
  */
 export function AchievementPopout({
   role,
+  roles,
   achievementId,
   onClose,
   onSaved,
 }: {
   role: WorkMapRole;
+  roles?: WorkMapRole[];
   achievementId: string;
   onClose: () => void;
   onSaved: () => void;
@@ -42,7 +44,7 @@ export function AchievementPopout({
         <button type="button" className="role-view-round achievement-popout-close" aria-label="Close" onClick={onClose}>
           <X size={16} aria-hidden="true" />
         </button>
-        <AchievementDetail role={role} achievementId={achievementId} onBack={onClose} onSaved={onSaved} backLabel={null} />
+        <AchievementDetail role={role} roles={roles} achievementId={achievementId} onBack={onClose} onSaved={onSaved} backLabel={null} />
       </div>
     </dialog>
   );

@@ -26,12 +26,15 @@ export type AchievementStory = {
 /** Which part of the story a source backs: the problem, or what I did about it. */
 export type StorySide = "problem" | "response";
 
-const PART_MAX = 4000;
-const NUMBERS_MAX = 12;
-const PHOTOS_MAX = 12;
-const NUMBER_VALUE_MAX = 60;
-const NUMBER_LABEL_MAX = 120;
-const CAPTION_MAX = 300;
+/** How long a story may be; the editor's boxes use the same limits, so a save never fails on length. */
+export const STORY_LIMITS = { part: 4000, numbers: 12, photos: 12, numberValue: 60, numberLabel: 120, caption: 300 } as const;
+
+const PART_MAX = STORY_LIMITS.part;
+const NUMBERS_MAX = STORY_LIMITS.numbers;
+const PHOTOS_MAX = STORY_LIMITS.photos;
+const NUMBER_VALUE_MAX = STORY_LIMITS.numberValue;
+const NUMBER_LABEL_MAX = STORY_LIMITS.numberLabel;
+const CAPTION_MAX = STORY_LIMITS.caption;
 const ALSO_ON_MAX = 50;
 
 function text(value: unknown): string {
@@ -152,6 +155,37 @@ export function storyReady(story: AchievementStory): boolean {
 /** The side a source backs; a pin that never said is taken as my own part. */
 export function storySide(pin: { side?: unknown } | null | undefined): StorySide {
   return pin?.side === "problem" ? "problem" : "response";
+}
+
+/**
+ * Where a story stands in Career History: none yet, a draft, ready but not
+ * checked for this version, confirmed for it, or left off for it. An answer
+ * given for an older version counts for nothing.
+ */
+export type StoryState = "none" | "draft" | "unchecked" | "ready" | "left-off";
+
+export function storyState(story: AchievementStory | null | undefined, currentHash: string): StoryState {
+  if (!story) return "none";
+  if (!storyReady(story)) return "draft";
+  if (!story.check || story.check.hash !== currentHash) return "unchecked";
+  return story.check.decision === "confirmed" ? "ready" : "left-off";
+}
+
+/**
+ * The sources pinned to one achievement, split by the side they back.
+ * `moved` holds sides changed in the editor and not saved yet.
+ */
+export function storySourceGroups<T extends { id: string; pin: { kind: string; id?: string; side?: unknown } | null }>(
+  items: readonly T[],
+  achievementId: string,
+  moved: Readonly<Record<string, StorySide>> = {},
+): { problem: T[]; response: T[] } {
+  const groups: { problem: T[]; response: T[] } = { problem: [], response: [] };
+  for (const item of items) {
+    if (item.pin?.kind !== "achievement" || item.pin.id !== achievementId) continue;
+    groups[moved[item.id] ?? storySide(item.pin)].push(item);
+  }
+  return groups;
 }
 
 /** A story without the jobs and photos that have since been removed. */

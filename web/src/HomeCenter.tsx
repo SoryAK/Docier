@@ -324,6 +324,7 @@ export function HomeCenter({
                     {popoutAchievement && focus ? (
                       <AchievementPopout
                         role={focus}
+                        roles={roles}
                         achievementId={popoutAchievement}
                         onClose={() => setPopoutAchievement(null)}
                         onSaved={() => onRoleSaved?.()}

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cleanStory, parseStoryDraft, prepareStory, storyHash, storyReady, storySide, type AchievementStory } from "./impact-story";
+import { STORY_LIMITS, cleanStory, parseStoryDraft, prepareStory, storyHash, storyReady, storySide, storySourceGroups, storyState, type AchievementStory } from "./impact-story";
 
 const story = (over: Partial<AchievementStory> = {}): AchievementStory => ({
   problem: "Orders were late.",
@@ -305,5 +305,40 @@ describe("a story draft from the assistant", () => {
     expect(kept([{ value: "A$5", label: "" }], "saved A$5")).toEqual(["A$5"]);
     expect(kept([{ value: "$5", label: "" }], "saved US$5")).toEqual(["$5"]);
     expect(kept([{ value: "5", label: "" }], "saved A$5")).toEqual(["5"]);
+  });
+});
+
+describe("a story in Career History", () => {
+  it("names the story's state from its check and the current hash", () => {
+    expect(storyState(null, "")).toBe("none");
+    expect(storyState(story({ result: "" }), "h1")).toBe("draft");
+    expect(storyState(story(), "h1")).toBe("unchecked");
+    expect(storyState(story({ check: { hash: "h1", decision: "confirmed", at: "t" } }), "h1")).toBe("ready");
+    expect(storyState(story({ check: { hash: "h0", decision: "confirmed", at: "t" } }), "h1")).toBe("unchecked");
+    expect(storyState(story({ check: { hash: "h1", decision: "left-off", at: "t" } }), "h1")).toBe("left-off");
+    // A story left off for an older version asks again.
+    expect(storyState(story({ check: { hash: "h0", decision: "left-off", at: "t" } }), "h1")).toBe("unchecked");
+    // A draft stays a draft whatever was answered before.
+    expect(storyState(story({ action: " ", check: { hash: "h1", decision: "confirmed", at: "t" } }), "h1")).toBe("draft");
+  });
+
+  it("groups the sources pinned to one achievement by side, with changes not yet saved", () => {
+    const items = [
+      { id: "a", pin: { kind: "achievement", id: "x", statement: "", side: "problem" as const } },
+      { id: "b", pin: { kind: "achievement", id: "x", statement: "" } },
+      { id: "c", pin: { kind: "achievement", id: "y", statement: "", side: "problem" as const } },
+      { id: "d", pin: { kind: "event", id: "x" } },
+      { id: "e", pin: null },
+    ];
+    const groups = storySourceGroups(items, "x");
+    expect(groups.problem.map((item) => item.id)).toEqual(["a"]);
+    expect(groups.response.map((item) => item.id)).toEqual(["b"]);
+    const moved = storySourceGroups(items, "x", { a: "response", b: "problem" });
+    expect(moved.problem.map((item) => item.id)).toEqual(["b"]);
+    expect(moved.response.map((item) => item.id)).toEqual(["a"]);
+  });
+
+  it("shares its length limits with the editor", () => {
+    expect(STORY_LIMITS).toEqual({ part: 4000, numbers: 12, photos: 12, numberValue: 60, numberLabel: 120, caption: 300 });
   });
 });

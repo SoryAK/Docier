@@ -131,11 +131,18 @@ story?: {
   editor marks a picked photo or source that is private ("Private: won't show
   on your page"), with a way to make it public there. Stories themselves get
   their own section switch in the page settings, on by default.
-- **Imports and edits** *(my call)*: when a resume import or a job edit
-  reconciles achievements, a story only stays with an achievement matched by
-  its id or exact wording. It is never handed to a different line by position.
-  An unmatched achievement that has a story is kept, not retired, and flagged
-  in Career History for the owner to merge or remove.
+- **Edits** *(my call)*: the owner's own edits to a job's lines send each
+  line's id, so a reworded line keeps its id and with it its title, month,
+  links and story; the story then needs its check again. Where lines are edited
+  as plain text, an unchanged line keeps its id wherever it moved, and changed
+  lines between two unchanged ones keep the old ids in order when as many
+  changed as before; otherwise they count as new. A line the owner removes is
+  deleted, story included. An achievement is always one line: breaks in its
+  wording become spaces.
+- **Imports** *(my call)*: a resume import can't say a line was removed on
+  purpose. It matches by exact wording, and a line with a story that the
+  import doesn't include is kept and flagged in Career History as not in the
+  last import, with the normal delete beside it.
 - **Also on.** A story belongs to one job, its home. `alsoOn` lists other jobs
   where it also shows. A removed job drops out of `alsoOn`.
 - **Featured.** Marking one story featured unmarks any other. Only a ready story

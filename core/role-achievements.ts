@@ -102,6 +102,11 @@ function readMonth(value: string): string | null {
   return month >= 1 && month <= 12 ? `${match[1]}-${match[2]}` : null;
 }
 
+/** An achievement is one line: breaks inside its wording become spaces, so an edit made as plain text can't split it. */
+function oneLine(value: string): string {
+  return value.replace(/\s*[\r\n]+\s*/g, " ").trim();
+}
+
 function withDate(item: { id: string; statement: string }, raw: unknown, rawLinks?: unknown, rawTitle?: unknown, rawStory?: unknown): RoleAchievement {
   const date = typeof raw === "string" ? readMonth(raw.trim()) : null;
   const links = readLinks(rawLinks);
@@ -124,7 +129,7 @@ export function readRoleAchievements(
   let changed = false;
   for (const entry of parsed) {
     if (typeof entry === "string") {
-      const statement = entry.trim();
+      const statement = oneLine(entry);
       if (!statement) {
         changed = true;
         continue;
@@ -138,7 +143,7 @@ export function readRoleAchievements(
       continue;
     }
     const record = entry as { id?: unknown; statement?: unknown; title?: unknown; date?: unknown; links?: unknown; story?: unknown };
-    const statement = typeof record.statement === "string" ? record.statement.trim() : "";
+    const statement = typeof record.statement === "string" ? oneLine(record.statement) : "";
     if (!statement) {
       changed = true;
       continue;
@@ -182,7 +187,8 @@ function keepAchievement(from: RoleAchievement, statement: string): RoleAchievem
  * Matches lines to the achievements already there: by id when one is given,
  * then by exact wording, then a leftover without a story by position. A story
  * is about one thing that happened, so a line never inherits another line's
- * story by position.
+ * story by position. A line sent with an empty id was marked new by the owner,
+ * so it takes nothing from a line they removed.
  */
 function matchAchievements(
   previous: readonly RoleAchievement[],
@@ -202,6 +208,7 @@ function matchAchievements(
   const result = lines.map((line, index) => {
     const found = matched[index];
     if (found) return keepAchievement(found, line.statement);
+    if (line.id !== undefined) return { id: mintId(), statement: line.statement };
     const reuse = leftover[cursor];
     cursor += 1;
     if (reuse) {
@@ -223,7 +230,7 @@ export function reconcileRoleAchievements(
   lines: readonly string[],
   mintId: () => string,
 ): RoleAchievement[] {
-  const wanted = lines.map((line) => line.trim()).filter(Boolean).map((statement) => ({ statement }));
+  const wanted = lines.map(oneLine).filter(Boolean).map((statement) => ({ statement }));
   const { result, unmatched } = matchAchievements(previous, wanted, mintId);
   for (const item of unmatched) {
     if (item.story) result.push({ ...keepAchievement(item, item.statement), story: { ...item.story, unmatched: true } });
@@ -236,7 +243,7 @@ export type AchievementEditLine = { id?: string; statement: string };
 
 /**
  * The lines and their ids sent to change a role, or null to leave the lines as
- * they are. Ids sit beside the lines, one each ("" for a new line). An empty
+ * they are. Ids sit beside the lines, one each ("" for a new line, kept as "" so the line stays new). An empty
  * list removes every line only when ids are sent with it, so an older caller
  * sending nothing doesn't wipe them.
  */
@@ -245,10 +252,11 @@ export function readAchievementEdit(achievements: unknown, achievementIds: unkno
   const ids = Array.isArray(achievementIds) ? achievementIds : null;
   const lines: AchievementEditLine[] = [];
   achievements.forEach((line, at) => {
-    if (typeof line !== "string" || !line.trim()) return;
+    const statement = typeof line === "string" ? oneLine(line) : "";
+    if (!statement) return;
     const sent = ids?.[at];
     const id = typeof sent === "string" ? sent.trim() : "";
-    lines.push({ ...(id ? { id } : {}), statement: line.trim() });
+    lines.push({ ...(ids ? { id } : {}), statement });
   });
   if (lines.length === 0 && !ids) return null;
   return lines;
@@ -266,7 +274,8 @@ export function editRoleAchievements(
   mintId: () => string,
 ): RoleAchievement[] {
   const before = new Map(previous.map((item) => [item.id, item.statement]));
-  return matchAchievements(previous, lines, mintId).result.map((item) => {
+  const wanted = lines.map((line) => ({ ...line, statement: oneLine(line.statement) })).filter((line) => line.statement);
+  return matchAchievements(previous, wanted, mintId).result.map((item) => {
     // Rewording a flagged line is the owner taking it back, so the flag goes.
     if (!item.story?.unmatched || before.get(item.id) === item.statement) return item;
     const { unmatched: _flag, ...story } = item.story;

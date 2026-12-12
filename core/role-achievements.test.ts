@@ -203,6 +203,20 @@ describe("the owner's own edits to achievements", () => {
     expect(editRoleAchievements([hinge], [{ statement: "Cut stops by 30%" }], () => "new")).toEqual([{ id: "new", statement: "Cut stops by 30%" }]);
   });
 
+  it("keeps a line marked new from taking a removed line's title or month", () => {
+    const plain = { id: "b", statement: "Trained techs", title: "Training", date: "2023-01" };
+    expect(editRoleAchievements([plain], [{ id: "", statement: "Cut stops by 30%" }], () => "new")).toEqual([{ id: "new", statement: "Cut stops by 30%" }]);
+  });
+
+  it("keeps an achievement on one line, so a job edit sent as plain text keeps its story", () => {
+    const twoLines = editRoleAchievements([hinge], [{ id: "a", statement: "Fixed the hinge\non line 2" }], () => "new");
+    expect(twoLines[0]!.statement).toBe("Fixed the hinge on line 2");
+    expect(readAchievementEdit(["Cut returns\r\n  by a third"], ["a"])).toEqual([{ id: "a", statement: "Cut returns by a third" }]);
+    const stored = readRoleAchievements(JSON.stringify([{ ...hinge, statement: "Fixed the hinge\non line 2" }]), () => "new");
+    expect(stored.items[0]!.statement).toBe("Fixed the hinge on line 2");
+    expect(stored.items[0]!.story).toBeDefined();
+  });
+
   it("matches by wording when no id is sent, and ignores an id it doesn't know", () => {
     const result = editRoleAchievements([hinge], [{ id: "gone", statement: "Fixed the hinge" }], () => "new");
     expect(result).toEqual([hinge]);
@@ -215,7 +229,7 @@ describe("the owner's own edits to achievements", () => {
   });
 
   it("reads the lines and ids sent to change a role", () => {
-    expect(readAchievementEdit([" One ", "", "Two"], ["a", "x", ""])).toEqual([{ id: "a", statement: "One" }, { statement: "Two" }]);
+    expect(readAchievementEdit([" One ", "", "Two"], ["a", "x", ""])).toEqual([{ id: "a", statement: "One" }, { id: "", statement: "Two" }]);
     expect(readAchievementEdit(["One"], undefined)).toEqual([{ statement: "One" }]);
     // An empty list with no ids leaves the lines alone; with ids it removes them all.
     expect(readAchievementEdit([], undefined)).toBeNull();

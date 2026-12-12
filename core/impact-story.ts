@@ -220,7 +220,14 @@ export type StoryDraft = {
 
 const DRAFT_QUESTIONS_MAX = 10;
 
-type Figure = { digits: string; unit: string; /** Set for a figure glued to letters, such as "Q3" or "x10". */ token?: string };
+type Figure = {
+  digits: string;
+  unit: string;
+  /** Set for a figure glued to letters, such as "Q3", "x10" or "10x". */
+  token?: string;
+  /** Set for a date written as 2024-07 or 2024-07-15; its digits are the year. */
+  date?: string;
+};
 
 const UNIT_WORDS: Record<string, string> = {
   "%": "%", percent: "%", "per cent": "%",
@@ -232,15 +239,18 @@ const UNIT_WORDS: Record<string, string> = {
   gbp: "£", pound: "£", pounds: "£",
 };
 
-// Groups: 1 = the year of an ISO date, 2 = letters glued to the figure, 3 = currency sign, 4 = the digits, 5 = the unit.
+// Groups: 1 = an ISO date, 2 = letters before the figure, 3 = currency sign, 4 = the digits, 5 = the unit, 6 = letters glued after the digits.
 const FIGURE =
-  /(?<![\w.])(?:(\d{4})-\d{2}(?:-\d{2})?(?!\d)|(?:([a-z]+)(?=\d))?([$£€])?\s?(\d+(?:,\d{3})*(?:\.\d+)?)(?!\d)(?:\s?(%|per cent|percent|thousand|million|billion|bn|usd|eur|gbp|dollars?|euros?|pounds?|k|m|b)(?![a-z]))?)/gi;
+  /(?<![\w.])(?:(\d{4}-\d{2}(?:-\d{2})?)(?!\d)|(?:([a-z]+)(?=[\d$£€]))?([$£€])?\s?(\d+(?:,\d{3})*(?:\.\d+)?)(?!\d)(?:\s?(%|per cent|percent|thousand|million|billion|bn|usd|eur|gbp|dollars?|euros?|pounds?|k|m|b)(?![a-z])|([a-z]+))?)/gi;
 
 function figureOf(match: RegExpMatchArray): Figure {
-  // A date vouches for its whole year, never for its month or day.
-  if (match[1]) return { digits: match[1], unit: BARE };
+  // A date backs a bare year, never its month or day; a full date needs the same date.
+  if (match[1]) return { digits: match[1].slice(0, 4), unit: BARE, date: match[1] };
   const digits = match[4]!.replace(/,/g, "");
-  if (match[2]) return { digits, unit: BARE, token: (match[2] + digits).toLowerCase() };
+  // Letters before a currency sign (US$, A$) name the currency; they don't change the figure.
+  const before = match[3] ? "" : (match[2] ?? "");
+  const after = /^(st|nd|rd|th)$/i.test(match[6] ?? "") ? "" : (match[6] ?? "");
+  if (before || after) return { digits, unit: BARE, token: (before + digits + after).toLowerCase() };
   const parts = [match[3] ?? "", UNIT_WORDS[(match[5] ?? "").toLowerCase()] ?? ""].filter(Boolean);
   const currency = parts.find((part) => "$€£".includes(part)) ?? "";
   const scale = parts.find((part) => part === "k" || part === "m" || part === "bn") ?? "";
@@ -261,6 +271,7 @@ function figures(value: string): Figure[] {
  * same token.
  */
 function supported(wanted: Figure, found: readonly Figure[]): boolean {
+  if (wanted.date) return found.some((figure) => figure.date !== undefined && figure.date.startsWith(wanted.date!));
   if (wanted.token) return found.some((figure) => figure.token === wanted.token);
   return found.some((figure) => !figure.token && figure.digits === wanted.digits && (wanted.unit === BARE || wanted.unit === figure.unit));
 }

@@ -206,4 +206,40 @@ describe("a story draft from the assistant", () => {
     expect(parsed.value.questions[0]).toBe("What was the figure in: It rose …?");
     expect(parsed.value.questions).toHaveLength(10);
   });
+
+  it("treats a suffix glued to the digits as part of the figure", () => {
+    const up = (material: string) => {
+      const parsed = parseStoryDraft(reply({ result: "Up 10x." }), material, []);
+      if (!parsed.ok) throw new Error("unreadable");
+      return parsed.value;
+    };
+    const removed = up("10 people");
+    expect(removed.result).toBe("");
+    expect(removed.questions).toEqual(["What was the figure in: Up …?"]);
+    expect(up("sales grew 10x").result).toBe("Up 10x.");
+    expect(kept([{ value: "10x", label: "" }], "10 people")).toEqual([]);
+    expect(kept([{ value: "10x", label: "" }], "grew 10x")).toEqual(["10x"]);
+    // An ordinal is not a token of its own.
+    expect(kept([{ value: "3", label: "" }], "3rd place")).toEqual(["3"]);
+  });
+
+  it("lets a date back only what it says", () => {
+    const launched = (material: string, claim = "Launched on 2024-07-15.") => {
+      const parsed = parseStoryDraft(reply({ action: claim }), material, []);
+      if (!parsed.ok) throw new Error("unreadable");
+      return parsed.value.action;
+    };
+    expect(launched("in 2024")).toBe("");
+    expect(launched("2024-07-15")).toBe("Launched on 2024-07-15.");
+    expect(launched("2024-07-15", "Launched in 2024-07.")).toBe("Launched in 2024-07.");
+    expect(launched("2024-07-15", "Launched in 2024.")).toBe("Launched in 2024.");
+    expect(launched("2024-07", "Launched on 2024-07-15.")).toBe("");
+  });
+
+  it("reads letters before a currency sign as that currency", () => {
+    const parsed = parseStoryDraft(reply({ result: "I saved US$5." }), "5 people", []);
+    if (!parsed.ok) throw new Error("unreadable");
+    expect(parsed.value.result).toBe("");
+    expect(kept([{ value: "US$5", label: "" }], "saved $5")).toEqual(["US$5"]);
+  });
 });

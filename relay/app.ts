@@ -575,15 +575,20 @@ function renderStory(story: RelayStory, roles: RelayProjection["roles"], anchor:
     ${photos}${sources}</details>`;
 }
 
-/** The story that leads the page, only when it is itself published on its home job. */
-function renderFeaturedStory(projection: RelayProjection): string {
+/**
+ * The story that leads the page, only when it is itself published on its home
+ * job. It is drawn in two places, one shown at a time: at the top of the
+ * history column on a wide screen, and before the map on a phone, where the
+ * map moves above the history.
+ */
+function renderFeaturedStory(projection: RelayProjection, where: "wide" | "phone"): string {
   const featured = projection.featuredStory;
   if (!featured) return "";
   const role = projection.roles.find((item) => item.id === featured.roleId);
   const story = role?.stories?.find((item) => item.achievementId === featured.achievementId && !item.fromRoleId);
   if (!role || !story) return "";
   const lead = story.problem || story.action || story.result;
-  return `<section class="featured" aria-label="Featured story"><h2>${escapeHtml(story.title || story.statement)}</h2><p>${escapeHtml(lead)}</p><p><a href="#${escapeHtml(storyAnchor(role.id, story.achievementId))}">See it in ${escapeHtml(role.title)} at ${escapeHtml(role.organization)}</a></p></section>`;
+  return `<section class="featured featured-${where}" aria-label="Featured story"><h2>${escapeHtml(story.title || story.statement)}</h2><p>${escapeHtml(lead)}</p><p><a href="#${escapeHtml(storyAnchor(role.id, story.achievementId))}">See it in ${escapeHtml(role.title)} at ${escapeHtml(role.organization)}</a></p></section>`;
 }
 
 function renderTool(tool: NonNullable<RelayProjection["tools"]>[number]): string {
@@ -657,14 +662,14 @@ h2{font:italic 1.6rem Georgia,serif;margin:.3rem 0}p,li{line-height:1.65;color:#
 .evidence{list-style:none;padding:0;margin:.4rem 0 .8rem}.evidence li{border-left:2px solid #6f563c;padding-left:.8rem;margin:.5rem 0}
 .evidence span{display:block;color:#87735f;font-size:.75rem}.evidence q{display:block;font-style:italic;color:#c9bdad}.evidence p{margin:.2rem 0}
 .evidence-title{font:600 .75rem system-ui,sans-serif;letter-spacing:.08em;text-transform:uppercase;color:#b89772;margin:1rem 0 0}
-.featured{border:1px solid #6f563c;padding:.8rem 1rem;margin:1rem 0}.featured h2{margin:0}
+.featured{border:1px solid #6f563c;padding:.8rem 1rem;margin:1rem 0}.featured h2{margin:0}.featured-phone{display:none}
 details.story{margin:.4rem 0}details.story summary{cursor:pointer;color:#d8b68c}.story h4{font:600 .75rem system-ui,sans-serif;letter-spacing:.08em;text-transform:uppercase;color:#b89772;margin:.8rem 0 0}
 .story p{margin:.2rem 0;overflow-wrap:anywhere}.story-title span{margin-left:.6rem;color:#87735f;font-size:.75rem}.story .unchecked{color:#d8b68c}
 .story-numbers{display:flex;flex-wrap:wrap;gap:.4rem 1.2rem;list-style:none;padding:0}.story img{max-width:100%;height:auto}
 figure{margin:1rem 0}figure img{width:100%;max-height:18rem;object-fit:cover}figcaption{color:#87735f;font-size:.75rem}
 .tools{display:grid;grid-template-columns:repeat(auto-fill,minmax(10rem,1fr));gap:.8rem;list-style:none;padding:0}.tools li{border:1px solid #302820}
 .tools img{display:block;width:100%;height:8rem;object-fit:cover}.tools div{padding:.5rem .65rem .7rem}.tools span{display:block;color:#87735f;font-size:.75rem;line-height:1.5}
-@media(max-width:800px){header{display:block}.shell{display:flex;flex-direction:column;height:auto}.map{order:-1;height:48vh}.history{overflow:visible}}
+@media(max-width:800px){header{display:block}.shell{display:flex;flex-direction:column;height:auto}.map{order:-1;height:48vh}.history{overflow:visible}.featured-wide{display:none}.featured-phone{display:block;order:-2;margin:1rem}}
 html.embed,html.embed body{height:100%;overflow:hidden}
 html.embed main{display:flex;flex-direction:column;height:100%;min-height:0}
 html.embed header{flex:none;padding:.7rem 1rem;gap:1rem}
@@ -676,8 +681,8 @@ html.embed .map{min-height:0;height:100%}
 </style></head><body><main class="${view}">
 <header><div class="who">${profilePhoto(projection.profile.photoUrl)}<div><h1>${escapeHtml(projection.profile.displayName)}</h1><p>${escapeHtml(projection.targetRole || projection.profile.headline)}</p></div></div>
 <nav><a href="?view=list${embed ? "&embed=1" : ""}">List</a><a href="?view=journey${embed ? "&embed=1" : ""}">Journey</a></nav></header>
-<div class="shell"><section class="history">${projection.profile.bio ? `<p>${escapeHtml(projection.profile.bio)}</p>` : ""}
-${renderFeaturedStory(projection)}
+<div class="shell">${renderFeaturedStory(projection, "phone")}<section class="history">${projection.profile.bio ? `<p>${escapeHtml(projection.profile.bio)}</p>` : ""}
+${renderFeaturedStory(projection, "wide")}
 ${experience}
 ${projection.skills.length ? `<section><h2>Skills</h2><p class="skills">${projection.skills.map(escapeHtml).join(" · ")}</p></section>` : ""}
 ${tools.length ? `<section><h2>Tools</h2><ul class="tools">${tools.map(renderTool).join("")}</ul></section>` : ""}

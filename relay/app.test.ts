@@ -293,14 +293,23 @@ describe("stories on a publication", () => {
 
   it("puts the featured story at the top", async () => {
     const html = await render([role({ stories: [story()] })], { featuredStory: { roleId: "role-1", achievementId: "a1" } });
-    const lead = html.indexOf('class="featured"');
-    expect(lead).toBeGreaterThan(-1);
+    // At the top of the history column on a wide screen.
+    const lead = html.indexOf('class="featured featured-wide"');
+    expect(lead).toBeGreaterThan(html.indexOf('class="history"'));
     expect(lead).toBeLessThan(html.indexOf('data-role="role-1"'));
+    // On a phone, where the map moves up above the history, it comes before the map.
+    const phone = html.indexOf('class="featured featured-phone"');
+    expect(phone).toBeGreaterThan(-1);
+    expect(phone).toBeLessThan(html.indexOf('id="map"'));
+    expect(phone).toBeLessThan(html.indexOf('class="history"'));
+    const phoneCss = html.slice(html.indexOf("@media(max-width:800px)"));
+    expect(phoneCss).toMatch(/.featured-phone{[^}]*order:-2/);
+    expect(phoneCss).toMatch(/.featured-wide{display:none/);
     expect(html).toContain('href="#story-role-1-a1"');
     expect(html).toContain('id="story-role-1-a1"');
     // Named but not published: nothing leads the page.
     const none = await render([role({ stories: [] })], { featuredStory: { roleId: "role-1", achievementId: "a1" } });
-    expect(none).not.toContain('class="featured"');
+    expect(none).not.toContain('class="featured');
   });
 
   it("shows no sources section for a story with none, and names the home job", async () => {
@@ -342,7 +351,7 @@ describe("stories on a publication", () => {
       expect(html).toContain("Cut recovery from 42 to 11 minutes.");
       expect(html).not.toContain("Read the story");
       expect(html).not.toContain("Outages ran long");
-      expect(html).not.toContain('class="featured"');
+      expect(html).not.toContain('class="featured');
     } finally {
       db.close();
     }

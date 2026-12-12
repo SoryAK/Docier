@@ -326,6 +326,17 @@ describe("the check before a story is published", () => {
     }
   });
 
+  it("doesn't call the Relay up to date while a ready story waits for its check", async () => {
+    const { db, app, publish } = await checkSetup();
+    try {
+      expect((await publish({ skipUnchecked: true })).status).toBe(201);
+      const relay = async () => ((await (await app.request("/api/work-map/relay")).json()) as { relay: Record<string, unknown> }).relay;
+      expect(await relay()).toMatchObject({ state: "changed", changes: ["1 story waiting for its check"], storiesWaiting: 1 });
+    } finally {
+      db.close();
+    }
+  });
+
   it("refuses a private page for being private, without asking about its stories first", async () => {
     const { db, toCheck, publish } = await checkSetup({ visibility: "private" });
     try {

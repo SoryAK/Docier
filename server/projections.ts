@@ -29,6 +29,7 @@ import {
   persistApprovedChange,
   persistAuditEvent,
 } from "./change-sets";
+import { storiesToCheck } from "./impact-stories";
 import {
   composeWorkMapSnapshot,
   createWorkMapSnapshot,
@@ -130,6 +131,7 @@ export function readRelayStatus(db: DatabaseSync, occupantId: string): RelayStat
             : null,
         }
       : null,
+    storiesWaiting: storiesToCheck(db, occupantId).length,
   });
   if (status.state === "private" && status.publishedAt && live) {
     return { ...status, projectionId: live.projection_id };

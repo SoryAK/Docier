@@ -52,24 +52,36 @@ export type RelayStatus =
   | { state: "private"; publishedAt?: string; projectionId?: string }
   | { state: "unpublished" }
   | { state: "current"; publishedAt: string }
-  | { state: "changed"; publishedAt: string; changes: string[] };
+  | { state: "changed"; publishedAt: string; changes: string[]; storiesWaiting?: number };
 
+/**
+ * Where the Relay stands against the career as it is now. A ready story
+ * waiting for its check isn't in what would publish yet, so it is counted on
+ * its own as a change still to make, or the page would read as up to date.
+ */
 export function presentRelayStatus(input: {
   current: WorkMapSnapshot;
   live: { publishedAt: string; snapshot: WorkMapSnapshot | null } | null;
+  storiesWaiting?: number;
 }): RelayStatus {
   if (input.current.visibility === "private") {
     return input.live ? { state: "private", publishedAt: input.live.publishedAt } : { state: "private" };
   }
   if (!input.live) return { state: "unpublished" };
   const published = input.live.snapshot;
+  const waiting = input.storiesWaiting ?? 0;
+  const waitingLines = waiting > 0 ? [`${storyCount(waiting)} waiting for ${waiting === 1 ? "its" : "their"} check`] : [];
+  const extra = waiting > 0 ? { storiesWaiting: waiting } : {};
   if (published?.sourceFingerprint === input.current.sourceFingerprint) {
-    return { state: "current", publishedAt: input.live.publishedAt };
+    return waiting > 0
+      ? { state: "changed", publishedAt: input.live.publishedAt, changes: waitingLines, ...extra }
+      : { state: "current", publishedAt: input.live.publishedAt };
   }
   return {
     state: "changed",
     publishedAt: input.live.publishedAt,
-    changes: published ? describeRelayChanges(published, input.current) : [],
+    changes: [...(published ? describeRelayChanges(published, input.current) : []), ...waitingLines],
+    ...extra,
   };
 }
 

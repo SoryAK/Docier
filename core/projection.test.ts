@@ -156,6 +156,24 @@ describe("presentRelayStatus", () => {
     ).toEqual({ state: "changed", publishedAt, changes: [] });
   });
 
+  it("counts a ready story waiting for its check as a change to publish", () => {
+    expect(presentRelayStatus({ current: { ...snapshot, id: "snapshot-2" }, live, storiesWaiting: 1 })).toEqual({
+      state: "changed",
+      publishedAt,
+      changes: ["1 story waiting for its check"],
+      storiesWaiting: 1,
+    });
+    const current: WorkMapSnapshot = { ...snapshot, sourceFingerprint: "def", skills: ["Go", "Rust"] };
+    expect(presentRelayStatus({ current, live, storiesWaiting: 2 })).toEqual({
+      state: "changed",
+      publishedAt,
+      changes: ["Added 2 skills", "2 stories waiting for their check"],
+      storiesWaiting: 2,
+    });
+    expect(presentRelayStatus({ current: snapshot, live, storiesWaiting: 0 })).toEqual({ state: "current", publishedAt });
+    expect(presentRelayStatus({ current: { ...snapshot, visibility: "private" }, live: null, storiesWaiting: 1 })).toEqual({ state: "private" });
+  });
+
   it("reports changes when the published snapshot is unknown", () => {
     expect(
       presentRelayStatus({ current: snapshot, live: { publishedAt, snapshot: null } }),

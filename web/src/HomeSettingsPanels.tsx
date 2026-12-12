@@ -23,6 +23,7 @@ import { TextArea } from "@astryxdesign/core/TextArea";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { VStack } from "@astryxdesign/core/VStack";
 import {
+  BookOpenIcon,
   BriefcaseIcon,
   BuildingOffice2Icon,
   CalendarDaysIcon,
@@ -1667,6 +1668,7 @@ const PUBLISH_SECTIONS: Array<{
   { value: "evidence", label: "Linked evidence", icon: DocumentTextIcon },
   { value: "skills", label: "Skills", icon: SwatchIcon },
   { value: "tools", label: "Tools you chose", icon: WrenchScrewdriverIcon },
+  { value: "stories", label: "Impact stories", icon: BookOpenIcon },
   { value: "contact", label: "Contact and inbound opportunities", icon: EnvelopeIcon },
 ];
 

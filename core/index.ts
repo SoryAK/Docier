@@ -428,6 +428,7 @@ export {
   attachFactsToWorkMapRole,
   buildWorkMapSnapshot,
   groupLinkedEvidence,
+  groupStories,
   resolveAchievementPin,
   isLinkedEvidenceUrl,
   linkedEvidenceFromPage,

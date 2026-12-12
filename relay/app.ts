@@ -6,7 +6,7 @@ import type { ContentfulStatusCode } from "hono/utils/http-status";
 import { bodyLimit } from "hono/body-limit";
 import { getCookie, setCookie } from "hono/cookie";
 import { checkRequestBody, isMissingJsonBody } from "../server/request-body";
-import { groupLinkedEvidence, limitProjection, type PublishedLinkedEvidence, type WorkMapPublishSection } from "../core/index";
+import { groupLinkedEvidence, groupStories, limitProjection, type PublishedLinkedEvidence, type WorkMapPublishSection } from "../core/index";
 import { registerAsks } from "./asks";
 import { handleMcp, type PublicationRead, type PublicationSnapshot } from "./mcp";
 
@@ -601,14 +601,14 @@ function renderProjectionHtml(
     .map((role) => {
       const evidence = groupLinkedEvidence(role.achievements, role.linkedEvidence);
       // Pages published before stories existed have none.
-      const stories = role.stories ?? [];
+      const placed = groupStories(role.achievements, role.stories);
       const usedHere = tools.filter((tool) => tool.roleIds.includes(role.id)).map((tool) => tool.name);
       return `<article class="role" data-role="${escapeHtml(role.id)}">
         <p class="span">${escapeHtml(role.span)}</p>
         <h2>${escapeHtml(role.title)}</h2>
         <p>${escapeHtml(role.organization)}</p>
         ${role.description ? `<p>${escapeHtml(role.description)}</p>` : ""}
-        <ul>${evidence.achievements.map((claim) => { const own = stories.find((story) => !story.fromRoleId && story.statement.trim().toLowerCase() === claim.statement.trim().toLowerCase()); return `<li>${escapeHtml(claim.statement)}${own ? renderStory(own, projection.roles, storyAnchor(role.id, own.achievementId)) : ""}${claim.evidence.length ? `<ul class="evidence">${claim.evidence.map(renderLinkedEvidence).join("")}</ul>` : ""}</li>`; }).join("")}${stories.filter((story) => !evidence.achievements.some((claim) => !story.fromRoleId && claim.statement.trim().toLowerCase() === story.statement.trim().toLowerCase())).map((story) => `<li>${escapeHtml(story.statement)}${renderStory(story, projection.roles, story.fromRoleId ? null : storyAnchor(role.id, story.achievementId))}</li>`).join("")}</ul>
+        <ul>${evidence.achievements.map((claim, line) => { const own = placed.byLine[line]; return `<li>${escapeHtml(claim.statement)}${own ? renderStory(own, projection.roles, storyAnchor(role.id, own.achievementId)) : ""}${claim.evidence.length ? `<ul class="evidence">${claim.evidence.map(renderLinkedEvidence).join("")}</ul>` : ""}</li>`; }).join("")}${placed.extra.map((story) => `<li>${escapeHtml(story.statement)}${renderStory(story, projection.roles, story.fromRoleId ? null : storyAnchor(role.id, story.achievementId))}</li>`).join("")}</ul>
         ${evidence.other.length ? `<h3 class="evidence-title">Evidence</h3><ul class="evidence">${evidence.other.map(renderLinkedEvidence).join("")}</ul>` : ""}
         ${role.techStack.length ? `<p class="skills">${role.techStack.map(escapeHtml).join(" · ")}</p>` : ""}
         ${usedHere.length ? `<p class="skills">Tools: ${usedHere.map(escapeHtml).join(" · ")}</p>` : ""}

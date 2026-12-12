@@ -161,6 +161,24 @@ export function groupLinkedEvidence<T extends Pick<LinkedEvidence, "pin">>(
 }
 
 /**
+ * Each of a job's own stories under the line it grows from. A story is taken
+ * once, so two lines worded the same each keep their own; any story left
+ * (from another job, or whose line isn't here) goes in `extra`.
+ */
+export function groupStories(
+  achievements: readonly string[],
+  stories: readonly PublishedStory[] | undefined,
+): { byLine: Array<PublishedStory | undefined>; extra: PublishedStory[] } {
+  const unused = [...(stories ?? [])];
+  const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
+  const byLine = achievements.map((statement) => {
+    const at = unused.findIndex((story) => !story.fromRoleId && same(story.statement, statement));
+    return at < 0 ? undefined : unused.splice(at, 1)[0];
+  });
+  return { byLine, extra: unused };
+}
+
+/**
  * A stored pin, read against the role's achievements as they are now: an
  * achievement pin gets its id (matched by statement, for older pins) and its
  * current statement. A pin to an achievement that's gone becomes null; a

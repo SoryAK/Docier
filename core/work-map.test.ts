@@ -6,6 +6,7 @@ import {
   attachFactsToWorkMapRole,
   buildWorkMapSnapshot,
   groupLinkedEvidence,
+  groupStories,
   linkedEvidenceFromPage,
   roleCoverPhoto,
   planLinkedEvidenceFacts,
@@ -1560,5 +1561,27 @@ describe("stories that also appear on another job", () => {
     expect(storiesAlsoOn([{ ...home, achievementStories: [story(["home"])] }], "home")).toEqual([]);
     // Without a short title, the wording names it.
     expect(storiesAlsoOn([home, third], "third")).toEqual([{ home, achievementId: "a3", title: "Trained staff" }]);
+  });
+});
+
+describe("groupStories", () => {
+  const story = (achievementId: string, statement: string, extra = {}) =>
+    ({ achievementId, statement, title: "", date: "", problem: achievementId, action: "", result: "", numbers: [], photos: [], sources: [], checked: true, ...extra }) as Parameters<typeof groupStories>[1] extends readonly (infer T)[] | undefined ? T : never;
+
+  it("gives two identical lines their own stories, once each and in order", () => {
+    const first = story("a1", "Cut waste.");
+    const second = story("a2", "cut waste.");
+    const placed = groupStories(["Cut waste.", "Cut waste.", "Other."], [first, second]);
+    expect(placed.byLine).toEqual([first, second, undefined]);
+    expect(placed.extra).toEqual([]);
+  });
+
+  it("sends a story whose line isn't here, or from another job, to extra", () => {
+    const orphan = story("a9", "Gone line.");
+    const away = story("a3", "Cut waste.", { fromRoleId: "role-2" });
+    const placed = groupStories(["Cut waste."], [orphan, away]);
+    expect(placed.byLine).toEqual([undefined]);
+    expect(placed.extra).toEqual([orphan, away]);
+    expect(groupStories(["Cut waste."], undefined)).toEqual({ byLine: [undefined], extra: [] });
   });
 });

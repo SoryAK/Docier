@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Icon } from "@astryxdesign/core/Icon";
 import { formatHistoryPeriod, formatHistoryPlace, formatTenureMonths, presentCareerHistoryStats, tenureMonths } from "@core/career-history";
 import { previewChips, previewDates, previewHistory, previewRoles, type PreviewSnapshot } from "@core/career-preview";
-import { groupLinkedEvidence, roleCoverPhoto, workSitePublicationNote, type PublishedLinkedEvidence, type PublishedStory } from "@core/work-map";
+import { groupLinkedEvidence, groupStories, roleCoverPhoto, workSitePublicationNote, type PublishedLinkedEvidence, type PublishedStory } from "@core/work-map";
 import { ArrowLeft } from "lucide-react";
 import { CareerMap } from "./CareerMap";
 import { useCareerPreview } from "./CareerPreviewData";
@@ -185,11 +185,9 @@ function PreviewJob({
   const media = role.media.filter((item) => item.id !== cover?.id);
   const evidence = groupLinkedEvidence(role.achievements, role.linkedEvidence);
   // Pages published before stories existed have none.
-  const stories = role.stories ?? [];
-  const sameLine = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
-  const ownStory = (statement: string) => stories.find((item) => !item.fromRoleId && sameLine(item.statement, statement));
+  const placed = groupStories(role.achievements, role.stories);
   // A story from another job has no line of its own here, so it gets one after the others.
-  const alsoHere = stories.filter((item) => item.fromRoleId || !evidence.achievements.some((line) => sameLine(line.statement, item.statement)));
+  const alsoHere = placed.extra;
 
   return (
     <section className="preview-reading career-preview-job" aria-label={`${role.title || "Role"} preview`}>
@@ -236,10 +234,10 @@ function PreviewJob({
           <section>
             <h3>Achievements</h3>
             <ul className="role-reading-list">
-              {evidence.achievements.map((item) => (
-                <li key={item.statement}>
+              {evidence.achievements.map((item, line) => (
+                <li key={line}>
                   {item.statement}
-                  {ownStory(item.statement) ? <PreviewStory story={ownStory(item.statement)!} roles={allRoles} role={role} focus={openStoryId} /> : null}
+                  {placed.byLine[line] ? <PreviewStory story={placed.byLine[line]!} roles={allRoles} role={role} focus={openStoryId} /> : null}
                   {item.evidence.length > 0 ? (
                     <ul className="role-evidence-list">
                       {item.evidence.map((source) => (

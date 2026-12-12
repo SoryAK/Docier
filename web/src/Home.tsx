@@ -700,6 +700,7 @@ export function Home({
           roles={chatRoles}
           focusRoleId={focusJobId}
           careerRevision={careerRevision}
+          onStorySaved={() => setCareerRevision((n) => n + 1)}
           onReleaseRole={(id) => {
             setChatRoles((current) => current.filter((role) => role.id !== id));
             setChatRelease({ id, nonce: Date.now() });

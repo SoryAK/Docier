@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { STORY_LIMITS, cleanStory, parseStoryDraft, prepareStory, storyHash, storyReady, storySide, storySourceGroups, storyState, type AchievementStory } from "./impact-story";
+import { STORY_LIMITS, matchStoryRequest, cleanStory, parseStoryDraft, prepareStory, storyHash, storyReady, storySide, storySourceGroups, storyState, type AchievementStory } from "./impact-story";
 
 const story = (over: Partial<AchievementStory> = {}): AchievementStory => ({
   problem: "Orders were late.",
@@ -340,5 +340,28 @@ describe("a story in Career History", () => {
 
   it("shares its length limits with the editor", () => {
     expect(STORY_LIMITS).toEqual({ part: 4000, numbers: 12, photos: 12, numberValue: 60, numberLabel: 120, caption: 300 });
+  });
+});
+
+describe("matching a story request", () => {
+  const roles = [
+    {
+      id: "r1",
+      title: "Support lead",
+      organization: "Acme",
+      achievements: ["Cut returns by a third", "Fixed the cracking hinge on the lid"],
+      achievementIds: ["a1", "a2"],
+      achievementTitles: ["", "Fixed the cracking hinge"],
+    },
+  ];
+
+  it("finds the achievement a story request is about", () => {
+    const found = matchStoryRequest("help me turn the hinge fix into a story", roles);
+    expect(found).toEqual([{ roleId: "r1", achievementId: "a2", label: "Fixed the cracking hinge \u00b7 Support lead at Acme" }]);
+  });
+
+  it("offers nothing when the message isn't about a story", () => {
+    expect(matchStoryRequest("tell me about the hinge", roles)).toEqual([]);
+    expect(matchStoryRequest("a story about nothing relevant", roles)).toEqual([]);
   });
 });

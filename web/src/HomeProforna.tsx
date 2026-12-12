@@ -14,9 +14,12 @@ import { DropdownMenu } from "@astryxdesign/core/DropdownMenu";
 import { Icon } from "@astryxdesign/core/Icon";
 import { Markdown } from "@astryxdesign/core/Markdown";
 import { formatHistoryPeriod } from "@core/career-history";
+import { matchStoryRequest } from "@core/impact-story";
+import type { WorkMapRole } from "@core/work-map";
 import { ArrowLeft, AtSign, Check, ChevronDown, Copy, Paperclip, Pencil, Plus, Trash2 } from "lucide-react";
 import type { AssistantAction } from "@core/assistant-panel";
 import { clampFloat, floatSize } from "@core/assistant-panel";
+import { AchievementPopout } from "./AchievementPopout";
 import { AssistantPanelHead, FloatingChatHead } from "./AssistantPanel";
 import "./home-chat.css";
 
@@ -64,6 +67,7 @@ export function HomeProforna({
   careerRevision = 0,
   onReleaseRole,
   onAttachRole,
+  onStorySaved,
 }: {
   /** Closed, docked in the assistant panel, or popped out over the page. */
   place: "closed" | "docked" | "floating";
@@ -86,6 +90,8 @@ export function HomeProforna({
   careerRevision?: number;
   onReleaseRole?: (id: string) => void;
   onAttachRole?: (role: ChatRole) => void;
+  /** A story saved from the editor Chat opened, so the pages showing it can reload. */
+  onStorySaved?: () => void;
 }) {
   const open = place !== "closed";
   const floating = place === "floating";
@@ -110,6 +116,10 @@ export function HomeProforna({
   const [notes, setNotes] = useState<Record<string, ChatRole[]>>({});
   const [edits, setEdits] = useState<Record<string, LocalEdit[]>>({});
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  // The jobs with their achievements, read only once the owner asks about a story.
+  const [storyRoles, setStoryRoles] = useState<WorkMapRole[] | null>(null);
+  const [storyOpen, setStoryOpen] = useState<{ roleId: string; achievementId: string } | null>(null);
+  const asksAboutStory = messages.some((message) => message.speaker === "occupant" && STORY_WORD.test(message.body));
   const picked = useRef(false);
   const sessionLoad = useRef(0);
   const abortRef = useRef<AbortController | null>(null);
@@ -129,7 +139,22 @@ export function HomeProforna({
 
   useEffect(() => {
     setCatalog([]);
+    setStoryRoles(null);
   }, [careerRevision]);
+
+  useEffect(() => {
+    if (!asksAboutStory || storyRoles) return;
+    let live = true;
+    void fetch("/api/work-map")
+      .then(async (response) => (response.ok ? ((await response.json()) as { roles?: WorkMapRole[] }) : null))
+      .then((body) => {
+        if (live && body) setStoryRoles(body.roles ?? []);
+      })
+      .catch(() => undefined);
+    return () => {
+      live = false;
+    };
+  }, [asksAboutStory, storyRoles, careerRevision]);
 
   useEffect(() => {
     if (picked.current || selectedId || sessions.length === 0) return;
@@ -756,6 +781,7 @@ export function HomeProforna({
                       ) : (
                         <ChatMessageBubble>{message.body}</ChatMessageBubble>
                       )}
+                      {!assistant && storyRoles ? <StoryOffers text={message.body} roles={storyRoles} onOpen={setStoryOpen} /> : null}
                       {!assistant && notes[message.id]?.length ? (
                         <p className="home-chat-context">{contextLine(notes[message.id])}</p>
                       ) : null}
@@ -806,7 +832,53 @@ export function HomeProforna({
           </ChatLayout>
         </>
       ) : null}
+      {storyOpen && storyRoles?.some((role) => role.id === storyOpen.roleId) ? (
+        <AchievementPopout
+          role={storyRoles.find((role) => role.id === storyOpen.roleId)!}
+          roles={storyRoles}
+          achievementId={storyOpen.achievementId}
+          onClose={() => setStoryOpen(null)}
+          onSaved={() => {
+            setStoryRoles(null);
+            onStorySaved?.();
+          }}
+          openStory
+        />
+      ) : null}
     </aside>
+  );
+}
+
+const STORY_WORD = /stor(?:y|ies)/i;
+
+/**
+ * Below the owner's message: the achievements it seems to be about, each with a
+ * button to open its story editor. Chat drafts nothing; matching is done here,
+ * and nothing is shown when there is no match.
+ */
+export function StoryOffers({
+  text,
+  roles,
+  onOpen,
+}: {
+  text: string;
+  roles: WorkMapRole[];
+  onOpen: (match: { roleId: string; achievementId: string }) => void;
+}) {
+  const matches = matchStoryRequest(text, roles);
+  if (matches.length === 0) return null;
+  return (
+    <div className="home-chat-story-offers">
+      {matches.map((match) => (
+        <Button
+          key={`${match.roleId}:${match.achievementId}`}
+          variant="secondary"
+          size="sm"
+          label={`Open story editor: ${match.label}`}
+          onClick={() => onOpen(match)}
+        />
+      ))}
+    </div>
   );
 }
 

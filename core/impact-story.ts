@@ -1,4 +1,5 @@
 import { stripJsonFence } from "./resume-extract";
+import type { WorkMapRole } from "./work-map";
 
 /** One figure that backs a story, such as "40%" with the words "faster orders". */
 export type StoryNumber = { value: string; label: string };
@@ -489,4 +490,48 @@ export function parseStoryDraft(
       questions: [...asked, ...own],
     },
   };
+}
+
+const STORY_STOP_WORDS = new Set(
+  "the a an and or of to in on for with my me i help turn into make write story stories about this that it".split(" "),
+);
+
+function storyWords(text: string): Set<string> {
+  const words = text.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
+  return new Set(words.filter((word) => word.length > 2 && !STORY_STOP_WORDS.has(word)));
+}
+
+/**
+ * Which achievements a request for help with a story is about, found on the
+ * computer by shared words with each one's title and wording; nothing is sent
+ * anywhere. Up to 3, best first, ties in career order; none unless the owner
+ * mentions a story.
+ */
+export function matchStoryRequest(
+  text: string,
+  roles: ReadonlyArray<
+    Pick<WorkMapRole, "id" | "title" | "organization" | "achievements" | "achievementIds" | "achievementTitles">
+  >,
+): Array<{ roleId: string; achievementId: string; label: string }> {
+  if (!/\bstor(?:y|ies)\b/i.test(text)) return [];
+  const asked = storyWords(text);
+  const found: Array<{ roleId: string; achievementId: string; label: string; score: number }> = [];
+  for (const role of roles) {
+    const job = [role.title, role.organization].filter(Boolean).join(" at ");
+    role.achievements.forEach((wording, index) => {
+      const achievementId = role.achievementIds?.[index];
+      if (!achievementId) return;
+      const title = role.achievementTitles?.[index] ?? "";
+      let score = 0;
+      for (const word of storyWords(`${title} ${wording}`)) if (asked.has(word)) score += 1;
+      if (score === 0) return;
+      const name = title || wording;
+      found.push({ roleId: role.id, achievementId, label: job ? `${name} \u00b7 ${job}` : name, score });
+    });
+  }
+  // Array sort is stable, so equal scores stay in career order.
+  return found
+    .sort((a, b) => b.score - a.score)
+    .slice(0, 3)
+    .map(({ score: _score, ...match }) => match);
 }

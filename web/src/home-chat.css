@@ -685,3 +685,10 @@
 .home-chat-edits p {
   margin: 0;
 }
+
+.home-chat-story-offers {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin: 0.45rem 0 0;
+}

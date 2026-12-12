@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { createApp } from "./app";
 import { openDatabase } from "./db";
-import { settingsRevision } from "./work-map";
+import { settingsRevision, updateRoleAchievement } from "./work-map";
 
 describe("Work Map career-fact HTTP seam", () => {
   it("attaches subject-linked facts on read and writes them when a role is saved", async () => {
@@ -1139,5 +1139,33 @@ describe("canvas arrangement", () => {
       "2026-11-12T00:00:00.004Z",
     );
     expect(settingsRevision(null, stamp)).toBe(stamp);
+  });
+});
+
+describe("stories on achievements", () => {
+  it("keeps the story when an achievement's month or title changes", async () => {
+    const db = openDatabase(":memory:");
+    const app = createApp(db);
+    try {
+      await app.request("/api/history", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ experience: [{ company: "Acme", title: "Lead", isCurrent: true, achievements: ["Fixed the hinge"] }] }),
+      });
+      await app.request("/api/work-map"); // reading mints and stores the achievement ids
+      const row = db.prepare("SELECT id, occupant_id, achievements_json FROM work_history").get() as { id: string; occupant_id: string; achievements_json: string };
+      const [item] = JSON.parse(row.achievements_json) as Array<{ id: string }>;
+      const story = { problem: "Doors jammed", action: "Swapped the hinge", result: "No more jams", numbers: [], photos: [], alsoOn: [], featured: false, check: null };
+      db.prepare("UPDATE work_history SET achievements_json = ? WHERE id = ?").run(JSON.stringify([{ ...item, statement: "Fixed the hinge", story }]), row.id);
+
+      updateRoleAchievement(db, row.occupant_id, row.id, item!.id, { date: "2024-05", title: "Hinge" });
+
+      const stored = JSON.parse((db.prepare("SELECT achievements_json FROM work_history").get() as { achievements_json: string }).achievements_json);
+      expect(stored[0].story).toEqual(story);
+      const map = (await (await app.request("/api/work-map")).json()) as { roles: Array<{ achievementStories: unknown[] }> };
+      expect(map.roles[0].achievementStories).toEqual([story]);
+    } finally {
+      db.close();
+    }
   });
 });

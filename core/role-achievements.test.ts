@@ -145,3 +145,38 @@ describe("role achievements", () => {
     expect(prepareAchievementTitle("x".repeat(81))).toEqual({ ok: false, error: "title-too-long" });
   });
 });
+
+describe("stories on achievements", () => {
+  const story = { problem: "Doors jammed", action: "Swapped the hinge", result: "No more jams", numbers: [], photos: [], alsoOn: [], featured: false, check: null };
+
+  it("keeps a stored story when reading achievements", () => {
+    const read = readRoleAchievements(JSON.stringify([{ id: "a", statement: "Fixed the hinge", story }]), () => "new");
+    expect(read.items[0]!.story).toEqual(story);
+    expect(read.changed).toBe(false);
+  });
+
+  it("keeps a story with its own line through a reconcile", () => {
+    const previous = [
+      { id: "a", statement: "Fixed the hinge", story },
+      { id: "b", statement: "Trained techs" },
+    ];
+    const result = reconcileRoleAchievements(previous, ["Trained techs", "Fixed the hinge"], () => "new");
+    expect(result.map((item) => item.id)).toEqual(["b", "a"]);
+    expect(result[1]!.story).toEqual(story);
+    expect(result[0]!.story).toBeUndefined();
+  });
+
+  it("never hands a story to another line by position", () => {
+    const previous = [{ id: "a", statement: "Fixed the hinge", story }];
+    const result = reconcileRoleAchievements(previous, ["Cut stops by 30%"], () => "new");
+    expect(result).toEqual([
+      { id: "new", statement: "Cut stops by 30%" },
+      { id: "a", statement: "Fixed the hinge", story: { ...story, unmatched: true } },
+    ]);
+  });
+
+  it("still reuses a leftover without a story by position", () => {
+    const previous = [{ id: "a", statement: "Fixed the hinge" }];
+    expect(reconcileRoleAchievements(previous, ["Fixed the hinges"], () => "new")).toEqual([{ id: "a", statement: "Fixed the hinges" }]);
+  });
+});

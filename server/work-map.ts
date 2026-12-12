@@ -3,6 +3,7 @@ import { forgetRoleDocumentLinks, readRoleDocuments } from "./role-documents";
 import { forgetToolRoleLinks, listTools } from "./personal-tools";
 import { careerPageTools, publishesProfilePhoto } from "../core/career-page";
 import { prepareRoleLinks, type RoleLinkKind } from "../core/role-links";
+import type { AchievementStory } from "../core/impact-story";
 import { prepareRoleGlance } from "../core/role-glance";
 import {
   logRoleEvent,
@@ -1872,6 +1873,7 @@ function roleAchievements(
   achievementIds: string[];
   achievementDates: string[];
   achievementTitles: string[];
+  achievementStories: Array<AchievementStory | null>;
   storedLinks: Array<AchievementLinks | undefined>;
 } {
   const stored = readRoleAchievements(raw, randomUUID);
@@ -1885,6 +1887,7 @@ function roleAchievements(
     achievementIds: stored.items.map((item) => item.id),
     achievementDates: stored.items.map((item) => item.date ?? ""),
     achievementTitles: stored.items.map((item) => item.title ?? ""),
+    achievementStories: stored.items.map((item) => item.story ?? null),
     storedLinks: stored.items.map((item) => item.links),
   };
 }
@@ -1934,6 +1937,7 @@ export function updateRoleAchievement(
     ...(nextTitle ? { title: nextTitle } : {}),
     ...(nextDate ? { date: nextDate } : {}),
     ...(hasLinks ? { links: nextLinks } : {}),
+    ...(current.story ? { story: current.story } : {}),
   };
   db.prepare("UPDATE work_history SET achievements_json = ? WHERE id = ? AND occupant_id = ?").run(
     JSON.stringify(items),

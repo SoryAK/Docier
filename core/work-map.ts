@@ -9,6 +9,7 @@ import { EMPTY_SCHEDULE, EMPTY_TEAM, type RolePromotion, type RoleSchedule, type
 import type { RolePerson } from "./role-people";
 import type { RoleDocument } from "./role-documents";
 import type { AchievementLinks } from "./role-achievements";
+import type { AchievementStory } from "./impact-story";
 import type { CanvasBoard } from "./canvas-board";
 import { formatHistoryPlace } from "./career-history";
 import type { ProjectionVisibility } from "./projection";
@@ -398,6 +399,8 @@ export type WorkMapRole = {
   achievementTitles?: string[];
   /** What each achievement is linked to on this role; same order as `achievements`. */
   achievementLinks?: AchievementLinks[];
+  /** Each achievement's story, or null when it has none; same order as `achievements`. */
+  achievementStories?: Array<AchievementStory | null>;
   factId: string | null;
   factVersion: number | null;
   evidenceIds: string[];

@@ -1,3 +1,5 @@
+import { readStory, type AchievementStory } from "./impact-story";
+
 /**
  * What an achievement is linked to on its role: people worked with (their link
  * ids), events and milestones (moment ids), places (location ids), and skills
@@ -6,7 +8,7 @@
 export type AchievementLinks = { people: string[]; moments: string[]; places: string[]; skills: string[] };
 
 /** One achievement on a role. `date` is the month it happened (YYYY-MM), when set. */
-export type RoleAchievement = { id: string; statement: string; title?: string; date?: string; links?: AchievementLinks };
+export type RoleAchievement = { id: string; statement: string; title?: string; date?: string; links?: AchievementLinks; story?: AchievementStory };
 
 const TITLE_MAX = 80;
 
@@ -100,11 +102,12 @@ function readMonth(value: string): string | null {
   return month >= 1 && month <= 12 ? `${match[1]}-${match[2]}` : null;
 }
 
-function withDate(item: { id: string; statement: string }, raw: unknown, rawLinks?: unknown, rawTitle?: unknown): RoleAchievement {
+function withDate(item: { id: string; statement: string }, raw: unknown, rawLinks?: unknown, rawTitle?: unknown, rawStory?: unknown): RoleAchievement {
   const date = typeof raw === "string" ? readMonth(raw.trim()) : null;
   const links = readLinks(rawLinks);
   const title = typeof rawTitle === "string" ? rawTitle.trim().replace(/\s+/g, " ").slice(0, TITLE_MAX) : "";
-  return { ...item, ...(title ? { title } : {}), ...(date ? { date } : {}), ...(links ? { links } : {}) };
+  const story = readStory(rawStory);
+  return { ...item, ...(title ? { title } : {}), ...(date ? { date } : {}), ...(links ? { links } : {}), ...(story ? { story } : {}) };
 }
 
 export function roleAchievementStatements(value: unknown): string[] {
@@ -134,7 +137,7 @@ export function readRoleAchievements(
       changed = true;
       continue;
     }
-    const record = entry as { id?: unknown; statement?: unknown; title?: unknown; date?: unknown; links?: unknown };
+    const record = entry as { id?: unknown; statement?: unknown; title?: unknown; date?: unknown; links?: unknown; story?: unknown };
     const statement = typeof record.statement === "string" ? record.statement.trim() : "";
     if (!statement) {
       changed = true;
@@ -142,18 +145,19 @@ export function readRoleAchievements(
     }
     const id = typeof record.id === "string" ? record.id.trim() : "";
     if (!id) {
-      items.push(withDate({ id: mintId(), statement }, record.date, record.links, record.title));
+      items.push(withDate({ id: mintId(), statement }, record.date, record.links, record.title, record.story));
       changed = true;
       continue;
     }
-    const item = withDate({ id, statement }, record.date, record.links, record.title);
+    const item = withDate({ id, statement }, record.date, record.links, record.title, record.story);
     items.push(item);
     if (
       record.id !== id ||
       record.statement !== statement ||
       (record.date ?? undefined) !== item.date ||
       (record.title ?? undefined) !== item.title ||
-      JSON.stringify(record.links ?? undefined) !== JSON.stringify(item.links)
+      JSON.stringify(record.links ?? undefined) !== JSON.stringify(item.links) ||
+      JSON.stringify(record.story ?? undefined) !== JSON.stringify(item.story)
     ) {
       changed = true;
     }
@@ -176,6 +180,7 @@ export function reconcileRoleAchievements(
     ...(from.title ? { title: from.title } : {}),
     ...(from.date ? { date: from.date } : {}),
     ...(from.links ? { links: from.links } : {}),
+    ...(from.story ? { story: from.story } : {}),
   });
   const matched = wanted.map((statement) => {
     const found = pool.find((item) => !item.used && item.statement === statement);
@@ -183,15 +188,23 @@ export function reconcileRoleAchievements(
     found.used = true;
     return keep(found, statement);
   });
-  const leftover = pool.filter((item) => !item.used);
+  const unmatched = pool.filter((item) => !item.used);
+  // A story is about one thing that happened, so a reworded line never inherits
+  // another line's story: only leftovers without one are reused by position.
+  const leftover = unmatched.filter((item) => !item.story);
   let cursor = 0;
-  return matched.map((item, index) => {
+  const result = matched.map((item, index) => {
     if (item) return item;
     const reuse = leftover[cursor];
     cursor += 1;
     if (reuse) return keep(reuse, wanted[index] ?? "");
     return { id: mintId(), statement: wanted[index] ?? "" };
   });
+  // A story whose line can't be matched is kept and flagged, never dropped.
+  for (const item of unmatched) {
+    if (item.story) result.push({ ...keep(item, item.statement), story: { ...item.story, unmatched: true } });
+  }
+  return result;
 }
 
 export function achievementStatement(

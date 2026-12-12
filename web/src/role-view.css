@@ -35,7 +35,7 @@
   color: var(--rv-ink);
 }
 
-/* Banner: the cover photo, or a cream band when there is none. */
+/* Banner: the cover photo, or a slim cream band when there is none. */
 .role-view-banner {
   position: relative;
   flex: none;
@@ -55,7 +55,9 @@
   pointer-events: none;
 }
 
+/* Without a photo it is only as tall as its buttons, so the role starts near the top. */
 .role-view-banner.is-cream {
+  height: 60px;
   background: linear-gradient(180deg, #fbf6ee, #f4ecdf);
   color: var(--rv-ink);
 }

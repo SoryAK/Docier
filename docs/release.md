@@ -14,8 +14,7 @@ Run the app in development and walk:
 
 - `#welcome`, then **Show me around**, through every stop, with a career that has jobs saved (the first stop points at Home's overview, which an empty career doesn't have);
 - `#welcome?empty`, then the short tour to **Add your first job**, with an empty career (Home shows the saved career whatever the preview says). Start the app on a new database for this, such as `DATABASE_PATH=data/tour-review.sqlite pnpm dev`, and delete the file afterwards;
-- at desktop width, with the sidebar open and with it closed (the network and history stops then point at the menu button);
-- at phone width.
+- at the smallest window (1024 × 640) and at a full laptop screen, with the sidebar open and with it closed (the network and history stops then point at their icons in the narrow menu). The share stop points at the Relay box at the bottom left of the status bar.
 
 For each stop, check:
 
@@ -37,6 +36,6 @@ If anything changes, update it before the release, and add a note to the tour is
 
 ## 3. Audit the tester path
 
-Walk the [audit rules](audit.md) across the screens a new tester uses: Home and Career History, the preview, Gallery, My Docs, My Tools and My Network. Use a new database for the empty and one-record states, and the release candidate's data for typical and lots. Check desktop and phone width.
+Walk the [audit rules](audit.md) across the screens a new tester uses: Home and Career History, the preview, Gallery, My Docs, My Tools and My Network. Use a new database for the empty and one-record states, and the release candidate's data for typical and lots. Check them at the app's smallest window and at a full laptop screen, and check the preview and the published page at phone width as well.
 
 Put the audit table in the release notes. Every **Fix before release** row is closed or moved out of the release with a reason. Clear `NOT_YET_IN_BACKUP` in `server/portability-coverage.test.ts`, or name each table left in it in the release notes.

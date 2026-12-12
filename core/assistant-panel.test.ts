@@ -3,7 +3,6 @@ import {
   INITIAL_ASSISTANT,
   assistantReducer,
   chatInPanel,
-  chatMenu,
   chatShowing,
   clampFloat,
   floatSize,
@@ -44,17 +43,11 @@ describe("assistant panel", () => {
     expect(chatInPanel(run(state, "openChat"))).toBe(true);
   });
 
-  it("toggles chat with the chat icon", () => {
-    const open = run(INITIAL_ASSISTANT, "toggleChat");
-    expect(chatShowing(open)).toBe(true);
-    expect(chatShowing(run(open, "toggleChat"))).toBe(false);
-  });
-
-  it("counts docked chat behind History as not showing, so the icon opens it", () => {
+  it("counts docked chat behind History as not showing, so opening chat brings it forward", () => {
     const state = run(INITIAL_ASSISTANT, "openChat", "showHistory");
     expect(state.chat).toBe("docked");
     expect(chatShowing(state)).toBe(false);
-    expect(chatInPanel(run(state, "toggleChat"))).toBe(true);
+    expect(chatInPanel(run(state, "openChat"))).toBe(true);
   });
 
   it("keeps popped-out chat open when the panel closes", () => {
@@ -71,13 +64,6 @@ describe("assistant panel", () => {
   it("docks a popped-out chat into an open panel", () => {
     const state = run(INITIAL_ASSISTANT, "popOut", "closePanel", "dock");
     expect(state).toMatchObject({ chat: "docked", last: "docked", open: true, tab: "chat" });
-  });
-
-  it("offers only menu choices that change something", () => {
-    expect(chatMenu(INITIAL_ASSISTANT).map((item) => item.action)).toEqual(["openChat", "popOut", "dock"]);
-    expect(chatMenu(run(INITIAL_ASSISTANT, "openChat")).map((item) => item.action)).toEqual(["popOut", "closeChat"]);
-    expect(chatMenu(run(INITIAL_ASSISTANT, "popOut")).map((item) => item.action)).toEqual(["dock", "closeChat"]);
-    expect(chatMenu(run(INITIAL_ASSISTANT, "popOut", "closeChat"))[0].label).toBe("Open chat (popped out)");
   });
 
   it("reads a saved state and drops what doesn't fit", () => {
@@ -115,12 +101,11 @@ describe("assistant panel", () => {
     expect(clampFloat({ x: 50, y: 50 }, size, { width: 300, height: 300 })).toEqual({ x: 8, y: 8 });
   });
 
-  it("minimizes a popped-out chat and restores it with the chat icon", () => {
+  it("minimizes a popped-out chat and opening chat restores it", () => {
     const small = run(INITIAL_ASSISTANT, "popOut", "minimize");
     expect(small).toMatchObject({ chat: "floating", minimized: true });
     expect(chatShowing(small)).toBe(false);
-    expect(chatMenu(small).map((item) => item.label)).toEqual(["Restore chat", "Open in the assistant panel", "Close chat"]);
-    const back = run(small, "toggleChat");
+    const back = run(small, "openChat");
     expect(back).toMatchObject({ chat: "floating", minimized: false });
   });
 

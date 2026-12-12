@@ -64,6 +64,16 @@ export function readCanvasBoards(value: unknown): CanvasBoard[] | null {
   return boards.length > 0 ? boards : null;
 }
 
+/**
+ * The boards to keep after a restore. The backup's copy of a board wins, as it
+ * does for every other record, and boards made since the backup stay.
+ */
+export function mergeRestoredBoards(here: unknown, backup: unknown): CanvasBoard[] {
+  const merged = new Map((readCanvasBoards(here) ?? []).map((board) => [board.id, board]));
+  for (const board of readCanvasBoards(backup) ?? []) merged.set(board.id, board);
+  return [...merged.values()];
+}
+
 function readBoard(value: unknown): CanvasBoard | null {
   if (!value || typeof value !== "object") return null;
   const board = value as Partial<CanvasBoard>;

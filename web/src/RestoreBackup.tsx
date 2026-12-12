@@ -1,0 +1,142 @@
+import { useState } from "react";
+import { Banner } from "@astryxdesign/core/Banner";
+import { Button } from "@astryxdesign/core/Button";
+import { Dialog, DialogHeader } from "@astryxdesign/core/Dialog";
+import { FileInput } from "@astryxdesign/core/FileInput";
+import { HStack } from "@astryxdesign/core/HStack";
+import { Layout, LayoutContent, LayoutFooter } from "@astryxdesign/core/Layout";
+import { Text } from "@astryxdesign/core/Text";
+import { VStack } from "@astryxdesign/core/VStack";
+import { RESTORE_EFFECTS, restoreProblem, restoreRefused } from "@core/restore-backup";
+import { exportBackup } from "./backup-age";
+import "./restore-backup.css";
+
+/**
+ * Puts a backup back. Every screen may be showing records the restore changed,
+ * so once it's done the only way on is `onRestored`, which reloads the app.
+ */
+export function RestoreBackup({ onClose, onRestored }: { onClose: () => void; onRestored: () => void }) {
+  const [file, setFile] = useState<File | null>(null);
+  const [phase, setPhase] = useState<"pick" | "restoring" | "done">("pick");
+  const [error, setError] = useState<string | null>(null);
+  // A failure the server didn't refuse up front may have changed records, so leaving reloads.
+  const [uncertain, setUncertain] = useState(false);
+  const leave = uncertain ? onRestored : onClose;
+
+  async function restore() {
+    if (!file || phase !== "pick") return;
+    setPhase("restoring");
+    setError(null);
+    let code: unknown;
+    try {
+      const form = new FormData();
+      form.set("archive", file);
+      const response = await fetch("/api/portability/restore", { method: "POST", body: form });
+      if (response.ok) {
+        setPhase("done");
+        return;
+      }
+      code = ((await response.json()) as { error?: unknown }).error;
+    } catch {
+      code = undefined;
+    }
+    setError(restoreProblem(code));
+    if (!restoreRefused(code)) setUncertain(true);
+    setPhase("pick");
+  }
+
+  const done = phase === "done";
+  return (
+    <Dialog
+      isOpen
+      onOpenChange={(next) => {
+        if (!next && phase === "pick") leave();
+      }}
+      purpose={phase === "pick" ? "form" : "required"}
+      width={520}
+      maxHeight="calc(100dvh - 2rem)"
+      padding={0}
+    >
+      <Layout
+        padding={4}
+        height="auto"
+        header={
+          <DialogHeader
+            title={done ? "Backup restored" : "Restore backup"}
+            hasDivider
+            onOpenChange={phase === "pick" ? () => leave() : undefined}
+          />
+        }
+        content={
+          <LayoutContent label="Restore backup">
+            {done ? (
+              <Text className="restore-backup-body" display="block" role="status">
+                Your backup is back. Docier needs to reload to show it.
+              </Text>
+            ) : (
+              <VStack className="restore-backup-body" gap={3}>
+                <FileInput
+                  label="Backup file"
+                  description="The zip file you got from Export backup. Only restore a backup you made yourself."
+                  mode="input"
+                  accept=".zip,application/zip"
+                  value={file}
+                  placeholder="Choose a backup"
+                  width="100%"
+                  isDisabled={phase === "restoring"}
+                  onChange={(next) => {
+                    setFile(Array.isArray(next) ? (next[0] ?? null) : next);
+                    setError(null);
+                  }}
+                />
+                <ul className="restore-backup-effects">
+                  {RESTORE_EFFECTS.map((effect) => (
+                    <li key={effect}>{effect}</li>
+                  ))}
+                </ul>
+                <Text display="block">
+                  This can't be undone.{" "}
+                  <a
+                    href="/api/portability/export"
+                    onClick={(event) => {
+                      event.preventDefault();
+                      void exportBackup();
+                    }}
+                  >
+                    Export a backup of what's here now
+                  </a>{" "}
+                  first if you might want it back.
+                </Text>
+                {error ? <Banner status="error" title={error} container="section" collapsible={false} role="alert" /> : null}
+              </VStack>
+            )}
+          </LayoutContent>
+        }
+        footer={
+          <LayoutFooter hasDivider>
+            <HStack justify="end" gap={2}>
+              {done ? (
+                <Button label="Reload Docier" variant="primary" onClick={onRestored} />
+              ) : (
+                <>
+                  <Button
+                    label={uncertain ? "Close and reload" : "Cancel"}
+                    variant="ghost"
+                    isDisabled={phase === "restoring"}
+                    onClick={leave}
+                  />
+                  <Button
+                    label={phase === "restoring" ? "Restoring…" : "Restore"}
+                    variant="primary"
+                    isDisabled={!file || phase === "restoring"}
+                    onClick={() => void restore()}
+                  />
+                </>
+              )}
+            </HStack>
+          </LayoutFooter>
+        }
+      />
+    </Dialog>
+  );
+}

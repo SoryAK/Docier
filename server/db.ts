@@ -641,6 +641,8 @@ export function openDatabase(path: string): DatabaseSync {
   addColumnIfMissing(db, "work_history", "canvas_revision", "INTEGER NOT NULL DEFAULT 0");
   addColumnIfMissing(db, "resume_import_markers", "work_history_id", "TEXT");
   addColumnIfMissing(db, "canvas_library", "revision", "INTEGER NOT NULL DEFAULT 0");
+  // The revision a restore left; a save based on anything older was made before it.
+  addColumnIfMissing(db, "canvas_library", "restored_revision", "INTEGER NOT NULL DEFAULT 0");
   addColumnIfMissing(
     db,
     "career_plans",

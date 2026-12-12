@@ -35,12 +35,12 @@ We are looking for **contributors and collaborators**. See [CONTRIBUTING.md](CON
 
 ## Architecture
 
-One occupant on this machine. Docier runs locally, or from the desktop package.
+One occupant on this machine. Docier is a desktop app; the career page you publish is the website ([ADR 0006](docs/adr/0006-docier-is-a-desktop-app.md)). In development it also runs in a browser at localhost.
 
 - **Domain (`core/`):** Career memory and the rules that govern it.
 - **API (`server/`):** HTTP server built with Hono.
 - **Web (`web/`):** React and Vite.
-- **Desktop (`web/src-tauri`):** The desktop window.
+- **Desktop (`web/src-tauri`):** The desktop window, at least 1024 × 640. The package builds for Linux today; Windows is next.
 - **Storage:** SQLite on disk.
 
 First run moves through Profile, Model, Integrations, Resume, and Verify. Integrations shows only when an account can be connected, and Verify only when a model reads the resume. The model and the resume are optional. `GET /api/me` creates the `local` vault if needed.
@@ -60,6 +60,16 @@ pnpm dev
 ```
 
 UI: [http://localhost:5173](http://localhost:5173). API: [http://localhost:3000/api/health](http://localhost:3000/api/health).
+
+### Open it on your phone (development only)
+
+The app is designed for a desktop window, so this is for trying something out, not for everyday use. Docier opens only on this computer. It has no login, so anyone who can reach it can read your career and download a backup. On a home network you trust, let other devices in with `WEB_HOST`:
+
+```bash
+WEB_HOST=0.0.0.0 pnpm dev
+```
+
+In PowerShell: `$env:WEB_HOST = "0.0.0.0"; pnpm dev`. Then open the Network address it prints. Close that terminal when you're done, so the setting doesn't carry over.
 
 ## Resources
 

@@ -7,3 +7,4 @@ Decisions that bind the rebuild. Start with
 - [0003 — Opportunities finds and pursues on the career map](0003-opportunities-find-and-pursue.md)
 - [0004 — Onboarding verifies the extract before it is kept](0004-onboarding-verifies-the-extract.md)
 - [0005 — A turned-on integration is read through its own tools](0005-turned-on-integrations-are-read-through-their-own-tools.md)
+- [0006 — Docier is a desktop app; the published page is the website](0006-docier-is-a-desktop-app.md)

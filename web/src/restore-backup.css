@@ -1,0 +1,20 @@
+.restore-backup-effects {
+  margin: 0;
+  padding-left: 1.25rem;
+  list-style: disc;
+  font-size: 0.875rem;
+  line-height: 1.5;
+}
+
+.restore-backup-effects li + li {
+  margin-top: 0.25rem;
+}
+
+.restore-backup-body {
+  padding-block: 16px;
+}
+
+.restore-backup-body a {
+  color: inherit;
+  text-decoration: underline;
+}

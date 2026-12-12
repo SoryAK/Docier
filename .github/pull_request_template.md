@@ -13,7 +13,7 @@ Closes #
 
 Tick what you checked; strike out what doesn't apply.
 
-- [ ] States: empty, one, typical, lots, loading, error, at desktop and phone width
+- [ ] States: empty, one, typical, lots, loading, error, in the app at 1024 × 640 and full screen; the published page also at phone width
 - [ ] Records: add, read, change and remove, with the same fields to add and change
 - [ ] Private stays private: the preview and published page show only the publish copy
 - [ ] Keep and leave: new records are in backup and restore; older saved data still reads

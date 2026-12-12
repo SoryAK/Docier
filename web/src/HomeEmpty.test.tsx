@@ -66,15 +66,16 @@ describe("an empty career", () => {
 describe("Publish with nothing to publish", () => {
   it("stays quiet until there's a job", async () => {
     await showHome();
-    const publish = await screen.findByRole("button", { name: "Publish" });
-    expect(publish.className).not.toMatch(/is-lead/);
+    // The Relay icon in the top bar lights up when there's something worth publishing.
+    const relay = await screen.findByRole("button", { name: /^Relay, / });
+    expect(relay.className).not.toMatch(/is-lead/);
   });
 
   it("leads once there's a job", async () => {
     await send("POST", "/api/history", { experience: [{ company: "Keystone Foods", title: "Technician", startDate: "2017-06-01", isCurrent: true }] });
     await showHome();
-    const publish = await screen.findByRole("button", { name: "Publish" });
-    await waitFor(() => expect(publish.className).toMatch(/is-lead/));
+    const relay = await screen.findByRole("button", { name: /^Relay, / });
+    await waitFor(() => expect(relay.className).toMatch(/is-lead/));
   });
 });
 
@@ -172,7 +173,8 @@ describe("a closed form stays closed", () => {
     const dialog = await screen.findByRole("dialog", { name: "New job" });
     await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
     await waitFor(() => expect(screen.queryByRole("dialog", { name: "New job" })).toBeNull());
-    await user.click(screen.getByRole("button", { name: "Preview" }));
+    await user.click(screen.getByRole("button", { name: "View menu" }));
+    await user.click(screen.getByRole("menuitem", { name: "Preview your career page" }));
     await user.click(await screen.findByRole("menuitem", { name: "This window" }));
     await screen.findByRole("main", { name: "Career page preview" });
     await user.click(screen.getByRole("button", { name: "Exit preview" }));

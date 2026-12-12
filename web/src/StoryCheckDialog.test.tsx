@@ -127,9 +127,10 @@ describe("the story check in the publish flow", () => {
     const user = userEvent.setup();
     const calls = vi.spyOn(globalThis, "fetch");
     render(
-      <HomeBar name="Sory" headline="" photoSrc={null} menuExpanded={false} onMenu={() => {}} onSettings={() => {}} onSearch={() => {}} bioMode={"view" as never} onBioMode={() => {}} onPreview={() => {}} onNotice={() => {}} />,
+      <HomeBar name="Sory" menuExpanded={false} onMenu={() => {}} onSettings={() => {}} onRestore={() => {}} onSearch={() => {}} bioMode={"view" as never} onBioMode={() => {}} onPreview={() => {}} />,
     );
-    await user.click(await screen.findByRole("button", { name: "Publish" }));
+    await user.click(await screen.findByRole("button", { name: "Publish menu" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Publish…" }));
     await user.click(await screen.findByRole("menuitem", { name: "Confirm publish" }));
     for (let i = 0; i < 2; i += 1) await user.click((await screen.findAllByRole("button", { name: "Confirm" }))[0]!);
     await waitFor(() => expect(screen.getByText(/Published this Work Map snapshot/)).toBeTruthy());
@@ -144,9 +145,10 @@ describe("the story check in the publish flow", () => {
     const user = userEvent.setup();
     const calls = vi.spyOn(globalThis, "fetch");
     render(
-      <HomeBar name="Sory" headline="" photoSrc={null} menuExpanded={false} onMenu={() => {}} onSettings={() => {}} onSearch={() => {}} bioMode={"view" as never} onBioMode={() => {}} onPreview={() => {}} onNotice={() => {}} />,
+      <HomeBar name="Sory" menuExpanded={false} onMenu={() => {}} onSettings={() => {}} onRestore={() => {}} onSearch={() => {}} bioMode={"view" as never} onBioMode={() => {}} onPreview={() => {}} />,
     );
-    await user.click(await screen.findByRole("button", { name: "Publish" }));
+    await user.click(await screen.findByRole("button", { name: "Publish menu" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Publish…" }));
     await user.click(await screen.findByRole("menuitem", { name: "Confirm publish" }));
     await screen.findAllByRole("button", { name: "Confirm" });
     // Edited in another window while the check is open: its old hash no longer matches.
@@ -169,7 +171,8 @@ describe("the story check in the publish flow", () => {
       const relay = ((await (await fetch("/api/work-map/relay")).json()) as { relay: { changes?: string[] } }).relay;
       expect(relay.changes).toContain("1 story waiting for its check");
     });
-    await user.click(await screen.findByRole("button", { name: "Publish" }));
+    await user.click(await screen.findByRole("button", { name: "Publish menu" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Publish…" }));
     expect(await screen.findByText("1 story waiting for its check")).toBeTruthy();
   });
 });

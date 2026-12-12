@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type DragEvent } from "react";
-import { Check, Download, ImagePlus, ListChecks, Plus, Search, Share2, Wrench } from "lucide-react";
+import { Check, ImagePlus, ListChecks, Plus, Search, Share2, Wrench } from "lucide-react";
+import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { EQUIPMENT_CATEGORIES, EQUIPMENT_CATEGORY_LABEL, type EquipmentCategory } from "@core/role-gear";
 import {
   TOOL_CONDITIONS,
@@ -129,9 +130,9 @@ export function ToolsPage() {
   const [sharing, setSharing] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
   const searchRef = useRef<HTMLInputElement>(null);
-  // With no kits yet, "+ New kit" sits with the page's buttons and asks the kits row to open its name field.
+  // With no kits yet, "New kit" sits in the page's More menu and asks the kits row to open its name field.
   const [newKitRequest, setNewKitRequest] = useState(0);
-  const newKitRef = useRef<HTMLButtonElement>(null);
+  const moreRef = useRef<HTMLButtonElement>(null);
   // The card whose quick change didn't save.
   const [quickFailed, setQuickFailed] = useState<string | null>(null);
   // A tool added in the panel keeps that panel (and what it says) once saved.
@@ -437,11 +438,6 @@ export function ToolsPage() {
               Select
             </button>
           ) : null}
-          {all.length > 1 && kits.length === 0 ? (
-            <button ref={newKitRef} type="button" className="tools-btn" onClick={() => setNewKitRequest((count) => count + 1)}>
-              + New kit
-            </button>
-          ) : null}
           {all.length > 0 ? (
             <button
               type="button"
@@ -454,17 +450,22 @@ export function ToolsPage() {
               Share
             </button>
           ) : null}
-          {all.length > 1 ? (
-            <button type="button" className="tools-btn" disabled={visible.length === 0} onClick={exportCsv}>
-              <Download size={16} aria-hidden="true" />
-              Export CSV
-            </button>
-          ) : null}
           {/* While there are no tools, these sit with the empty message instead. */}
           {/* Kept in place (only hidden) so a click made while the list loads isn't lost. */}
           <span className="tools-head-add" hidden={tools !== null && !failed && all.length === 0}>
             {addButtons}
           </span>
+          {all.length > 1 ? (
+            <MoreMenu
+              ref={moreRef}
+              label="More tool actions"
+              alignment="end"
+              items={[
+                ...(kits.length === 0 ? [{ id: "kit", label: "New kit", onClick: () => setNewKitRequest((count) => count + 1) }] : []),
+                { id: "csv", label: "Export CSV", isDisabled: visible.length === 0, onClick: exportCsv },
+              ]}
+            />
+          ) : null}
         </header>
 
         {note ? (
@@ -490,7 +491,7 @@ export function ToolsPage() {
             selected={kit}
             onSelect={setKit}
             newKitRequest={newKitRequest}
-            onNamingClosed={() => newKitRef.current?.focus()}
+            onNamingClosed={() => moreRef.current?.focus()}
             onKits={(next, deleted) => {
               setKits(next);
               if (deleted) {

@@ -157,6 +157,7 @@ function storyLines(published: WorkMapSnapshot, current: WorkMapSnapshot): strin
   if (added > 0) lines.push(`Added ${storyCount(added)}`);
   if (changed > 0) lines.push(`Changed ${storyCount(changed)}`);
   if (removed > 0) lines.push(`Removed ${storyCount(removed)}`);
+  if (!sameValue(published.featuredStory ?? null, current.featuredStory ?? null)) lines.push("Featured story changed");
   return lines;
 }
 

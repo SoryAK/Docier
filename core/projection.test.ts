@@ -246,6 +246,15 @@ describe("describeRelayChanges for stories", () => {
     expect(describeRelayChanges(shared, withStories([], [{ ...other, stories: [] }]))).toEqual(["Removed 1 story"]);
   });
 
+  it("says when the featured story changed", () => {
+    const second = { ...story, achievementId: "a2" };
+    const page = (featured?: string) => ({ ...withStories([story, second]), ...(featured ? { featuredStory: { roleId: "role-1", achievementId: featured } } : {}) });
+    expect(describeRelayChanges(page("a1"), page("a2"))).toEqual(["Featured story changed"]);
+    expect(describeRelayChanges(page(), page("a1"))).toEqual(["Featured story changed"]);
+    expect(describeRelayChanges(page("a1"), page())).toEqual(["Featured story changed"]);
+    expect(describeRelayChanges(page("a1"), page("a1"))).toEqual([]);
+  });
+
   it("reads a page published before stories existed as having none", () => {
     const { stories: _stories, ...old } = role as typeof role & { stories?: unknown };
     const earlier = { ...snapshot, roles: [old as typeof role] };

@@ -1,9 +1,11 @@
 import { randomUUID } from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
-import { cleanStory, prepareStory, type AchievementStory, type StorySide } from "../core/impact-story";
+import { cleanStory, prepareStory, storyReady, type AchievementStory, type StorySide } from "../core/impact-story";
 import { readRoleAchievements, type RoleAchievement } from "../core/role-achievements";
 import { readRoleFields, recordFieldsEdit } from "./role-edits";
-import { WorkMapStoreError } from "./work-map";
+import { storyHashFor } from "../core/work-map";
+import { persistAuditEvent } from "./change-sets";
+import { readWorkMap, WorkMapStoreError } from "./work-map";
 
 type JsonObject = Record<string, unknown>;
 
@@ -136,4 +138,74 @@ export function setStorySourceSide(db: DatabaseSync, occupantId: string, roleId:
     evidenceId,
     occupantId,
   );
+}
+
+/** A ready story that is waiting for the owner's answer before it can go on the page. */
+export type StoryToCheck = { roleId: string; achievementId: string; title: string; statement: string; hash: string };
+
+/**
+ * Ready stories whose check is missing or was given for an older version.
+ * Hashes come from the same read the page is built from, so what is asked about
+ * is what the snapshot compares. Stories that can't show on this page (the
+ * section is off, or it is anonymous) aren't asked about.
+ */
+export function storiesToCheck(db: DatabaseSync, occupantId: string): StoryToCheck[] {
+  const { roles, settings } = readWorkMap(db, occupantId);
+  const sections = new Set(settings.sections);
+  if (!sections.has("history") || !sections.has("stories") || settings.visibility === "anonymous") return [];
+  const asked: StoryToCheck[] = [];
+  for (const role of roles) {
+    (role.achievementStories ?? []).forEach((story, index) => {
+      const achievementId = role.achievementIds?.[index];
+      if (!story || !achievementId || !storyReady(story)) return;
+      const hash = storyHashFor(role, achievementId);
+      // Confirmed or left off for this exact version: nothing to ask.
+      if (story.check?.hash === hash) return;
+      asked.push({ roleId: role.id, achievementId, title: role.achievementTitles?.[index] ?? "", statement: role.achievements[index] ?? "", hash });
+    });
+  }
+  return asked;
+}
+
+/** Records the owner's answer for one version of a story. It is not an edit to the story, so Undo leaves it alone. */
+export function decideStoryCheck(
+  db: DatabaseSync,
+  occupantId: string,
+  roleId: string,
+  achievementId: string,
+  input: { hash: string; decision: "confirmed" | "left-off" },
+): void {
+  if (input.decision !== "confirmed" && input.decision !== "left-off") throw new WorkMapStoreError("story-invalid");
+  const items = readItems(db, occupantId, roleId);
+  const index = findItem(items, achievementId);
+  const story = items[index]!.story;
+  if (!story) throw new WorkMapStoreError("story-missing");
+  const role = readWorkMap(db, occupantId).roles.find((item) => item.id === roleId);
+  if (!role || typeof input.hash !== "string" || input.hash !== storyHashFor(role, achievementId)) throw new WorkMapStoreError("hash-stale");
+  const at = new Date().toISOString();
+  inTransaction(db, () => {
+    items[index] = { ...items[index]!, story: { ...story, check: { hash: input.hash, decision: input.decision, at } } };
+    writeItems(db, occupantId, roleId, items);
+    persistAuditEvent(db, {
+      id: randomUUID(),
+      occupantId,
+      eventType: "story-check-decided",
+      entityType: "achievement-story",
+      entityId: achievementId,
+      changeSetId: null,
+      approvalId: null,
+      detail: { roleId, achievementId, hash: input.hash, decision: input.decision },
+      occurredAt: at,
+    });
+  });
+}
+
+/** "Turn it back on": forgets the answer, so the next publish asks again. */
+export function clearStoryCheck(db: DatabaseSync, occupantId: string, roleId: string, achievementId: string): void {
+  const items = readItems(db, occupantId, roleId);
+  const index = findItem(items, achievementId);
+  const story = items[index]!.story;
+  if (!story) throw new WorkMapStoreError("story-missing");
+  items[index] = { ...items[index]!, story: { ...story, check: null } };
+  writeItems(db, occupantId, roleId, items);
 }

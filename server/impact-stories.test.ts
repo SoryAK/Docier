@@ -208,3 +208,137 @@ describe("impact stories on achievements", () => {
     }
   });
 });
+
+type Check = { roleId: string; achievementId: string; title: string; statement: string; hash: string };
+type Published = { projection: { roles: Array<{ stories: Array<{ achievementId: string }> }> } };
+
+async function checkSetup(settings: Record<string, unknown> = {}) {
+  const ctx = await setup();
+  await ctx.app.request(
+    "/api/work-map/settings",
+    json("PUT", { slug: "check-page", visibility: "unlisted", sections: ["profile", "history", "stories"], ...settings }),
+  );
+  const achievementId = ctx.a.achievementIds[0]!;
+  const base = `/api/work-map/roles/${ctx.a.id}/achievements/${achievementId}/story`;
+  await ctx.app.request(base, json("PUT", story()));
+  const toCheck = async () => ((await (await ctx.app.request("/api/work-map/stories/to-check")).json()) as { stories: Check[] }).stories;
+  const publish = (body?: unknown) => ctx.app.request("/api/work-map/publish", json("POST", body ?? {}));
+  const shown = async (response: Response) =>
+    ((await response.json()) as Published).projection.roles.flatMap((role) => role.stories.map((item) => item.achievementId));
+  return { ...ctx, achievementId, base, check: `${base}/check`, toCheck, publish, shown };
+}
+
+describe("the check before a story is published", () => {
+  it("stops publishing once on a new or changed story", async () => {
+    const { db, app, a, achievementId, base, check, toCheck, publish, shown } = await checkSetup();
+    try {
+      const stopped = await publish();
+      expect(stopped.status).toBe(409);
+      const body = (await stopped.json()) as { error: string; stories: Check[] };
+      expect(body.error).toBe("stories-unchecked");
+      expect(body.stories).toEqual([
+        expect.objectContaining({ roleId: a.id, achievementId, statement: "Cut late orders.", hash: expect.any(String) }),
+      ]);
+
+      const [pending] = await toCheck();
+      const confirm = await app.request(check, json("POST", { hash: pending!.hash, decision: "confirmed" }));
+      expect(confirm.status).toBe(204);
+      const ok = await publish();
+      expect(ok.status).toBe(201);
+      expect(await shown(ok)).toEqual([achievementId]);
+
+      await app.request(base, json("PUT", story({ result: "Orders now ship a day early." })));
+      expect((await publish()).status).toBe(409);
+
+      const [again] = await toCheck();
+      await app.request(check, json("POST", { hash: again!.hash, decision: "confirmed" }));
+      await app.request(base, json("PUT", story({ result: "Orders now ship a day early.", featured: true })));
+      expect((await publish()).status).toBe(201);
+    } finally {
+      db.close();
+    }
+  });
+
+  it("leaves a story off until it changes or is turned back on", async () => {
+    const { db, app, achievementId, base, check, toCheck, publish, shown } = await checkSetup();
+    try {
+      const [pending] = await toCheck();
+      expect((await app.request(check, json("POST", { hash: pending!.hash, decision: "left-off" }))).status).toBe(204);
+      const first = await publish();
+      expect(first.status).toBe(201);
+      expect(await shown(first)).toEqual([]);
+      expect((await publish()).status).toBe(201);
+      expect(await toCheck()).toEqual([]);
+
+      await app.request(base, json("PUT", story({ result: "A different result." })));
+      expect(await toCheck()).toHaveLength(1);
+
+      const [fresh] = await toCheck();
+      await app.request(check, json("POST", { hash: fresh!.hash, decision: "left-off" }));
+      expect(await toCheck()).toEqual([]);
+      expect((await app.request(check, json("DELETE"))).status).toBe(204);
+      expect(await toCheck()).toHaveLength(1);
+      expect((await publish()).status).toBe(409);
+      expect(achievementId).toBeTruthy();
+    } finally {
+      db.close();
+    }
+  });
+
+  it("refuses a decision made on an older version of the story", async () => {
+    const { db, app, base, check, toCheck, read, a } = await checkSetup();
+    try {
+      const [pending] = await toCheck();
+      await app.request(base, json("PUT", story({ result: "Changed after it was shown." })));
+      const stale = await app.request(check, json("POST", { hash: pending!.hash, decision: "confirmed" }));
+      expect(stale.status).toBe(409);
+      expect(await stale.json()).toEqual({ error: "hash-stale" });
+      expect((await read()).find((role) => role.id === a.id)!.achievementStories[0]!.check).toBeNull();
+      const bad = await app.request(check, json("POST", { hash: (await toCheck())[0]!.hash, decision: "maybe" }));
+      expect(bad.status).toBe(400);
+    } finally {
+      db.close();
+    }
+  });
+
+  it("publishes without the unchecked story when asked to skip, and records nothing", async () => {
+    const { db, app, a, toCheck, publish, shown, read } = await checkSetup();
+    try {
+      const response = await publish({ skipUnchecked: true });
+      expect(response.status).toBe(201);
+      expect(await shown(response)).toEqual([]);
+      expect(await toCheck()).toHaveLength(1);
+      expect((await read()).find((role) => role.id === a.id)!.achievementStories[0]!.check).toBeNull();
+    } finally {
+      db.close();
+    }
+  });
+
+  it("asks nothing when the stories section is off or the page is anonymous", async () => {
+    for (const settings of [{ sections: ["profile", "history"] }, { visibility: "anonymous" }]) {
+      const { db, toCheck, publish } = await checkSetup(settings);
+      try {
+        expect(await toCheck()).toEqual([]);
+        expect((await publish()).status).toBe(201);
+      } finally {
+        db.close();
+      }
+    }
+  });
+
+  it("keeps a decision out of the job's undo list and records it as an audit event", async () => {
+    const { db, app, a, achievementId, check, toCheck } = await checkSetup();
+    try {
+      const before = (db.prepare("SELECT COUNT(*) AS n FROM role_edits WHERE role_id = ?").get(a.id) as { n: number }).n;
+      const [pending] = await toCheck();
+      await app.request(check, json("POST", { hash: pending!.hash, decision: "confirmed" }));
+      expect((db.prepare("SELECT COUNT(*) AS n FROM role_edits WHERE role_id = ?").get(a.id) as { n: number }).n).toBe(before);
+      const event = db.prepare("SELECT detail_json FROM audit_events WHERE event_type = 'story-check-decided'").get() as { detail_json: string };
+      expect(JSON.parse(event.detail_json)).toMatchObject({ hash: pending!.hash, roleId: a.id, achievementId, decision: "confirmed" });
+      // Writing the answer must not change what it answers.
+      expect(await toCheck()).toEqual([]);
+    } finally {
+      db.close();
+    }
+  });
+});

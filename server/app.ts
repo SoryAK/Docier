@@ -129,7 +129,7 @@ import {
 } from "./models";
 import type { WorkMapPlace } from "../core/work-map";
 import type { StorySide } from "../core/impact-story";
-import { removeAchievementStory, saveAchievementStory, setStorySourceSide } from "./impact-stories";
+import { clearStoryCheck, decideStoryCheck, removeAchievementStory, saveAchievementStory, setStorySourceSide, storiesToCheck } from "./impact-stories";
 import { lookupGooglePlaces, reverseGooglePlace } from "./google-geocode";
 import { MapSettingsError, readMapSettings, saveMapSettings } from "./map-settings";
 import { VaultKeyError } from "./vault-key";
@@ -1487,7 +1487,7 @@ export function createApp(db: DatabaseSync, options: AppOptions = {}): Hono {
   // The story on one achievement: the same fields write it and change it.
   const storyError = (error: unknown, c: Context) => {
     if (error instanceof WorkMapStoreError) {
-      return c.json({ error: error.code }, error.code.endsWith("-missing") ? 404 : 400);
+      return c.json({ error: error.code }, error.code.endsWith("-missing") ? 404 : error.code === "hash-stale" ? 409 : 400);
     }
     throw error;
   };
@@ -1511,6 +1511,36 @@ export function createApp(db: DatabaseSync, options: AppOptions = {}): Hono {
     const occupant = ensureOccupant(db);
     try {
       removeAchievementStory(db, occupant.id, c.req.param("id"), c.req.param("achievementId"));
+      return c.body(null, 204);
+    } catch (error) {
+      return storyError(error, c);
+    }
+  });
+
+  // Ready stories that need the owner's answer before they can go on the page.
+  app.get("/api/work-map/stories/to-check", (c) => {
+    const occupant = ensureOccupant(db);
+    return c.json({ stories: storiesToCheck(db, occupant.id) });
+  });
+
+  app.post("/api/work-map/roles/:id/achievements/:achievementId/story/check", async (c) => {
+    const occupant = ensureOccupant(db);
+    try {
+      const body = (await c.req.json().catch(() => ({}))) as { hash?: unknown; decision?: unknown };
+      decideStoryCheck(db, occupant.id, c.req.param("id"), c.req.param("achievementId"), {
+        hash: body.hash as string,
+        decision: body.decision as "confirmed" | "left-off",
+      });
+      return c.body(null, 204);
+    } catch (error) {
+      return storyError(error, c);
+    }
+  });
+
+  app.delete("/api/work-map/roles/:id/achievements/:achievementId/story/check", (c) => {
+    const occupant = ensureOccupant(db);
+    try {
+      clearStoryCheck(db, occupant.id, c.req.param("id"), c.req.param("achievementId"));
       return c.body(null, 204);
     } catch (error) {
       return storyError(error, c);
@@ -2090,6 +2120,11 @@ export function createApp(db: DatabaseSync, options: AppOptions = {}): Hono {
     const occupant = ensureOccupant(db);
     // The body is optional: the browser's prepared photos, when it sends them.
     const body = (await c.req.json().catch(() => ({}))) as Record<string, unknown> | null;
+    // New or changed stories ask once; skipping publishes without them, which the snapshot already does.
+    if (!(body && typeof body === "object" && body.skipUnchecked === true)) {
+      const stories = storiesToCheck(db, occupant.id);
+      if (stories.length > 0) return c.json({ error: "stories-unchecked", stories }, 409);
+    }
     try {
       const { projection, photosLeftOut } = createProjectionWithPhotos(db, occupant.id, {
         photos: body && typeof body === "object" ? body.photos : undefined,

@@ -219,8 +219,6 @@ describe("a story draft from the assistant", () => {
     expect(up("sales grew 10x").result).toBe("Up 10x.");
     expect(kept([{ value: "10x", label: "" }], "10 people")).toEqual([]);
     expect(kept([{ value: "10x", label: "" }], "grew 10x")).toEqual(["10x"]);
-    // An ordinal is not a token of its own.
-    expect(kept([{ value: "3", label: "" }], "3rd place")).toEqual(["3"]);
   });
 
   it("lets a date back only what it says", () => {
@@ -241,5 +239,71 @@ describe("a story draft from the assistant", () => {
     if (!parsed.ok) throw new Error("unreadable");
     expect(parsed.value.result).toBe("");
     expect(kept([{ value: "US$5", label: "" }], "saved $5")).toEqual(["US$5"]);
+  });
+
+  it("lets only the same rank vouch for an ordinal, and never a count", () => {
+    const ranked = (material: string, claim = "We ranked 1st of 40 teams.") => {
+      const parsed = parseStoryDraft(reply({ result: claim }), material, []);
+      if (!parsed.ok) throw new Error("unreadable");
+      return parsed.value.result;
+    };
+    expect(ranked("1 year, 40 engineers")).toBe("");
+    expect(ranked("ranked 1st of 40 teams")).toBe("We ranked 1st of 40 teams.");
+    expect(ranked("came first of 40 teams")).toBe("We ranked 1st of 40 teams.");
+    expect(ranked("a team of 3", "We came 3rd.")).toBe("");
+    expect(ranked("came eleventh", "We came 11th.")).toBe("");
+    // A rank is not a count, either way.
+    expect(kept([{ value: "3", label: "awards" }], "3rd place")).toEqual([]);
+    expect(kept([{ value: "3rd", label: "" }], "3 awards")).toEqual([]);
+    expect(kept([{ value: "3rd", label: "" }], "3rd place")).toEqual(["3rd"]);
+  });
+
+  it("reads a date with a month name as the same date in any form", () => {
+    const launched = (material: string, claim: string) => {
+      const parsed = parseStoryDraft(reply({ action: claim }), material, []);
+      if (!parsed.ok) throw new Error("unreadable");
+      return parsed.value.action;
+    };
+    expect(launched("in 2024", "Launched in July 2024.")).toBe("");
+    expect(launched("15 people in 2024", "Launched on 15 July 2024.")).toBe("");
+    expect(launched("2024-07-15", "Launched in July 2024.")).toBe("Launched in July 2024.");
+    expect(launched("Jul 2024", "Launched in 2024-07.")).toBe("Launched in 2024-07.");
+    for (const form of ["15 July 2024", "July 15, 2024", "July 15th 2024", "15th Jul 2024", "Sept. 15, 2024"]) {
+      const iso = form.startsWith("Sept") ? "2024-09-15" : "2024-07-15";
+      expect(launched(form, `Launched on ${iso}.`)).toBe(`Launched on ${iso}.`);
+      expect(launched(iso, `Launched on ${form}.`)).toBe(`Launched on ${form}.`);
+    }
+    expect(launched("July 2024", "Launched on July 15, 2024.")).toBe("");
+    // A material date backs its bare year.
+    expect(launched("July 2024", "Launched in 2024.")).toBe("Launched in 2024.");
+    // A month with no year needs that month.
+    expect(launched("in 2024", "Launched in July.")).toBe("");
+    expect(launched("by July 2024", "Launched in July.")).toBe("Launched in July.");
+    expect(launched("2024-07-01", "Launched in July.")).toBe("Launched in July.");
+    // A month word used as a word is not a date.
+    expect(launched("", "We may march on.")).toBe("We may march on.");
+    const parsed = parseStoryDraft(reply({ action: "Launched on 15 July 2024." }), "", []);
+    if (!parsed.ok) throw new Error("unreadable");
+    expect(parsed.value.questions).toEqual(["What was the figure in: Launched on …?"]);
+  });
+
+  it("reads an unpadded date as a date", () => {
+    const launched = (material: string, claim: string) => {
+      const parsed = parseStoryDraft(reply({ action: claim }), material, []);
+      if (!parsed.ok) throw new Error("unreadable");
+      return parsed.value.action;
+    };
+    expect(launched("7 people, 15 sites, 2024", "Launched on 2024-7-15.")).toBe("");
+    expect(launched("2024-07-15", "Launched on 2024-7-15.")).toBe("Launched on 2024-7-15.");
+    expect(launched("2024-7-15", "Launched on 15 July 2024.")).toBe("Launched on 15 July 2024.");
+    expect(kept([{ value: "7", label: "" }, { value: "15", label: "" }], "2024-7-15")).toEqual([]);
+  });
+
+  it("reads letters before a currency sign as another currency, except US", () => {
+    for (const value of ["A$5", "C$5", "NZ$5"]) expect(kept([{ value, label: "" }], "saved $5")).toEqual([]);
+    expect(kept([{ value: "$5", label: "" }], "saved A$5")).toEqual([]);
+    expect(kept([{ value: "A$5", label: "" }], "saved A$5")).toEqual(["A$5"]);
+    expect(kept([{ value: "$5", label: "" }], "saved US$5")).toEqual(["$5"]);
+    expect(kept([{ value: "5", label: "" }], "saved A$5")).toEqual(["5"]);
   });
 });

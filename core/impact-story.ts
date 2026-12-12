@@ -220,14 +220,15 @@ export type StoryDraft = {
 
 const DRAFT_QUESTIONS_MAX = 10;
 
-type Figure = {
-  digits: string;
-  unit: string;
-  /** Set for a figure glued to letters, such as "Q3", "x10" or "10x". */
-  token?: string;
-  /** Set for a date written as 2024-07 or 2024-07-15; its digits are the year. */
-  date?: string;
-};
+type Figure =
+  /** A count or amount, with its unit (%, a currency, a scale such as k or million). */
+  | { kind: "number"; digits: string; unit: string }
+  /** A figure glued to letters, such as "Q3", "x10" or "10x". */
+  | { kind: "token"; token: string }
+  /** A rank, such as "3rd". */
+  | { kind: "ordinal"; rank: string }
+  /** A date, in whatever form it was written; a month alone has no year. */
+  | { kind: "date"; year?: string; month?: string; day?: string };
 
 const UNIT_WORDS: Record<string, string> = {
   "%": "%", percent: "%", "per cent": "%",
@@ -239,41 +240,103 @@ const UNIT_WORDS: Record<string, string> = {
   gbp: "£", pound: "£", pounds: "£",
 };
 
-// Groups: 1 = an ISO date, 2 = letters before the figure, 3 = currency sign, 4 = the digits, 5 = the unit, 6 = letters glued after the digits.
-const FIGURE =
-  /(?<![\w.])(?:(\d{4}-\d{2}(?:-\d{2})?)(?!\d)|(?:([a-z]+)(?=[\d$£€]))?([$£€])?\s?(\d+(?:,\d{3})*(?:\.\d+)?)(?!\d)(?:\s?(%|per cent|percent|thousand|million|billion|bn|usd|eur|gbp|dollars?|euros?|pounds?|k|m|b)(?![a-z])|([a-z]+))?)/gi;
+const MONTHS = ["january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december"];
+const MONTH = "jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?";
+const DAY = "(?:[12]\\d|3[01]|0?[1-9])(?:st|nd|rd|th)?";
+// A full stop after a short month name ("Sept. 15") belongs to the date only when a number follows.
+const MONTH_END = "(?![a-z])(?:\\.(?=\\s+\\d))?";
 
-function figureOf(match: RegExpMatchArray): Figure {
-  // A date backs a bare year, never its month or day; a full date needs the same date.
-  if (match[1]) return { digits: match[1].slice(0, 4), unit: BARE, date: match[1] };
-  const digits = match[4]!.replace(/,/g, "");
-  // Letters before a currency sign (US$, A$) name the currency; they don't change the figure.
-  const before = match[3] ? "" : (match[2] ?? "");
-  const after = /^(st|nd|rd|th)$/i.test(match[6] ?? "") ? "" : (match[6] ?? "");
-  if (before || after) return { digits, unit: BARE, token: (before + digits + after).toLowerCase() };
-  const parts = [match[3] ?? "", UNIT_WORDS[(match[5] ?? "").toLowerCase()] ?? ""].filter(Boolean);
-  const currency = parts.find((part) => "$€£".includes(part)) ?? "";
+const FIGURE = new RegExp(
+  "(?<![\\w.])(?:" +
+    // 2024-07, 2024-07-15, 2024-7-15
+    "(?<iso>\\d{4}-\\d{1,2}(?:-\\d{1,2})?)(?!\\d)" +
+    // 15 July 2024, 15th Jul 2024, 15 July
+    `|(?<dayFirst>${DAY})\\s+(?<monthAfter>${MONTH})${MONTH_END}(?:,?\\s+(?<yearAfter>\\d{4})(?!\\d))?` +
+    // July 2024, July 15, 2024, July 15th 2024, July
+    `|(?<month>${MONTH})${MONTH_END}(?:\\s+(?<day>${DAY})(?![\\da-z]))?(?:,?\\s+(?<year>\\d{4})(?!\\d))?` +
+    // 40%, $3m, US$5, x10, 10x, 3rd
+    "|(?:(?<before>[a-z]+)(?=[\\d$£€]))?(?<sign>[$£€])?\\s?(?<digits>\\d+(?:,\\d{3})*(?:\\.\\d+)?)(?!\\d)" +
+    "(?:\\s?(?<unit>%|per cent|percent|thousand|million|billion|bn|usd|eur|gbp|dollars?|euros?|pounds?|k|m|b)(?![a-z])|(?<after>[a-z]+))?" +
+    ")",
+  "gi",
+);
+
+const pad = (value: string) => String(Number(value)).padStart(2, "0");
+const monthOf = (name: string) => pad(String(MONTHS.findIndex((month) => month.startsWith(name.slice(0, 3).toLowerCase())) + 1));
+const dayOf = (value: string) => pad(value.replace(/\D+$/, ""));
+
+/** The figure a match stands for, or null for a word that only looks like one ("may", "march"). */
+function figureOf(match: RegExpMatchArray): Figure | null {
+  const group = match.groups!;
+  if (group.iso) {
+    const [year, month, day] = group.iso.split("-");
+    return { kind: "date", year, month: pad(month!), ...(day ? { day: pad(day) } : {}) };
+  }
+  if (group.monthAfter) {
+    return { kind: "date", month: monthOf(group.monthAfter), day: dayOf(group.dayFirst!), ...(group.yearAfter ? { year: group.yearAfter } : {}) };
+  }
+  if (group.month) {
+    // A month with nothing beside it counts only as a capitalised full name, so "we may" or "march on" stay words.
+    if (!group.day && !group.year && !(MONTHS.includes(group.month.toLowerCase()) && /^[A-Z]/.test(group.month))) return null;
+    return { kind: "date", month: monthOf(group.month), ...(group.day ? { day: dayOf(group.day) } : {}), ...(group.year ? { year: group.year } : {}) };
+  }
+  const digits = group.digits!.replace(/,/g, "");
+  const after = (group.after ?? "").toLowerCase();
+  if (/^(st|nd|rd|th)$/.test(after)) return { kind: "ordinal", rank: String(Number(digits)) };
+  const sign = group.sign ?? "";
+  // Letters before a currency sign name the currency: US$ is the dollar, A$ or NZ$ another one.
+  const before = (group.before ?? "").toLowerCase();
+  if ((before && !sign) || after) return { kind: "token", token: before + digits + after };
+  const currency = sign ? (before && before !== "us" ? before + sign : sign) : "";
+  const parts = [currency, UNIT_WORDS[(group.unit ?? "").toLowerCase()] ?? ""].filter(Boolean);
+  const money = parts.find((part) => part.endsWith("$") || part === "€" || part === "£") ?? "";
   const scale = parts.find((part) => part === "k" || part === "m" || part === "bn") ?? "";
   const percent = parts.includes("%") ? "%" : "";
-  return { digits, unit: [currency, scale, percent].join(",") };
+  return { kind: "number", digits, unit: [money, scale, percent].join(",") };
 }
 
 const BARE = ",,";
 
-/** The figures in a text, each with its unit (%, a currency, a scale such as k or million). */
+/** The figures in a text. */
 function figures(value: string): Figure[] {
-  return [...value.matchAll(FIGURE)].map(figureOf);
+  return [...value.matchAll(FIGURE)].map(figureOf).filter((figure): figure is Figure => figure !== null);
+}
+
+const RANK_WORDS = ["first", "second", "third", "fourth", "fifth", "sixth", "seventh", "eighth", "ninth", "tenth"];
+
+/** The figures the owner's material holds; a simple written rank ("came first") counts as that rank. */
+function materialFigures(material: string): Figure[] {
+  const ranks = [...material.matchAll(new RegExp(`\\b(?:${RANK_WORDS.join("|")})\\b`, "gi"))].map(
+    (match): Figure => ({ kind: "ordinal", rank: String(RANK_WORDS.indexOf(match[0].toLowerCase()) + 1) }),
+  );
+  return [...figures(material), ...ranks];
 }
 
 /**
  * A figure with a unit needs the same unit in the material; a bare one claims
- * less, so any unit will do. A figure glued to letters ("Q3", "x10") needs the
- * same token.
+ * less, so any unit will do. A figure glued to letters needs the same token, a
+ * rank the same rank. A date needs a material date that says at least as much,
+ * in any form; a material date backs its bare year, and nothing else.
  */
 function supported(wanted: Figure, found: readonly Figure[]): boolean {
-  if (wanted.date) return found.some((figure) => figure.date !== undefined && figure.date.startsWith(wanted.date!));
-  if (wanted.token) return found.some((figure) => figure.token === wanted.token);
-  return found.some((figure) => !figure.token && figure.digits === wanted.digits && (wanted.unit === BARE || wanted.unit === figure.unit));
+  switch (wanted.kind) {
+    case "date":
+      return found.some(
+        (figure) =>
+          figure.kind === "date" &&
+          (["year", "month", "day"] as const).every((part) => wanted[part] === undefined || wanted[part] === figure[part]),
+      );
+    case "token":
+      return found.some((figure) => figure.kind === "token" && figure.token === wanted.token);
+    case "ordinal":
+      return found.some((figure) => figure.kind === "ordinal" && figure.rank === wanted.rank);
+    case "number":
+      return found.some(
+        (figure) =>
+          (figure.kind === "number" && figure.digits === wanted.digits && (wanted.unit === BARE || wanted.unit === figure.unit)) ||
+          (figure.kind === "date" && wanted.unit === BARE && figure.year === wanted.digits),
+      );
+  }
 }
 
 function inMaterial(value: string, material: readonly Figure[]): boolean {
@@ -286,7 +349,8 @@ function blanked(value: string, material: readonly Figure[]): string {
   let result = "";
   let at = 0;
   for (const match of value.matchAll(FIGURE)) {
-    if (supported(figureOf(match), material)) continue;
+    const figure = figureOf(match);
+    if (!figure || supported(figure, material)) continue;
     result += value.slice(at, match.index) + "…";
     at = match.index + match[0].length;
   }
@@ -307,7 +371,8 @@ function figureQuestion(blankedText: string): string {
 
 /** A part of the story without the sentences that state a figure the material doesn't contain. */
 function withoutInvented(part: string, material: readonly Figure[], asked: string[]): string {
-  const sentences = part.split(/(?<=[.!?])\s+/);
+  // A short month name ("Sept. 15") doesn't end a sentence, so a date stays whole.
+  const sentences = part.split(/(?<=[.!?])(?<!\b(?:jan|feb|mar|apr|jun|jul|aug|sept?|oct|nov|dec)\.)\s+/i);
   const kept = sentences.filter((sentence) => {
     const blank = blanked(sentence, material);
     if (blank === sentence) return true;
@@ -338,7 +403,7 @@ export function parseStoryDraft(
   if (typeof record.problem !== "string" || typeof record.action !== "string" || typeof record.result !== "string") {
     return { ok: false, error: "draft-unreadable" };
   }
-  const inMaterialFigures = figures(material);
+  const inMaterialFigures = materialFigures(material);
   const asked: string[] = [];
   const numbers: StoryNumber[] = [];
   for (const item of Array.isArray(record.numbers) ? record.numbers : []) {

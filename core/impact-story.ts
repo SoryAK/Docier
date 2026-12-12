@@ -1,3 +1,5 @@
+import { stripJsonFence } from "./resume-extract";
+
 /** One figure that backs a story, such as "40%" with the words "faster orders". */
 export type StoryNumber = { value: string; label: string };
 
@@ -204,4 +206,85 @@ export function storyHash(input: {
     input.sources.map((source) => [source.title, source.outlet, source.publishedOn, source.quote, source.side]),
   ]);
   return fnv1a(canonical);
+}
+
+/** What the assistant proposes for one achievement. Nothing here is saved until the owner keeps it. */
+export type StoryDraft = {
+  problem: string;
+  action: string;
+  result: string;
+  numbers: StoryNumber[];
+  sides: Array<{ evidenceId: string; side: StorySide }>;
+  questions: string[];
+};
+
+const DRAFT_QUESTIONS_MAX = 10;
+
+/** Every figure in a text, with thousands separators removed: "$1,200" gives "1200". */
+function figures(value: string): string[] {
+  return value.replace(/(?<=\d),(?=\d{3}(?!\d))/g, "").match(/\d+(?:\.\d+)?/g) ?? [];
+}
+
+/** True when each figure in `value` stands on its own in the material, so "40" is not found inside "140". */
+function inMaterial(value: string, material: string): boolean {
+  const wanted = figures(value);
+  if (wanted.length === 0) return false;
+  const found = new Set(figures(material));
+  return wanted.every((figure) => found.has(figure));
+}
+
+/**
+ * Reads the assistant's reply as a story draft. A number is kept only if its
+ * digits are in the material it was given, so a made-up figure never reaches
+ * the owner as if it were theirs.
+ */
+export function parseStoryDraft(
+  reply: string,
+  material: string,
+  evidenceIds: readonly string[],
+): { ok: true; value: StoryDraft } | { ok: false; error: "draft-unreadable" } {
+  let raw: unknown;
+  try {
+    raw = JSON.parse(stripJsonFence(reply));
+  } catch {
+    return { ok: false, error: "draft-unreadable" };
+  }
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return { ok: false, error: "draft-unreadable" };
+  const record = raw as Record<string, unknown>;
+  if (typeof record.problem !== "string" || typeof record.action !== "string" || typeof record.result !== "string") {
+    return { ok: false, error: "draft-unreadable" };
+  }
+  const numbers: StoryNumber[] = [];
+  for (const item of Array.isArray(record.numbers) ? record.numbers : []) {
+    if (!item || typeof item !== "object") continue;
+    const number = item as Record<string, unknown>;
+    const value = text(number.value);
+    if (!value || value.length > NUMBER_VALUE_MAX || !inMaterial(value, material)) continue;
+    numbers.push({ value, label: text(number.label).slice(0, NUMBER_LABEL_MAX) });
+  }
+  const known = new Set(evidenceIds);
+  const sides: StoryDraft["sides"] = [];
+  for (const item of Array.isArray(record.sides) ? record.sides : []) {
+    if (!item || typeof item !== "object") continue;
+    const side = item as Record<string, unknown>;
+    if (typeof side.evidenceId !== "string" || !known.has(side.evidenceId)) continue;
+    if (side.side !== "problem" && side.side !== "response") continue;
+    if (sides.some((kept) => kept.evidenceId === side.evidenceId)) continue;
+    sides.push({ evidenceId: side.evidenceId, side: side.side });
+  }
+  const questions = (Array.isArray(record.questions) ? record.questions : [])
+    .map(text)
+    .filter(Boolean)
+    .slice(0, DRAFT_QUESTIONS_MAX);
+  return {
+    ok: true,
+    value: {
+      problem: record.problem.trim().slice(0, PART_MAX),
+      action: record.action.trim().slice(0, PART_MAX),
+      result: record.result.trim().slice(0, PART_MAX),
+      numbers: numbers.slice(0, NUMBERS_MAX),
+      sides,
+      questions,
+    },
+  };
 }

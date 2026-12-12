@@ -7,12 +7,14 @@ export const AGENT_PURPOSES = [
   "extract-facts",
   "suggest-reply",
   "command",
+  "draft-story",
 ] as const;
 export type AgentPurpose = (typeof AGENT_PURPOSES)[number];
 
 export type AgentScope =
   | { type: "worklog"; id: string }
   | { type: "contact"; id: string }
+  | { type: "achievement"; roleId: string; achievementId: string }
   | { type: "home" };
 
 export type CapabilityGrant = {
@@ -42,6 +44,9 @@ export type AgencyError =
 
 export const INSPECT_SYSTEM_PROMPT =
   "You are Docier. Answer only from the scoped vault text. Do not claim you changed Career Memory. Do not invent facts.";
+
+export const DRAFT_STORY_SYSTEM_PROMPT =
+  "You are Docier. Draft an impact story for one achievement, in the first person, as the person who did the work. Use only facts that are in the material: do not add a number, name, date, or outcome it does not contain. Where the material does not say, keep that part short and put what is missing in questions. Do not claim you saved anything. Return ONLY JSON: {\"problem\":\"string\",\"action\":\"string\",\"result\":\"string\",\"numbers\":[{\"value\":\"string\",\"label\":\"string\"}],\"sides\":[{\"evidenceId\":\"string\",\"side\":\"problem\"|\"response\"}],\"questions\":[\"string\"]}. problem is what was wrong, action is what I did, result is what changed. numbers use only figures written in the material. sides says whether each source, by its id, backs the problem or my response.";
 
 export const EXTRACT_FACTS_SYSTEM_PROMPT =
   "You are Docier. Extract career facts that are literally in the Worklog entry. Do not invent. Do not claim you changed Career Memory. Return ONLY JSON: {\"achievements\":[{\"statement\":\"string\",\"confidence\":\"candidate\"|\"supported\"}],\"skills\":[{\"name\":\"string\",\"confidence\":\"candidate\"|\"supported\"}]}. Use supported only when the entry includes a number or metric. Use empty arrays when nothing is stated.";
@@ -291,6 +296,10 @@ export function planAgentRun(input: {
   }
   const scope = parseScope(input.scope);
   if (!scope) return { ok: false, error: "scope-required" };
+  // A story is drafted for one achievement, never for a whole entry or the home screen.
+  if (input.purpose === "draft-story" && scope.type !== "achievement") {
+    return { ok: false, error: "scope-required" };
+  }
   const grant = parseGrant(input.grant);
   if (grant.expiresAt && grant.expiresAt <= input.now) {
     return { ok: false, error: "grant-expired" };
@@ -335,6 +344,11 @@ function parseScope(value: unknown): AgentScope | null {
   const id = typeof record.id === "string" ? record.id.trim() : "";
   if (record.type === "worklog" && id) return { type: "worklog", id };
   if (record.type === "contact" && id) return { type: "contact", id };
+  const roleId = typeof record.roleId === "string" ? record.roleId.trim() : "";
+  const achievementId = typeof record.achievementId === "string" ? record.achievementId.trim() : "";
+  if (record.type === "achievement" && roleId && achievementId) {
+    return { type: "achievement", roleId, achievementId };
+  }
   if (record.type === "home") return { type: "home" };
   return null;
 }

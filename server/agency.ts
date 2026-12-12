@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
 import {
   COMMAND_SYSTEM_PROMPT,
+  DRAFT_STORY_SYSTEM_PROMPT,
   EXTRACT_FACTS_SYSTEM_PROMPT,
   INSPECT_SYSTEM_PROMPT,
   MAIL_DRAFT_SYSTEM_PROMPT,
@@ -40,6 +41,7 @@ import {
   mentionsConnection,
   pickReadTool,
 } from "../core/connection-access";
+import { parseStoryDraft, storySide, type StoryDraft } from "../core/impact-story";
 import { thirdPartyBlock, type ThirdPartyPlugin } from "../core/plugins";
 import { draftGmail, GmailStoreError, readGmailAccount, searchGmail } from "./gmail";
 import { loadPluginCatalog, readIntegrationNangoLink } from "./integration-catalog";
@@ -54,6 +56,7 @@ import {
 import { persistSuggestedReply, readContactThread, ConversationStoreError } from "./conversation";
 import { readProfile } from "./occupant";
 import { listWorklog, persistWorklogFactProposals, WorklogStoreError } from "./worklog";
+import { readWorkMap } from "./work-map";
 
 type JsonObject = Record<string, unknown>;
 
@@ -70,6 +73,8 @@ export type AgencyRunResult = {
     answer: string | null;
     model: string | null;
     changeSet: AgencyChangeSetSummary | null;
+    /** A story the assistant proposes for one achievement; the run saves nothing. */
+    storyDraft: StoryDraft | null;
   };
 };
 
@@ -213,6 +218,7 @@ export async function runAgency(
         answer: null,
         model: reply.model,
         changeSet: summarizeChangeSet(changeSet),
+        storyDraft: null,
       },
     };
   }
@@ -257,7 +263,24 @@ export async function runAgency(
         answer: null,
         model: reply.model,
         changeSet: summarizeChangeSet(changeSet),
+        storyDraft: null,
       },
+    };
+  }
+
+  if (planned.value.purpose === "draft-story" && context.story) {
+    const draft = parseStoryDraft(reply.text, context.story.material, context.story.evidenceIds);
+    if (!draft.ok) {
+      // A reply that isn't a story is reported as such; nothing is kept from it.
+      const unreadable: AgentRun = { ...completed, status: "failed" };
+      finishRun(db, unreadable, { kind: "error", message: draft.error, model: reply.model });
+      return {
+        run: { ...unreadable, answer: draft.error, model: reply.model, changeSet: null, storyDraft: null },
+      };
+    }
+    finishRun(db, completed, { kind: "story-draft", draft: draft.value, model: reply.model });
+    return {
+      run: { ...completed, answer: null, model: reply.model, changeSet: null, storyDraft: draft.value },
     };
   }
 
@@ -273,6 +296,7 @@ export async function runAgency(
       answer,
       model: reply.model,
       changeSet: null,
+      storyDraft: null,
     },
   };
 }
@@ -511,7 +535,13 @@ function loadRunContext(
   calendar: string,
   connections: string,
 ):
-  | { ok: true; prompt: string; userContent: string; jsonObject: boolean }
+  | {
+      ok: true;
+      prompt: string;
+      userContent: string;
+      jsonObject: boolean;
+      story?: { material: string; evidenceIds: string[] };
+    }
   | { ok: false; error: string } {
   const scope = run.scope;
   if (scope.type === "home") {
@@ -551,6 +581,9 @@ function loadRunContext(
       return { ok: false, error: "contact-missing" };
     }
   }
+  if (scope.type === "achievement" && run.purpose === "draft-story") {
+    return storyContext(db, occupantId, scope.roleId, scope.achievementId);
+  }
   if (scope.type !== "worklog") {
     return { ok: false, error: "scope-required" };
   }
@@ -573,6 +606,91 @@ function loadRunContext(
     ]
       .filter(Boolean)
       .join("\n"),
+  };
+}
+
+const STORY_SOURCE_TEXT_MAX = 4000;
+const STORY_SOURCES_MAX = 8;
+
+/** The page text saved when a source was linked, if the page could be read then. */
+function capturedPageText(db: DatabaseSync, occupantId: string, evidenceId: string | null): string {
+  if (!evidenceId) return "";
+  const row = db
+    .prepare("SELECT content_json FROM evidence WHERE id = ? AND occupant_id = ?")
+    .get(evidenceId, occupantId) as { content_json: string } | undefined;
+  if (!row) return "";
+  try {
+    const text = (JSON.parse(row.content_json) as { text?: unknown }).text;
+    return typeof text === "string" ? text.trim().slice(0, STORY_SOURCE_TEXT_MAX) : "";
+  } catch {
+    return "";
+  }
+}
+
+/**
+ * What the assistant may use for one story: the achievement, its job, the story
+ * so far and its sources. `material` is the same text without the ids, so a
+ * number is checked against what the owner could read, not against an id.
+ */
+function storyContext(
+  db: DatabaseSync,
+  occupantId: string,
+  roleId: string,
+  achievementId: string,
+):
+  | { ok: true; prompt: string; userContent: string; jsonObject: boolean; story: { material: string; evidenceIds: string[] } }
+  | { ok: false; error: string } {
+  const role = readWorkMap(db, occupantId).roles.find((item) => item.id === roleId);
+  const index = role?.achievementIds?.indexOf(achievementId) ?? -1;
+  if (!role || index < 0) return { ok: false, error: "entry-missing" };
+  const title = role.achievementTitles?.[index] ?? "";
+  const statement = role.achievements[index] ?? "";
+  const date = role.achievementDates?.[index] ?? "";
+  const story = role.achievementStories?.[index] ?? null;
+  const sources = role.linkedEvidence
+    .filter((item) => item.pin?.kind === "achievement" && item.pin.id === achievementId)
+    .slice(0, STORY_SOURCES_MAX);
+  const build = (withIds: boolean) =>
+    [
+      `Achievement: ${title || statement}`,
+      title ? `What happened: ${statement}` : "",
+      date ? `Date: ${date}` : "",
+      `Job: ${role.title}${role.organization ? ` at ${role.organization}` : ""}`,
+      `Dates: ${role.startDate}${role.isCurrent ? " to now" : role.endDate ? ` to ${role.endDate}` : ""}`,
+      role.description ? `Job description: ${role.description}` : "",
+      story && (story.problem || story.action || story.result || story.numbers.length)
+        ? [
+            "Story so far:",
+            story.problem ? `Problem: ${story.problem}` : "",
+            story.action ? `What I did: ${story.action}` : "",
+            story.result ? `Result: ${story.result}` : "",
+            ...story.numbers.map((number) => `Number: ${number.value} ${number.label}`.trim()),
+          ]
+            .filter(Boolean)
+            .join("\n")
+        : "",
+      ...sources.map((item, position) => {
+        const page = capturedPageText(db, occupantId, item.evidenceId);
+        return [
+          `Source ${position + 1}${withIds ? ` (id: ${item.id})` : ""}: ${item.title}`,
+          item.outlet ? `Outlet: ${item.outlet}` : "",
+          item.publishedOn ? `Published: ${item.publishedOn}` : "",
+          `Currently backs: ${storySide(item.pin?.kind === "achievement" ? item.pin : null) === "problem" ? "the problem" : "my response"}`,
+          item.quote ? `Quote: ${item.quote}` : "",
+          page ? `Page text: ${page}` : "",
+        ]
+          .filter(Boolean)
+          .join("\n");
+      }),
+    ]
+      .filter(Boolean)
+      .join("\n");
+  return {
+    ok: true,
+    prompt: DRAFT_STORY_SYSTEM_PROMPT,
+    jsonObject: true,
+    userContent: build(true),
+    story: { material: build(false), evidenceIds: sources.map((item) => item.id) },
   };
 }
 

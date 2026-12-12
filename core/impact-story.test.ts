@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cleanStory, prepareStory, storyHash, storyReady, storySide, type AchievementStory } from "./impact-story";
+import { cleanStory, parseStoryDraft, prepareStory, storyHash, storyReady, storySide, type AchievementStory } from "./impact-story";
 
 const story = (over: Partial<AchievementStory> = {}): AchievementStory => ({
   problem: "Orders were late.",
@@ -95,6 +95,45 @@ describe("impact story rules", () => {
       expect(result.value.numbers).toEqual([{ value: "1", label: "x" }]);
       expect(result.value.check).toBeNull();
       expect(result.value.unmatched).toBeUndefined();
+    }
+  });
+});
+
+describe("a story draft from the assistant", () => {
+  const reply = (over: Record<string, unknown> = {}) =>
+    JSON.stringify({ problem: "Returns were piling up.", action: "I changed the intake.", result: "Fewer came back.", numbers: [], sides: [], questions: [], ...over });
+
+  it("drops a number the material doesn't contain", () => {
+    const parsed = parseStoryDraft(
+      reply({ numbers: [{ value: "40%", label: "fewer returns" }, { value: "60%", label: "made up" }] }),
+      "returns fell 40%",
+      [],
+    );
+    expect(parsed).toMatchObject({ ok: true });
+    if (parsed.ok) expect(parsed.value.numbers).toEqual([{ value: "40%", label: "fewer returns" }]);
+  });
+
+  it("matches a number through currency signs and thousands separators, but not inside a longer number", () => {
+    const parsed = parseStoryDraft(
+      reply({ numbers: [{ value: "$1,200", label: "saved" }, { value: "40", label: "inside 140" }] }),
+      "It saved 1200 dollars in 140 days",
+      [],
+    );
+    if (!parsed.ok) throw new Error("unreadable");
+    expect(parsed.value.numbers.map((number) => number.value)).toEqual(["$1,200"]);
+  });
+
+  it("reads a fenced reply and drops sides for unknown sources", () => {
+    const text = "```json\n" + reply({ sides: [{ evidenceId: "e1", side: "problem" }, { evidenceId: "zzz", side: "response" }, { evidenceId: "e1", side: "odd" }], questions: ["How many?", 3] }) + "\n```";
+    const parsed = parseStoryDraft(text, "", ["e1"]);
+    if (!parsed.ok) throw new Error("unreadable");
+    expect(parsed.value.sides).toEqual([{ evidenceId: "e1", side: "problem" }]);
+    expect(parsed.value.questions).toEqual(["How many?"]);
+  });
+
+  it("says it couldn't draft when the reply isn't the expected JSON", () => {
+    for (const text of ["Sure, here is a story!", "[]", "null", JSON.stringify({ problem: "x", action: "y" }), JSON.stringify({ problem: "x", action: 2, result: "z" })]) {
+      expect(parseStoryDraft(text, "", [])).toEqual({ ok: false, error: "draft-unreadable" });
     }
   });
 });

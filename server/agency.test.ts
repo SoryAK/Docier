@@ -672,3 +672,152 @@ function gmailFetch() {
     return new Response("no", { status: 404 });
   });
 }
+
+describe("draft-story", () => {
+  const post = (path: string, body: unknown) => ({
+    path,
+    init: { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) },
+  });
+
+  async function storySetup(hosting: "local" | "cloud", text: string) {
+    const complete = vi.fn(async () => ({ text, model: "local-test" }));
+    const db = openDatabase(":memory:");
+    const app = createApp(db, {
+      complete,
+      pages: {
+        fetch: async (url: string) => ({
+          url,
+          contentType: "text/html",
+          html: "<title>Intake news</title><body><p>Returns fell 40% after the new intake desk opened.</p></body>",
+        }),
+      },
+    } as never);
+    const send = async (path: string, body: unknown) => {
+      const request = post(path, body);
+      const response = await app.request(request.path, request.init);
+      return { status: response.status, body: (await response.json()) as Record<string, any> };
+    };
+    await send(
+      "/api/models",
+      hosting === "local"
+        ? { hosting, baseUrl: "http://127.0.0.1:11434/v1", model: "local-test" }
+        : { hosting, baseUrl: "https://api.openai.com/v1", model: "gpt-4.1", apiKey: "sk-test" },
+    );
+    const role = (
+      await send("/api/work-map/roles", {
+        kind: "job",
+        title: "Support lead",
+        organization: "Acme",
+        startDate: "2024-01-01",
+        isCurrent: true,
+        description: "Ran the support desk.",
+        achievements: ["Cut returns"],
+      })
+    ).body.role as { id: string; achievementIds: string[] };
+    const achievementId = role.achievementIds[0]!;
+    const linked = await send(`/api/work-map/roles/${role.id}/linked-evidence`, {
+      url: "https://news.example.com/intake",
+      title: "Intake news",
+      outlet: "Daily",
+      kind: "article",
+      credit: "names-me",
+      quote: "The desk is a hit",
+      pin: { kind: "achievement", id: achievementId },
+    });
+    const run = (scope: unknown, grant: unknown = { remoteModel: false }, purpose = "draft-story") =>
+      send("/api/agency/runs", { purpose, scope, grant });
+    return { db, app, send, complete, role, achievementId, evidenceId: linked.body.linkedEvidence.id as string, run };
+  }
+
+  it("drafts a story for one achievement and saves nothing", async () => {
+    const { db, app, complete, role, achievementId, evidenceId, run } = await storySetup(
+      "local",
+      "",
+    );
+    try {
+      complete.mockResolvedValueOnce({
+        text: JSON.stringify({
+          problem: "Returns were piling up.",
+          action: "I opened an intake desk.",
+          result: "Returns fell.",
+          numbers: [
+            { value: "40%", label: "fewer returns" },
+            { value: "75%", label: "invented" },
+          ],
+          sides: [{ evidenceId, side: "problem" }],
+          questions: ["How long did it take?"],
+        }),
+        model: "local-test",
+      });
+      const before = await (await app.request("/api/work-map")).json();
+      const changeSets = () => (db.prepare("SELECT COUNT(*) AS n FROM change_sets").get() as { n: number }).n;
+      const changeSetsBefore = changeSets();
+      const ran = await run({ type: "achievement", roleId: role.id, achievementId });
+      expect(ran.status).toBe(201);
+      expect(ran.body.run).toMatchObject({
+        purpose: "draft-story",
+        status: "completed",
+        storyDraft: {
+          problem: "Returns were piling up.",
+          numbers: [{ value: "40%", label: "fewer returns" }],
+          sides: [{ evidenceId, side: "problem" }],
+          questions: ["How long did it take?"],
+        },
+      });
+      const sent = JSON.stringify((complete.mock.calls as unknown as Array<[{ messages: unknown }]>)[0]![0].messages);
+      for (const part of ["Cut returns", "Support lead", "Acme", "Ran the support desk.", "Intake news", "The desk is a hit", "Returns fell 40% after the new intake desk opened.", evidenceId]) {
+        expect(sent).toContain(part);
+      }
+      expect(complete).toHaveBeenCalledWith(expect.objectContaining({ jsonObject: true }));
+      // Nothing was saved to the career, and the run is on record.
+      const after = await (await app.request("/api/work-map")).json();
+      expect(after).toEqual(before);
+      expect((db.prepare("SELECT COUNT(*) AS n FROM agent_runs WHERE purpose = 'draft-story' AND status = 'completed'").get() as { n: number }).n).toBe(1);
+      expect(changeSets()).toBe(changeSetsBefore);
+    } finally {
+      db.close();
+    }
+  });
+
+  it("says clearly when the reply can't be read and saves nothing", async () => {
+    const { db, complete, role, achievementId, run } = await storySetup("local", "Here is a story!");
+    try {
+      const ran = await run({ type: "achievement", roleId: role.id, achievementId });
+      expect(ran.status).toBe(201);
+      expect(ran.body.run).toMatchObject({ status: "failed", storyDraft: null, answer: "draft-unreadable" });
+      expect(complete).toHaveBeenCalledOnce();
+    } finally {
+      db.close();
+    }
+  });
+
+  it("is refused without an achievement scope, or for one that doesn't exist", async () => {
+    const { db, complete, role, achievementId, run } = await storySetup("local", "{}");
+    try {
+      const home = await run({ type: "home" });
+      expect(home.status).toBe(400);
+      expect(home.body).toEqual({ error: "scope-required" });
+      expect((await run({ type: "achievement", roleId: role.id })).body).toEqual({ error: "scope-required" });
+      const noRole = await run({ type: "achievement", roleId: "nope", achievementId });
+      expect([noRole.status, noRole.body]).toEqual([404, { error: "entry-missing" }]);
+      const noAchievement = await run({ type: "achievement", roleId: role.id, achievementId: "nope" });
+      expect([noAchievement.status, noAchievement.body]).toEqual([404, { error: "entry-missing" }]);
+      // An achievement scope belongs to this purpose alone.
+      expect((await run({ type: "achievement", roleId: role.id, achievementId }, { remoteModel: false }, "inspect")).status).toBe(400);
+      expect(complete).not.toHaveBeenCalled();
+    } finally {
+      db.close();
+    }
+  });
+
+  it("won't send career text to a cloud model without the grant", async () => {
+    const { db, complete, role, achievementId, run } = await storySetup("cloud", "{}");
+    try {
+      const refused = await run({ type: "achievement", roleId: role.id, achievementId }, { remoteModel: false });
+      expect([refused.status, refused.body]).toEqual([403, { error: "remote-model-grant-required" }]);
+      expect(complete).not.toHaveBeenCalled();
+    } finally {
+      db.close();
+    }
+  });
+});

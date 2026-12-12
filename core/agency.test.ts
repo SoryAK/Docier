@@ -19,6 +19,18 @@ import {
 describe("Agency.run", () => {
   const now = "2026-09-21T14:00:00.000Z";
 
+  it("plans a draft-story run only for an achievement", () => {
+    const plan = (scope: unknown) =>
+      planAgentRun({ id: "run-s", occupantId: "local", purpose: "draft-story", scope, grant: { remoteModel: false }, hosting: "local", now });
+    expect(plan({ type: "achievement", roleId: "r1", achievementId: "a1" })).toMatchObject({
+      ok: true,
+      value: { purpose: "draft-story", scope: { type: "achievement", roleId: "r1", achievementId: "a1" } },
+    });
+    for (const scope of [{ type: "home" }, { type: "worklog", id: "e1" }, { type: "achievement", roleId: "r1" }]) {
+      expect(plan(scope)).toEqual({ ok: false, error: "scope-required" });
+    }
+  });
+
   it("plans a local inspect run without a remote-model grant", () => {
     expect(
       planAgentRun({

@@ -9,7 +9,7 @@ import { EMPTY_SCHEDULE, EMPTY_TEAM, type RolePromotion, type RoleSchedule, type
 import type { RolePerson } from "./role-people";
 import type { RoleDocument } from "./role-documents";
 import type { AchievementLinks } from "./role-achievements";
-import { storyHash, storyReady, storySide, type AchievementStory, type StoryNumber, type StorySide } from "./impact-story";
+import { storyHash, storySide, storyState, type AchievementStory, type StoryNumber, type StorySide } from "./impact-story";
 import type { CanvasBoard } from "./canvas-board";
 import { formatHistoryPlace } from "./career-history";
 import type { ProjectionVisibility } from "./projection";
@@ -1022,12 +1022,12 @@ function publishedStories(
     const fromHere = home.id === shownOn.id;
     (home.achievementStories ?? []).forEach((story, index) => {
       const achievementId = home.achievementIds?.[index];
-      if (!story || !achievementId || !storyReady(story)) return;
+      if (!story || !achievementId) return;
       if (!fromHere && !story.alsoOn.includes(shownOn.id)) return;
-      const current = storyHashFor(home, achievementId);
-      const confirmed = story.check?.decision === "confirmed" && story.check.hash === current;
-      const leftOff = story.check?.decision === "left-off" && story.check.hash === current;
-      if (!confirmed && !(rules.preview && !leftOff)) return;
+      // Confirmed for this version goes out; the owner's preview also shows one waiting for its check.
+      const state = storyState(story, storyHashFor(home, achievementId));
+      const confirmed = state === "ready";
+      if (!confirmed && !(rules.preview && state === "unchecked")) return;
       const photos = new Map(home.media.filter((item) => item.isPublic).map((item) => [item.id, item]));
       result.push({
         achievementId,

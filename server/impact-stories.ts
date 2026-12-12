@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
-import { cleanStory, prepareStory, storyReady, type AchievementStory, type StorySide } from "../core/impact-story";
+import { cleanStory, prepareStory, storyState, type AchievementStory, type StorySide } from "../core/impact-story";
 import { readRoleAchievements, type RoleAchievement } from "../core/role-achievements";
 import { readRoleFields, recordFieldsEdit } from "./role-edits";
 import { storyHashFor } from "../core/work-map";
@@ -147,20 +147,22 @@ export type StoryToCheck = { roleId: string; achievementId: string; title: strin
  * Ready stories whose check is missing or was given for an older version.
  * Hashes come from the same read the page is built from, so what is asked about
  * is what the snapshot compares. Stories that can't show on this page (the
- * section is off, or it is anonymous) aren't asked about.
+ * section is off, or it is anonymous or private) aren't asked about.
  */
 export function storiesToCheck(db: DatabaseSync, occupantId: string): StoryToCheck[] {
   const { roles, settings } = readWorkMap(db, occupantId);
   const sections = new Set(settings.sections);
-  if (!sections.has("history") || !sections.has("stories") || settings.visibility === "anonymous") return [];
+  // A private page publishes nothing, so there is nothing to ask about yet.
+  if (settings.visibility === "private" || settings.visibility === "anonymous") return [];
+  if (!sections.has("history") || !sections.has("stories")) return [];
   const asked: StoryToCheck[] = [];
   for (const role of roles) {
     (role.achievementStories ?? []).forEach((story, index) => {
       const achievementId = role.achievementIds?.[index];
-      if (!story || !achievementId || !storyReady(story)) return;
+      if (!story || !achievementId) return;
       const hash = storyHashFor(role, achievementId);
-      // Confirmed or left off for this exact version: nothing to ask.
-      if (story.check?.hash === hash) return;
+      // Only a ready story with no answer for this exact version is asked about.
+      if (storyState(story, hash) !== "unchecked") return;
       asked.push({ roleId: role.id, achievementId, title: role.achievementTitles?.[index] ?? "", statement: role.achievements[index] ?? "", hash });
     });
   }

@@ -326,6 +326,18 @@ describe("the check before a story is published", () => {
     }
   });
 
+  it("refuses a private page for being private, without asking about its stories first", async () => {
+    const { db, toCheck, publish } = await checkSetup({ visibility: "private" });
+    try {
+      expect(await toCheck()).toEqual([]);
+      const refused = await publish();
+      expect(refused.status).toBe(400);
+      expect(await refused.json()).toEqual({ error: "private-not-publishable" });
+    } finally {
+      db.close();
+    }
+  });
+
   it("keeps a decision out of the job's undo list and records it as an audit event", async () => {
     const { db, app, a, achievementId, check, toCheck } = await checkSetup();
     try {

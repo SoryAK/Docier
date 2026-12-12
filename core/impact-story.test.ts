@@ -162,6 +162,48 @@ describe("a story draft from the assistant", () => {
     const parsed = parseStoryDraft(reply({ result: "Returns fell 75%. Customers were happier. Orders rose 40%." }), "orders rose 40%", []);
     if (!parsed.ok) throw new Error("unreadable");
     expect(parsed.value.result).toBe("Customers were happier. Orders rose 40%.");
-    expect(parsed.value.questions).toEqual(["What was the figure for: Returns fell 75%?"]);
+    expect(parsed.value.questions.join(" ")).not.toContain("75");
+    expect(parsed.value.questions).toEqual(["What was the figure in: Returns fell …?"]);
+  });
+
+  it("keeps the blank in a long question and never repeats the invented figure", () => {
+    const long = "We changed the intake desk, the shelves, the labels, the forms, the routes and the weekend rota for the whole warehouse and then returns fell by 75% across all of the regions we served that year.";
+    const parsed = parseStoryDraft(reply({ action: long }), "", []);
+    if (!parsed.ok) throw new Error("unreadable");
+    expect(parsed.value.action).toBe("");
+    expect(parsed.value.questions[0]).toContain("…");
+    expect(parsed.value.questions[0]).not.toContain("75");
+  });
+
+  it("leaves out a number whose label brings in an unsupported figure", () => {
+    const parsed = parseStoryDraft(
+      reply({ numbers: [{ value: "40%", label: "of 300 customers across 12 teams" }, { value: "40%", label: "fewer returns" }] }),
+      "returns fell 40%",
+      [],
+    );
+    if (!parsed.ok) throw new Error("unreadable");
+    expect(parsed.value.numbers).toEqual([{ value: "40%", label: "fewer returns" }]);
+    expect(parsed.value.questions).toEqual(["What was the figure in: of … customers across … teams?"]);
+  });
+
+  it("blanks an unsupported figure in the model's own questions", () => {
+    const parsed = parseStoryDraft(reply({ questions: ["Was it really 75% or 40%?"] }), "fell 40%", []);
+    if (!parsed.ok) throw new Error("unreadable");
+    expect(parsed.value.questions).toEqual(["Was it really … or 40%?"]);
+  });
+
+  it("checks a figure glued to letters, and lets the same token in the material vouch", () => {
+    const parsed = parseStoryDraft(reply({ result: "Throughput went up x10. Sales grew in Q3. We moved to v2." }), "Sales grew in Q3", []);
+    if (!parsed.ok) throw new Error("unreadable");
+    expect(parsed.value.result).toBe("Sales grew in Q3.");
+    expect(parsed.value.questions).toHaveLength(2);
+  });
+
+  it("asks about removed sentences before the model's own questions, and never cuts them off", () => {
+    const own = Array.from({ length: 10 }, (_, n) => "Own question " + n + "?");
+    const parsed = parseStoryDraft(reply({ result: "It rose 91%.", questions: own }), "", []);
+    if (!parsed.ok) throw new Error("unreadable");
+    expect(parsed.value.questions[0]).toBe("What was the figure in: It rose …?");
+    expect(parsed.value.questions).toHaveLength(10);
   });
 });

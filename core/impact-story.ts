@@ -220,7 +220,7 @@ export type StoryDraft = {
 
 const DRAFT_QUESTIONS_MAX = 10;
 
-type Figure = { digits: string; unit: string };
+type Figure = { digits: string; unit: string; /** Set for a figure glued to letters, such as "Q3" or "x10". */ token?: string };
 
 const UNIT_WORDS: Record<string, string> = {
   "%": "%", percent: "%", "per cent": "%",
@@ -232,31 +232,37 @@ const UNIT_WORDS: Record<string, string> = {
   gbp: "£", pound: "£", pounds: "£",
 };
 
-const FIGURE = /(?<![\d.\w])([$£€])?\s?(\d+(?:\.\d+)?)(?!\d)(?:\s?(%|per cent|percent|thousand|million|billion|bn|usd|eur|gbp|dollars?|euros?|pounds?|k|m|b)(?![a-z]))?/gi;
+// Groups: 1 = the year of an ISO date, 2 = letters glued to the figure, 3 = currency sign, 4 = the digits, 5 = the unit.
+const FIGURE =
+  /(?<![\w.])(?:(\d{4})-\d{2}(?:-\d{2})?(?!\d)|(?:([a-z]+)(?=\d))?([$£€])?\s?(\d+(?:,\d{3})*(?:\.\d+)?)(?!\d)(?:\s?(%|per cent|percent|thousand|million|billion|bn|usd|eur|gbp|dollars?|euros?|pounds?|k|m|b)(?![a-z]))?)/gi;
 
-/**
- * The figures in a text, each with its unit (%, a currency, a scale such as k or
- * million). Thousands separators go, and a date only vouches for its whole year,
- * never for its month or day.
- */
-function figures(value: string): Figure[] {
-  const clean = value.replace(/(?<=\d),(?=\d{3}(?!\d))/g, "").replace(/\b(\d{4})-\d{2}(?:-\d{2})?\b/g, "$1");
-  return [...clean.matchAll(FIGURE)].map((match) => {
-    const symbol = match[1] ?? "";
-    const word = UNIT_WORDS[(match[3] ?? "").toLowerCase()] ?? "";
-    const parts = [symbol, word].filter(Boolean);
-    const currency = parts.find((part) => "$€£".includes(part)) ?? "";
-    const scale = parts.find((part) => part === "k" || part === "m" || part === "bn") ?? "";
-    const percent = parts.includes("%") ? "%" : "";
-    return { digits: match[2]!, unit: [currency, scale, percent].join(",") };
-  });
+function figureOf(match: RegExpMatchArray): Figure {
+  // A date vouches for its whole year, never for its month or day.
+  if (match[1]) return { digits: match[1], unit: BARE };
+  const digits = match[4]!.replace(/,/g, "");
+  if (match[2]) return { digits, unit: BARE, token: (match[2] + digits).toLowerCase() };
+  const parts = [match[3] ?? "", UNIT_WORDS[(match[5] ?? "").toLowerCase()] ?? ""].filter(Boolean);
+  const currency = parts.find((part) => "$€£".includes(part)) ?? "";
+  const scale = parts.find((part) => part === "k" || part === "m" || part === "bn") ?? "";
+  const percent = parts.includes("%") ? "%" : "";
+  return { digits, unit: [currency, scale, percent].join(",") };
 }
 
 const BARE = ",,";
 
-/** A figure with a unit needs the same unit in the material; a bare one claims less, so any unit will do. */
+/** The figures in a text, each with its unit (%, a currency, a scale such as k or million). */
+function figures(value: string): Figure[] {
+  return [...value.matchAll(FIGURE)].map(figureOf);
+}
+
+/**
+ * A figure with a unit needs the same unit in the material; a bare one claims
+ * less, so any unit will do. A figure glued to letters ("Q3", "x10") needs the
+ * same token.
+ */
 function supported(wanted: Figure, found: readonly Figure[]): boolean {
-  return found.some((figure) => figure.digits === wanted.digits && (wanted.unit === BARE || wanted.unit === figure.unit));
+  if (wanted.token) return found.some((figure) => figure.token === wanted.token);
+  return found.some((figure) => !figure.token && figure.digits === wanted.digits && (wanted.unit === BARE || wanted.unit === figure.unit));
 }
 
 function inMaterial(value: string, material: readonly Figure[]): boolean {
@@ -264,14 +270,37 @@ function inMaterial(value: string, material: readonly Figure[]): boolean {
   return wanted.length > 0 && wanted.every((figure) => supported(figure, material));
 }
 
+/** The text with each figure the material doesn't contain left blank as "…", so it can be asked about without repeating it. */
+function blanked(value: string, material: readonly Figure[]): string {
+  let result = "";
+  let at = 0;
+  for (const match of value.matchAll(FIGURE)) {
+    if (supported(figureOf(match), material)) continue;
+    result += value.slice(at, match.index) + "…";
+    at = match.index + match[0].length;
+  }
+  return result + value.slice(at);
+}
+
+const QUESTION_MAX = 160;
+
+/** What to ask about a blanked text: all of it when short, otherwise the part around the first blank. */
+function figureQuestion(blankedText: string): string {
+  const plain = blankedText.replace(/[.!?]+$/, "");
+  if (plain.length <= QUESTION_MAX) return `What was the figure in: ${plain}?`;
+  const blank = Math.max(0, plain.indexOf("…"));
+  const start = Math.max(0, blank - QUESTION_MAX / 2);
+  const part = plain.slice(start, start + QUESTION_MAX).trim();
+  return `What was the figure in: ${start > 0 ? "..." : ""}${part}...?`;
+}
+
 /** A part of the story without the sentences that state a figure the material doesn't contain. */
-function withoutInvented(part: string, material: readonly Figure[], questions: string[]): string {
+function withoutInvented(part: string, material: readonly Figure[], asked: string[]): string {
   const sentences = part.split(/(?<=[.!?])\s+/);
   const kept = sentences.filter((sentence) => {
-    if (figures(sentence).every((figure) => supported(figure, material))) return true;
-    const plain = sentence.replace(/[.!?]+$/, "");
-    const gist = plain.length > 60 ? plain.slice(0, 57).trimEnd() + "..." : plain;
-    questions.push(`What was the figure for: ${gist}?`);
+    const blank = blanked(sentence, material);
+    if (blank === sentence) return true;
+    asked.push(figureQuestion(blank));
     return false;
   });
   return kept.length === sentences.length ? part : kept.join(" ");
@@ -299,12 +328,19 @@ export function parseStoryDraft(
     return { ok: false, error: "draft-unreadable" };
   }
   const inMaterialFigures = figures(material);
+  const asked: string[] = [];
   const numbers: StoryNumber[] = [];
   for (const item of Array.isArray(record.numbers) ? record.numbers : []) {
     if (!item || typeof item !== "object") continue;
     const number = item as Record<string, unknown>;
     const value = text(number.value);
     if (!value || value.length > NUMBER_VALUE_MAX || !inMaterial(value, inMaterialFigures)) continue;
+    // A label that brings in a figure of its own would pass it on, so the number is left out and asked about.
+    const label = text(number.label);
+    if (blanked(label, inMaterialFigures) !== label) {
+      asked.push(figureQuestion(blanked(label, inMaterialFigures)));
+      continue;
+    }
     numbers.push({ value, label: text(number.label).slice(0, NUMBER_LABEL_MAX) });
   }
   const known = new Set(evidenceIds);
@@ -317,12 +353,14 @@ export function parseStoryDraft(
     if (sides.some((kept) => kept.evidenceId === side.evidenceId)) continue;
     sides.push({ evidenceId: side.evidenceId, side: side.side });
   }
-  const questions = (Array.isArray(record.questions) ? record.questions : [])
-    .map(text)
-    .filter(Boolean);
   const [problem, action, result] = [record.problem, record.action, record.result].map((part) =>
-    withoutInvented((part as string).trim().slice(0, PART_MAX), inMaterialFigures, questions),
+    withoutInvented((part as string).trim().slice(0, PART_MAX), inMaterialFigures, asked),
   );
+  // Asking about a removed sentence comes first, so the model's own questions are what gets cut.
+  const own = (Array.isArray(record.questions) ? record.questions : [])
+    .map((question) => blanked(text(question), inMaterialFigures))
+    .filter(Boolean)
+    .slice(0, Math.max(0, DRAFT_QUESTIONS_MAX - asked.length));
   return {
     ok: true,
     value: {
@@ -331,7 +369,7 @@ export function parseStoryDraft(
       result: result!,
       numbers: numbers.slice(0, NUMBERS_MAX),
       sides,
-      questions: questions.slice(0, DRAFT_QUESTIONS_MAX),
+      questions: [...asked, ...own],
     },
   };
 }

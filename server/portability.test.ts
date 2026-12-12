@@ -97,13 +97,16 @@ describe("document portability", () => {
     }
   });
 
-  it("brings a story and its sources' sides back from a backup", async () => {
+  it("brings a story, its photo, its other jobs and its sources' sides back from a backup", async () => {
+    const sourceDir = mkdtempSync(join(tmpdir(), "proforna-source-"));
+    const targetDir = mkdtempSync(join(tmpdir(), "proforna-target-"));
     const sourceDb = openDatabase(":memory:");
     const targetDb = openDatabase(":memory:");
     const source = createApp(sourceDb, {
+      uploadsDir: sourceDir,
       pages: { fetch: async (url) => ({ url, contentType: "text/html", html: "<title>Piece</title>" }) },
     });
-    const target = createApp(targetDb);
+    const target = createApp(targetDb, { uploadsDir: targetDir });
     const json = (method: string, body: unknown) => ({
       method,
       headers: { "content-type": "application/json" },
@@ -112,20 +115,31 @@ describe("document portability", () => {
     try {
       await source.request(
         "/api/history",
-        json("POST", { experience: [{ company: "Acme", title: "Lead", isCurrent: true, achievements: ["Cut late orders."] }] }),
+        json("POST", {
+          experience: [
+            { company: "Acme", title: "Lead", isCurrent: true, achievements: ["Cut late orders."] },
+            { company: "Beta", title: "Planner", achievements: ["Ran the move."] },
+          ],
+        }),
       );
-      const read = async (app: typeof source) =>
-        (
-          (await (await app.request("/api/work-map")).json()) as {
-            roles: Array<{
-              id: string;
-              achievementIds: string[];
-              achievementStories: Array<{ problem: string; featured: boolean } | null>;
-              linkedEvidence: Array<{ pin: { side?: string } | null }>;
-            }>;
-          }
-        ).roles[0]!;
+      type Role = {
+        id: string;
+        organization: string;
+        achievementIds: string[];
+        achievementStories: Array<{ problem: string; featured: boolean; alsoOn: string[]; photos: Array<{ mediaId: string; when: string; caption: string }> } | null>;
+        linkedEvidence: Array<{ pin: { side?: string } | null }>;
+        media: Array<{ id: string; url: string }>;
+      };
+      const roles = async (app: typeof source) => ((await (await app.request("/api/work-map")).json()) as { roles: Role[] }).roles;
+      const read = async (app: typeof source) => (await roles(app)).find((item) => item.organization === "Acme")!;
       const role = await read(source);
+      const other = (await roles(source)).find((item) => item.organization === "Beta")!;
+      const photoBytes = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3, 4]);
+      const photoForm = new FormData();
+      photoForm.set("photo", new File([photoBytes], "before.png", { type: "image/png" }));
+      const uploaded = await source.request(`/api/work-map/roles/${role.id}/photos`, { method: "POST", body: photoForm });
+      expect(uploaded.status).toBe(201);
+      const photo = ((await uploaded.json()) as { media: { id: string } }).media;
       const achievementId = role.achievementIds[0]!;
       const created = await source.request(
         `/api/work-map/roles/${role.id}/linked-evidence`,
@@ -142,7 +156,14 @@ describe("document portability", () => {
       const { linkedEvidence } = (await created.json()) as { linkedEvidence: { id: string } };
       await source.request(
         `/api/work-map/roles/${role.id}/achievements/${achievementId}/story`,
-        json("PUT", { problem: "Orders were late.", action: "I rebuilt the route.", result: "On time.", featured: true }),
+        json("PUT", {
+          problem: "Orders were late.",
+          action: "I rebuilt the route.",
+          result: "On time.",
+          featured: true,
+          alsoOn: [other.id],
+          photos: [{ mediaId: photo.id, when: "before", caption: "The jammed line" }],
+        }),
       );
       await source.request(`/api/work-map/roles/${role.id}/linked-evidence/${linkedEvidence.id}/side`, json("PUT", { side: "problem" }));
 
@@ -154,9 +175,21 @@ describe("document portability", () => {
       const restored = await read(target);
       expect(restored.achievementStories[0]).toMatchObject({ problem: "Orders were late.", featured: true, check: null });
       expect(restored.linkedEvidence[0]!.pin).toMatchObject({ side: "problem" });
+      // The other job and the photo come back, and the story still points at both.
+      const restoredOther = (await roles(target)).find((item) => item.organization === "Beta")!;
+      expect(restored.achievementStories[0]!.alsoOn).toEqual([restoredOther.id]);
+      const [storyPhoto] = restored.achievementStories[0]!.photos;
+      expect(storyPhoto).toMatchObject({ when: "before", caption: "The jammed line" });
+      const media = restored.media.find((item) => item.id === storyPhoto!.mediaId);
+      expect(media).toBeTruthy();
+      const file = await target.request(media!.url);
+      expect(file.status).toBe(200);
+      expect(new Uint8Array(await file.arrayBuffer())).toEqual(photoBytes);
     } finally {
       sourceDb.close();
       targetDb.close();
+      rmSync(sourceDir, { recursive: true, force: true });
+      rmSync(targetDir, { recursive: true, force: true });
     }
   });
 

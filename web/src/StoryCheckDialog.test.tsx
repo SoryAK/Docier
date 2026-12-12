@@ -1,6 +1,7 @@
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { HomeBar } from "./HomeBar";
 import { StoryCheckDialog, type UncheckedStory } from "./StoryCheckDialog";
 import { publishCareerPage } from "./publish-page";
 import { stubBrowser, useRealApp } from "./test/app-fetch";
@@ -96,5 +97,45 @@ describe("the story check in the publish flow", () => {
     await user.click(screen.getByRole("button", { name: "Publish without them" }));
     expect(onDone).toHaveBeenCalledWith("skip");
     expect((await publishCareerPage({ skipUnchecked: true })).status).toBe(201);
+  });
+
+  it("publishes the rest when a story changed after the dialog opened", async () => {
+    const stories = await twoStories();
+    const onDone = vi.fn();
+    const user = userEvent.setup();
+    render(<StoryCheckDialog stories={stories} onDone={onDone} />);
+    await screen.findAllByRole("button", { name: "Confirm" });
+    // Edited in another window: its old hash no longer matches.
+    const edit = { problem: "Changed problem.", action: "I rebuilt the route.", result: "Changed result.", numbers: [], photos: [], alsoOn: [], featured: false };
+    const changed = stories[0]!;
+    expect((await fetch(`/api/work-map/roles/${changed.roleId}/achievements/${changed.achievementId}/story`, json("PUT", edit))).ok).toBe(true);
+
+    for (let i = 0; i < 2; i += 1) await user.click(screen.getAllByRole("button", { name: "Confirm" })[0]!);
+    await waitFor(() => expect(onDone).toHaveBeenCalledWith("skip"));
+    expect(screen.getByText(/asked again next time/)).toBeTruthy();
+
+    const published = await publishCareerPage({ skipUnchecked: true });
+    expect(published.status).toBe(201);
+    const body = (await published.json()) as { projection: { roles: Array<{ stories: unknown[] }> } };
+    const shown = body.projection.roles.flatMap((role) => role.stories);
+    expect(shown).toHaveLength(1);
+    expect(JSON.stringify(shown)).not.toContain("Changed problem.");
+  });
+
+  it("publishes once from the Publish button after the stories are confirmed", async () => {
+    await twoStories();
+    const user = userEvent.setup();
+    const calls = vi.spyOn(globalThis, "fetch");
+    render(
+      <HomeBar name="Sory" headline="" photoSrc={null} menuExpanded={false} onMenu={() => {}} onSettings={() => {}} onSearch={() => {}} bioMode={"view" as never} onBioMode={() => {}} onPreview={() => {}} onNotice={() => {}} />,
+    );
+    await user.click(await screen.findByRole("button", { name: "Publish" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Confirm publish" }));
+    for (let i = 0; i < 2; i += 1) await user.click((await screen.findAllByRole("button", { name: "Confirm" }))[0]!);
+    await waitFor(() => expect(screen.getByText(/Published this Work Map snapshot/)).toBeTruthy());
+    const posts = calls.mock.calls.filter(([url, init]) => String(url).endsWith("/api/work-map/publish") && init?.method === "POST");
+    // One stopped by the check, one that went through.
+    expect(posts).toHaveLength(2);
+    expect(server.db.prepare("SELECT COUNT(*) AS n FROM interactive_projections").get()).toEqual({ n: 1 });
   });
 });

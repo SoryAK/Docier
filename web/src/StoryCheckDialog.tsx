@@ -74,7 +74,8 @@ export function StoryCheckDialog({ stories, onDone }: { stories: UncheckedStory[
       // A story edited since is dropped from this round and asked next time.
       const next = { ...decisions, [keyOf(story)]: response.ok ? decision : ("changed" as const) };
       setDecisions(next);
-      if (stories.every((item) => next[keyOf(item)])) onDone("decided");
+      // A changed story is still unchecked on the server, so the rest publish without it now.
+      if (stories.every((item) => next[keyOf(item)])) onDone(Object.values(next).includes("changed") ? "skip" : "decided");
     } catch {
       setError("Your answer could not be saved. Try again.");
     } finally {

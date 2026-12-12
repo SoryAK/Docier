@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import { publishCareerPage } from "./publish-page";
+import { StoryCheckDialog, type StoryCheckOutcome, type UncheckedStory } from "./StoryCheckDialog";
 import { photosLeftOutNote } from "@core/career-page";
 import { Divider } from "@astryxdesign/core/Divider";
 import { Popover } from "@astryxdesign/core/Popover";
@@ -76,6 +77,7 @@ export function HomeBar({
   const [visibilityNote, setVisibilityNote] = useState("");
   const [visibilityBusy, setVisibilityBusy] = useState(false);
   const [publishNote, setPublishNote] = useState("");
+  const [unchecked, setUnchecked] = useState<UncheckedStory[] | null>(null);
   const [relayOrigin, setRelayOrigin] = useState<string | null>(null);
   const [linkNote, setLinkNote] = useState("");
   const [copiedUrl, setCopiedUrl] = useState("");
@@ -262,13 +264,13 @@ export function HomeBar({
     return code ?? "The Work Map could not be published.";
   }
 
-  async function confirmPublish() {
+  async function confirmPublish(skipUnchecked = false) {
     if (publishing || publicationBusyRef.current) return;
     setPublishing(true);
     setPublishNote("");
     setMenu(null);
     try {
-      const response = await publishCareerPage();
+      const response = await publishCareerPage({ skipUnchecked });
       if (response.ok) {
         const published = (await response.json().catch(() => ({}))) as { photosLeftOut?: string[] };
         setPublishNote(
@@ -282,13 +284,24 @@ export function HomeBar({
         announceRelayChange();
         return;
       }
-      const body = (await response.json().catch(() => ({}))) as { error?: string };
+      const body = (await response.json().catch(() => ({}))) as { error?: string; stories?: UncheckedStory[] };
+      if (body.error === "stories-unchecked" && body.stories?.length) {
+        setUnchecked(body.stories);
+        return;
+      }
       setPublishNote(publishFailure(body.error));
     } catch {
       setPublishNote("The Work Map could not be published.");
     } finally {
       setPublishing(false);
     }
+  }
+
+  function storiesChecked(outcome: StoryCheckOutcome) {
+    setUnchecked(null);
+    // Decisions already made stay made; only "Publish without them" skips the rest.
+    if (outcome === "cancel") return;
+    void confirmPublish(outcome === "skip");
   }
 
   async function saveSettings(next: WorkMapPublicationSettings, failure: string) {
@@ -790,6 +803,7 @@ export function HomeBar({
         </div>
       </div>
       <div className="home-bar-end" ref={root}>
+        {unchecked ? <StoryCheckDialog stories={unchecked} onDone={storiesChecked} /> : null}
         {publishNote || notice ? (
           <p className="home-pub-status" role="status">
             {publishNote || notice}

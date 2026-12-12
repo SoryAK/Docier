@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import {
+  STORY_CHECKS,
   STORY_LIMITS,
   storySourceGroups,
   storyState,
@@ -75,12 +76,6 @@ const PARTS: Array<{ key: Part; label: string; suggested: string; hint: string }
 const GROUPS: Array<{ side: StorySide; label: string }> = [
   { side: "problem", label: "The problem was real" },
   { side: "response", label: "My part" },
-];
-
-const CHECKS = [
-  "Nothing here is under an NDA or confidential to an employer.",
-  "No one can be identified without their consent, children especially.",
-  "The sources are public.",
 ];
 
 const SAVE_ERROR: Record<string, string> = {
@@ -710,7 +705,7 @@ export function StoryEditor({
         <div className="story-editor-check-box" role="group" aria-label="Check this story">
           <h4>Before it goes on your page</h4>
           <ul>
-            {CHECKS.map((line) => (
+            {STORY_CHECKS.map((line) => (
               <li key={line}>{line}</li>
             ))}
           </ul>

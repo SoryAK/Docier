@@ -361,3 +361,53 @@
 .achievement-also-on small {
   color: #6b6b70;
 }
+
+.story-check-body {
+  display: grid;
+  gap: 10px;
+  padding: 16px 18px;
+  overflow-y: auto;
+  max-height: inherit;
+}
+
+.story-check-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.story-check-head h2,
+.story-check-body h3,
+.story-check-body p {
+  margin: 0;
+}
+
+.story-check-head h2 {
+  font-size: 1.05rem;
+}
+
+.story-check-body h3 {
+  font-size: 0.95rem;
+}
+
+.story-check-note,
+.story-check-lead {
+  color: #52525b;
+  font-size: 0.875rem;
+}
+
+.story-check-list {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.story-check-close {
+  display: grid;
+  gap: 8px;
+  padding-top: 8px;
+  border-top: 1px solid #d4d4d8;
+}

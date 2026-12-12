@@ -1,0 +1,100 @@
+import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { StoryCheckDialog, type UncheckedStory } from "./StoryCheckDialog";
+import { publishCareerPage } from "./publish-page";
+import { stubBrowser, useRealApp } from "./test/app-fetch";
+import { fakeCanvas } from "./test/canvas";
+
+let server: ReturnType<typeof useRealApp>;
+let canvas: ReturnType<typeof fakeCanvas>;
+beforeEach(() => {
+  stubBrowser();
+  server = useRealApp();
+  canvas = fakeCanvas();
+});
+afterEach(() => {
+  cleanup();
+  canvas.restore();
+  server.close();
+});
+
+const json = (method: string, body: unknown) => ({ method, headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+
+/** Two jobs, each with a story, and a page that can be published. */
+async function twoStories(): Promise<UncheckedStory[]> {
+  for (const name of ["Acme", "Beta"]) {
+    const made = await fetch("/api/work-map/roles", json("POST", { kind: "job", title: `Lead at ${name}`, organization: name, startDate: "2024-01-01", isCurrent: true, achievements: [`Cut ${name} returns`] }));
+    const role = ((await made.json()) as { role: { id: string; achievementIds: string[] } }).role;
+    await fetch(
+      `/api/work-map/roles/${role.id}/achievements/${role.achievementIds[0]}/story`,
+      json("PUT", { problem: `${name} orders were late.`, action: "I rebuilt the route.", result: `${name} orders went out on time.`, numbers: [], photos: [], alsoOn: [], featured: false }),
+    );
+  }
+  await fetch("/api/profile", json("PUT", { fullName: "Sory Kaba" }));
+  await fetch("/api/work-map/settings", json("PUT", { slug: "sory", visibility: "unlisted", sections: ["profile", "history", "stories"] }));
+  const stopped = await publishCareerPage();
+  expect(stopped.status).toBe(409);
+  return ((await stopped.json()) as { stories: UncheckedStory[] }).stories;
+}
+
+describe("the story check in the publish flow", () => {
+  it("asks once per new story, then publishes", async () => {
+    const stories = await twoStories();
+    expect(stories).toHaveLength(2);
+    const onDone = vi.fn();
+    const user = userEvent.setup();
+    render(<StoryCheckDialog stories={stories} onDone={onDone} />);
+    expect(await screen.findAllByText("Nothing here is under an NDA or confidential to an employer.")).toHaveLength(2);
+    expect(await screen.findAllByText(/orders were late./, { selector: "p" })).toHaveLength(2);
+
+    await user.click(screen.getAllByRole("button", { name: "Confirm" })[0]!);
+    await waitFor(() => expect(screen.getAllByRole("button", { name: "Confirm" })).toHaveLength(1));
+    expect(onDone).not.toHaveBeenCalled();
+    await user.click(screen.getByRole("button", { name: "Confirm" }));
+    await waitFor(() => expect(onDone).toHaveBeenCalledWith("decided"));
+
+    const published = await publishCareerPage();
+    expect(published.status).toBe(201);
+  });
+
+  it("publishes the rest when one story is left off", async () => {
+    const stories = await twoStories();
+    const onDone = vi.fn();
+    const user = userEvent.setup();
+    render(<StoryCheckDialog stories={stories} onDone={onDone} />);
+    await user.click((await screen.findAllByRole("button", { name: "Leave it off" }))[0]!);
+    await waitFor(() => expect(screen.getAllByRole("button", { name: "Confirm" })).toHaveLength(1));
+    await user.click(screen.getByRole("button", { name: "Confirm" }));
+    await waitFor(() => expect(onDone).toHaveBeenCalledWith("decided"));
+
+    const published = await publishCareerPage();
+    expect(published.status).toBe(201);
+    const body = (await published.json()) as { projection: { roles: Array<{ stories: unknown[] }> } };
+    expect(body.projection.roles.flatMap((role) => role.stories)).toHaveLength(1);
+  });
+
+  it("publishes nothing when closed without a choice", async () => {
+    const stories = await twoStories();
+    const onDone = vi.fn();
+    const user = userEvent.setup();
+    render(<StoryCheckDialog stories={stories} onDone={onDone} />);
+    await user.click(await screen.findByRole("button", { name: "Close" }));
+    expect(screen.getByRole("button", { name: "Publish without them" })).toBeTruthy();
+    expect(onDone).not.toHaveBeenCalled();
+    await user.click(screen.getByRole("button", { name: "Don't publish" }));
+    expect(onDone).toHaveBeenCalledWith("cancel");
+    expect(server.db.prepare("SELECT COUNT(*) AS n FROM interactive_projections").get()).toEqual({ n: 0 });
+  });
+
+  it("publishes without the unchecked stories only on Publish without them", async () => {
+    const stories = await twoStories();
+    const onDone = vi.fn();
+    const user = userEvent.setup();
+    render(<StoryCheckDialog stories={stories} onDone={onDone} />);
+    await user.click(await screen.findByRole("button", { name: "Close" }));
+    await user.click(screen.getByRole("button", { name: "Publish without them" }));
+    expect(onDone).toHaveBeenCalledWith("skip");
+    expect((await publishCareerPage({ skipUnchecked: true })).status).toBe(201);
+  });
+});

@@ -23,6 +23,13 @@ export type AchievementStory = {
   check: StoryCheck | null;
 };
 
+/** What the owner vouches for when they confirm a story, worded the same wherever the check is asked. */
+export const STORY_CHECKS = [
+  "Nothing here is under an NDA or confidential to an employer.",
+  "No one can be identified without their consent, children especially.",
+  "The sources are public.",
+] as const;
+
 /** Which part of the story a source backs: the problem, or what I did about it. */
 export type StorySide = "problem" | "response";
 

@@ -1,9 +1,11 @@
-import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useEffect, useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { WorkMapRole } from "@core/work-map";
 import { AchievementDetail } from "./AchievementDetail";
+import { AchievementPopout } from "./AchievementPopout";
+import { RoleView } from "./RoleView";
 import { stubBrowser, useRealApp } from "./test/app-fetch";
 import { PNG, send } from "./test/career-page";
 
@@ -40,7 +42,7 @@ async function readRole(roleId: string): Promise<WorkMapRole> {
 }
 
 /** One achievement's page, reloading the role after each save as Career History does. */
-function Harness({ roleId, achievementId }: { roleId: string; achievementId: string }) {
+function Harness({ roleId, achievementId, onBack = () => {} }: { roleId: string; achievementId: string; onBack?: () => void }) {
   const [roles, setRoles] = useState<WorkMapRole[]>([]);
   const load = () =>
     void fetch("/api/work-map")
@@ -48,7 +50,7 @@ function Harness({ roleId, achievementId }: { roleId: string; achievementId: str
       .then((body: { roles: WorkMapRole[] }) => setRoles(body.roles));
   useEffect(load, []);
   const role = roles.find((item) => item.id === roleId);
-  return role ? <AchievementDetail role={role} roles={roles} achievementId={achievementId} onBack={() => {}} onSaved={load} /> : null;
+  return role ? <AchievementDetail role={role} roles={roles} achievementId={achievementId} onBack={onBack} onSaved={load} /> : null;
 }
 
 /** Puts text in a box in one go, as pasting does; typing it key by key only slows the test. */
@@ -250,5 +252,129 @@ describe("the story editor", () => {
     expect(await screen.findByText(/This uses a cloud model/)).toBeTruthy();
     expect(screen.getByRole("checkbox", { name: "Vault gist may leave this machine" })).toBeTruthy();
     expect(complete).not.toHaveBeenCalled();
+  });
+
+  it("asks before the Story control or the way back closes unsaved text", async () => {
+    const { roleId, achievementId } = await jobWithAchievement();
+    const onBack = vi.fn();
+    const user = userEvent.setup({ delay: null });
+    render(<Harness roleId={roleId} achievementId={achievementId} onBack={onBack} />);
+    await user.click(await screen.findByRole("button", { name: "Write the story" }));
+    await fill(user, "The problem", "Not saved yet.");
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
+    await user.click(screen.getByRole("button", { name: "Write the story" }));
+    expect((screen.getByLabelText("The problem") as HTMLTextAreaElement).value).toBe("Not saved yet.");
+    await user.click(screen.getByRole("button", { name: "All achievements" }));
+    expect(onBack).not.toHaveBeenCalled();
+    expect(confirm).toHaveBeenCalledTimes(2);
+    confirm.mockReturnValue(true);
+    await user.click(screen.getByRole("button", { name: "Write the story" }));
+    expect(screen.queryByLabelText("The problem")).toBeNull();
+    // With nothing unsaved, the way back doesn't ask.
+    confirm.mockClear();
+    await user.click(screen.getByRole("button", { name: "All achievements" }));
+    expect(onBack).toHaveBeenCalledOnce();
+    expect(confirm).not.toHaveBeenCalled();
+  });
+
+  it("asks before Escape or a click outside closes the window with unsaved text", async () => {
+    const { roleId, achievementId } = await jobWithAchievement();
+    const role = await readRole(roleId);
+    const onClose = vi.fn();
+    const user = userEvent.setup({ delay: null });
+    render(<AchievementPopout role={role} roles={[role]} achievementId={achievementId} onClose={onClose} onSaved={() => {}} />);
+    await user.click(await screen.findByRole("button", { name: "Write the story" }));
+    await fill(user, "The problem", "Not saved yet.");
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
+    const dialog = document.querySelector("dialog")!;
+    fireEvent(dialog, new Event("cancel", { cancelable: true }));
+    fireEvent.click(dialog);
+    await user.click(screen.getByRole("button", { name: "Close" }));
+    expect(onClose).not.toHaveBeenCalled();
+    expect(confirm).toHaveBeenCalledTimes(3);
+    confirm.mockReturnValue(true);
+    fireEvent(dialog, new Event("cancel", { cancelable: true }));
+    expect(onClose).toHaveBeenCalledOnce();
+  });
+
+  it("makes a private source public, keeping its side", async () => {
+    const { roleId, achievementId } = await jobWithAchievement();
+    const added = await send("POST", `/api/work-map/roles/${roleId}/linked-evidence`, {
+      url: "https://news.example.com/intake",
+      title: "Intake news",
+      outlet: "Daily",
+      kind: "article",
+      credit: "names-me",
+      pin: { kind: "achievement", id: achievementId },
+    });
+    const evidenceId = ((await added.json()) as { linkedEvidence: { id: string } }).linkedEvidence.id;
+    await send("PUT", `/api/work-map/roles/${roleId}/linked-evidence/${evidenceId}/side`, { side: "problem" });
+    const user = userEvent.setup({ delay: null });
+    render(<Harness roleId={roleId} achievementId={achievementId} />);
+    await user.click(await screen.findByRole("button", { name: "Write the story" }));
+    const problem = screen.getByRole("group", { name: "The problem was real" });
+    expect(within(problem).getByText("Private: won't show on your page")).toBeTruthy();
+    await user.click(within(problem).getByRole("button", { name: "Make public" }));
+    await waitFor(() => expect(screen.queryByText("Private: won't show on your page")).toBeNull());
+    const source = (await readRole(roleId)).linkedEvidence.find((item) => item.id === evidenceId)!;
+    expect(source.isPublic).toBe(true);
+    expect(source.pin).toMatchObject({ kind: "achievement", id: achievementId, side: "problem" });
+  });
+
+  it("shows a story on the jobs it also appears on, and opens it in its own job's editor", async () => {
+    const { roleId, achievementId } = await jobWithAchievement();
+    const otherId = await server.addRole("Giants Direct");
+    await send("PUT", `/api/work-map/roles/${roleId}/achievements/${achievementId}/story`, {
+      problem: "Returns were piling up.",
+      action: "I opened an intake desk.",
+      result: "Returns fell.",
+      alsoOn: [otherId],
+    });
+    const roles = ((await (await fetch("/api/work-map")).json()) as { roles: WorkMapRole[] }).roles;
+    const user = userEvent.setup({ delay: null });
+    render(<RoleView role={roles.find((item) => item.id === otherId)!} roles={roles} onSaved={() => {}} />);
+    await user.click(screen.getByRole("tab", { name: /Achievements/ }));
+    const list = screen.getByRole("region", { name: "Stories from other jobs" });
+    expect(within(list).getByText("Cut returns")).toBeTruthy();
+    expect(within(list).getByText("from Support lead")).toBeTruthy();
+    await user.click(within(list).getByRole("button", { name: "Open story: Cut returns" }));
+    const window = await screen.findByRole("dialog");
+    expect(within(window).getByText("Acme · Support lead")).toBeTruthy();
+    expect((within(window).getByLabelText("What I did") as HTMLTextAreaElement).value).toBe("I opened an intake desk.");
+  });
+
+  it("takes what the server kept after Save, so nothing looks unsaved", async () => {
+    const { roleId, achievementId } = await jobWithAchievement();
+    const goneId = await server.addRole("Gone Co");
+    const user = userEvent.setup({ delay: null });
+    render(<Harness roleId={roleId} achievementId={achievementId} />);
+    await user.click(await screen.findByRole("button", { name: "Write the story" }));
+    await writeParts(user);
+    await user.click(screen.getByRole("checkbox", { name: /Gone Co/ }));
+    // The job goes in another window before Save; the server drops it from the story.
+    await send("DELETE", `/api/work-map/roles/${goneId}`);
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    expect(await screen.findByText("Story · not checked yet")).toBeTruthy();
+    await waitFor(() => expect((screen.getByRole("button", { name: "Check it now" }) as HTMLButtonElement).disabled).toBe(false));
+    expect((await readRole(roleId)).achievementStories?.[0]?.alsoOn).toEqual([]);
+  });
+
+  it("gives other refusals the plain message, not the cloud question", async () => {
+    const { roleId, achievementId } = await jobWithAchievement();
+    const inner = globalThis.fetch;
+    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) =>
+      String(input) === "/api/agency/runs"
+        ? new Response(JSON.stringify({ error: "grant-expired" }), { status: 403, headers: { "content-type": "application/json" } })
+        : inner(input, init)) as typeof fetch;
+    try {
+      const user = userEvent.setup({ delay: null });
+      render(<Harness roleId={roleId} achievementId={achievementId} />);
+      await user.click(await screen.findByRole("button", { name: "Write the story" }));
+      await user.click(screen.getByRole("button", { name: "Help me write this" }));
+      expect(await screen.findByText("Couldn't draft this. Try again or write it yourself.")).toBeTruthy();
+      expect(screen.queryByRole("checkbox", { name: "Vault gist may leave this machine" })).toBeNull();
+    } finally {
+      globalThis.fetch = inner;
+    }
   });
 });

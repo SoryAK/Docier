@@ -5,7 +5,7 @@ import type { WorkMapRole } from "@core/work-map";
 import { ArrowLeft, CalendarDays, ChevronDown, Link2, MapPin, Pencil, Plus, UserRound, Wrench, X } from "lucide-react";
 import { AchievementProof } from "./AchievementProof";
 import { AchievementDate } from "./AchievementDate";
-import { STORY_BADGE, StoryEditor, removeStory, roleStory, roleStoryState } from "./StoryEditor";
+import { STORY_BADGE, StoryEditor, confirmDiscardStory, removeStory, roleStory, roleStoryState } from "./StoryEditor";
 
 type Group = "people" | "moments" | "places" | "skills";
 
@@ -23,6 +23,8 @@ export function AchievementDetail({
   onBack,
   onSaved,
   backLabel = "All achievements",
+  openStory = false,
+  onUnsavedChange,
 }: {
   role: WorkMapRole;
   /** Every job, for a story that also appears on others; just this one when not given. */
@@ -32,6 +34,10 @@ export function AchievementDetail({
   onSaved: () => void;
   /** The way back to the list; null when shown in a popout, which has its own close. */
   backLabel?: string | null;
+  /** Opens with the story editor already showing, as when a story is opened from another job. */
+  openStory?: boolean;
+  /** Told whether the story editor holds unsaved text, so a window around this can ask before closing. */
+  onUnsavedChange?: (dirty: boolean) => void;
 }) {
   const index = role.achievementIds?.indexOf(achievementId) ?? -1;
   const statement = index >= 0 ? role.achievements[index] ?? "" : "";
@@ -47,7 +53,14 @@ export function AchievementDetail({
   const [linkMenu, setLinkMenu] = useState(false);
   const [evidenceRequest, setEvidenceRequest] = useState(0);
   // Kept by achievement, so moving to another one closes it without an effect racing a quick click.
-  const [storyOpenFor, setStoryOpenFor] = useState<string | null>(null);
+  const [storyOpenFor, setStoryOpenFor] = useState<string | null>(openStory ? achievementId : null);
+  const storyDirty = useRef(false);
+  const onStoryDirty = (dirty: boolean) => {
+    storyDirty.current = dirty;
+    onUnsavedChange?.(dirty);
+  };
+  /** Unsaved story text is only closed away once the owner says so. */
+  const mayLeaveStory = () => !storyDirty.current || confirmDiscardStory();
   const storyOpen = storyOpenFor === achievementId;
   const setStoryOpen = (open: boolean) => setStoryOpenFor(open ? achievementId : null);
   const menuRef = useRef<HTMLSpanElement>(null);
@@ -231,7 +244,7 @@ export function AchievementDetail({
   return (
     <div className="achievement-detail">
       {backLabel ? (
-        <button type="button" className="role-view-text achievement-detail-back" onClick={onBack}>
+        <button type="button" className="role-view-text achievement-detail-back" onClick={() => mayLeaveStory() && onBack()}>
           <ArrowLeft size={13} aria-hidden="true" /> {backLabel}
         </button>
       ) : null}
@@ -337,7 +350,10 @@ export function AchievementDetail({
           type="button"
           className={`achievement-story-badge is-${storyBadge}`}
           aria-expanded={storyOpen}
-          onClick={() => setStoryOpen(!storyOpen)}
+          onClick={() => {
+            if (storyOpen && !mayLeaveStory()) return;
+            setStoryOpen(!storyOpen);
+          }}
         >
           {STORY_BADGE[storyBadge]}
         </button>
@@ -349,6 +365,7 @@ export function AchievementDetail({
             achievementId={achievementId}
             onSaved={onSaved}
             onClose={() => setStoryOpen(false)}
+            onDirtyChange={onStoryDirty}
           />
         ) : null}
       </section>

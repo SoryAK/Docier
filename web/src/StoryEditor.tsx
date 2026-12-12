@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   STORY_LIMITS,
   storySourceGroups,
@@ -47,6 +47,11 @@ export async function removeStory(roleId: string, achievementId: string): Promis
   } catch {
     return "failed";
   }
+}
+
+/** Asks before story text that hasn't been saved is closed away; true when it may go. */
+export function confirmDiscardStory(): boolean {
+  return window.confirm("Close without saving the story?");
 }
 
 type Form = {
@@ -120,12 +125,15 @@ export function StoryEditor({
   achievementId,
   onSaved,
   onClose,
+  onDirtyChange,
 }: {
   role: WorkMapRole;
   roles: WorkMapRole[];
   achievementId: string;
   onSaved: () => void;
   onClose: () => void;
+  /** Told whether there is anything unsaved, so whatever can close the editor from outside asks first. */
+  onDirtyChange?: (dirty: boolean) => void;
 }) {
   const story = roleStory(role, achievementId);
   const state = roleStoryState(role, achievementId);
@@ -148,6 +156,11 @@ export function StoryEditor({
   const storedSide = storySourceGroups(evidence, achievementId);
   const sidesToSave = Object.entries(moved).filter(([id, side]) => !storedSide[side].some((item) => item.id === id));
   const dirty = cleaned(form) !== cleaned(formFrom(story)) || sidesToSave.length > 0;
+  const reportDirty = useRef(onDirtyChange);
+  reportDirty.current = onDirtyChange;
+  useEffect(() => reportDirty.current?.(dirty), [dirty]);
+  // Once closed there is nothing left unsaved.
+  useEffect(() => () => reportDirty.current?.(false), []);
   const photos = role.media.filter((item) => item.kind === "photo");
   const otherRoles = roles.filter((item) => item.id !== role.id);
   const index = role.achievementIds?.indexOf(achievementId) ?? -1;
@@ -179,6 +192,9 @@ export function StoryEditor({
         setMessage(SAVE_ERROR[body.error ?? ""] ?? "The story could not be saved. Try again.");
         return;
       }
+      // The server may have tidied it (a removed job, another story featured since), so the form takes what was kept.
+      const saved = (await response.json().catch(() => ({}))) as { story?: AchievementStory };
+      if (saved.story) setForm(formFrom(saved.story));
       // Sides live on the sources themselves, so they follow the story's own save.
       for (const [id, side] of sidesToSave) {
         const moving = await fetch(`${base}/linked-evidence/${encodeURIComponent(id)}/side`, {
@@ -230,6 +246,37 @@ export function StoryEditor({
     }
   }
 
+  async function makeSourcePublic(item: WorkMapRole["linkedEvidence"][number]) {
+    setBusy(true);
+    setMessage("");
+    try {
+      // The same change the evidence form makes; the server keeps the pin's side and the saved copy.
+      const response = await fetch(`${base}/linked-evidence/${encodeURIComponent(item.id)}`, {
+        method: "PUT",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          url: item.url,
+          title: item.title,
+          outlet: item.outlet,
+          publishedOn: item.publishedOn,
+          kind: item.kind,
+          credit: item.credit,
+          contribution: item.contribution,
+          quote: item.quote,
+          timestamp: item.timestamp,
+          pin: { kind: "achievement", id: achievementId },
+          isPublic: true,
+        }),
+      });
+      if (!response.ok) setMessage("That source could not be made public. Try again.");
+      else onSaved();
+    } catch {
+      setMessage("That source could not be made public. Check your connection and try again.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function draft() {
     setDrafting(true);
     setMessage("");
@@ -244,11 +291,16 @@ export function StoryEditor({
           grant: { remoteModel: allowRemote },
         }),
       });
-      if (response.status === 403) {
+      const refused = response.status === 403 ? ((await response.json().catch(() => ({}))) as { error?: string }) : null;
+      if (refused?.error === "remote-model-grant-required") {
         // A cloud model needs the owner's say before career text leaves the computer.
         setAskRemote(true);
         setAllowRemote(false);
         setMessage("This uses a cloud model. Tick the box and ask again if this story's material may leave this computer.");
+        return;
+      }
+      if (refused) {
+        setMessage("Couldn't draft this. Try again or write it yourself.");
         return;
       }
       if (response.status === 409) {
@@ -354,7 +406,7 @@ export function StoryEditor({
   }
 
   function close() {
-    if (dirty && !window.confirm("Close without saving the story?")) return;
+    if (dirty && !confirmDiscardStory()) return;
     onClose();
   }
 
@@ -546,7 +598,14 @@ export function StoryEditor({
                       <ExternalLink size={11} aria-hidden="true" />
                     </a>
                     <small>{[item.outlet, item.publishedOn].filter(Boolean).join(" · ")}</small>
-                    {item.isPublic ? null : <small className="story-editor-private">Private: won't show on your page</small>}
+                    {item.isPublic ? null : (
+                      <span className="story-editor-private">
+                        Private: won't show on your page
+                        <button type="button" className="role-view-ghost" onClick={() => void makeSourcePublic(item)}>
+                          Make public
+                        </button>
+                      </span>
+                    )}
                     <button
                       type="button"
                       className="role-view-text"

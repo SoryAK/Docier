@@ -7,10 +7,11 @@ import {
 } from "@core/career-history";
 import { roleGlance, type GlanceKind } from "@core/role-glance";
 import { roleLinkList } from "@core/role-links";
-import { roleCoverPhoto, type WorkMapRole } from "@core/work-map";
+import { roleCoverPhoto, storiesAlsoOn, type WorkMapRole } from "@core/work-map";
 import { ArrowLeft, Banknote, BriefcaseBusiness, CalendarDays, ChevronRight, Clock, ImagePlus, Images, Lock, MapPin, Pencil, Plus, Star, Trash2, UserRound, X, type LucideIcon } from "lucide-react";
 import { AchievementDate } from "./AchievementDate";
 import { AchievementDetail } from "./AchievementDetail";
+import { AchievementPopout } from "./AchievementPopout";
 import { AchievementProof } from "./AchievementProof";
 import { RoleDocuments } from "./RoleDocuments";
 import { RolePeople } from "./RolePeople";
@@ -106,6 +107,10 @@ export function RoleView({
   // a person opens the list of people worked with.
   const [openAchievement, setOpenAchievement] = useState<string | null>(null);
   const [peopleRequest, setPeopleRequest] = useState<{ linkId: string; nonce: number } | null>(null);
+  // A story from another job that also appears here opens in that job's own editor, over this page.
+  const fromOtherJobs = storiesAlsoOn(roles, role.id);
+  const [otherStory, setOtherStory] = useState<{ roleId: string; achievementId: string } | null>(null);
+  const otherStoryHome = otherStory ? roles.find((item) => item.id === otherStory.roleId) ?? null : null;
   useEffect(() => {
     if (!focusRequest) return;
     setSettings(null);
@@ -458,6 +463,37 @@ export function RoleView({
                   <Plus size={14} aria-hidden="true" /> Add an achievement
                 </button>
               )}
+              {openAchievement || fromOtherJobs.length === 0 ? null : (
+                <section className="achievement-also-on" aria-label="Stories from other jobs">
+                  <h3>Stories from other jobs</h3>
+                  <ul>
+                    {fromOtherJobs.map((item) => (
+                      <li key={`${item.home.id}:${item.achievementId}`}>
+                        <span className="achievement-also-on-title">{item.title}</span>
+                        <small>from {item.home.title || item.home.organization || "another job"}</small>
+                        <button
+                          type="button"
+                          className="role-view-text"
+                          aria-label={`Open story: ${item.title}`}
+                          onClick={() => setOtherStory({ roleId: item.home.id, achievementId: item.achievementId })}
+                        >
+                          Open story
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                </section>
+              )}
+              {otherStory && otherStoryHome ? (
+                <AchievementPopout
+                  role={otherStoryHome}
+                  roles={roles}
+                  achievementId={otherStory.achievementId}
+                  onClose={() => setOtherStory(null)}
+                  onSaved={onSaved}
+                  openStory
+                />
+              ) : null}
             </div>
           )}
         </>

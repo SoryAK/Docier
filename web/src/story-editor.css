@@ -317,3 +317,47 @@
 .story-editor-remove {
   color: #a1332b;
 }
+
+/* Stories that live on another job and also appear on this one. */
+.achievement-also-on {
+  display: grid;
+  gap: 8px;
+  margin-top: 16px;
+  padding-top: 14px;
+  border-top: 1px solid #ebe8e4;
+}
+
+.achievement-also-on h3 {
+  margin: 0;
+  color: #5b5b61;
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.achievement-also-on ul {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.achievement-also-on li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 10px;
+  min-width: 0;
+}
+
+.achievement-also-on-title {
+  min-width: 0;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.achievement-also-on small {
+  color: #6b6b70;
+}

@@ -972,6 +972,27 @@ export function storyHashFor(role: WorkMapRole, achievementId: string): string {
   });
 }
 
+/**
+ * The stories from other jobs that also appear on this one, each with the job
+ * it lives on: Career History shows them under this job, and editing opens the
+ * home job's own editor.
+ */
+export function storiesAlsoOn(
+  roles: WorkMapRole[],
+  roleId: string,
+): Array<{ home: WorkMapRole; achievementId: string; title: string }> {
+  const found: Array<{ home: WorkMapRole; achievementId: string; title: string }> = [];
+  for (const home of roles) {
+    if (home.id === roleId) continue;
+    (home.achievementStories ?? []).forEach((story, index) => {
+      const achievementId = home.achievementIds?.[index];
+      if (!story || !achievementId || !story.alsoOn.includes(roleId)) return;
+      found.push({ home, achievementId, title: home.achievementTitles?.[index] || home.achievements[index] || "" });
+    });
+  }
+  return found;
+}
+
 /** The stories shown on one job: its own, and those from other jobs that list it under "Also on". */
 function publishedStories(
   roles: WorkMapRole[],

@@ -26,6 +26,7 @@ import {
   normalizeWorkMapDetails,
   previewRoleMark,
   storyHashFor,
+  storiesAlsoOn,
   workMapOverviewFields,
   recruiterWorkMapSnapshot,
   workSitePublicationNote,
@@ -1526,5 +1527,38 @@ describe("stories on the published page", () => {
     expect(build([role]).featuredStory).toBeUndefined();
     expect(build([role], { previewStories: true }).featuredStory).toEqual({ roleId: "role-1", achievementId: "a1" });
     expect(build([confirmed(storyRole())]).featuredStory).toBeUndefined();
+  });
+});
+
+describe("stories that also appear on another job", () => {
+  const story = (alsoOn: string[]): AchievementStory => ({
+    problem: "p",
+    action: "a",
+    result: "r",
+    numbers: [],
+    photos: [],
+    alsoOn,
+    featured: false,
+    check: null,
+  });
+
+  it("lists, on a job, the stories from other jobs that name it, with their home job", () => {
+    const home = sampleRole({
+      id: "home",
+      title: "Support lead",
+      achievements: ["Cut returns", "Ran the desk", "Trained staff"],
+      achievementIds: ["a1", "a2", "a3"],
+      achievementTitles: ["Fewer returns", "", ""],
+      achievementStories: [story(["other"]), null, story(["third"])],
+    });
+    const other = sampleRole({ id: "other", achievementStories: [] });
+    const third = sampleRole({ id: "third" });
+    expect(storiesAlsoOn([home, other, third], "other")).toEqual([
+      { home, achievementId: "a1", title: "Fewer returns" },
+    ]);
+    // A job doesn't list its own stories as from elsewhere.
+    expect(storiesAlsoOn([{ ...home, achievementStories: [story(["home"])] }], "home")).toEqual([]);
+    // Without a short title, the wording names it.
+    expect(storiesAlsoOn([home, third], "third")).toEqual([{ home, achievementId: "a3", title: "Trained staff" }]);
   });
 });

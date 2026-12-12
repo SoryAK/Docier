@@ -280,3 +280,21 @@ describe("dates on the career page", () => {
     expect(page({ startDate: "", endDate: "", isCurrent: true })).toMatchObject({ isCurrent: true, span: "— Present" });
   });
 });
+
+describe("story photos on the career page", () => {
+  it("take the prepared copy of their job photo, keep web links, and drop what wasn't prepared", () => {
+    const base = snapshot();
+    const story = (urls: string[]) => ({
+      achievementId: "a1", statement: "", title: "", date: "", problem: "p", action: "a", result: "r", numbers: [], sources: [], checked: true,
+      photos: urls.map((url) => ({ url, caption: "", when: "after" as const })),
+    });
+    const page = { ...base, roles: [{ ...base.roles[0]!, stories: [story(["/api/work-map/media/m1", "https://example.com/a.jpg", "/api/work-map/media/other"])] }] };
+    const done = embedPublicPhotos(page, { "media:m1": JPEG });
+    expect(done.ok).toBe(true);
+    if (!done.ok) return;
+    expect(done.value.roles[0]!.stories![0]!.photos.map((item) => item.url)).toEqual([JPEG, "https://example.com/a.jpg"]);
+    expect(JSON.stringify(done.value)).not.toContain("/api/");
+    const none = embedPublicPhotos(page, {});
+    if (none.ok) expect(none.value.roles[0]!.stories![0]!.photos.map((item) => item.url)).toEqual(["https://example.com/a.jpg"]);
+  });
+});

@@ -13,6 +13,7 @@ const role = (fields: Partial<PreviewSnapshot["roles"][number]> = {}): PreviewSn
   locations: [],
   media: [],
   linkedEvidence: [],
+  stories: [],
   milestones: [],
   events: [],
   techStack: [],

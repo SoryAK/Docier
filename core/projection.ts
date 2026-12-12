@@ -1,5 +1,6 @@
 import type { ChangeOperation } from "./governance";
 import type {
+  PublishedStory,
   WorkMapPublishSection,
   WorkMapSnapshot,
 } from "./work-map";
@@ -89,11 +90,13 @@ export function describeRelayChanges(
   const removed = published.roles.filter((role) => !after.has(role.id));
   const edited = current.roles.filter((role) => {
     const earlier = before.get(role.id);
-    return earlier != null && !sameValue(earlier, role);
+    // Stories are named on their own lines below, so a role isn't "Edited" for them alone.
+    return earlier != null && !sameValue(withoutStories(earlier), withoutStories(role));
   });
   lines.push(...roleLines("Added", added));
   lines.push(...roleLines("Edited", edited));
   lines.push(...roleLines("Removed", removed));
+  lines.push(...storyLines(published, current));
   const skillsAdded = current.skills.filter((skill) => !published.skills.includes(skill)).length;
   const skillsRemoved = published.skills.filter((skill) => !current.skills.includes(skill)).length;
   if (skillsAdded > 0) lines.push(`Added ${count(skillsAdded, "skill")}`);
@@ -108,6 +111,45 @@ export function describeRelayChanges(
     lines.push("Publication settings changed");
   }
   return lines;
+}
+
+function withoutStories<T extends { stories?: PublishedStory[] }>(role: T): Omit<T, "stories"> {
+  const { stories: _stories, ...rest } = role;
+  return rest;
+}
+
+/** Each story once, by its achievement, with the jobs it shows on so "Also on" changes count. */
+function storiesById(snapshot: WorkMapSnapshot): Map<string, { story: PublishedStory; shownOn: string[] }> {
+  const found = new Map<string, { story: PublishedStory; shownOn: string[] }>();
+  for (const role of snapshot.roles) {
+    for (const story of role.stories ?? []) {
+      const { fromRoleId: _from, ...same } = story;
+      const entry = found.get(story.achievementId);
+      if (entry) entry.shownOn.push(role.id);
+      else found.set(story.achievementId, { story: same, shownOn: [role.id] });
+    }
+  }
+  return found;
+}
+
+function storyLines(published: WorkMapSnapshot, current: WorkMapSnapshot): string[] {
+  const before = storiesById(published);
+  const after = storiesById(current);
+  const added = [...after.keys()].filter((id) => !before.has(id)).length;
+  const removed = [...before.keys()].filter((id) => !after.has(id)).length;
+  const changed = [...after].filter(([id, now]) => {
+    const earlier = before.get(id);
+    return earlier != null && !sameValue(earlier, now);
+  }).length;
+  const lines: string[] = [];
+  if (added > 0) lines.push(`Added ${storyCount(added)}`);
+  if (changed > 0) lines.push(`Changed ${storyCount(changed)}`);
+  if (removed > 0) lines.push(`Removed ${storyCount(removed)}`);
+  return lines;
+}
+
+function storyCount(value: number): string {
+  return value === 1 ? "1 story" : `${value} stories`;
 }
 
 function roleLines(

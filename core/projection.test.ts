@@ -37,6 +37,7 @@ const snapshot: WorkMapSnapshot = {
       locations: [],
       media: [],
       linkedEvidence: [],
+      stories: [],
       milestones: [],
       events: [],
       techStack: [],
@@ -187,5 +188,50 @@ describe("describeRelayChanges", () => {
         sections: ["profile", "history"],
       }),
     ).toEqual(["Profile updated", "Publication settings changed"]);
+  });
+});
+
+describe("describeRelayChanges for stories", () => {
+  const role = snapshot.roles[0];
+  const story = {
+    achievementId: "a1",
+    statement: "Cut recovery.",
+    title: "",
+    date: "",
+    problem: "Slow.",
+    action: "Rebuilt it.",
+    result: "Fast.",
+    numbers: [],
+    photos: [],
+    sources: [],
+    checked: true,
+  };
+  const withStories = (stories: Array<typeof story & { fromRoleId?: string }>, extra: typeof role[] = []) => ({
+    ...snapshot,
+    roles: [{ ...role, stories }, ...extra],
+  });
+
+  it("names a story added, changed or removed", () => {
+    const none = withStories([]);
+    expect(describeRelayChanges(none, withStories([story]))).toEqual(["Added 1 story"]);
+    expect(describeRelayChanges(withStories([story]), withStories([{ ...story, result: "Faster." }]))).toEqual(["Changed 1 story"]);
+    expect(describeRelayChanges(withStories([story]), none)).toEqual(["Removed 1 story"]);
+    const many = ["a", "b", "c"].map((id) => ({ ...story, achievementId: id }));
+    expect(describeRelayChanges(none, withStories(many))).toEqual(["Added 3 stories"]);
+  });
+
+  it("counts a story shown on another job once, and notices when it moves", () => {
+    const other = { ...role, id: "role-2", organization: "Beta", stories: [] };
+    const alone = withStories([story], [other]);
+    const shared = withStories([story], [{ ...other, stories: [{ ...story, fromRoleId: "role-1" }] }]);
+    expect(describeRelayChanges(alone, shared)).toEqual(["Changed 1 story"]);
+    expect(describeRelayChanges(shared, withStories([], [{ ...other, stories: [] }]))).toEqual(["Removed 1 story"]);
+  });
+
+  it("reads a page published before stories existed as having none", () => {
+    const { stories: _stories, ...old } = role as typeof role & { stories?: unknown };
+    const earlier = { ...snapshot, roles: [old as typeof role] };
+    expect(describeRelayChanges(earlier, withStories([]))).toEqual([]);
+    expect(describeRelayChanges(earlier, withStories([story]))).toEqual(["Added 1 story"]);
   });
 });

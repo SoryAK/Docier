@@ -76,7 +76,12 @@ export function careerPageTools(
 
 type PhotoPage = {
   profile: { photoUrl?: string };
-  roles: Array<{ media: WorkMapMedia[]; organization?: string; title?: string }>;
+  roles: Array<{
+    media: WorkMapMedia[];
+    organization?: string;
+    title?: string;
+    stories?: Array<{ photos: Array<{ url: string }> }>;
+  }>;
   tools?: CareerPageTool[];
 };
 
@@ -125,18 +130,38 @@ export function embedPublicPhotos<T extends PhotoPage>(
     profilePhoto = photo("profile:photo") ?? "";
     if (!profilePhoto) leftOut.push("Your profile photo");
   }
-  const roles = page.roles.map((role) => ({
+  // A story photo is a job photo shown again, so it takes the same prepared copy or goes without it.
+  const prepared = new Map<string, string>();
+  const withMedia = page.roles.map((role) => ({
     ...role,
     media: role.media.flatMap((item) => {
       if (WEB_LINK.test(item.url)) return [item];
       if (item.kind !== "photo") return [];
       const data = photo(`media:${item.id}`);
-      if (data) return [{ ...item, url: data }];
+      if (data) {
+        prepared.set(item.url, data);
+        return [{ ...item, url: data }];
+      }
       const job = role.organization || role.title;
       leftOut.push(job ? `${item.title || "A photo"} (${job})` : item.title || "A photo");
       return [];
     }),
   }));
+  const roles = withMedia.map((role) =>
+    role.stories
+      ? {
+          ...role,
+          stories: role.stories.map((story) => ({
+            ...story,
+            photos: story.photos.flatMap((item) => {
+              if (WEB_LINK.test(item.url)) return [item];
+              const data = prepared.get(item.url);
+              return data ? [{ ...item, url: data }] : [];
+            }),
+          })),
+        }
+      : role,
+  );
   const tools = page.tools?.map(({ photoFraming: _framing, ...tool }) => {
     const data = tool.photoUrl ? photo(`tool:${tool.id}`) : null;
     if (tool.photoUrl && !data) leftOut.push(tool.name);

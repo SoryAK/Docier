@@ -1271,8 +1271,11 @@ export function readWorkMapSettings(
     const saved = JSON.parse(row.settings_json) as WorkMapPublicationSettings;
     // Saved before Tools was a section: the owner never chose to leave it out.
     // Each tool still has its own switch, so only the ones they picked show.
-    if (!saved.toolsOffered && !saved.sections.includes("tools")) return { ...saved, sections: [...saved.sections, "tools"] };
-    return saved;
+    const sections = [...saved.sections];
+    if (!saved.toolsOffered && !sections.includes("tools")) sections.push("tools");
+    // Likewise Stories: each story still has its own check, so only checked ones show.
+    if (!saved.storiesOffered && !sections.includes("stories")) sections.push("stories");
+    return sections.length === saved.sections.length ? saved : { ...saved, sections };
   }
   const profile = readProfile(db, occupantId);
   return {
@@ -1289,6 +1292,7 @@ export function readWorkMapSettings(
       "evidence",
       "skills",
       "tools",
+      "stories",
       "contact",
     ],
     hideCurrentEmployer: false,
@@ -1312,6 +1316,7 @@ export async function saveWorkMapSettings(
     "evidence",
     "skills",
     "tools",
+    "stories",
     "contact",
   ]);
   const settings: WorkMapPublicationSettings = {
@@ -1347,6 +1352,7 @@ export async function saveWorkMapSettings(
     expiresAt:
       "expiresAt" in input ? text(input.expiresAt) || null : current.expiresAt,
     toolsOffered: true,
+    storiesOffered: true,
   };
   if (!settings.slug) throw new WorkMapStoreError("slug-required");
   const storedUpdatedAt = readWorkMapSettingsUpdatedAt(db, occupantId);
@@ -1420,7 +1426,7 @@ export async function saveWorkMapSettings(
 export function composeWorkMapSnapshot(
   db: DatabaseSync,
   occupantId: string,
-  options: { previewLocations?: boolean } = {},
+  options: { previewLocations?: boolean; previewStories?: boolean } = {},
 ): WorkMapSnapshot {
   const source = readWorkMap(db, occupantId);
   const profile = readProfile(db, occupantId);
@@ -1428,6 +1434,24 @@ export function composeWorkMapSnapshot(
   const createdAt = new Date().toISOString();
   // Tools count only when some are shown, so pages from before tools aren't marked changed.
   const shownTools = source.settings.sections.includes("tools") ? careerPageTools(tools, source.roles) : [];
+  const build = (sourceFingerprint: string) =>
+    buildWorkMapSnapshot({
+      id: randomUUID(),
+      occupantId,
+      profile,
+      roles: source.roles,
+      skills: source.skills,
+      tools,
+      settings: source.settings,
+      sourceFingerprint,
+      createdAt,
+      previewLocations: options.previewLocations,
+      previewStories: options.previewStories,
+    });
+  // What the page tells as stories, so a draft being edited doesn't mark it changed,
+  // and a confirmed story whose photo or source went private does.
+  const told = build("");
+  const shownStories = told.roles.flatMap((role) => (role.stories.length ? [{ roleId: role.id, stories: role.stories }] : []));
   const sourceFingerprint = createHash("sha256")
     .update(
       JSON.stringify({
@@ -1435,30 +1459,24 @@ export function composeWorkMapSnapshot(
         // before is marked changed once. 2: each role carries its own dates.
         pageFormat: 2,
         profile,
-        roles: source.roles,
+        roles: source.roles.map(({ achievementStories: _stories, ...role }) => role),
         skills: source.skills,
-        // Likewise the Tools section itself, so it joining the defaults doesn't mark a page changed.
-        settings: shownTools.length
-          ? source.settings
-          : { ...source.settings, sections: source.settings.sections.filter((section) => section !== "tools") },
+        // Likewise the Tools and Stories sections themselves, so joining the defaults doesn't mark a page changed.
+        settings: {
+          ...source.settings,
+          sections: source.settings.sections.filter(
+            (section) => (section !== "tools" || shownTools.length > 0) && (section !== "stories" || shownStories.length > 0),
+          ),
+          storiesOffered: undefined,
+        },
+        ...(shownStories.length ? { stories: shownStories, featuredStory: told.featuredStory ?? null } : {}),
         ...(shownTools.length ? { tools: shownTools } : {}),
         // Counted only when shown, so a page published before it carried the photo is marked changed.
         ...(publishesProfilePhoto(source.settings, profile.avatarUrl) ? { profilePhoto: true } : {}),
       }),
     )
     .digest("hex");
-  return buildWorkMapSnapshot({
-    id: randomUUID(),
-    occupantId,
-    profile,
-    roles: source.roles,
-    skills: source.skills,
-    tools,
-    settings: source.settings,
-    sourceFingerprint,
-    createdAt,
-    previewLocations: options.previewLocations,
-  });
+  return build(sourceFingerprint);
 }
 
 export function createWorkMapSnapshot(

@@ -4,7 +4,9 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { createApp } from "./app";
 import { openDatabase } from "./db";
-import { settingsRevision, updateRoleAchievement } from "./work-map";
+import { previewWorkMapProjection } from "./projections";
+import { composeWorkMapSnapshot, readWorkMap, settingsRevision, updateRoleAchievement } from "./work-map";
+import { storyHashFor } from "../core/work-map";
 
 describe("Work Map career-fact HTTP seam", () => {
   it("attaches subject-linked facts on read and writes them when a role is saved", async () => {
@@ -1164,6 +1166,84 @@ describe("stories on achievements", () => {
       expect(stored[0].story).toEqual(story);
       const map = (await (await app.request("/api/work-map")).json()) as { roles: Array<{ achievementStories: unknown[] }> };
       expect(map.roles[0].achievementStories).toEqual([story]);
+    } finally {
+      db.close();
+    }
+  });
+});
+
+describe("stories on the page", () => {
+  const story = { problem: "Doors jammed", action: "Swapped the hinge", result: "No more jams", numbers: [], photos: [], alsoOn: [], featured: false, check: null as unknown };
+
+  async function withStory() {
+    const db = openDatabase(":memory:");
+    const app = createApp(db);
+    await app.request("/api/history", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ experience: [{ company: "Acme", title: "Lead", isCurrent: true, achievements: ["Fixed the hinge"] }] }),
+    });
+    await app.request("/api/work-map");
+    const row = db.prepare("SELECT id, occupant_id, achievements_json FROM work_history").get() as { id: string; occupant_id: string; achievements_json: string };
+    const [item] = JSON.parse(row.achievements_json) as Array<Record<string, unknown>>;
+    const save = (next: unknown) =>
+      db.prepare("UPDATE work_history SET achievements_json = ? WHERE id = ?").run(JSON.stringify([{ ...item, story: next }]), row.id);
+    save(story);
+    return { db, app, occupantId: row.occupant_id, roleId: row.id, save };
+  }
+
+  it("turns the stories section on once for settings saved before it existed", async () => {
+    const { db, app, occupantId } = await withStory();
+    try {
+      const old = { slug: "sory", targetRole: "", theme: "dark", visibility: "unlisted", sections: ["profile", "history"], hideCurrentEmployer: false, showExactLocations: false, expiresAt: null };
+      db.prepare("INSERT INTO work_map_publication_settings (occupant_id, settings_json, updated_at) VALUES (?, ?, ?)").run(occupantId, JSON.stringify(old), "2026-01-01T00:00:00.000Z");
+      const read = async () => ((await (await app.request("/api/work-map/settings")).json()) as { settings: { sections: string[] } }).settings.sections;
+      expect(await read()).toContain("stories");
+      // Once the owner saves without it, it stays off.
+      await app.request("/api/work-map/settings", { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ sections: ["profile", "history"] }) });
+      expect(await read()).not.toContain("stories");
+      // A new page has it from the start.
+      const fresh = openDatabase(":memory:");
+      const freshApp = createApp(fresh);
+      const sections = ((await (await freshApp.request("/api/work-map/settings")).json()) as { settings: { sections: string[] } }).settings.sections;
+      expect(sections).toContain("stories");
+      fresh.close();
+    } finally {
+      db.close();
+    }
+  });
+
+  it("marks a ready story in the preview, and publishes it only once confirmed with what is shown", async () => {
+    const { db, occupantId, roleId, save } = await withStory();
+    try {
+      const preview = previewWorkMapProjection(db, occupantId);
+      if (!preview.ok) throw new Error("no preview");
+      expect(preview.snapshot.roles[0]!.stories.map((item) => item.checked)).toEqual([false]);
+      const before = composeWorkMapSnapshot(db, occupantId);
+      expect(before.roles[0]!.stories).toEqual([]);
+
+      const role = readWorkMap(db, occupantId).roles.find((item) => item.id === roleId)!;
+      const achievementId = role.achievementIds![0]!;
+      save({ ...story, check: { hash: storyHashFor(role, achievementId), decision: "confirmed", at: "2026-12-01T00:00:00.000Z" } });
+      const confirmed = composeWorkMapSnapshot(db, occupantId);
+      expect(confirmed.roles[0]!.stories.map((item) => item.checked)).toEqual([true]);
+      // Confirming moves the page on, so it can be published.
+      expect(confirmed.sourceFingerprint).not.toBe(before.sourceFingerprint);
+
+      // Changing the words asks again: the story comes off the page.
+      save({ ...story, result: "Fewer jams", check: { hash: storyHashFor(role, achievementId), decision: "confirmed", at: "2026-12-01T00:00:00.000Z" } });
+      expect(composeWorkMapSnapshot(db, occupantId).roles[0]!.stories).toEqual([]);
+    } finally {
+      db.close();
+    }
+  });
+
+  it("does not mark the page changed while a story is only a draft", async () => {
+    const { db, occupantId, save } = await withStory();
+    try {
+      const first = composeWorkMapSnapshot(db, occupantId).sourceFingerprint;
+      save({ ...story, result: "Even fewer jams" });
+      expect(composeWorkMapSnapshot(db, occupantId).sourceFingerprint).toBe(first);
     } finally {
       db.close();
     }

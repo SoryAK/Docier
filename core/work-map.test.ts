@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import type { AchievementStory } from "./impact-story";
 import type { CareerFactVersion } from "./career-memory";
 import {
   EMPTY_WORK_MAP_DETAILS,
@@ -24,6 +25,7 @@ import {
   publicationNeedsAudienceConfirm,
   normalizeWorkMapDetails,
   previewRoleMark,
+  storyHashFor,
   workMapOverviewFields,
   recruiterWorkMapSnapshot,
   workSitePublicationNote,
@@ -1354,5 +1356,175 @@ describe("overview fields", () => {
     ]);
     expect(normalizeWorkMapDetails({}).overviewFields).toBeNull();
     expect(normalizeWorkMapDetails({ overviewFields: [] }).overviewFields).toEqual([]);
+  });
+});
+
+describe("stories on the published page", () => {
+  const story = (fields: Partial<AchievementStory> = {}): AchievementStory => ({
+    problem: "Recovery took 42 minutes.",
+    action: "I rebuilt the restart script.",
+    result: "Recovery took 11.",
+    numbers: [{ value: "11 min", label: "recovery" }],
+    photos: [{ mediaId: "public", when: "after", caption: "The cell" }],
+    alsoOn: [],
+    featured: false,
+    check: null,
+    ...fields,
+  });
+  const evidence = (fields: Partial<WorkMapRole["linkedEvidence"][number]> = {}): WorkMapRole["linkedEvidence"][number] => ({
+    id: "e1",
+    evidenceId: "secret-evidence",
+    url: "https://example.com/story",
+    title: "Plant report",
+    outlet: "Plant News",
+    publishedOn: "2026-01-02",
+    kind: "article",
+    contribution: "",
+    credit: "names-me",
+    quote: "It came back fast.",
+    timestamp: "",
+    pin: { kind: "achievement", id: "a1", statement: "Reduced recovery time.", side: "response" },
+    isPublic: true,
+    ...fields,
+  });
+  const storyRole = (storyFields: Partial<AchievementStory> = {}, overrides: Partial<WorkMapRole> = {}) =>
+    sampleRole({
+      achievementIds: ["a1"],
+      achievementDates: ["2026-03"],
+      achievementTitles: ["Faster recovery"],
+      achievementStories: [story(storyFields)],
+      linkedEvidence: [evidence()],
+      ...overrides,
+    });
+  const confirmed = (role: WorkMapRole, id = "a1"): WorkMapRole => {
+    const stories = [...(role.achievementStories ?? [])];
+    const index = role.achievementIds!.indexOf(id);
+    stories[index] = { ...stories[index]!, check: { hash: storyHashFor(role, id), decision: "confirmed", at: "2026-12-01" } };
+    return { ...role, achievementStories: stories };
+  };
+  const settings = (fields: Partial<WorkMapPublicationSettings> = {}): WorkMapPublicationSettings => ({
+    slug: "sory-map",
+    targetRole: "",
+    theme: "light",
+    visibility: "public",
+    sections: ["profile", "history", "media", "evidence", "stories"],
+    hideCurrentEmployer: false,
+    showExactLocations: false,
+    expiresAt: null,
+    ...fields,
+  });
+  const build = (roles: WorkMapRole[], options: { settings?: Partial<WorkMapPublicationSettings>; previewStories?: boolean } = {}) =>
+    buildWorkMapSnapshot({
+      id: "s",
+      occupantId: "local",
+      profile: { fullName: "Sory Kaba", headline: "", city: "", state: "", bio: "", linkedinUrl: "", githubUrl: "", portfolioUrl: "" },
+      roles,
+      skills: [],
+      settings: settings(options.settings),
+      sourceFingerprint: "abc",
+      createdAt: "2026-12-10T00:00:00.000Z",
+      previewStories: options.previewStories,
+    });
+
+  it("publishes a confirmed story and never a draft or a left-off one", () => {
+    const role = storyRole();
+    const shown = build([confirmed(role)]).roles[0]!.stories;
+    expect(shown).toHaveLength(1);
+    expect(shown[0]).toMatchObject({
+      achievementId: "a1",
+      statement: "Reduced recovery time.",
+      title: "Faster recovery",
+      date: "2026-03",
+      problem: "Recovery took 42 minutes.",
+      checked: true,
+      photos: [{ url: "/public.jpg", caption: "The cell", when: "after" }],
+    });
+    expect(shown[0]!.sources).toHaveLength(1);
+    expect(shown[0]!.sources[0]).toMatchObject({ side: "response", quote: "It came back fast." });
+    expect(shown[0]!.sources[0]).not.toHaveProperty("evidenceId");
+    // A story not checked yet, one left off, and one checked on older words all stay off.
+    expect(build([role]).roles[0]!.stories).toEqual([]);
+    const leftOff = { ...role, achievementStories: [story({ check: { hash: storyHashFor(role, "a1"), decision: "left-off", at: "x" } })] };
+    expect(build([leftOff]).roles[0]!.stories).toEqual([]);
+    const reworded = storyRole({ result: "Recovery took 9.", check: confirmed(role).achievementStories![0]!.check });
+    expect(build([reworded]).roles[0]!.stories).toEqual([]);
+    // A story missing a part is a draft, even if its check was confirmed.
+    const draft = confirmed(storyRole({ result: "" }));
+    expect(build([draft]).roles[0]!.stories).toEqual([]);
+  });
+
+  it("shows an unchecked ready story only in the owner's preview", () => {
+    const role = storyRole();
+    expect(build([role], { previewStories: true }).roles[0]!.stories.map((item) => item.checked)).toEqual([false]);
+    expect(build([role]).roles[0]!.stories).toEqual([]);
+    expect(build([confirmed(role)], { previewStories: true }).roles[0]!.stories.map((item) => item.checked)).toEqual([true]);
+    // A story left off for what it says now stays off in the preview too.
+    const leftOff = { ...role, achievementStories: [story({ check: { hash: storyHashFor(role, "a1"), decision: "left-off", at: "x" } })] };
+    expect(build([leftOff], { previewStories: true }).roles[0]!.stories).toEqual([]);
+    // A draft is not shown even there.
+    expect(build([storyRole({ action: "" })], { previewStories: true }).roles[0]!.stories).toEqual([]);
+  });
+
+  it("leaves out a photo or source made private, and asks again", () => {
+    const role = confirmed(storyRole());
+    const confirmedHash = role.achievementStories![0]!.check!.hash;
+    const photoPrivate = {
+      ...role,
+      media: role.media.map((item) => (item.id === "public" ? { ...item, isPublic: false } : item)),
+    };
+    expect(storyHashFor(photoPrivate, "a1")).not.toBe(confirmedHash);
+    expect(build([photoPrivate]).roles[0]!.stories).toEqual([]);
+    expect(build([photoPrivate], { previewStories: true }).roles[0]!.stories[0]).toMatchObject({ photos: [], checked: false });
+
+    const sourcePrivate = { ...role, linkedEvidence: [evidence({ isPublic: false })] };
+    expect(storyHashFor(sourcePrivate, "a1")).not.toBe(confirmedHash);
+    expect(build([sourcePrivate]).roles[0]!.stories).toEqual([]);
+    expect(build([sourcePrivate], { previewStories: true }).roles[0]!.stories[0]!.sources).toEqual([]);
+
+    // The side a source backs is part of what was checked.
+    const flipped = { ...role, linkedEvidence: [evidence({ pin: { kind: "achievement", id: "a1", statement: "x", side: "problem" } })] };
+    expect(storyHashFor(flipped, "a1")).not.toBe(confirmedHash);
+  });
+
+  it("keeps photos and sources to the page's media and evidence rules", () => {
+    const role = confirmed(storyRole());
+    const noMedia = build([role], { settings: { sections: ["profile", "history", "evidence", "stories"] } }).roles[0]!.stories[0]!;
+    expect(noMedia.photos).toEqual([]);
+    expect(noMedia.sources).toHaveLength(1);
+    const noEvidence = build([role], { settings: { sections: ["profile", "history", "media", "stories"] } }).roles[0]!.stories[0]!;
+    expect(noEvidence.sources).toEqual([]);
+    expect(noEvidence.photos).toHaveLength(1);
+    // A story's photo that was never public is never shown, even if confirmed.
+    const privatePhoto = confirmed(storyRole({ photos: [{ mediaId: "private", when: "before", caption: "" }] }));
+    expect(JSON.stringify(build([privatePhoto]))).not.toContain("private.jpg");
+  });
+
+  it("keeps stories off when the stories section is off, or the page is anonymous", () => {
+    const role = confirmed(storyRole());
+    expect(build([role], { settings: { sections: ["profile", "history", "media", "evidence"] } }).roles[0]!.stories).toEqual([]);
+    expect(build([role], { settings: { visibility: "anonymous" }, previewStories: true }).roles[0]!.stories).toEqual([]);
+    const off = build([role], { settings: { sections: ["profile", "history", "media", "evidence"] }, previewStories: true });
+    expect(off.featuredStory).toBeUndefined();
+  });
+
+  it("shows a story on the jobs it also appears on", () => {
+    const home = confirmed(storyRole({ alsoOn: ["role-2"] }));
+    const other = sampleRole({ id: "role-2", media: [], achievementIds: ["b1"], achievementStories: [null] });
+    const shown = build([home, other]).roles;
+    expect(shown[0]!.stories[0]).not.toHaveProperty("fromRoleId");
+    expect(shown[1]!.stories).toHaveLength(1);
+    expect(shown[1]!.stories[0]).toMatchObject({ achievementId: "a1", fromRoleId: "role-1", checked: true });
+    // Its photo comes from the job it lives on, and still has to be public.
+    expect(shown[1]!.stories[0]!.photos).toHaveLength(1);
+    // A job it doesn't list gets nothing.
+    expect(build([confirmed(storyRole()), other]).roles[1]!.stories).toEqual([]);
+  });
+
+  it("names the featured story only when it is published", () => {
+    const role = storyRole({ featured: true });
+    expect(build([confirmed(role)]).featuredStory).toEqual({ roleId: "role-1", achievementId: "a1" });
+    expect(build([role]).featuredStory).toBeUndefined();
+    expect(build([role], { previewStories: true }).featuredStory).toEqual({ roleId: "role-1", achievementId: "a1" });
+    expect(build([confirmed(storyRole())]).featuredStory).toBeUndefined();
   });
 });

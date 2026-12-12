@@ -140,6 +140,7 @@ export function readRelayStatus(db: DatabaseSync, occupantId: string): RelayStat
 export function previewWorkMapProjection(db: DatabaseSync, occupantId: string) {
   const snapshot = composeWorkMapSnapshot(db, occupantId, {
     previewLocations: true,
+    previewStories: true,
   });
   const built = buildInteractiveProjection({ snapshot });
   if (!built.ok) return built;

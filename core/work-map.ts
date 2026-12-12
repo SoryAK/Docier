@@ -9,7 +9,7 @@ import { EMPTY_SCHEDULE, EMPTY_TEAM, type RolePromotion, type RoleSchedule, type
 import type { RolePerson } from "./role-people";
 import type { RoleDocument } from "./role-documents";
 import type { AchievementLinks } from "./role-achievements";
-import type { AchievementStory, StorySide } from "./impact-story";
+import { storyHash, storyReady, storySide, type AchievementStory, type StoryNumber, type StorySide } from "./impact-story";
 import type { CanvasBoard } from "./canvas-board";
 import { formatHistoryPlace } from "./career-history";
 import type { ProjectionVisibility } from "./projection";
@@ -432,6 +432,7 @@ export type WorkMapPublishSection =
   | "evidence"
   | "skills"
   | "tools"
+  | "stories"
   | "contact";
 
 export type WorkMapPublicationSettings = {
@@ -445,6 +446,8 @@ export type WorkMapPublicationSettings = {
   expiresAt: string | null;
   /** Saved since Tools became a section, so leaving it out was the owner's choice. */
   toolsOffered?: boolean;
+  /** Saved since Stories became a section, so leaving it out was the owner's choice. */
+  storiesOffered?: boolean;
 };
 
 export function publicationAllowsSnapshot(
@@ -596,6 +599,27 @@ export function prepareWorkMapRoleDraft(input: {
   };
 }
 
+/**
+ * A story as the page shows it: the achievement it grows from, its three parts,
+ * and only the photos and sources the page's privacy controls allow.
+ */
+export type PublishedStory = {
+  achievementId: string;
+  statement: string;
+  title: string;
+  date: string;
+  problem: string;
+  action: string;
+  result: string;
+  numbers: StoryNumber[];
+  photos: Array<{ url: string; caption: string; when: "before" | "after" }>;
+  sources: Array<PublishedLinkedEvidence & { side: StorySide }>;
+  /** Set when the story belongs to another job and is also shown here. */
+  fromRoleId?: string;
+  /** False only in the owner's preview, for a ready story not yet checked. */
+  checked: boolean;
+};
+
 export type WorkMapSnapshot = {
   id: string;
   occupantId: string;
@@ -629,6 +653,8 @@ export type WorkMapSnapshot = {
     locations: WorkMapLocation[];
     media: WorkMapMedia[];
     linkedEvidence: PublishedLinkedEvidence[];
+    /** Missing on pages published before stories existed. */
+    stories: PublishedStory[];
     milestones: WorkMapMoment[];
     events: WorkMapMoment[];
     techStack: string[];
@@ -654,6 +680,8 @@ export type WorkMapSnapshot = {
   skills: string[];
   /** The tools chosen for the page. Missing on pages published before tools could be. */
   tools?: CareerPageTool[];
+  /** The one story the page leads with, named only when it is itself published. */
+  featuredStory?: { roleId: string; achievementId: string };
   sections: WorkMapPublishSection[];
   expiresAt: string | null;
   sourceFingerprint: string;
@@ -805,6 +833,8 @@ export function buildWorkMapSnapshot(input: {
   sourceFingerprint: string;
   createdAt: string;
   previewLocations?: boolean;
+  /** The owner's preview also shows ready stories that haven't been checked, marked so. */
+  previewStories?: boolean;
 }): WorkMapSnapshot {
   const settings = input.settings;
   const restricted =
@@ -812,6 +842,13 @@ export function buildWorkMapSnapshot(input: {
     settings.visibility === "anonymous";
   const anonymous = settings.visibility === "anonymous";
   const sections = new Set(settings.sections);
+  const storyRules = {
+    showMedia: sections.has("media"),
+    showSources: sections.has("evidence") && !anonymous,
+    preview: input.previewStories === true,
+  };
+  // A story never overrides the page's privacy: an anonymous page tells none.
+  const storiesOn = sections.has("history") && sections.has("stories") && !anonymous;
   const roles = sections.has("history")
     ? input.roles.map((role) => ({
         id: role.id,
@@ -855,6 +892,7 @@ export function buildWorkMapSnapshot(input: {
           sections.has("evidence") && !anonymous
             ? publishedLinkedEvidence(role, sections.has("milestones"))
             : [],
+        stories: storiesOn ? publishedStories(input.roles, role, storyRules) : [],
         milestones: sections.has("milestones")
           ? role.details.milestones.filter((item) => item.isPublic)
           : [],
@@ -866,6 +904,7 @@ export function buildWorkMapSnapshot(input: {
         ...publishedRoleConditions(role.details),
       }))
     : [];
+  const featuredStory = storiesOn ? featuredPublishedStory(input.roles, roles) : undefined;
   return {
     id: input.id,
     occupantId: input.occupantId,
@@ -894,11 +933,100 @@ export function buildWorkMapSnapshot(input: {
     roles,
     skills: sections.has("skills") ? input.skills : [],
     tools: sections.has("tools") ? careerPageTools(input.tools ?? [], roles) : [],
+    ...(featuredStory ? { featuredStory } : {}),
     sections: [...new Set(settings.sections)],
     expiresAt: settings.expiresAt,
     sourceFingerprint: input.sourceFingerprint,
     createdAt: input.createdAt,
   };
+}
+
+/** The public evidence pinned to one achievement, with its side; the same rules as the page's own evidence. */
+function storySources(role: WorkMapRole, achievementId: string): PublishedStory["sources"] {
+  return publishedLinkedEvidence(role, false).flatMap((item) =>
+    item.pin?.kind === "achievement" && item.pin.id === achievementId ? [{ ...item, side: storySide(item.pin) }] : [],
+  );
+}
+
+/**
+ * What the owner vouches for when they confirm a story, built from the role as
+ * it is now. A photo or source made private changes it, so the story asks again.
+ */
+export function storyHashFor(role: WorkMapRole, achievementId: string): string {
+  const index = role.achievementIds?.indexOf(achievementId) ?? -1;
+  const story = index >= 0 ? role.achievementStories?.[index] : null;
+  if (!story) return "";
+  return storyHash({
+    title: role.achievementTitles?.[index] ?? "",
+    statement: role.achievements[index] ?? "",
+    date: role.achievementDates?.[index] ?? "",
+    story,
+    photosPublic: Object.fromEntries(role.media.map((item) => [item.id, item.isPublic])),
+    sources: storySources(role, achievementId).map((item) => ({
+      title: item.title,
+      outlet: item.outlet,
+      publishedOn: item.publishedOn,
+      quote: item.quote,
+      side: item.side,
+    })),
+  });
+}
+
+/** The stories shown on one job: its own, and those from other jobs that list it under "Also on". */
+function publishedStories(
+  roles: WorkMapRole[],
+  shownOn: WorkMapRole,
+  rules: { showMedia: boolean; showSources: boolean; preview: boolean },
+): PublishedStory[] {
+  const result: PublishedStory[] = [];
+  for (const home of roles) {
+    const fromHere = home.id === shownOn.id;
+    (home.achievementStories ?? []).forEach((story, index) => {
+      const achievementId = home.achievementIds?.[index];
+      if (!story || !achievementId || !storyReady(story)) return;
+      if (!fromHere && !story.alsoOn.includes(shownOn.id)) return;
+      const current = storyHashFor(home, achievementId);
+      const confirmed = story.check?.decision === "confirmed" && story.check.hash === current;
+      const leftOff = story.check?.decision === "left-off" && story.check.hash === current;
+      if (!confirmed && !(rules.preview && !leftOff)) return;
+      const photos = new Map(home.media.filter((item) => item.isPublic).map((item) => [item.id, item]));
+      result.push({
+        achievementId,
+        statement: home.achievements[index] ?? "",
+        title: home.achievementTitles?.[index] ?? "",
+        date: home.achievementDates?.[index] ?? "",
+        problem: story.problem,
+        action: story.action,
+        result: story.result,
+        numbers: story.numbers,
+        photos: rules.showMedia
+          ? story.photos.flatMap((photo) => {
+              const item = photos.get(photo.mediaId);
+              return item ? [{ url: item.url, caption: photo.caption, when: photo.when }] : [];
+            })
+          : [],
+        sources: rules.showSources ? storySources(home, achievementId) : [],
+        ...(fromHere ? {} : { fromRoleId: home.id }),
+        checked: confirmed,
+      });
+    });
+  }
+  return result;
+}
+
+/** The featured story, only when it is published on its own job. */
+function featuredPublishedStory(
+  source: WorkMapRole[],
+  shown: Array<{ id: string; stories: PublishedStory[] }>,
+): { roleId: string; achievementId: string } | undefined {
+  for (const role of source) {
+    const index = (role.achievementStories ?? []).findIndex((story) => story?.featured === true);
+    const achievementId = index >= 0 ? role.achievementIds?.[index] : undefined;
+    if (!achievementId) continue;
+    const published = shown.find((item) => item.id === role.id)?.stories.some((story) => story.achievementId === achievementId && !story.fromRoleId);
+    if (published) return { roleId: role.id, achievementId };
+  }
+  return undefined;
 }
 
 function publishedLinkedEvidence(

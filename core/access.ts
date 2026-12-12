@@ -15,6 +15,7 @@ export const ACCESS_SECTION_LABEL: Record<WorkMapPublishSection, string> = {
   evidence: "Evidence",
   skills: "Skills",
   tools: "Tools",
+  stories: "Stories",
   contact: "Contact",
 };
 

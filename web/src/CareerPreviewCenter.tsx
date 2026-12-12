@@ -1,8 +1,8 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Icon } from "@astryxdesign/core/Icon";
 import { formatHistoryPeriod, formatHistoryPlace, formatTenureMonths, presentCareerHistoryStats, tenureMonths } from "@core/career-history";
 import { previewChips, previewDates, previewHistory, previewRoles, type PreviewSnapshot } from "@core/career-preview";
-import { groupLinkedEvidence, roleCoverPhoto, workSitePublicationNote, type PublishedLinkedEvidence } from "@core/work-map";
+import { groupLinkedEvidence, roleCoverPhoto, workSitePublicationNote, type PublishedLinkedEvidence, type PublishedStory } from "@core/work-map";
 import { ArrowLeft } from "lucide-react";
 import { CareerMap } from "./CareerMap";
 import { useCareerPreview } from "./CareerPreviewData";
@@ -21,10 +21,13 @@ export function CareerPreviewCenter() {
   const roles = useMemo(() => (snapshot ? previewRoles(snapshot) : []), [snapshot]);
   const stats = useMemo(() => presentCareerHistoryStats(snapshot ? previewHistory(snapshot) : []), [snapshot]);
   const story = useMemo(() => storyFeed(roles), [roles]);
+  // The story the owner followed from the top of the page, opened in its job.
+  const [openStoryId, setOpenStoryId] = useState<string | null>(null);
   if (!preview) return null;
   const { selectedId, setSelectedId, audience } = preview;
   const selected = snapshot?.roles.find((role) => role.id === selectedId) ?? null;
   // A map with no places would point a visitor at nowhere in particular.
+  const featured = featuredStoryOf(snapshot);
   const showMap = (snapshot?.sections.includes("map") ?? false) && roles.some((role) => role.locations.length > 0);
 
   return (
@@ -41,7 +44,12 @@ export function CareerPreviewCenter() {
                   exactLocations={preview.exactLocations}
                   showSiteNotes={audience === "preview"}
                   tools={(snapshot.tools ?? []).filter((tool) => tool.roleIds.includes(selected.id)).map((tool) => tool.name)}
-                  onBack={() => setSelectedId(null)}
+                  openStoryId={openStoryId}
+                  allRoles={snapshot.roles}
+                  onBack={() => {
+                    setOpenStoryId(null);
+                    setSelectedId(null);
+                  }}
                 />
               </div>
             ) : roles.length === 0 ? (
@@ -68,6 +76,24 @@ export function CareerPreviewCenter() {
                 </article>
                 {roles.length > 0 ? (
                   <>
+                    {featured ? (
+                      <section className="home-story-panel home-story-featured" aria-label="Featured story">
+                        <h2>Featured story</h2>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setOpenStoryId(featured.story.achievementId);
+                            setSelectedId(featured.role.id);
+                          }}
+                        >
+                          <strong>{featured.story.title || featured.story.statement}</strong>
+                          <span>{storyLead(featured.story)}</span>
+                          <span>
+                            {featured.story.statement} · {[featured.role.title, featured.role.organization].filter(Boolean).join(" at ")}
+                          </span>
+                        </button>
+                      </section>
+                    ) : null}
                     <section className="home-story-panel home-story-timeline" aria-label="Career timeline">
                       <h2>Career timeline</h2>
                       <StoryTimeline roles={roles} now={now} onSelect={setSelectedId} />
@@ -124,6 +150,8 @@ function PreviewJob({
   exactLocations,
   showSiteNotes,
   tools,
+  openStoryId,
+  allRoles,
   onBack,
 }: {
   role: PreviewRole;
@@ -131,6 +159,9 @@ function PreviewJob({
   showSiteNotes: boolean;
   /** Names of the page's tools used at this job. */
   tools: string[];
+  /** A story to open and bring into view, when the owner arrived from the featured one. */
+  openStoryId: string | null;
+  allRoles: PreviewRole[];
   onBack: () => void;
 }) {
   const dates = previewDates(role);
@@ -153,6 +184,12 @@ function PreviewJob({
   const cover = roleCoverPhoto(role.media);
   const media = role.media.filter((item) => item.id !== cover?.id);
   const evidence = groupLinkedEvidence(role.achievements, role.linkedEvidence);
+  // Pages published before stories existed have none.
+  const stories = role.stories ?? [];
+  const sameLine = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
+  const ownStory = (statement: string) => stories.find((item) => !item.fromRoleId && sameLine(item.statement, statement));
+  // A story from another job has no line of its own here, so it gets one after the others.
+  const alsoHere = stories.filter((item) => item.fromRoleId || !evidence.achievements.some((line) => sameLine(line.statement, item.statement)));
 
   return (
     <section className="preview-reading career-preview-job" aria-label={`${role.title || "Role"} preview`}>
@@ -195,13 +232,14 @@ function PreviewJob({
             <p className="role-sheet-body">{story}</p>
           </section>
         ) : null}
-        {evidence.achievements.length > 0 ? (
+        {evidence.achievements.length > 0 || alsoHere.length > 0 ? (
           <section>
             <h3>Achievements</h3>
             <ul className="role-reading-list">
               {evidence.achievements.map((item) => (
                 <li key={item.statement}>
                   {item.statement}
+                  {ownStory(item.statement) ? <PreviewStory story={ownStory(item.statement)!} roles={allRoles} role={role} focus={openStoryId} /> : null}
                   {item.evidence.length > 0 ? (
                     <ul className="role-evidence-list">
                       {item.evidence.map((source) => (
@@ -209,6 +247,12 @@ function PreviewJob({
                       ))}
                     </ul>
                   ) : null}
+                </li>
+              ))}
+              {alsoHere.map((item) => (
+                <li key={`${item.fromRoleId ?? role.id}-${item.achievementId}`}>
+                  {item.statement}
+                  <PreviewStory story={item} roles={allRoles} role={role} focus={openStoryId} />
                 </li>
               ))}
             </ul>
@@ -257,6 +301,100 @@ function PreviewJob({
         ) : null}
       </div>
     </section>
+  );
+}
+
+/** The page's featured story, only when it is itself in the copy being previewed. */
+function featuredStoryOf(snapshot: PreviewSnapshot | null): { role: PreviewRole; story: PublishedStory } | null {
+  const named = snapshot?.featuredStory;
+  if (!snapshot || !named) return null;
+  const role = snapshot.roles.find((item) => item.id === named.roleId);
+  const story = role?.stories?.find((item) => item.achievementId === named.achievementId && !item.fromRoleId);
+  return role && story ? { role, story } : null;
+}
+
+const storyLead = (story: PublishedStory) => story.problem || story.action || story.result;
+
+const STORY_SIDES = [
+  { side: "problem", heading: "The problem was real" },
+  { side: "response", heading: "My part" },
+] as const;
+
+/** One story under its achievement line: three parts, numbers, photos and outside sources by side. */
+function PreviewStory({ story, roles, role, focus }: { story: PublishedStory; roles: PreviewRole[]; role: PreviewRole; focus: string | null }) {
+  const ref = useRef<HTMLDetailsElement>(null);
+  const home = story.fromRoleId ? roles.find((item) => item.id === story.fromRoleId) : undefined;
+  const mine = !story.fromRoleId;
+  const wanted = mine && focus === story.achievementId;
+  useEffect(() => {
+    if (!wanted || !ref.current) return;
+    ref.current.open = true;
+    ref.current.scrollIntoView?.({ block: "center" });
+  }, [wanted]);
+  const parts = [
+    ["The problem", story.problem],
+    ["What I did", story.action],
+    ["The result", story.result],
+  ] as const;
+  return (
+    <details className="preview-story" id={mine ? `story-${role.id}-${story.achievementId}` : undefined} ref={ref}>
+      <summary>Read the story</summary>
+      <p className="preview-story-title">
+        <strong>{story.title}</strong>
+        {story.date ? <span>{story.date}</span> : null}
+        {story.checked ? null : <span className="preview-story-unchecked">Not checked yet</span>}
+        {home ? <span>from {[home.title, home.organization].filter(Boolean).join(" at ")}</span> : null}
+      </p>
+      {parts
+        .filter(([, text]) => text)
+        .map(([label, text]) => (
+          <section key={label}>
+            <h4>{label}</h4>
+            <p>{text}</p>
+          </section>
+        ))}
+      {story.numbers.length > 0 ? (
+        <ul className="preview-story-numbers">
+          {story.numbers.map((item) => (
+            <li key={`${item.value}-${item.label}`}>
+              <strong>{item.value}</strong> <span>{item.label}</span>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+      {story.photos.map((photo) => (
+        <figure key={`${photo.when}-${photo.url}`}>
+          <img src={photo.url} alt={photo.caption} />
+          <figcaption>
+            {photo.when === "before" ? "Before" : "After"}
+            {photo.caption ? ` · ${photo.caption}` : ""}
+          </figcaption>
+        </figure>
+      ))}
+      {STORY_SIDES.map(({ side, heading }) => {
+        const items = story.sources.filter((item) => item.side === side);
+        return items.length > 0 ? (
+          <section key={side}>
+            <h4>{heading}</h4>
+            <ul className="role-evidence-list">
+              {items.map((item) => (
+                <li key={item.id}>
+                  <strong>{item.title}</strong>
+                  <span>{[item.outlet, item.publishedOn].filter(Boolean).join(" · ")}</span>
+                  {item.quote ? <q>{item.quote}</q> : null}
+                  <span>
+                    Outside material:{" "}
+                    <a href={item.url} target="_blank" rel="noopener noreferrer">
+                      Read the original
+                    </a>
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </section>
+        ) : null;
+      })}
+    </details>
   );
 }
 

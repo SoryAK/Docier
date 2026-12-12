@@ -73,6 +73,42 @@ describe("the preview's main view", () => {
   });
 });
 
+describe("stories in the preview", () => {
+  it("shows a story inside its job, marked when it isn't checked yet", async () => {
+    const user = userEvent.setup();
+    const role = ((await (await send("GET", "/api/work-map")).json()) as { roles: Array<{ id: string; achievementIds: string[] }> }).roles[0]!;
+    const saved = await send("PUT", `/api/work-map/roles/${role.id}/achievements/${role.achievementIds[0]}/story`, {
+      problem: "New technicians took months to be useful.",
+      action: "I wrote a two-week bench course.",
+      result: "Twelve technicians were running alone by week three.",
+      numbers: [{ value: "12", label: "technicians" }],
+      photos: [],
+      alsoOn: [],
+      featured: true,
+    });
+    expect(saved.status).toBe(200);
+    await pageSettings(["profile", "history", "media", "map", "stories"]);
+    show();
+    // The featured story leads the page and points at its place in the job.
+    const lead = await screen.findByRole("region", { name: "Featured story" });
+    expect(within(lead).getByText(/New technicians took months/)).toBeTruthy();
+    await user.click(within(lead).getByRole("button", { name: /Trained twelve new technicians/ }));
+    const job = await screen.findByRole("region", { name: "Maintenance Technician preview" });
+    expect(within(job).getByText("Not checked yet")).toBeTruthy();
+    // Arriving from the featured story opens it; the summary closes and opens it again.
+    const details = job.querySelector("details")!;
+    expect(details.open).toBe(true);
+    await user.click(within(job).getByText("Read the story"));
+    expect(details.open).toBe(false);
+    await user.click(within(job).getByText("Read the story"));
+    expect(details.open).toBe(true);
+    expect(within(job).getByText("I wrote a two-week bench course.")).toBeTruthy();
+    expect(within(job).getByText("Twelve technicians were running alone by week three.")).toBeTruthy();
+    expect(within(job).getByText("technicians")).toBeTruthy();
+    expect(job.querySelector("details[id^='story-']")).toBeTruthy();
+  });
+});
+
 describe("the preview with one job", () => {
   it("leaves out miles until there are two places to travel between", async () => {
     show();

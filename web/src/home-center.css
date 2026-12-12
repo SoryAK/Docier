@@ -1227,3 +1227,86 @@
   font-size: 0.95rem;
   text-align: center;
 }
+
+/* The featured story spans the top of the preview's grid. */
+.home-story-featured {
+  grid-column: 1 / -1;
+}
+
+.home-story-featured button {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.home-story-featured button span {
+  color: #52525b;
+  font-size: 0.85rem;
+}
+
+/* A story under its achievement in a previewed job. */
+.career-preview-job .preview-story {
+  margin: 0.35rem 0 0.2rem;
+}
+
+.career-preview-job .preview-story summary {
+  color: #1d4ed8;
+  cursor: pointer;
+}
+
+.career-preview-job .preview-story h4 {
+  margin: 0.6rem 0 0.1rem;
+  color: #52525b;
+  font-size: 0.7rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.career-preview-job .preview-story p {
+  margin: 0.1rem 0;
+  overflow-wrap: anywhere;
+}
+
+.career-preview-job .preview-story-title span {
+  margin-left: 0.6rem;
+  color: #71717a;
+  font-size: 0.75rem;
+}
+
+.career-preview-job .preview-story-title .preview-story-unchecked {
+  color: #b45309;
+  font-weight: 600;
+}
+
+.career-preview-job .preview-story-numbers {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem 1.2rem;
+  margin: 0.5rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.career-preview-job .preview-story figure {
+  margin: 0.6rem 0 0;
+}
+
+.career-preview-job .preview-story img {
+  display: block;
+  max-width: 100%;
+  border-radius: 6px;
+}
+
+.career-preview-job .preview-story figcaption {
+  color: #71717a;
+  font-size: 0.75rem;
+}

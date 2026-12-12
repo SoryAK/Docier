@@ -11,6 +11,8 @@ import { registerAsks } from "./asks";
 import { handleMcp, type PublicationRead, type PublicationSnapshot } from "./mcp";
 
 type RelayProjection = PublicationSnapshot;
+type RelayRole = RelayProjection["roles"][number];
+type RelayStory = NonNullable<RelayRole["stories"]>[number];
 
 type JsonObject = Record<string, unknown>;
 
@@ -529,6 +531,61 @@ function imageSource(url: string): string | null {
   return /^data:image\/jpeg;base64,[A-Za-z0-9+/]+={0,2}$/.test(url) || /^https?:\/\//i.test(url) ? url : null;
 }
 
+/** Where a story sits in its own job, so the featured story can link to it. */
+function storyAnchor(roleId: string, achievementId: string): string {
+  return `story-${roleId}-${achievementId}`;
+}
+
+const STORY_SIDES = [
+  { side: "problem", heading: "The problem was real" },
+  { side: "response", heading: "My part" },
+] as const;
+
+/** A story's sources are other people's words: each is labelled as outside material and links out. */
+function renderStorySource(item: RelayStory["sources"][number]): string {
+  const title = escapeHtml(item.title);
+  const link = /^https?:\/\//i.test(item.url)
+    ? `<a href="${escapeHtml(item.url)}" target="_blank" rel="noopener noreferrer nofollow">Read the original</a>`
+    : "";
+  const meta = [item.outlet, item.publishedOn].filter(Boolean).map(escapeHtml).join(" · ");
+  return `<li><b>${title}</b>${meta ? `<span>${meta}</span>` : ""}${item.quote ? `<q>${escapeHtml(item.quote)}</q>` : ""}${link ? `<span>Outside material: ${link}</span>` : ""}</li>`;
+}
+
+function renderStory(story: RelayStory, roles: RelayProjection["roles"], anchor: string | null): string {
+  const home = story.fromRoleId ? roles.find((role) => role.id === story.fromRoleId) : undefined;
+  const parts = [
+    ["The problem", story.problem],
+    ["What I did", story.action],
+    ["The result", story.result],
+  ] as const;
+  const photos = (story.photos ?? [])
+    .map((photo) => {
+      const src = imageSource(photo.url);
+      return src ? `<figure><img src="${escapeHtml(src)}" alt="${escapeHtml(photo.caption || photo.when)}"><figcaption>${escapeHtml(photo.when === "before" ? "Before" : "After")}${photo.caption ? ` · ${escapeHtml(photo.caption)}` : ""}</figcaption></figure>` : "";
+    })
+    .join("");
+  const sources = STORY_SIDES.map(({ side, heading }) => {
+    const items = (story.sources ?? []).filter((item) => item.side === side);
+    return items.length ? `<h4>${heading}</h4><ul class="evidence">${items.map(renderStorySource).join("")}</ul>` : "";
+  }).join("");
+  return `<details class="story"${anchor ? ` id="${escapeHtml(anchor)}"` : ""}><summary>Read the story</summary>
+    <p class="story-title"><b>${escapeHtml(story.title)}</b>${story.date ? ` <span>${escapeHtml(story.date)}</span>` : ""}${story.checked ? "" : ` <span class="unchecked">Not checked yet</span>`}${home ? ` <span>from ${escapeHtml(home.title)} at ${escapeHtml(home.organization)}</span>` : ""}</p>
+    ${parts.filter(([, text]) => text).map(([label, text]) => `<h4>${label}</h4><p>${escapeHtml(text)}</p>`).join("")}
+    ${story.numbers?.length ? `<ul class="story-numbers">${story.numbers.map((n) => `<li><b>${escapeHtml(n.value)}</b> ${escapeHtml(n.label)}</li>`).join("")}</ul>` : ""}
+    ${photos}${sources}</details>`;
+}
+
+/** The story that leads the page, only when it is itself published on its home job. */
+function renderFeaturedStory(projection: RelayProjection): string {
+  const featured = projection.featuredStory;
+  if (!featured) return "";
+  const role = projection.roles.find((item) => item.id === featured.roleId);
+  const story = role?.stories?.find((item) => item.achievementId === featured.achievementId && !item.fromRoleId);
+  if (!role || !story) return "";
+  const lead = story.problem || story.action || story.result;
+  return `<section class="featured" aria-label="Featured story"><h2>${escapeHtml(story.title || story.statement)}</h2><p>${escapeHtml(lead)}</p><p><a href="#${escapeHtml(storyAnchor(role.id, story.achievementId))}">See it in ${escapeHtml(role.title)} at ${escapeHtml(role.organization)}</a></p></section>`;
+}
+
 function renderTool(tool: NonNullable<RelayProjection["tools"]>[number]): string {
   const photo = imageSource(tool.photoUrl);
   return `<li>${photo ? `<img src="${escapeHtml(photo)}" alt="${escapeHtml(tool.name)}">` : ""}<div><b>${escapeHtml(tool.name)}</b>${tool.makerModel ? `<span>${escapeHtml(tool.makerModel)}</span>` : ""}${tool.facts.map((fact) => `<span>${escapeHtml(fact.label)}: ${escapeHtml(fact.value)}</span>`).join("")}</div></li>`;
@@ -543,13 +600,15 @@ function renderProjectionHtml(
   const experience = projection.roles
     .map((role) => {
       const evidence = groupLinkedEvidence(role.achievements, role.linkedEvidence);
+      // Pages published before stories existed have none.
+      const stories = role.stories ?? [];
       const usedHere = tools.filter((tool) => tool.roleIds.includes(role.id)).map((tool) => tool.name);
       return `<article class="role" data-role="${escapeHtml(role.id)}">
         <p class="span">${escapeHtml(role.span)}</p>
         <h2>${escapeHtml(role.title)}</h2>
         <p>${escapeHtml(role.organization)}</p>
         ${role.description ? `<p>${escapeHtml(role.description)}</p>` : ""}
-        <ul>${evidence.achievements.map((claim) => `<li>${escapeHtml(claim.statement)}${claim.evidence.length ? `<ul class="evidence">${claim.evidence.map(renderLinkedEvidence).join("")}</ul>` : ""}</li>`).join("")}</ul>
+        <ul>${evidence.achievements.map((claim) => { const own = stories.find((story) => !story.fromRoleId && story.statement.trim().toLowerCase() === claim.statement.trim().toLowerCase()); return `<li>${escapeHtml(claim.statement)}${own ? renderStory(own, projection.roles, storyAnchor(role.id, own.achievementId)) : ""}${claim.evidence.length ? `<ul class="evidence">${claim.evidence.map(renderLinkedEvidence).join("")}</ul>` : ""}</li>`; }).join("")}${stories.filter((story) => !evidence.achievements.some((claim) => !story.fromRoleId && claim.statement.trim().toLowerCase() === story.statement.trim().toLowerCase())).map((story) => `<li>${escapeHtml(story.statement)}${renderStory(story, projection.roles, story.fromRoleId ? null : storyAnchor(role.id, story.achievementId))}</li>`).join("")}</ul>
         ${evidence.other.length ? `<h3 class="evidence-title">Evidence</h3><ul class="evidence">${evidence.other.map(renderLinkedEvidence).join("")}</ul>` : ""}
         ${role.techStack.length ? `<p class="skills">${role.techStack.map(escapeHtml).join(" · ")}</p>` : ""}
         ${usedHere.length ? `<p class="skills">Tools: ${usedHere.map(escapeHtml).join(" · ")}</p>` : ""}
@@ -598,6 +657,10 @@ h2{font:italic 1.6rem Georgia,serif;margin:.3rem 0}p,li{line-height:1.65;color:#
 .evidence{list-style:none;padding:0;margin:.4rem 0 .8rem}.evidence li{border-left:2px solid #6f563c;padding-left:.8rem;margin:.5rem 0}
 .evidence span{display:block;color:#87735f;font-size:.75rem}.evidence q{display:block;font-style:italic;color:#c9bdad}.evidence p{margin:.2rem 0}
 .evidence-title{font:600 .75rem system-ui,sans-serif;letter-spacing:.08em;text-transform:uppercase;color:#b89772;margin:1rem 0 0}
+.featured{border:1px solid #6f563c;padding:.8rem 1rem;margin:1rem 0}.featured h2{margin:0}
+details.story{margin:.4rem 0}details.story summary{cursor:pointer;color:#d8b68c}.story h4{font:600 .75rem system-ui,sans-serif;letter-spacing:.08em;text-transform:uppercase;color:#b89772;margin:.8rem 0 0}
+.story p{margin:.2rem 0;overflow-wrap:anywhere}.story-title span{margin-left:.6rem;color:#87735f;font-size:.75rem}.story .unchecked{color:#d8b68c}
+.story-numbers{display:flex;flex-wrap:wrap;gap:.4rem 1.2rem;list-style:none;padding:0}.story img{max-width:100%;height:auto}
 figure{margin:1rem 0}figure img{width:100%;max-height:18rem;object-fit:cover}figcaption{color:#87735f;font-size:.75rem}
 .tools{display:grid;grid-template-columns:repeat(auto-fill,minmax(10rem,1fr));gap:.8rem;list-style:none;padding:0}.tools li{border:1px solid #302820}
 .tools img{display:block;width:100%;height:8rem;object-fit:cover}.tools div{padding:.5rem .65rem .7rem}.tools span{display:block;color:#87735f;font-size:.75rem;line-height:1.5}
@@ -614,6 +677,7 @@ html.embed .map{min-height:0;height:100%}
 <header><div class="who">${profilePhoto(projection.profile.photoUrl)}<div><h1>${escapeHtml(projection.profile.displayName)}</h1><p>${escapeHtml(projection.targetRole || projection.profile.headline)}</p></div></div>
 <nav><a href="?view=list${embed ? "&embed=1" : ""}">List</a><a href="?view=journey${embed ? "&embed=1" : ""}">Journey</a></nav></header>
 <div class="shell"><section class="history">${projection.profile.bio ? `<p>${escapeHtml(projection.profile.bio)}</p>` : ""}
+${renderFeaturedStory(projection)}
 ${experience}
 ${projection.skills.length ? `<section><h2>Skills</h2><p class="skills">${projection.skills.map(escapeHtml).join(" · ")}</p></section>` : ""}
 ${tools.length ? `<section><h2>Tools</h2><ul class="tools">${tools.map(renderTool).join("")}</ul></section>` : ""}

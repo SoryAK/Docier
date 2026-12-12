@@ -224,6 +224,101 @@ describe("tools and photos on a publication", () => {
   });
 });
 
+describe("stories on a publication", () => {
+  const source = (side: string, extra: Record<string, unknown> = {}) => ({
+    id: `src-${side}`,
+    url: "https://news.example/hinge",
+    title: "Hinge <i>fix</i>",
+    outlet: "Reviews Weekly",
+    publishedOn: "2026-08-14",
+    kind: "review",
+    contribution: "",
+    credit: "names-me",
+    quote: "Returns fell sharply.",
+    timestamp: "",
+    pin: { kind: "achievement", statement: "Cut recovery from 42 to 11 minutes." },
+    isPublic: true,
+    side,
+    ...extra,
+  });
+  const story = (extra: Record<string, unknown> = {}) => ({
+    achievementId: "a1",
+    statement: "Cut recovery from 42 to 11 minutes.",
+    title: "Faster recovery",
+    date: "2026-03",
+    problem: "Outages ran long <b>every week</b>.",
+    action: "I rewrote the restart runbook.",
+    result: "Recovery fell to 11 minutes.",
+    numbers: [{ value: "11 min", label: "recovery" }],
+    photos: [
+      { url: "https://example.com/before.jpg", caption: "Before", when: "before" },
+      { url: "javascript:alert(1)", caption: "Bad", when: "after" },
+    ],
+    sources: [source("problem"), source("response", { id: "src-response", url: "javascript:alert(2)", title: "Plain title" })],
+    checked: true,
+    ...extra,
+  });
+  async function render(roles: unknown[], extra: Record<string, unknown> = {}) {
+    const db = openRelayDatabase(":memory:");
+    const app = createRelayApp(db, "owner-secret");
+    await app.request("/relay/publications/stories", {
+      method: "PUT",
+      headers: { authorization: "Bearer owner-secret", "content-type": "application/json" },
+      body: JSON.stringify({ projection: { ...projection, slug: "stories", sections: [...projection.sections, "stories"], roles, ...extra } }),
+    });
+    const html = await (await app.request("/r/stories")).text();
+    db.close();
+    return html;
+  }
+  const role = (extra: Record<string, unknown> = {}) => ({ ...projection.roles[0], ...extra });
+
+  it("renders a published story and its outside sources", async () => {
+    const html = await render([role({ stories: [story()] })]);
+    expect(html).toContain("<details");
+    expect(html).toContain("Read the story");
+    expect(html).toContain("Outages ran long &lt;b&gt;every week&lt;/b&gt;.");
+    expect(html).toContain("I rewrote the restart runbook.");
+    expect(html).toContain("11 min");
+    expect(html).toContain('src="https://example.com/before.jpg"');
+    expect(html).not.toContain("javascript:");
+    expect(html).toContain("The problem was real");
+    expect(html).toContain("My part");
+    expect(html).toContain("Hinge &lt;i&gt;fix&lt;/i&gt;");
+    expect(html).toContain("<q>Returns fell sharply.</q>");
+    expect(html).toContain('href="https://news.example/hinge"');
+    expect(html).toContain("Read the original");
+    expect(html).not.toContain("Not checked yet");
+    expect(html.indexOf("The problem was real")).toBeLessThan(html.indexOf("My part"));
+  });
+
+  it("puts the featured story at the top", async () => {
+    const html = await render([role({ stories: [story()] })], { featuredStory: { roleId: "role-1", achievementId: "a1" } });
+    const lead = html.indexOf('class="featured"');
+    expect(lead).toBeGreaterThan(-1);
+    expect(lead).toBeLessThan(html.indexOf('data-role="role-1"'));
+    expect(html).toContain('href="#story-role-1-a1"');
+    expect(html).toContain('id="story-role-1-a1"');
+    // Named but not published: nothing leads the page.
+    const none = await render([role({ stories: [] })], { featuredStory: { roleId: "role-1", achievementId: "a1" } });
+    expect(none).not.toContain('class="featured"');
+  });
+
+  it("shows no sources section for a story with none, and names the home job", async () => {
+    const elsewhere = story({ sources: [], checked: false, fromRoleId: "role-2", statement: "Elsewhere", achievementId: "a2" });
+    const html = await render([role({ stories: [elsewhere] }), role({ id: "role-2", title: "Shift Lead", organization: "Beta Works", stories: [] })]);
+    expect(html).not.toContain("The problem was real");
+    expect(html).not.toContain("Read the original");
+    expect(html).toContain("Not checked yet");
+    expect(html).toContain("from Shift Lead at Beta Works");
+  });
+
+  it("opens a page published before stories existed", async () => {
+    const html = await render([role()]);
+    expect(html).toContain("Cut recovery from 42 to 11 minutes.");
+    expect(html).not.toContain("<details");
+  });
+});
+
 describe("publishing relay", () => {
   it("lets an agent read the same snapshot a person opens", async () => {
     const db = openRelayDatabase(":memory:");

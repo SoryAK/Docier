@@ -2365,7 +2365,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "proforna"
+name = "docier"
 version = "0.0.1"
 dependencies = [
  "libc",

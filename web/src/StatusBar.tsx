@@ -6,7 +6,7 @@ import type { RelayStatus } from "@core/projection";
 import { HomeNotices } from "./HomeNotices";
 import { useFocusFirstItem } from "./menu-focus";
 import { useRelayStatus } from "./relay-status";
-import { backupAge, exportBackup, useBackupFailed, useLastBackup } from "./backup-age";
+import { backupAge, openExportBackup, useBackupFailed, useLastBackup } from "./backup-age";
 
 /**
  * The thin bar along the bottom of the window, as a desktop program has: the
@@ -128,7 +128,7 @@ export function StatusBar({
               ? `Last backup ${lastBackup.toLocaleString()}. Click to export a new one.`
               : "Export a backup of your career"
         }
-        onClick={() => void exportBackup()}
+        onClick={openExportBackup}
       >
         <span>{backupFailed ? "Backup failed" : `Backup: ${age}`}</span>
       </button>

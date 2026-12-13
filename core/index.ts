@@ -632,3 +632,4 @@ export {
   suggestRolePeople,
   type RolePerson,
 } from "./role-people";
+export * from "./backup-password";

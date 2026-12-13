@@ -9,7 +9,7 @@ import { normalizeSlug, publicationLink, type WorkMapPublicationSettings } from 
 import { HOME_NAV_ID, Icon } from "./HomeNav";
 import { AssistantToggle } from "./AssistantPanel";
 import { chatShowing, type AssistantAction, type AssistantState } from "@core/assistant-panel";
-import { exportBackup } from "./backup-age";
+import { openExportBackup } from "./backup-age";
 import type { RequestsTab } from "./Requests";
 import { RequestsButton } from "./AccountMenu";
 import { ArrowLeft, ArrowRight, ChevronDown, Menu as MenuIcon, MessageSquareText, Share2 } from "lucide-react";
@@ -448,7 +448,7 @@ export function HomeBar({
         ...(onRequests ? [{ label: "New request…", run: () => onRequests("new") }] : []),
         { label: "Settings", run: () => onSettings() },
         "separator",
-        { label: "Export backup", run: () => void exportBackup() },
+        { label: "Export backup", run: openExportBackup },
         { label: "Restore backup…", run: onRestore },
       ],
     },

@@ -40,7 +40,7 @@ One occupant on this machine. Docier is a desktop app; the career page you publi
 - **Domain (`core/`):** Career memory and the rules that govern it.
 - **API (`server/`):** HTTP server built with Hono.
 - **Web (`web/`):** React and Vite.
-- **Desktop (`web/src-tauri`):** The desktop window, at least 1024 × 640. The package builds for Linux today; Windows is next.
+- **Desktop (`web/src-tauri`):** The desktop window, at least 1024 × 640. It installs on Windows and Linux; testers follow [docs/install-windows.md](docs/install-windows.md).
 - **Storage:** SQLite on disk.
 
 First run moves through Profile, Model, Integrations, Resume, and Verify. Integrations shows only when an account can be connected, and Verify only when a model reads the resume. The model and the resume are optional. `GET /api/me` creates the `local` vault if needed.
@@ -70,6 +70,20 @@ WEB_HOST=0.0.0.0 pnpm dev
 ```
 
 In PowerShell: `$env:WEB_HOST = "0.0.0.0"; pnpm dev`. Then open the Network address it prints. Close that terminal when you're done, so the setting doesn't carry over.
+
+### Build the desktop installer
+
+Building needs Rust (stable, from rustup) as well as Node and pnpm. On Windows it also needs the Visual Studio Build Tools with **Desktop development with C++**. On Linux it needs the WebKitGTK development files and the libraries the window links against; on Debian or Ubuntu:
+
+```bash
+sudo apt install libwebkit2gtk-4.1-dev build-essential curl wget file libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev
+```
+
+```bash
+pnpm package:app
+```
+
+On Windows this makes a per-user setup `.exe` in `web/src-tauri/target/release/bundle/nsis/`; on Linux, a `.deb` and an AppImage. The installed app keeps its vault in the system's data folder under `Docier` (`%APPDATA%\Docier` on Windows) and starts its own server on `127.0.0.1:47321`. `pnpm dev:app` opens the same window against `pnpm dev` instead.
 
 ## Resources
 

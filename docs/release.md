@@ -39,3 +39,7 @@ If anything changes, update it before the release, and add a note to the tour is
 Walk the [audit rules](audit.md) across the screens a new tester uses: Home and Career History, the preview, Gallery, My Docs, My Tools and My Network. Use a new database for the empty and one-record states, and the release candidate's data for typical and lots. Check them at the app's smallest window and at a full laptop screen, and check the preview and the published page at phone width as well.
 
 Put the audit table in the release notes. Every **Fix before release** row is closed or moved out of the release with a reason. Clear `NOT_YET_IN_BACKUP` in `server/portability-coverage.test.ts`, or name each table left in it in the release notes.
+
+## 4. Build the installer
+
+Set the release's version in `web/src-tauri/tauri.conf.json`, `web/src-tauri/Cargo.toml` and `package.json`, then push a tag with the same version, such as `v0.1.0`. The **Desktop installer** workflow builds the Windows installer and attaches it to a draft release. Install it on a Windows computer, open it, close it, and check that it doesn't leave a `node.exe` running from the install folder. Then publish the draft and send testers [install-windows.md](install-windows.md).

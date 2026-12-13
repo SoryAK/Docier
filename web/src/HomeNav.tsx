@@ -226,23 +226,23 @@ export const FIRST_RUN_LATER = "Available once first run is done";
  * The side panel during first run: the same rows as Home's, dimmed until first
  * run is done, under a row that says how far along it is.
  */
-export function FirstRunNav({ step, total }: { step: number; total: number }) {
+export function FirstRunNav({ step, total, slim = false }: { step: number; total: number; slim?: boolean }) {
   return (
-    <nav id={NAV_ID} className="home-nav is-first-run" aria-label="Main">
+    <nav id={NAV_ID} className={slim ? "home-nav is-first-run is-collapsed" : "home-nav is-first-run"} aria-label="Main">
       <div className="home-nav-main">
-        <NavRow icon="compass" label={`Get started · ${step + 1} of ${total}`} current slim={false} />
-        <NavHeading label="Your career" slim={false} />
-        <NavRow icon="home" label="Home" slim={false} locked />
-        <NavRow icon="history" label="Career History" slim={false} locked />
-        <NavRow icon="network" label="My Network" slim={false} locked />
-        <NavHeading label="Tools" slim={false} />
-        <NavRow icon="docs" label="My Docs" slim={false} locked />
-        <NavRow icon="tools" label="My Tools" slim={false} locked />
-        <NavRow icon="gallery" label="Gallery" slim={false} locked />
+        <NavRow icon="compass" label={`Get started · ${step + 1} of ${total}`} current slim={slim} />
+        <NavHeading label="Your career" slim={slim} />
+        <NavRow icon="home" label="Home" slim={slim} locked />
+        <NavRow icon="history" label="Career History" slim={slim} locked />
+        <NavRow icon="network" label="My Network" slim={slim} locked />
+        <NavHeading label="Tools" slim={slim} />
+        <NavRow icon="docs" label="My Docs" slim={slim} locked />
+        <NavRow icon="tools" label="My Tools" slim={slim} locked />
+        <NavRow icon="gallery" label="Gallery" slim={slim} locked />
       </div>
       <div className="home-nav-foot">
         {CUSTOMIZATIONS.filter((item) => item.ready).map((item) => (
-          <NavRow key={item.id} icon={item.id} label={item.label} slim={false} locked />
+          <NavRow key={item.id} icon={item.id} label={item.label} slim={slim} locked />
         ))}
       </div>
     </nav>

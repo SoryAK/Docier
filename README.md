@@ -83,7 +83,9 @@ sudo apt install libwebkit2gtk-4.1-dev build-essential curl wget file libxdo-dev
 pnpm package:app
 ```
 
-On Windows this makes a per-user setup `.exe` in `web/src-tauri/target/release/bundle/nsis/`; on Linux, a `.deb` and an AppImage. The installed app keeps its vault in the system's data folder under `Docier` (`%APPDATA%\Docier` on Windows) and starts its own server on `127.0.0.1:47321`. `pnpm dev:app` opens the same window against `pnpm dev` instead.
+On Windows this makes a per-user setup `.exe` in `web/src-tauri/target/release/bundle/nsis/`; on Linux, a `.deb` and an AppImage. The installed app keeps its vault in the system's data folder under `Docier` (`%APPDATA%\Docier` on Windows) and starts its own server on `127.0.0.1:47321`.
+
+To see changes in the desktop window without building an installer, run `pnpm dev:app`. It opens the same window over `pnpm dev`, and what you save shows in it right away. It keeps its own vault in `data/`, and it runs under its own app id, so it opens beside an installed Docier instead of bringing that one forward. Build the installer when a set of changes is ready to try as testers will get it.
 
 ## Resources
 

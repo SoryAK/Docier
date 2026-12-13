@@ -24,7 +24,7 @@ import {
 } from "./personal-tools";
 import { Hono, type Context } from "hono";
 import type { DatabaseSync } from "node:sqlite";
-import { isFrameTarget, pageAllowsFrame, PRODUCT, type ApplicationStage } from "../core/index";
+import { BACKUP_PASSWORD_MIN, isFrameTarget, pageAllowsFrame, PRODUCT, type ApplicationStage } from "../core/index";
 import {
   isHttpUrl,
   normalizeBaseUrl,
@@ -289,6 +289,7 @@ import {
   createPortableArchive,
   restorePortableArchive,
 } from "./portability";
+import { lockBackup, openBackup } from "./backup-lock";
 import {
   IntegrationStoreError,
   listIntegrations,
@@ -3225,19 +3226,36 @@ export function createApp(db: DatabaseSync, options: AppOptions = {}): Hono {
     });
   });
 
-  app.get("/api/portability/export", (c) => {
+  const sendBackup = (c: Context, password: string | null) => {
     const occupant = ensureOccupant(db);
     let archive: Uint8Array;
     try {
+      // A password too short to use is turned away before the backup is made.
+      if (password !== null && password.length < BACKUP_PASSWORD_MIN) throw new PortabilityError("password-too-short");
       archive = createPortableArchive(db, occupant.id, uploadsDir);
+      if (password !== null) archive = lockBackup(archive, password);
     } catch (error) {
-      if (error instanceof PortabilityError) return c.json({ error: error.code }, 413);
+      if (error instanceof PortabilityError) {
+        return c.json({ error: error.code }, error.code === "password-too-short" ? 400 : 413);
+      }
       throw error;
     }
     return c.body(Buffer.from(archive), 200, {
       "content-type": "application/zip",
       "content-disposition": 'attachment; filename="docier-backup.zip"',
     });
+  };
+
+  app.get("/api/portability/export", (c) => sendBackup(c, null));
+
+  // The password travels in the body, never the address, and is never kept.
+  app.post("/api/portability/export", async (c) => {
+    let password: string | null = null;
+    if ((c.req.header("content-type") ?? "").includes("application/json")) {
+      const body = (await c.req.json().catch(() => null)) as { password?: unknown } | null;
+      if (body && typeof body.password === "string" && body.password !== "") password = body.password;
+    }
+    return sendBackup(c, password);
   });
 
   app.post("/api/portability/restore", async (c) => {
@@ -3248,11 +3266,12 @@ export function createApp(db: DatabaseSync, options: AppOptions = {}): Hono {
       return c.json({ error: "archive-required" }, 400);
     }
     try {
+      const password = form.get("password");
       const restored = restorePortableArchive(
         db,
         occupant.id,
         uploadsDir,
-        new Uint8Array(await file.arrayBuffer()),
+        openBackup(new Uint8Array(await file.arrayBuffer()), typeof password === "string" ? password : null),
       );
       return c.json({ restored });
     } catch (error) {

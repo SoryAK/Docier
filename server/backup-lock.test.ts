@@ -96,6 +96,16 @@ describe("protected backups through the app", () => {
     expect(((await (await target.request("/api/me")).json()) as { profile: { fullName: string } }).profile.fullName).toBe("Avery Lee");
   });
 
+  it("reads the password whatever case the request names its JSON in", async () => {
+    const exported = await app().request("/api/portability/export", {
+      method: "POST",
+      headers: { "Content-Type": "Application/JSON; charset=utf-8" },
+      body: JSON.stringify({ password: PASSWORD }),
+    });
+    expect(exported.status).toBe(200);
+    expect(isLockedBackup(new Uint8Array(await exported.arrayBuffer()))).toBe(true);
+  });
+
   it("turns away a password that is too short, and still exports plain backups", async () => {
     const source = app();
     const short = await source.request("/api/portability/export", {

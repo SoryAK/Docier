@@ -35,7 +35,7 @@ if (existsSync(staticRoot)) {
     "/*",
     serveStatic({
       root: staticRoot,
-      onFound: (path, c) => c.header("Cache-Control", staticCacheControl(path)),
+      onFound: (path, c) => c.header("Cache-Control", staticCacheControl(path, staticRoot)),
     }),
   );
 }

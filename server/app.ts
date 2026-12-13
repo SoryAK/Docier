@@ -3252,7 +3252,8 @@ export function createApp(db: DatabaseSync, options: AppOptions = {}): Hono {
   // The password travels in the body, never the address, and is never kept.
   app.post("/api/portability/export", async (c) => {
     let password: string | null = null;
-    if ((c.req.header("content-type") ?? "").includes("application/json")) {
+    // Media types are case-insensitive: Application/JSON is JSON too.
+    if ((c.req.header("content-type") ?? "").split(";")[0]!.trim().toLowerCase() === "application/json") {
       const body = (await c.req.json().catch(() => null)) as { password?: unknown } | null;
       if (body && typeof body.password === "string" && body.password !== "") password = body.password;
     }

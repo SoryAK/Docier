@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-take-opened-backup"
+description = "Enables the take_opened_backup command without any pre-configured scope."
+commands.allow = ["take_opened_backup"]
+
+[[permission]]
+identifier = "deny-take-opened-backup"
+description = "Denies the take_opened_backup command without any pre-configured scope."
+commands.deny = ["take_opened_backup"]

@@ -49,7 +49,12 @@ export function ExportBackup({ onClose }: { onClose: () => void }) {
       <Layout
         padding={4}
         height="auto"
-        header={<DialogHeader title="Back up Docier" hasDivider onOpenChange={busy ? undefined : () => onClose()} />}
+        header={<DialogHeader
+            title="Back up Docier"
+            hasDivider
+            onOpenChange={busy ? undefined : () => onClose()}
+            style={{ paddingBottom: "0.75rem" }}
+          />}
         content={
           <LayoutContent label="Back up Docier">
             <form
@@ -112,7 +117,7 @@ export function ExportBackup({ onClose }: { onClose: () => void }) {
           </LayoutContent>
         }
         footer={
-          <LayoutFooter hasDivider>
+          <LayoutFooter hasDivider style={{ paddingTop: "0.75rem" }}>
             <HStack justify="end" gap={2}>
               <Button label="Cancel" variant="secondary" isDisabled={busy} onClick={onClose} />
               <Button label={busy ? "Exporting" : "Export"} variant="primary" isDisabled={busy} onClick={() => void run()} />

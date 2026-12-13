@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-opened-backup-name"
+description = "Enables the opened_backup_name command without any pre-configured scope."
+commands.allow = ["opened_backup_name"]
+
+[[permission]]
+identifier = "deny-opened-backup-name"
+description = "Denies the opened_backup_name command without any pre-configured scope."
+commands.deny = ["opened_backup_name"]

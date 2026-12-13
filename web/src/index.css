@@ -61,6 +61,13 @@ main {
   padding: 0 1.5rem;
 }
 
+/* A dialog focuses its title on opening so screen readers announce it; the
+   title cannot be used, so it shows no focus ring, even when the window opened
+   without a click (as when Docier is opened with a backup file). */
+dialog [tabindex="-1"]:is(h1, h2, h3):focus-visible {
+  outline: none;
+}
+
 h1 {
   font-family: var(--sans);
   font-weight: 600;

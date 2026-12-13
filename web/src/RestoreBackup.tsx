@@ -110,6 +110,7 @@ export function RestoreBackup({
             title={done ? "Backup restored" : "Restore backup"}
             hasDivider
             onOpenChange={phase === "pick" ? () => leave() : undefined}
+            style={{ paddingBottom: "0.75rem" }}
           />
         }
         content={
@@ -180,7 +181,7 @@ export function RestoreBackup({
           </LayoutContent>
         }
         footer={
-          <LayoutFooter hasDivider>
+          <LayoutFooter hasDivider style={{ paddingTop: "0.75rem" }}>
             <HStack justify="end" gap={2}>
               {done ? (
                 <Button label={firstRun ? "Open Docier" : "Reload Docier"} variant="primary" onClick={onRestored} />

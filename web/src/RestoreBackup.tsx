@@ -14,8 +14,18 @@ import "./restore-backup.css";
 /**
  * Puts a backup back. Every screen may be showing records the restore changed,
  * so once it's done the only way on is `onRestored`, which reloads the app.
+ * During first run there's nothing here yet to mix with or lose, so the window
+ * says what will happen instead of how a backup merges with what's here.
  */
-export function RestoreBackup({ onClose, onRestored }: { onClose: () => void; onRestored: () => void }) {
+export function RestoreBackup({
+  onClose,
+  onRestored,
+  firstRun = false,
+}: {
+  onClose: () => void;
+  onRestored: () => void;
+  firstRun?: boolean;
+}) {
   const [file, setFile] = useState<File | null>(null);
   const [phase, setPhase] = useState<"pick" | "restoring" | "done">("pick");
   const [error, setError] = useState<string | null>(null);
@@ -71,7 +81,9 @@ export function RestoreBackup({ onClose, onRestored }: { onClose: () => void; on
           <LayoutContent label="Restore backup">
             {done ? (
               <Text className="restore-backup-body" display="block" role="status">
-                Your backup is back. Docier needs to reload to show it.
+                {firstRun
+                  ? "Your backup is back. Docier opens to Home with it."
+                  : "Your backup is back. Docier needs to reload to show it."}
               </Text>
             ) : (
               <VStack className="restore-backup-body" gap={3}>
@@ -89,6 +101,12 @@ export function RestoreBackup({ onClose, onRestored }: { onClose: () => void; on
                     setError(null);
                   }}
                 />
+                {firstRun ? (
+                  <Text display="block">
+                    Your career, profile and files come back from the backup, and Docier opens to Home.
+                  </Text>
+                ) : (
+                <>
                 <ul className="restore-backup-effects">
                   {RESTORE_EFFECTS.map((effect) => (
                     <li key={effect}>{effect}</li>
@@ -107,6 +125,8 @@ export function RestoreBackup({ onClose, onRestored }: { onClose: () => void; on
                   </a>{" "}
                   first if you might want it back.
                 </Text>
+                </>
+                )}
                 {error ? <Banner status="error" title={error} container="section" collapsible={false} role="alert" /> : null}
               </VStack>
             )}
@@ -116,7 +136,7 @@ export function RestoreBackup({ onClose, onRestored }: { onClose: () => void; on
           <LayoutFooter hasDivider>
             <HStack justify="end" gap={2}>
               {done ? (
-                <Button label="Reload Docier" variant="primary" onClick={onRestored} />
+                <Button label={firstRun ? "Open Docier" : "Reload Docier"} variant="primary" onClick={onRestored} />
               ) : (
                 <>
                   <Button

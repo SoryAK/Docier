@@ -3014,3 +3014,20 @@ button.onboarding-verify-row {
   color: var(--muted);
   font-size: 0.78rem;
 }
+
+/* Under the profile step: a way in for someone who already uses Docier. */
+.onboarding-restore-link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: #525252;
+  font: inherit;
+  font-size: 13px;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+.onboarding-restore-link:hover {
+  color: #171717;
+}

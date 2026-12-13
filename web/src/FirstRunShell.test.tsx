@@ -1,4 +1,5 @@
 import { cleanup, render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it } from "vitest";
 import { FirstRunShell } from "./FirstRunShell";
 
@@ -33,14 +34,28 @@ describe("first run inside Home's frame", () => {
     }
   });
 
-  it("shows the Relay without a menu to open, since there's nothing to publish yet", () => {
+  it("shows the Relay dimmed, since there's nothing to publish yet", () => {
     render(
       <FirstRunShell step={0} total={4}>
         <p>The step card</p>
       </FirstRunShell>,
     );
     const status = screen.getByRole("contentinfo", { name: "Status" });
-    expect(within(status).queryByRole("button", { name: /^Relay/ })).toBeNull();
+    expect(within(status).getByRole("button", { name: /^Relay/ }).hasAttribute("disabled")).toBe(true);
     expect(within(status).getByText("Saved on this computer")).toBeTruthy();
+  });
+
+  it("folds the side panel to icons and back", async () => {
+    const user = userEvent.setup();
+    render(
+      <FirstRunShell step={0} total={4}>
+        <p>The step card</p>
+      </FirstRunShell>,
+    );
+    await user.click(screen.getByRole("button", { name: "Collapse menu" }));
+    expect(document.querySelector(".home-sheet")?.classList.contains("is-left-closed")).toBe(true);
+    expect(screen.getByRole("navigation", { name: "Main" }).classList.contains("is-collapsed")).toBe(true);
+    await user.click(screen.getByRole("button", { name: "Expand menu" }));
+    expect(document.querySelector(".home-sheet")?.classList.contains("is-left-closed")).toBe(false);
   });
 });

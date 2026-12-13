@@ -82,10 +82,32 @@ describe("dragging the window by the top bar", () => {
 });
 
 describe("the top bar during first run", () => {
-  it("shows the menus and search dimmed, since there's no career yet", () => {
-    render(<FirstRunBar />);
-    for (const name of ["Application menu", "Career menu", "View menu", "Publish menu", "Help menu", "Search"]) {
+  it("has every button Home's bar has, dimmed when there's no career for it yet", () => {
+    render(<FirstRunBar menuExpanded onMenu={() => {}} />);
+    for (const name of [
+      "Application menu",
+      "Career menu",
+      "View menu",
+      "Publish menu",
+      "Help menu",
+      "Go back",
+      "Go forward",
+      "Search",
+      "Open chat",
+      "Requests",
+      "Open the assistant panel",
+    ]) {
       expect(screen.getByRole("button", { name }).hasAttribute("disabled"), name).toBe(true);
     }
+  });
+
+  it("folds and opens the side panel, as on Home", async () => {
+    const user = userEvent.setup();
+    const onMenu = vi.fn();
+    const { rerender } = render(<FirstRunBar menuExpanded onMenu={onMenu} />);
+    await user.click(screen.getByRole("button", { name: "Collapse menu" }));
+    expect(onMenu).toHaveBeenCalledOnce();
+    rerender(<FirstRunBar menuExpanded={false} onMenu={onMenu} />);
+    expect(screen.getByRole("button", { name: "Expand menu" }).getAttribute("aria-expanded")).toBe("false");
   });
 });

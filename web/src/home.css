@@ -3918,10 +3918,15 @@ button.home-status-item:hover {
 }
 
 /* Before first run is done, the bar's menus and search are shown but can't be used yet. */
-.home-bar.is-first-run .home-appmenu-top:disabled,
-.home-bar.is-first-run .home-search-pill:disabled {
+.home-bar.is-first-run button:disabled,
+.home-status-relay:disabled {
   color: #a3a3a3;
   background: transparent;
+  cursor: default;
+}
+
+.home-bar.is-first-run button:disabled .home-account-rq {
+  opacity: 0.45;
 }
 
 .home-bar.is-first-run .home-search-pill:disabled {

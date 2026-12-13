@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
+import { FIRST_RUN_LATER } from "./HomeNav";
 import { Check, Radio } from "lucide-react";
 import type { OccupantNoticeHref } from "@core/notices";
 import type { RelayStatus } from "@core/projection";
@@ -95,10 +96,16 @@ export function StatusBar({
           <span>{relayText(relay)}</span>
         </button>
       ) : (
-        <span className="home-status-item is-plain">
+        <button
+          type="button"
+          className={`home-status-item home-status-relay is-${relay?.state ?? "unknown"}`}
+          aria-label={`Relay, ${relayText(relay).replace(/^Relay: ?/, "") || "status unknown"}`}
+          title={FIRST_RUN_LATER}
+          disabled
+        >
           <Radio size={14} strokeWidth={1.6} aria-hidden="true" />
           <span>{relayText(relay)}</span>
-        </span>
+        </button>
       )}
       <span className="home-status-item is-plain" title="Docier saves as you go, in a file on this computer.">
         <Check size={14} strokeWidth={1.8} aria-hidden="true" />

@@ -43,7 +43,9 @@ describe("first run inside Home's frame", () => {
       </FirstRunShell>,
     );
     const status = screen.getByRole("contentinfo", { name: "Status" });
-    expect(within(status).getByRole("button", { name: /^Relay/ }).hasAttribute("disabled")).toBe(true);
+    const relay = within(status).getByRole("button", { name: /^Relay/ });
+    expect(relay.getAttribute("aria-disabled")).toBe("true");
+    expect(relay.getAttribute("title")).toBe("Available once first run is done");
     expect(within(status).getByText("Saved on this computer")).toBeTruthy();
   });
 

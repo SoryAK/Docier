@@ -3918,18 +3918,26 @@ button.home-status-item:hover {
 }
 
 /* Before first run is done, the bar's menus and search are shown but can't be used yet. */
-.home-bar.is-first-run button:disabled,
-.home-status-relay:disabled {
+.home-bar.is-first-run button[aria-disabled="true"],
+.home-status-relay[aria-disabled="true"] {
   color: #a3a3a3;
   background: transparent;
   cursor: default;
 }
 
-.home-bar.is-first-run button:disabled .home-account-rq {
+.home-bar.is-first-run button[aria-disabled="true"] .home-account-rq {
   opacity: 0.45;
 }
 
-.home-bar.is-first-run .home-search-pill:disabled {
+/* They answer a hover with their note, not with the highlight of a button that works. */
+.home-bar.is-first-run button[aria-disabled="true"]:hover,
+.home-status-relay[aria-disabled="true"]:hover {
+  color: #a3a3a3;
+  background: transparent;
+}
+
+.home-bar.is-first-run .home-search-pill[aria-disabled="true"],
+.home-bar.is-first-run .home-search-pill[aria-disabled="true"]:hover {
   border-color: #e2e2e2;
   background: #fafafa;
 }
@@ -3977,4 +3985,16 @@ button.home-status-item:hover {
   color: #737373;
   font-size: 12px;
   line-height: 1.4;
+}
+
+/* First run's step starts near the top of the main area, as Home's pages do, instead of floating in the middle of a tall window. */
+.first-run-stage .onboarding-stage {
+  justify-content: flex-start;
+  padding-top: 2.5rem;
+}
+
+/* The note sits under the bar's right-hand buttons, so it opens leftward and stays inside the window. */
+.home-bar.is-first-run .home-pub-status {
+  left: auto;
+  right: 0;
 }

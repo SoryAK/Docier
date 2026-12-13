@@ -44,18 +44,28 @@ fn bundled_server(app: &tauri::App) -> Result<(PathBuf, PathBuf, PathBuf), Strin
             let server = prefix.join("server.mjs");
             let web = prefix.join("web");
             if node.is_file() && server.is_file() && web.is_dir() {
-                return Ok((node, server, web));
+                return Ok((plain_path(node), plain_path(server), plain_path(web)));
             }
         }
     }
     Err("Docier could not find its local server. Reinstall Docier.".into())
 }
 
+/// Windows can give the install folder as `\\?\C:\...`. Node can't start a
+/// script from a path written that way, so pass the ordinary `C:\...` form.
+fn plain_path(path: PathBuf) -> PathBuf {
+    let text = path.to_string_lossy();
+    match text.strip_prefix(r"\\?\") {
+        Some(rest) if !rest.starts_with("UNC\\") => PathBuf::from(rest.to_string()),
+        _ => path,
+    }
+}
+
 /// The vault lives in the system's data folder under the product name:
 /// `%APPDATA%\Docier` on Windows, `~/.local/share/Docier` on Linux.
 fn vault_dir(app: &tauri::App) -> Result<PathBuf, String> {
     let data = app.path().data_dir().map_err(|err| err.to_string())?;
-    Ok(data.join("Docier"))
+    Ok(plain_path(data.join("Docier")))
 }
 
 /// Linux packages built before the rename kept the vault in

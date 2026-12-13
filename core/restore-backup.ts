@@ -20,6 +20,8 @@ const PROBLEMS: Record<string, string> = {
   "file-unlisted": DAMAGED,
   "path-invalid": DAMAGED,
   "archive-too-large": TOO_LARGE,
+  "password-required": "This backup is protected. Type its password, then restore.",
+  "password-wrong": "That password doesn't open this backup. Nothing was changed.",
   "too-large": TOO_LARGE,
 };
 

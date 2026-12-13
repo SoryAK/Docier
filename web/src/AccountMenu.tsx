@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { ChevronsUpDown, Settings, User } from "lucide-react";
-import { exportBackup } from "./backup-age";
+import { openExportBackup } from "./backup-age";
 import { FIRST_RUN_LATER } from "./HomeNav";
 import { useRequestsWaiting, type RequestsTab } from "./Requests";
 
@@ -120,7 +120,7 @@ export function AccountMenu({
             role="menuitem"
             onClick={() => {
               setOpen(false);
-              void exportBackup();
+              openExportBackup();
             }}
           >
             Export backup

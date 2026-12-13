@@ -8,7 +8,8 @@ import { Layout, LayoutContent, LayoutFooter } from "@astryxdesign/core/Layout";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
 import { RESTORE_EFFECTS, restoreProblem, restoreRefused } from "@core/restore-backup";
-import { exportBackup } from "./backup-age";
+import { TextInput } from "@astryxdesign/core/TextInput";
+import { openExportBackup } from "./backup-age";
 import "./restore-backup.css";
 
 /**
@@ -27,6 +28,9 @@ export function RestoreBackup({
   firstRun?: boolean;
 }) {
   const [file, setFile] = useState<File | null>(null);
+  // A protected backup starts with Docier's lock mark; only then is a password asked for.
+  const [locked, setLocked] = useState(false);
+  const [password, setPassword] = useState("");
   const [phase, setPhase] = useState<"pick" | "restoring" | "done">("pick");
   const [error, setError] = useState<string | null>(null);
   // A failure the server didn't refuse up front may have changed records, so leaving reloads.
@@ -41,6 +45,7 @@ export function RestoreBackup({
     try {
       const form = new FormData();
       form.set("archive", file);
+      if (locked) form.set("password", password);
       const response = await fetch("/api/portability/restore", { method: "POST", body: form });
       if (response.ok) {
         setPhase("done");
@@ -97,10 +102,35 @@ export function RestoreBackup({
                   width="100%"
                   isDisabled={phase === "restoring"}
                   onChange={(next) => {
-                    setFile(Array.isArray(next) ? (next[0] ?? null) : next);
+                    const chosen = Array.isArray(next) ? (next[0] ?? null) : next;
+                    setFile(chosen);
                     setError(null);
+                    setLocked(false);
+                    setPassword("");
+                    if (chosen) {
+                      void chosen
+                        .slice(0, 8)
+                        .arrayBuffer()
+                        .then((head) => setLocked(new TextDecoder().decode(head) === "DOCLOCK1"))
+                        .catch(() => setLocked(false));
+                    }
                   }}
                 />
+                {locked ? (
+                  <TextInput
+                    label="Backup password"
+                    description="This backup is protected. Docier can't open it without the password it was exported with."
+                    type="password"
+                    autoComplete="off"
+                    width="100%"
+                    value={password}
+                    isDisabled={phase === "restoring"}
+                    onChange={(next) => {
+                      setPassword(next);
+                      setError(null);
+                    }}
+                  />
+                ) : null}
                 {firstRun ? (
                   <Text display="block">
                     Your career, profile and files come back from the backup, and Docier opens to Home.
@@ -118,7 +148,7 @@ export function RestoreBackup({
                     href="/api/portability/export"
                     onClick={(event) => {
                       event.preventDefault();
-                      void exportBackup();
+                      openExportBackup();
                     }}
                   >
                     Export a backup of what's here now

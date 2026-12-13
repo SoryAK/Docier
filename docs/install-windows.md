@@ -33,7 +33,11 @@ Install the new version over the old one. Your career stays where it is.
 
 ## Uninstall
 
-Open **Settings → Apps → Installed apps**, find Docier, and choose **Uninstall**. The uninstaller offers to delete application data; that removes only small screen preferences, not your career. Uninstalling leaves `%APPDATA%\Docier` in place, so you can reinstall later and pick up where you left off. To remove your career too, delete that folder after uninstalling.
+Open **Settings → Apps → Installed apps**, find Docier, and choose **Uninstall**. Uninstalling leaves your career in `%APPDATA%\Docier`, so you can reinstall later and pick up where you left off.
+
+The uninstaller also offers to delete application data. That is the window's own storage in `%LOCALAPPDATA%\app.docier.desktop`: screen preferences and Canvas saves, which can hold career text. Leave it unticked to keep your Canvas saves.
+
+To remove everything, tick **delete application data** when uninstalling, then delete `%APPDATA%\Docier`. If you already uninstalled without ticking it, delete `%LOCALAPPDATA%\app.docier.desktop` too.
 
 ## If Docier won't open
 

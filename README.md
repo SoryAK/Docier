@@ -73,7 +73,11 @@ In PowerShell: `$env:WEB_HOST = "0.0.0.0"; pnpm dev`. Then open the Network addr
 
 ### Build the desktop installer
 
-Building needs Rust (stable, from rustup) as well as Node and pnpm. On Windows it also needs the Visual Studio Build Tools with **Desktop development with C++**.
+Building needs Rust (stable, from rustup) as well as Node and pnpm. On Windows it also needs the Visual Studio Build Tools with **Desktop development with C++**. On Linux it needs the WebKitGTK development files and the libraries the window links against; on Debian or Ubuntu:
+
+```bash
+sudo apt install libwebkit2gtk-4.1-dev build-essential curl wget file libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev
+```
 
 ```bash
 pnpm package:app

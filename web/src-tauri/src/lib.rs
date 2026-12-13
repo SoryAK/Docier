@@ -122,24 +122,39 @@ fn vault_dir(app: &tauri::App) -> Result<PathBuf, String> {
 /// `<data dir>/dev.proforna.desktop/proforna.sqlite`. Copy it once into the
 /// new folder so an existing career opens; the old files are left alone.
 fn copy_old_vault(app: &tauri::App, vault: &std::path::Path) -> Result<(), String> {
-    let new_db = vault.join("docier.sqlite");
-    if new_db.exists() {
-        return Ok(());
-    }
     let old = app.path().data_dir().map_err(|err| err.to_string())?.join("dev.proforna.desktop");
-    let old_db = old.join("proforna.sqlite");
-    if !old_db.is_file() {
+    migrate_vault(&old, vault)
+}
+
+/// The database is put in place last, and its presence is what marks the copy
+/// done. A copy that stops partway leaves no database behind, so the next
+/// launch copies again, skipping uploads that already arrived.
+fn migrate_vault(old: &std::path::Path, vault: &std::path::Path) -> Result<(), String> {
+    if vault.join("docier.sqlite").exists() || !old.join("proforna.sqlite").is_file() {
         return Ok(());
-    }
-    for suffix in ["", "-wal", "-shm"] {
-        let from = old.join(format!("proforna.sqlite{suffix}"));
-        if from.is_file() {
-            fs::copy(&from, vault.join(format!("docier.sqlite{suffix}")))
-                .map_err(|err| format!("could not copy your earlier vault: {err}"))?;
-        }
     }
     copy_dir(&old.join("uploads"), &vault.join("uploads"))
-        .map_err(|err| format!("could not copy your earlier uploads: {err}"))
+        .map_err(|err| format!("could not copy your earlier uploads: {err}"))?;
+    let suffixes: Vec<&str> = ["", "-wal", "-shm"]
+        .into_iter()
+        .filter(|suffix| old.join(format!("proforna.sqlite{suffix}")).is_file())
+        .collect();
+    for suffix in &suffixes {
+        fs::copy(
+            old.join(format!("proforna.sqlite{suffix}")),
+            vault.join(format!("docier.sqlite{suffix}.part")),
+        )
+        .map_err(|err| format!("could not copy your earlier vault: {err}"))?;
+    }
+    // The journal files first, the database itself last.
+    for suffix in suffixes.iter().rev() {
+        fs::rename(
+            vault.join(format!("docier.sqlite{suffix}.part")),
+            vault.join(format!("docier.sqlite{suffix}")),
+        )
+        .map_err(|err| format!("could not finish copying your earlier vault: {err}"))?;
+    }
+    Ok(())
 }
 
 fn copy_dir(from: &std::path::Path, to: &std::path::Path) -> std::io::Result<()> {
@@ -437,5 +452,61 @@ mod tests {
         assert_eq!(backup_arg(args(&["Docier.exe", r"C:\notes.zip"])), None);
         // The program's own path never counts, whatever it is called.
         assert_eq!(backup_arg(args(&[r"C:\odd\name.docier"])), None);
+    }
+}
+
+#[cfg(test)]
+mod vault_tests {
+    use super::migrate_vault;
+    use std::fs;
+    use std::path::PathBuf;
+
+    fn fresh(name: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!("docier-vault-test-{name}-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    fn old_vault(root: &PathBuf) -> PathBuf {
+        let old = root.join("old");
+        fs::create_dir_all(old.join("uploads/photos")).unwrap();
+        fs::write(old.join("proforna.sqlite"), b"career").unwrap();
+        fs::write(old.join("proforna.sqlite-wal"), b"recent").unwrap();
+        fs::write(old.join("uploads/resume.pdf"), b"pdf").unwrap();
+        fs::write(old.join("uploads/photos/me.png"), b"png").unwrap();
+        old
+    }
+
+    #[test]
+    fn copies_the_earlier_vault_with_its_uploads() {
+        let root = fresh("copy");
+        let old = old_vault(&root);
+        let vault = root.join("Docier");
+        fs::create_dir_all(&vault).unwrap();
+        migrate_vault(&old, &vault).unwrap();
+        assert_eq!(fs::read(vault.join("docier.sqlite")).unwrap(), b"career");
+        assert_eq!(fs::read(vault.join("docier.sqlite-wal")).unwrap(), b"recent");
+        assert_eq!(fs::read(vault.join("uploads/photos/me.png")).unwrap(), b"png");
+        assert!(old.join("proforna.sqlite").is_file(), "the old vault is left alone");
+        let _ = fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn a_copy_that_stops_partway_is_finished_on_the_next_launch() {
+        let root = fresh("partial");
+        let old = old_vault(&root);
+        let vault = root.join("Docier");
+        fs::create_dir_all(&vault).unwrap();
+        // Something in the way of the uploads folder makes the copy fail.
+        fs::write(vault.join("uploads"), b"in the way").unwrap();
+        assert!(migrate_vault(&old, &vault).is_err());
+        assert!(!vault.join("docier.sqlite").exists(), "an unfinished copy doesn't count as done");
+
+        fs::remove_file(vault.join("uploads")).unwrap();
+        migrate_vault(&old, &vault).unwrap();
+        assert_eq!(fs::read(vault.join("docier.sqlite")).unwrap(), b"career");
+        assert_eq!(fs::read(vault.join("uploads/resume.pdf")).unwrap(), b"pdf");
+        let _ = fs::remove_dir_all(root);
     }
 }

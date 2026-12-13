@@ -271,24 +271,38 @@ function WelcomeCard({
     network: people === 0 ? 1 : 0,
     share: page ? 1 : 0,
   };
-  const ref = useRef<HTMLDialogElement>(null);
+  const ref = useRef<HTMLElement>(null);
   const startRef = useRef<HTMLButtonElement>(null);
+  // The welcome is the page in Home's main area, where first run's steps were,
+  // so finishing first run doesn't open a window over everything.
+  const [stage] = useState(() => document.querySelector<HTMLElement>(".home-sheet > .home-center, .home-sheet > .home-stage"));
+  const notNow = useRef(onNotNow);
+  notNow.current = onNotNow;
   useEffect(() => {
-    const dialog = ref.current;
-    if (dialog && !dialog.open) dialog.showModal();
-    // The dialog would focus its first button; the tour is the one to land on.
-    // Without scrolling: on a short screen the card scrolls, and should open at its top.
+    // The tour is the one to land on. Without scrolling: on a short screen the
+    // page scrolls, and should open at its top.
     startRef.current?.focus({ preventScroll: true });
-    if (dialog) dialog.scrollTop = 0;
+    if (ref.current?.parentElement) ref.current.parentElement.scrollTop = 0;
+  }, []);
+  useEffect(() => {
+    // Opening another page from the side panel is exploring on your own. Landing
+    // on Home itself (#/, as finishing first run does) isn't leaving.
+    const leave = () => {
+      if (window.location.hash.replace(/^#\/?/, "") !== "") notNow.current();
+    };
+    window.addEventListener("hashchange", leave);
+    return () => window.removeEventListener("hashchange", leave);
   }, []);
   const heading = welcomeHeading(firstName);
   const content = welcomeCard({ empty });
-  return (
-    <dialog
+  const card = (
+    <div className="welcome-place">
+    <section
       ref={ref}
       className="welcome-card"
       aria-labelledby="welcome-card-title"
-      onCancel={(event) => {
+      onKeyDown={(event) => {
+        if (event.key !== "Escape") return;
         event.preventDefault();
         // Escape steps back out of a summary first.
         if (open) closeSummary();
@@ -388,8 +402,10 @@ function WelcomeCard({
         </div>
         <p className="welcome-card-later">You can take the tour anytime from the Help menu.</p>
       </div>
-    </dialog>
+    </section>
+    </div>
   );
+  return stage ? createPortal(card, stage) : card;
 }
 
 type Tip = { text: string; rect: DOMRect };
@@ -409,8 +425,7 @@ function RoleTip({ tip }: { tip: Tip | null }) {
     >
       {tip.text}
     </span>,
-    // Inside the open card: a modal dialog sits above the rest of the page.
-    document.querySelector("dialog.welcome-card[open]") ?? document.body,
+    document.body,
   );
 }
 

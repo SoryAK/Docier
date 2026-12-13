@@ -43,7 +43,7 @@ export function FirstRunShell({
         )}
         <main className="home-card home-stage first-run-stage">{children}</main>
       </div>
-      <StatusBar hasCareer={false} onNotice={() => {}} />
+      <StatusBar hasCareer={false} firstRun onNotice={() => {}} />
     </div>
   );
 }

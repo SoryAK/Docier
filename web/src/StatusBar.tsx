@@ -16,12 +16,15 @@ import { backupAge, exportBackup, useBackupFailed, useLastBackup } from "./backu
 export function StatusBar({
   revision = 0,
   hasCareer = true,
+  firstRun = false,
   onRelay,
   onNotice,
 }: {
   revision?: number;
   /** With no jobs or schools there's nothing to show, so the Relay doesn't call for publishing. */
   hasCareer?: boolean;
+  /** During first run nothing is saved until the last step, and there's nothing to back up yet. */
+  firstRun?: boolean;
   /** Opens the Relay menu. Left out during first run, when there's nothing to publish. */
   onRelay?: () => void;
   onNotice: (href: OccupantNoticeHref) => void;
@@ -107,11 +110,14 @@ export function StatusBar({
           <span>{relayText(relay)}</span>
         </button>
       )}
+      {firstRun ? null : (
       <span className="home-status-item is-plain" title="Docier saves as you go, in a file on this computer.">
         <Check size={14} strokeWidth={1.8} aria-hidden="true" />
         <span>Saved on this computer</span>
       </span>
+      )}
       <span className="home-status-gap" />
+      {firstRun ? null : (
       <button
         type="button"
         className={`home-status-item${stale || backupFailed ? " is-warn" : ""}`}
@@ -126,6 +132,7 @@ export function StatusBar({
       >
         <span>{backupFailed ? "Backup failed" : `Backup: ${age}`}</span>
       </button>
+      )}
       <div className="home-status-bell" ref={bell} onKeyDown={moveInNotices}>
         <HomeNotices
           open={noticesOpen}

@@ -48,7 +48,9 @@ describe("first run inside Home's frame", () => {
     const relay = within(status).getByRole("button", { name: /^Relay/ });
     expect(relay.getAttribute("aria-disabled")).toBe("true");
     expect(relay.getAttribute("title")).toBe("Available once first run is done");
-    expect(within(status).getByText("Saved on this computer")).toBeTruthy();
+    // Nothing is saved until first run is done, and there's nothing to back up yet.
+    expect(within(status).queryByText("Saved on this computer")).toBeNull();
+    expect(within(status).queryByText(/^Backup/)).toBeNull();
   });
 
   it("folds the side panel to icons and back", async () => {

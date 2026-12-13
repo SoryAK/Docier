@@ -84,7 +84,7 @@ describe("dragging the window by the top bar", () => {
 describe("the top bar during first run", () => {
   it("shows the menus and search dimmed, since there's no career yet", () => {
     render(<FirstRunBar />);
-    for (const name of ["Career menu", "View menu", "Publish menu", "Help menu", "Search"]) {
+    for (const name of ["Application menu", "Career menu", "View menu", "Publish menu", "Help menu", "Search"]) {
       expect(screen.getByRole("button", { name }).hasAttribute("disabled"), name).toBe(true);
     }
   });

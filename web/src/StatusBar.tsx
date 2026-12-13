@@ -21,7 +21,8 @@ export function StatusBar({
   revision?: number;
   /** With no jobs or schools there's nothing to show, so the Relay doesn't call for publishing. */
   hasCareer?: boolean;
-  onRelay: () => void;
+  /** Opens the Relay menu. Left out during first run, when there's nothing to publish. */
+  onRelay?: () => void;
   onNotice: (href: OccupantNoticeHref) => void;
 }) {
   const relay = useRelayStatus(revision);
@@ -80,18 +81,25 @@ export function StatusBar({
 
   return (
     <footer className="home-status" aria-label="Status">
-      <button
-        type="button"
-        className={`home-status-item home-status-relay is-${relay?.state ?? "unknown"}${publishLead ? " is-lead" : ""}`}
-        aria-label={`Relay, ${relayText(relay).replace(/^Relay: ?/, "") || "status unknown"}`}
-        title="Relay: publish, preview and your public link"
-        data-tour="share"
-        data-relay-toggle=""
-        onClick={onRelay}
-      >
-        <Radio size={14} strokeWidth={1.6} aria-hidden="true" />
-        <span>{relayText(relay)}</span>
-      </button>
+      {onRelay ? (
+        <button
+          type="button"
+          className={`home-status-item home-status-relay is-${relay?.state ?? "unknown"}${publishLead ? " is-lead" : ""}`}
+          aria-label={`Relay, ${relayText(relay).replace(/^Relay: ?/, "") || "status unknown"}`}
+          title="Relay: publish, preview and your public link"
+          data-tour="share"
+          data-relay-toggle=""
+          onClick={onRelay}
+        >
+          <Radio size={14} strokeWidth={1.6} aria-hidden="true" />
+          <span>{relayText(relay)}</span>
+        </button>
+      ) : (
+        <span className="home-status-item is-plain">
+          <Radio size={14} strokeWidth={1.6} aria-hidden="true" />
+          <span>{relayText(relay)}</span>
+        </span>
+      )}
       <span className="home-status-item is-plain" title="Docier saves as you go, in a file on this computer.">
         <Check size={14} strokeWidth={1.8} aria-hidden="true" />
         <span>Saved on this computer</span>

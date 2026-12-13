@@ -87,7 +87,7 @@ import {
 } from "./onboarding-finish-store";
 import type { OnboardingProfileValue } from "./OnboardingProfile";
 import "./onboarding.css";
-import { FirstRunBar } from "./WindowBar";
+import { FirstRunShell } from "./FirstRunShell";
 
 type Me = {
   occupant: { id: string };
@@ -1123,8 +1123,8 @@ export function Onboarding({
   }
 
   return (
+    <FirstRunShell step={Math.max(0, steps.indexOf(step))} total={steps.length}>
     <div className="onboarding">
-      <FirstRunBar />
       <div className="onboarding-stage">
         <WashProgress step={step} steps={steps} />
         <div
@@ -1740,6 +1740,7 @@ export function Onboarding({
         </div>
       </div>
     </div>
+    </FirstRunShell>
   );
 }
 

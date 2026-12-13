@@ -220,6 +220,35 @@ export function HomeNav({
 
 export const HOME_NAV_ID = NAV_ID;
 
+export const FIRST_RUN_LATER = "Available once first run is done";
+
+/**
+ * The side panel during first run: the same rows as Home's, dimmed until first
+ * run is done, under a row that says how far along it is.
+ */
+export function FirstRunNav({ step, total }: { step: number; total: number }) {
+  return (
+    <nav id={NAV_ID} className="home-nav is-first-run" aria-label="Main">
+      <div className="home-nav-main">
+        <NavRow icon="compass" label={`Get started · ${step + 1} of ${total}`} current slim={false} />
+        <NavHeading label="Your career" slim={false} />
+        <NavRow icon="home" label="Home" slim={false} locked />
+        <NavRow icon="history" label="Career History" slim={false} locked />
+        <NavRow icon="network" label="My Network" slim={false} locked />
+        <NavHeading label="Tools" slim={false} />
+        <NavRow icon="docs" label="My Docs" slim={false} locked />
+        <NavRow icon="tools" label="My Tools" slim={false} locked />
+        <NavRow icon="gallery" label="Gallery" slim={false} locked />
+      </div>
+      <div className="home-nav-foot">
+        {CUSTOMIZATIONS.filter((item) => item.ready).map((item) => (
+          <NavRow key={item.id} icon={item.id} label={item.label} slim={false} locked />
+        ))}
+      </div>
+    </nav>
+  );
+}
+
 /** A section heading that never folds; a thin line when the panel is icons only. */
 function NavHeading({ label, slim }: { label: string; slim: boolean }) {
   return slim ? (
@@ -238,27 +267,37 @@ function NavRow({
   slim,
   onSelect,
   tour,
+  locked = false,
 }: {
   icon: IconName;
   label: string;
   current?: boolean;
   slim: boolean;
   onSelect?: () => void;
+  /** Shown but not open yet, as the career pages are during first run. */
+  locked?: boolean;
   /** Where the tour points at this row. */
   tour?: string;
 }) {
-  const className = ["home-nav-item", current ? "is-current" : ""]
+  const className = ["home-nav-item", current ? "is-current" : "", locked ? "is-locked" : ""]
     .filter(Boolean)
     .join(" ");
   const inner = (
     <>
       <Icon name={icon} />
       {slim ? <span className="sr-only">{label}</span> : label}
+      {locked ? <span className="sr-only">, {FIRST_RUN_LATER.toLowerCase()}</span> : null}
     </>
   );
-  if (!onSelect) {
+  if (!onSelect || locked) {
     return (
-      <span className={className} title={slim ? label : undefined} data-tour={tour}>
+      <span
+        className={className}
+        title={slim ? label : undefined}
+        aria-current={current ? "page" : undefined}
+        aria-disabled={locked ? "true" : undefined}
+        data-tour={tour}
+      >
         {inner}
       </span>
     );

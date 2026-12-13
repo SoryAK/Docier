@@ -9,7 +9,11 @@
   --gold: #8a6d4f;
   --gold-light: #7a5f44;
   --gold-hover: #5c4632;
-  min-height: 100vh;
+  /* The top bar is the window's title bar in the desktop app; first run fills the window below it. */
+  --window-bar-height: 35px;
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
   position: relative;
   overflow-x: hidden;
   overflow-y: auto;
@@ -23,7 +27,8 @@
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  min-height: 100vh;
+  flex: none;
+  min-height: calc(100vh - var(--window-bar-height));
   padding: 1.75rem 1.25rem;
   box-sizing: border-box;
 }
@@ -683,7 +688,7 @@
 }
 
 .onboarding-stage:has(.onboarding-compare) {
-  height: 100%;
+  flex: 1 1 auto;
   min-height: 0;
   overflow: hidden;
 }
@@ -2216,7 +2221,7 @@
 }
 
 .onboarding-stage:has(.onboarding-roster) {
-  height: 100%;
+  flex: 1 1 auto;
   min-height: 0;
   overflow: hidden;
 }

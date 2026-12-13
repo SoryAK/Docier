@@ -3859,3 +3859,103 @@ button.home-status-item:hover {
   right: 0;
   min-width: 13rem;
 }
+
+/*
+ * In the desktop app the top bar is also the window's title bar. Minimise,
+ * maximise and close sit at its far right, sized and coloured like the
+ * Windows buttons they replace, and reach the window's top and right edges.
+ */
+.window-controls {
+  display: flex;
+  flex: none;
+  align-self: stretch;
+  margin-left: auto;
+}
+
+.window-controls button {
+  display: grid;
+  place-items: center;
+  width: 46px;
+  min-height: 35px;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: #1c1c1c;
+  cursor: default;
+}
+
+.window-controls button:hover {
+  background: rgba(0, 0, 0, 0.06);
+}
+
+.window-controls button:active {
+  background: rgba(0, 0, 0, 0.1);
+}
+
+.window-controls button.is-close:hover {
+  background: #c42b1c;
+  color: #fff;
+}
+
+.window-controls button.is-close:active {
+  background: #b3271a;
+  color: #fff;
+}
+
+.window-controls button:focus-visible {
+  outline: 1px solid #005fb8;
+  outline-offset: -1px;
+}
+
+.window-controls svg {
+  width: 10px;
+  height: 10px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1;
+  shape-rendering: crispEdges;
+}
+
+/* Before first run is done, the bar's menus and search are shown but can't be used yet. */
+.home-bar.is-first-run {
+  margin: 0;
+  padding-inline: 8px 0;
+}
+
+.home-bar.is-first-run .home-appmenu-top:disabled,
+.home-bar.is-first-run .home-search-pill:disabled {
+  color: #a3a3a3;
+  background: transparent;
+}
+
+.home-bar.is-first-run .home-search-pill:disabled {
+  border-color: #e2e2e2;
+  background: #fafafa;
+}
+
+/* First run scrolls under the bar; the bar stays at the top like a title bar. */
+.onboarding > .home-bar.is-first-run {
+  position: sticky;
+  top: 0;
+  flex: none;
+  height: 35px;
+  min-height: 0;
+  box-sizing: border-box;
+}
+
+/* Already full width: no background or line reaching past the window's sides. */
+.home-bar.is-first-run {
+  border-image: none;
+  background: #f8f8f8;
+}
+
+.home-bar.is-first-run::after {
+  left: 0;
+  right: 0;
+}
+
+/* Home's bar sits 8px in from the window's sides; the buttons still reach the corner. */
+.home-sheet > .home-bar.is-desktop > .window-controls {
+  margin-right: -8px;
+}

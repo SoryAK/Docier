@@ -87,6 +87,7 @@ import {
 import type { OnboardingProfileValue } from "./OnboardingProfile";
 import "./onboarding.css";
 import { FirstRunShell } from "./FirstRunShell";
+import { RestoreBackup } from "./RestoreBackup";
 
 type Me = {
   occupant: { id: string };
@@ -112,10 +113,15 @@ const STEP_LABEL: Record<OnboardingStep, string> = {
 export function Onboarding({
   initialProfile,
   onFinished,
+  onRestored = () => window.location.reload(),
 }: {
   initialProfile: OnboardingProfileValue;
   onFinished: (me: Me, next: OnboardingExit) => void;
+  /** After a backup is restored instead of first run: reloads, and the restored profile opens Home. */
+  onRestored?: () => void;
 }) {
+  // Someone who already uses Docier can bring a backup back instead of setting up again.
+  const [restoreOpen, setRestoreOpen] = useState(false);
   const openedName = personNameParts(initialProfile);
   const [firstName, setFirstName] = useState(openedName.firstName);
   const [lastName, setLastName] = useState(openedName.lastName);
@@ -1730,6 +1736,16 @@ export function Onboarding({
             />
           ) : null}
         </section>
+        {step === "name" ? (
+          <div className="onboarding-footnote">
+            <button type="button" className="onboarding-restore-link" onClick={() => setRestoreOpen(true)}>
+              Already use Docier? Restore a backup
+            </button>
+          </div>
+        ) : null}
+        {restoreOpen ? (
+          <RestoreBackup firstRun onClose={() => setRestoreOpen(false)} onRestored={onRestored} />
+        ) : null}
         {notes.length > 0 ? (
           <div className="onboarding-footnote">
             {notes.map((line) => (

@@ -112,6 +112,12 @@ describe("the top bar during first run", () => {
     expect(screen.getByRole("status").textContent).toBe("Available once first run is done");
   });
 
+  it("puts the side panel button right after the logo, as on Home", () => {
+    render(<FirstRunBar menuExpanded onMenu={() => {}} />);
+    expect(document.querySelector(".home-bar-start > .home-bar-mark + .home-menu-btn")).toBeTruthy();
+    expect(document.querySelector(".home-bar-end .home-menu-btn")).toBeNull();
+  });
+
   it("folds and opens the side panel, as on Home", async () => {
     const user = userEvent.setup();
     const onMenu = vi.fn();

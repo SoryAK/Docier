@@ -489,6 +489,21 @@ export function HomeBar({
     <header className="home-bar is-desktop" ref={barRef} onKeyDown={moveInMenu} onMouseDown={startWindowDrag}>
       <div className="home-bar-start">
         <img className="home-bar-mark" src={mark} alt="" />
+        {/* The side panel's button sits above the panel it folds, next to the logo. */}
+        <button
+          type="button"
+          className="home-menu-btn"
+          data-tour="menu"
+          aria-label={
+            menuLabel ?? (menuExpanded ? "Collapse menu" : "Expand menu")
+          }
+          title={menuLabel ?? (menuExpanded ? "Collapse menu" : "Expand menu")}
+          aria-expanded={menuLabel ? undefined : menuExpanded}
+          aria-controls={menuLabel ? undefined : HOME_NAV_ID}
+          onClick={onMenu}
+        >
+          <Icon name={menuExpanded ? "rail" : "railOff"} />
+        </button>
         <AppMenus
           open={menu}
           onOpen={setMenu}
@@ -846,20 +861,6 @@ export function HomeBar({
             {publishNote || notice}
           </p>
         ) : null}
-        <button
-          type="button"
-          className="home-menu-btn"
-          data-tour="menu"
-          aria-label={
-            menuLabel ?? (menuExpanded ? "Collapse menu" : "Expand menu")
-          }
-          title={menuLabel ?? (menuExpanded ? "Collapse menu" : "Expand menu")}
-          aria-expanded={menuLabel ? undefined : menuExpanded}
-          aria-controls={menuLabel ? undefined : HOME_NAV_ID}
-          onClick={onMenu}
-        >
-          <Icon name={menuExpanded ? "rail" : "railOff"} />
-        </button>
         {onAssist && assistant ? (
           <AssistantToggle open={assistant.open} onAssist={onAssist} />
         ) : null}

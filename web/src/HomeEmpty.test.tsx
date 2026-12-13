@@ -30,6 +30,15 @@ async function showHome() {
 }
 
 describe("an empty career", () => {
+  it("puts the side panel button right after the logo, above the panel it folds", async () => {
+    await showHome();
+    await screen.findByRole("heading", { name: "Start your story" });
+    const start = document.querySelector(".home-bar-start")!;
+    expect(start.querySelector(".home-bar-mark + .home-menu-btn")).toBeTruthy();
+    expect(within(start as HTMLElement).getByRole("button", { name: /^(Collapse|Expand) menu$/ })).toBeTruthy();
+    expect(document.querySelector(".home-bar-end .home-menu-btn")).toBeNull();
+  });
+
   it("opens Home with the assistant panel closed", async () => {
     await showHome();
     await screen.findByRole("heading", { name: "Start your story" });

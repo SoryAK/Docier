@@ -1,5 +1,6 @@
 import { useEffect, useState, type MouseEvent as ReactMouseEvent } from "react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
+import { Menu as MenuIcon } from "lucide-react";
 import { Icon } from "./HomeNav";
 import mark from "./branding/docier-mark.svg";
 import "./home.css";
@@ -86,6 +87,11 @@ export function FirstRunBar() {
       <div className="home-bar-start">
         <img className="home-bar-mark" src={mark} alt="" />
         <nav className="home-appmenu" aria-label="Application menu">
+          <div className="home-appmenu-all">
+            <button type="button" className="home-appmenu-top" aria-label="Application menu" title={later} disabled>
+              <MenuIcon size={16} strokeWidth={1.5} aria-hidden="true" />
+            </button>
+          </div>
           {["Career", "View", "Publish", "Help"].map((label) => (
             <div key={label} className="home-appmenu-one">
               <button type="button" className="home-appmenu-top" aria-label={`${label} menu`} title={later} disabled>

@@ -1,6 +1,6 @@
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { strFromU8, unzipSync } from "fflate";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { openDatabase } from "./db";
@@ -13,7 +13,7 @@ import { loadWorkMapMediaFile, removeWorkMapMedia } from "./work-map";
 
 describe("upload paths", () => {
   it("keeps stored names inside the uploads folder", () => {
-    expect(uploadPath("/data/uploads", "documents/a.pdf")).toBe("/data/uploads/documents/a.pdf");
+    expect(uploadPath("/data/uploads", "documents/a.pdf")).toBe(join(resolve("/data/uploads"), "documents", "a.pdf"));
     for (const bad of ["../secret", "documents/../../secret", "/etc/passwd", "", "a\0b", ".", null, 42]) {
       expect(isSafeStoredName(bad), String(bad)).toBe(false);
     }

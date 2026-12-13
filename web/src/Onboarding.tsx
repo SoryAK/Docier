@@ -1122,7 +1122,9 @@ export function Onboarding({
   }
 
   return (
-    <FirstRunShell step={Math.max(0, steps.indexOf(step))} total={steps.length} stepLabel={STEP_LABEL[step]}>
+    <FirstRunShell step={Math.max(0, steps.indexOf(step))} total={steps.length} stepLabel={STEP_LABEL[step]}
+      account={{ name: `${firstName} ${lastName}`, headline, photoSrc: photoPreview }}
+    >
     <div className="onboarding">
       <div className="onboarding-stage">
         <div

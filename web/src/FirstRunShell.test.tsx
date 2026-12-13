@@ -5,10 +5,12 @@ import { FirstRunShell } from "./FirstRunShell";
 
 afterEach(cleanup);
 
+const NOBODY = { name: "", headline: "", photoSrc: null };
+
 describe("first run inside Home's frame", () => {
   it("keeps the top bar, the side panel and the status bar around the step", () => {
     render(
-      <FirstRunShell step={1} total={4} stepLabel="Model">
+      <FirstRunShell step={1} total={4} stepLabel="Model" account={NOBODY}>
         <p>The step card</p>
       </FirstRunShell>,
     );
@@ -19,7 +21,7 @@ describe("first run inside Home's frame", () => {
 
   it("marks where you are, and shows the career pages without opening them yet", () => {
     render(
-      <FirstRunShell step={1} total={4} stepLabel="Model">
+      <FirstRunShell step={1} total={4} stepLabel="Model" account={NOBODY}>
         <p>The step card</p>
       </FirstRunShell>,
     );
@@ -38,7 +40,7 @@ describe("first run inside Home's frame", () => {
 
   it("shows the Relay dimmed, since there's nothing to publish yet", () => {
     render(
-      <FirstRunShell step={0} total={4} stepLabel="Profile">
+      <FirstRunShell step={0} total={4} stepLabel="Profile" account={NOBODY}>
         <p>The step card</p>
       </FirstRunShell>,
     );
@@ -52,7 +54,7 @@ describe("first run inside Home's frame", () => {
   it("folds the side panel to icons and back", async () => {
     const user = userEvent.setup();
     render(
-      <FirstRunShell step={0} total={4} stepLabel="Profile">
+      <FirstRunShell step={0} total={4} stepLabel="Profile" account={NOBODY}>
         <p>The step card</p>
       </FirstRunShell>,
     );
@@ -61,5 +63,29 @@ describe("first run inside Home's frame", () => {
     expect(screen.getByRole("navigation", { name: "Main" }).classList.contains("is-collapsed")).toBe(true);
     await user.click(screen.getByRole("button", { name: "Expand menu" }));
     expect(document.querySelector(".home-sheet")?.classList.contains("is-left-closed")).toBe(false);
+  });
+
+  it("shows your photo and name at the foot of the side panel before anything is filled in", () => {
+    render(
+      <FirstRunShell step={0} total={4} stepLabel="Profile" account={NOBODY}>
+        <p>The step card</p>
+      </FirstRunShell>,
+    );
+    const panel = screen.getByRole("navigation", { name: "Main" });
+    const account = within(panel).getByRole("button", { name: /^Your name/ });
+    expect(account.getAttribute("aria-disabled")).toBe("true");
+    expect(account.querySelector(".home-user-photo")).toBeTruthy();
+    expect(within(panel).getByRole("button", { name: "Settings" }).getAttribute("aria-disabled")).toBe("true");
+  });
+
+  it("shows the name, headline and initials as they're entered", () => {
+    render(
+      <FirstRunShell step={0} total={4} stepLabel="Profile" account={{ name: "Avery Lee", headline: "Electrician", photoSrc: null }}>
+        <p>The step card</p>
+      </FirstRunShell>,
+    );
+    const account = screen.getByRole("button", { name: /^Avery Lee, Electrician/ });
+    expect(account.textContent).toContain("AL");
+    expect(account.textContent).toContain("Electrician");
   });
 });

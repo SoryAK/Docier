@@ -58,10 +58,52 @@ fn vault_dir(app: &tauri::App) -> Result<PathBuf, String> {
     Ok(data.join("Docier"))
 }
 
+/// Linux packages built before the rename kept the vault in
+/// `<data dir>/dev.proforna.desktop/proforna.sqlite`. Copy it once into the
+/// new folder so an existing career opens; the old files are left alone.
+fn copy_old_vault(app: &tauri::App, vault: &std::path::Path) -> Result<(), String> {
+    let new_db = vault.join("docier.sqlite");
+    if new_db.exists() {
+        return Ok(());
+    }
+    let old = app.path().data_dir().map_err(|err| err.to_string())?.join("dev.proforna.desktop");
+    let old_db = old.join("proforna.sqlite");
+    if !old_db.is_file() {
+        return Ok(());
+    }
+    for suffix in ["", "-wal", "-shm"] {
+        let from = old.join(format!("proforna.sqlite{suffix}"));
+        if from.is_file() {
+            fs::copy(&from, vault.join(format!("docier.sqlite{suffix}")))
+                .map_err(|err| format!("could not copy your earlier vault: {err}"))?;
+        }
+    }
+    copy_dir(&old.join("uploads"), &vault.join("uploads"))
+        .map_err(|err| format!("could not copy your earlier uploads: {err}"))
+}
+
+fn copy_dir(from: &std::path::Path, to: &std::path::Path) -> std::io::Result<()> {
+    if !from.is_dir() {
+        return Ok(());
+    }
+    fs::create_dir_all(to)?;
+    for entry in fs::read_dir(from)? {
+        let entry = entry?;
+        let target = to.join(entry.file_name());
+        if entry.file_type()?.is_dir() {
+            copy_dir(&entry.path(), &target)?;
+        } else if !target.exists() {
+            fs::copy(entry.path(), target)?;
+        }
+    }
+    Ok(())
+}
+
 fn start_server(app: &tauri::App) -> Result<Child, String> {
     let (node, server, web) = bundled_server(app)?;
     let vault = vault_dir(app)?;
     fs::create_dir_all(&vault).map_err(|err| format!("could not create {}: {err}", vault.display()))?;
+    copy_old_vault(app, &vault)?;
     let log = File::create(vault.join("server.log")).map_err(|err| err.to_string())?;
     let log_err = log.try_clone().map_err(|err| err.to_string())?;
     let mut command = Command::new(node);
@@ -94,14 +136,14 @@ fn port_open(port: u16) -> bool {
 fn wait_for_server(child: &mut Child, log: &std::path::Path) -> Result<(), String> {
     let deadline = Instant::now() + Duration::from_secs(15);
     while Instant::now() < deadline {
-        if port_open(PACKAGED_PORT) {
-            return Ok(());
-        }
         if let Ok(Some(status)) = child.try_wait() {
             return Err(format!(
                 "The local server stopped ({status}). Details are in {}.",
                 log.display()
             ));
+        }
+        if port_open(PACKAGED_PORT) {
+            return Ok(());
         }
         thread::sleep(Duration::from_millis(100));
     }
@@ -114,18 +156,30 @@ fn wait_for_server(child: &mut Child, log: &std::path::Path) -> Result<(), Strin
 fn show_packaged_app(app: &tauri::App) -> Result<(), String> {
     if port_open(PACKAGED_PORT) {
         return Err(format!(
-            "Docier is already open, or another program is using port {PACKAGED_PORT}."
+            "Another program is using port {PACKAGED_PORT}, which Docier needs. Close it and open Docier again."
         ));
     }
     let mut child = start_server(app)?;
     let log = vault_dir(app)?.join("server.log");
     if let Err(err) = wait_for_server(&mut child, &log) {
         let _ = child.kill();
+        let _ = child.wait();
         return Err(err);
     }
     app.manage(ServerChild(Mutex::new(Some(child))));
     let home = format!("http://127.0.0.1:{PACKAGED_PORT}/");
-    navigate(app, "app", &home)
+    navigate(app, "app", &home)?;
+    show_window(app.handle());
+    Ok(())
+}
+
+/// The window starts hidden so nothing shows until the server answers.
+fn show_window(app: &tauri::AppHandle) {
+    if let Some(window) = app.get_webview_window("app") {
+        let _ = window.unminimize();
+        let _ = window.show();
+        let _ = window.set_focus();
+    }
 }
 
 fn navigate(app: &tauri::App, label: &str, url: &str) -> Result<(), String> {
@@ -260,6 +314,11 @@ mod platform {
 
 pub fn run() {
     tauri::Builder::default()
+        // Opening Docier again brings the open window forward instead of
+        // starting a second server. Registered first, as the plugin requires.
+        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
+            show_window(app);
+        }))
         .setup(|app| {
             #[cfg(not(debug_assertions))]
             if let Err(message) = show_packaged_app(app) {
@@ -267,7 +326,11 @@ pub fn run() {
                 app.handle().exit(1);
             }
             #[cfg(debug_assertions)]
-            let _ = (app, show_packaged_app as fn(&tauri::App) -> Result<(), String>);
+            {
+                let _ = show_packaged_app as fn(&tauri::App) -> Result<(), String>;
+                let _ = platform::alert as fn(&str);
+                show_window(app.handle());
+            }
             Ok(())
         })
         .build(tauri::generate_context!())

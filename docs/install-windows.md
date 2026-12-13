@@ -25,7 +25,7 @@ Download a backup from Docier now and then, and before you uninstall.
 
 ## Close and reopen
 
-Close the window to quit. Docier stops everything it started. Only one Docier window can be open at a time. If you open a second one, Docier tells you it's already open.
+Close the window to quit. Docier stops everything it started. If you open Docier while it is already open, it brings the open window forward.
 
 ## Update
 
@@ -33,9 +33,9 @@ Install the new version over the old one. Your career stays where it is.
 
 ## Uninstall
 
-Open **Settings → Apps → Installed apps**, find Docier, and choose **Uninstall**. Uninstalling leaves `%APPDATA%\Docier` in place, so you can reinstall later and pick up where you left off. To remove your career too, delete that folder after uninstalling.
+Open **Settings → Apps → Installed apps**, find Docier, and choose **Uninstall**. The uninstaller offers to delete application data; that removes only small screen preferences, not your career. Uninstalling leaves `%APPDATA%\Docier` in place, so you can reinstall later and pick up where you left off. To remove your career too, delete that folder after uninstalling.
 
 ## If Docier won't open
 
-- **"Docier is already open"**: close the other Docier window. If you can't find one, restart the computer.
+- **"Another program is using port 47321"**: Docier needs that port on this computer. Close the other program, or restart the computer, and open Docier again.
 - **"The local server stopped" or "did not start"**: open `%APPDATA%\Docier\server.log` and send it with your report.

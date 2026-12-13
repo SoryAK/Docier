@@ -101,7 +101,7 @@ export function StatusBar({
           className={`home-status-item home-status-relay is-${relay?.state ?? "unknown"}`}
           aria-label={`Relay, ${relayText(relay).replace(/^Relay: ?/, "") || "status unknown"}`}
           title={FIRST_RUN_LATER}
-          disabled
+          aria-disabled="true"
         >
           <Radio size={14} strokeWidth={1.6} aria-hidden="true" />
           <span>{relayText(relay)}</span>

@@ -83,19 +83,27 @@ export function WindowControls() {
 export function FirstRunBar({ menuExpanded, onMenu }: { menuExpanded: boolean; onMenu: () => void }) {
   const later = FIRST_RUN_LATER;
   const menuLabel = menuExpanded ? "Collapse menu" : "Expand menu";
+  // A button that waits on first run still answers a click, by saying when it will work.
+  const [note, setNote] = useState("");
+  useEffect(() => {
+    if (!note) return;
+    const timer = window.setTimeout(() => setNote(""), 3000);
+    return () => window.clearTimeout(timer);
+  }, [note]);
+  const sayLater = () => setNote(later);
   return (
     <header className="home-bar is-desktop is-first-run" onMouseDown={startWindowDrag}>
       <div className="home-bar-start">
         <img className="home-bar-mark" src={mark} alt="" />
         <nav className="home-appmenu" aria-label="Application menu">
           <div className="home-appmenu-all">
-            <button type="button" className="home-appmenu-top" aria-label="Application menu" title={later} disabled>
+            <button type="button" className="home-appmenu-top" aria-label="Application menu" title={later} aria-disabled="true" onClick={sayLater}>
               <MenuIcon size={16} strokeWidth={1.5} aria-hidden="true" />
             </button>
           </div>
           {["Career", "View", "Publish", "Help"].map((label) => (
             <div key={label} className="home-appmenu-one">
-              <button type="button" className="home-appmenu-top" aria-label={`${label} menu`} title={later} disabled>
+              <button type="button" className="home-appmenu-top" aria-label={`${label} menu`} title={later} aria-disabled="true" onClick={sayLater}>
                 {label}
               </button>
             </div>
@@ -103,31 +111,36 @@ export function FirstRunBar({ menuExpanded, onMenu }: { menuExpanded: boolean; o
         </nav>
       </div>
       <div className="home-bar-search">
-        <button type="button" className="home-bar-nav" aria-label="Go back" title={later} disabled>
+        <button type="button" className="home-bar-nav" aria-label="Go back" title={later} aria-disabled="true" onClick={sayLater}>
           <ArrowLeft size={16} strokeWidth={1.5} aria-hidden="true" />
         </button>
-        <button type="button" className="home-bar-nav" aria-label="Go forward" title={later} disabled>
+        <button type="button" className="home-bar-nav" aria-label="Go forward" title={later} aria-disabled="true" onClick={sayLater}>
           <ArrowRight size={16} strokeWidth={1.5} aria-hidden="true" />
         </button>
         <div className="home-command has-chat">
-          <button type="button" className="home-search-pill" aria-label="Search" title={later} disabled>
+          <button type="button" className="home-search-pill" aria-label="Search" title={later} aria-disabled="true" onClick={sayLater}>
             <Icon name="search" />
             <span>Search</span>
           </button>
           <div className="home-command-chat">
-            <button type="button" className="home-command-btn" aria-label="Open chat" title={later} disabled>
+            <button type="button" className="home-command-btn" aria-label="Open chat" title={later} aria-disabled="true" onClick={sayLater}>
               <MessageSquareText size={15} strokeWidth={1.5} aria-hidden="true" />
             </button>
-            <button type="button" className="home-command-btn is-caret" aria-label="Chat options" title={later} disabled>
+            <button type="button" className="home-command-btn is-caret" aria-label="Chat options" title={later} aria-disabled="true" onClick={sayLater}>
               <ChevronDown size={13} strokeWidth={1.6} aria-hidden="true" />
             </button>
           </div>
         </div>
-        <button type="button" className="home-account-requests home-bar-requests" aria-label="Requests" title={later} disabled>
+        <button type="button" className="home-account-requests home-bar-requests" aria-label="Requests" title={later} aria-disabled="true" onClick={sayLater}>
           <span className="home-account-rq" aria-hidden="true">Rq</span>
         </button>
       </div>
       <div className="home-bar-end">
+        {note ? (
+          <p className="home-pub-status" role="status">
+            {note}
+          </p>
+        ) : null}
         <button
           type="button"
           className="home-menu-btn"
@@ -144,7 +157,8 @@ export function FirstRunBar({ menuExpanded, onMenu }: { menuExpanded: boolean; o
           className="home-notice-btn home-proforna-toggle"
           aria-label="Open the assistant panel"
           title={later}
-          disabled
+          aria-disabled="true"
+          onClick={sayLater}
         >
           <Icon name="panelOff" />
         </button>

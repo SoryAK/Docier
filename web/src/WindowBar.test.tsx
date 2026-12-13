@@ -82,7 +82,7 @@ describe("dragging the window by the top bar", () => {
 });
 
 describe("the top bar during first run", () => {
-  it("has every button Home's bar has, dimmed when there's no career for it yet", () => {
+  it("has every button Home's bar has, marked as not ready while there's no career for it yet", () => {
     render(<FirstRunBar menuExpanded onMenu={() => {}} />);
     for (const name of [
       "Application menu",
@@ -97,8 +97,19 @@ describe("the top bar during first run", () => {
       "Requests",
       "Open the assistant panel",
     ]) {
-      expect(screen.getByRole("button", { name }).hasAttribute("disabled"), name).toBe(true);
+      const button = screen.getByRole("button", { name });
+      expect(button.getAttribute("aria-disabled"), name).toBe("true");
+      // Not disabled outright, so it can still be hovered, focused and clicked to say why.
+      expect(button.hasAttribute("disabled"), name).toBe(false);
     }
+  });
+
+  it("says when a button will work when it's clicked during first run", async () => {
+    const user = userEvent.setup();
+    render(<FirstRunBar menuExpanded onMenu={() => {}} />);
+    expect(screen.queryByRole("status")).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Open chat" }));
+    expect(screen.getByRole("status").textContent).toBe("Available once first run is done");
   });
 
   it("folds and opens the side panel, as on Home", async () => {

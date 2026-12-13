@@ -24,7 +24,7 @@ import {
 } from "./personal-tools";
 import { Hono, type Context } from "hono";
 import type { DatabaseSync } from "node:sqlite";
-import { BACKUP_PASSWORD_MIN, isFrameTarget, pageAllowsFrame, PRODUCT, type ApplicationStage } from "../core/index";
+import { BACKUP_PASSWORD_MIN, PLAIN_BACKUP_NAME, PROTECTED_BACKUP_NAME, isFrameTarget, pageAllowsFrame, PRODUCT, type ApplicationStage } from "../core/index";
 import {
   isHttpUrl,
   normalizeBaseUrl,
@@ -3240,9 +3240,10 @@ export function createApp(db: DatabaseSync, options: AppOptions = {}): Hono {
       }
       throw error;
     }
+    // A protected backup isn't a zip anymore, so it gets its own ending.
     return c.body(Buffer.from(archive), 200, {
-      "content-type": "application/zip",
-      "content-disposition": 'attachment; filename="docier-backup.zip"',
+      "content-type": password === null ? "application/zip" : "application/octet-stream",
+      "content-disposition": `attachment; filename="${password === null ? PLAIN_BACKUP_NAME : PROTECTED_BACKUP_NAME}"`,
     });
   };
 

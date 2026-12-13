@@ -88,6 +88,7 @@ import type { OnboardingProfileValue } from "./OnboardingProfile";
 import "./onboarding.css";
 import { FirstRunShell } from "./FirstRunShell";
 import { RestoreBackup } from "./RestoreBackup";
+import { useOpenedBackup } from "./opened-backup";
 
 type Me = {
   occupant: { id: string };
@@ -122,6 +123,11 @@ export function Onboarding({
 }) {
   // Someone who already uses Docier can bring a backup back instead of setting up again.
   const [restoreOpen, setRestoreOpen] = useState(false);
+  // A .docier file opened from File Explorer goes straight to the restore window.
+  const [openedBackup, clearOpenedBackup] = useOpenedBackup();
+  useEffect(() => {
+    if (openedBackup) setRestoreOpen(true);
+  }, [openedBackup]);
   const openedName = personNameParts(initialProfile);
   const [firstName, setFirstName] = useState(openedName.firstName);
   const [lastName, setLastName] = useState(openedName.lastName);
@@ -1744,7 +1750,16 @@ export function Onboarding({
           </div>
         ) : null}
         {restoreOpen ? (
-          <RestoreBackup firstRun onClose={() => setRestoreOpen(false)} onRestored={onRestored} />
+          <RestoreBackup
+            key={openedBackup ? `${openedBackup.name}-${openedBackup.lastModified}` : "picked"}
+            firstRun
+            initialFile={openedBackup}
+            onClose={() => {
+              setRestoreOpen(false);
+              clearOpenedBackup();
+            }}
+            onRestored={onRestored}
+          />
         ) : null}
         {notes.length > 0 ? (
           <div className="onboarding-footnote">

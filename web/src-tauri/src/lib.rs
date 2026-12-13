@@ -5,7 +5,7 @@ use std::process::{Child, Command, Stdio};
 use std::sync::Mutex;
 use std::thread;
 use std::time::{Duration, Instant};
-use tauri::Manager;
+use tauri::{Emitter, Manager};
 
 const PACKAGED_PORT: u16 = 47321;
 
@@ -15,6 +15,56 @@ const NODE_BINARY: &str = "node.exe";
 const NODE_BINARY: &str = "node";
 
 struct ServerChild(Mutex<Option<Child>>);
+
+/// A .docier backup that Windows handed Docier, from File Explorer, waiting
+/// for the window to take it into the restore window.
+#[derive(Default)]
+struct OpenedBackup(Mutex<Option<PathBuf>>);
+
+/// Same limit as the server's restore, so a file too large to restore isn't read.
+const MAX_BACKUP_BYTES: u64 = 512 * 1024 * 1024;
+const OPENED_BACKUP_EVENT: &str = "docier://opened-backup";
+
+/// The .docier file among the arguments Windows started Docier with, if any.
+fn backup_arg<I: IntoIterator<Item = String>>(args: I) -> Option<PathBuf> {
+    args.into_iter()
+        .skip(1)
+        .map(PathBuf::from)
+        .find(|path| {
+            path.extension()
+                .and_then(|ext| ext.to_str())
+                .is_some_and(|ext| ext.eq_ignore_ascii_case("docier"))
+        })
+}
+
+fn keep_opened_backup(app: &tauri::AppHandle, args: Vec<String>) -> bool {
+    let Some(path) = backup_arg(args) else {
+        return false;
+    };
+    if let Some(state) = app.try_state::<OpenedBackup>() {
+        *state.0.lock().expect("opened backup lock") = Some(path);
+    }
+    true
+}
+
+/// The name of the opened backup, without taking it.
+#[tauri::command]
+fn opened_backup_name(state: tauri::State<OpenedBackup>) -> Option<String> {
+    let path = state.0.lock().expect("opened backup lock").clone()?;
+    path.file_name().map(|name| name.to_string_lossy().into_owned())
+}
+
+/// Hands the opened backup's bytes to the window once; empty when there is none
+/// or it can't be read, and the restore window then simply doesn't open with it.
+#[tauri::command]
+fn take_opened_backup(state: tauri::State<OpenedBackup>) -> tauri::ipc::Response {
+    let path = state.0.lock().expect("opened backup lock").take();
+    let bytes = path
+        .filter(|path| fs::metadata(path).is_ok_and(|meta| meta.is_file() && meta.len() <= MAX_BACKUP_BYTES))
+        .and_then(|path| fs::read(path).ok())
+        .unwrap_or_default();
+    tauri::ipc::Response::new(bytes)
+}
 
 fn bundled_server(app: &tauri::App) -> Result<(PathBuf, PathBuf, PathBuf), String> {
     let mut roots = Vec::new();
@@ -326,10 +376,18 @@ pub fn run() {
     tauri::Builder::default()
         // Opening Docier again brings the open window forward instead of
         // starting a second server. Registered first, as the plugin requires.
-        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
+        // A .docier file opened while Docier is open arrives here too, and goes
+        // to the open window's restore window.
+        .plugin(tauri_plugin_single_instance::init(|app, args, _cwd| {
+            if keep_opened_backup(app, args) {
+                let _ = app.emit_to("app", OPENED_BACKUP_EVENT, ());
+            }
             show_window(app);
         }))
+        .manage(OpenedBackup::default())
+        .invoke_handler(tauri::generate_handler![opened_backup_name, take_opened_backup])
         .setup(|app| {
+            keep_opened_backup(app.handle(), std::env::args().collect());
             #[cfg(not(debug_assertions))]
             if let Err(message) = show_packaged_app(app) {
                 platform::alert(&message);
@@ -350,4 +408,34 @@ pub fn run() {
                 stop_server(app);
             }
         });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::backup_arg;
+    use std::path::PathBuf;
+
+    fn args(list: &[&str]) -> Vec<String> {
+        list.iter().map(|arg| arg.to_string()).collect()
+    }
+
+    #[test]
+    fn finds_the_backup_windows_opened_docier_with() {
+        assert_eq!(
+            backup_arg(args(&["Docier.exe", r"C:\Users\me\Downloads\docier-backup.docier"])),
+            Some(PathBuf::from(r"C:\Users\me\Downloads\docier-backup.docier"))
+        );
+        assert_eq!(
+            backup_arg(args(&["Docier.exe", r"D:\Career.DOCIER"])),
+            Some(PathBuf::from(r"D:\Career.DOCIER"))
+        );
+    }
+
+    #[test]
+    fn ignores_everything_else() {
+        assert_eq!(backup_arg(args(&["Docier.exe"])), None);
+        assert_eq!(backup_arg(args(&["Docier.exe", r"C:\notes.zip"])), None);
+        // The program's own path never counts, whatever it is called.
+        assert_eq!(backup_arg(args(&[r"C:\odd\name.docier"])), None);
+    }
 }

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { Dialog, DialogHeader } from "@astryxdesign/core/Dialog";
@@ -23,15 +23,36 @@ export function RestoreBackup({
   onClose,
   onRestored,
   firstRun = false,
+  initialFile = null,
 }: {
   onClose: () => void;
   onRestored: () => void;
   firstRun?: boolean;
+  /** A backup already chosen, such as a .docier file opened from File Explorer. */
+  initialFile?: File | null;
 }) {
-  const [file, setFile] = useState<File | null>(null);
+  const [file, setFile] = useState<File | null>(initialFile);
   // A protected backup starts with Docier's lock mark; only then is a password asked for.
   const [locked, setLocked] = useState(false);
   const [password, setPassword] = useState("");
+  function choose(chosen: File | null) {
+    setFile(chosen);
+    setError(null);
+    setLocked(false);
+    setPassword("");
+    if (chosen) {
+      void chosen
+        .slice(0, 8)
+        .arrayBuffer()
+        .then((head) => setLocked(new TextDecoder().decode(head) === "DOCLOCK1"))
+        .catch(() => setLocked(false));
+    }
+  }
+  useEffect(() => {
+    if (initialFile) choose(initialFile);
+    // Only the file the window opened with; later choices go through the picker.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   const [phase, setPhase] = useState<"pick" | "restoring" | "done">("pick");
   const [error, setError] = useState<string | null>(null);
   // A failure the server didn't refuse up front may have changed records, so leaving reloads.
@@ -102,20 +123,7 @@ export function RestoreBackup({
                   placeholder="Choose a backup"
                   width="100%"
                   isDisabled={phase === "restoring"}
-                  onChange={(next) => {
-                    const chosen = Array.isArray(next) ? (next[0] ?? null) : next;
-                    setFile(chosen);
-                    setError(null);
-                    setLocked(false);
-                    setPassword("");
-                    if (chosen) {
-                      void chosen
-                        .slice(0, 8)
-                        .arrayBuffer()
-                        .then((head) => setLocked(new TextDecoder().decode(head) === "DOCLOCK1"))
-                        .catch(() => setLocked(false));
-                    }
-                  }}
+                  onChange={(next) => choose(Array.isArray(next) ? (next[0] ?? null) : next)}
                 />
                 {locked ? (
                   <TextInput

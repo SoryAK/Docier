@@ -33,6 +33,7 @@ import { HomeSearch, type SearchPlace } from "./HomeSearch";
 import { HomeSettings, type SettingsSection } from "./HomeSettings";
 import { ExportBackupHost } from "./ExportBackup";
 import { RestoreBackup } from "./RestoreBackup";
+import { useOpenedBackup } from "./opened-backup";
 import { ResumeImport } from "./ResumeImport";
 import { SocialMark } from "./SocialMark";
 import type { DetailTab } from "./RoleDetailPanel";
@@ -98,6 +99,11 @@ export function Home({
   const [settingsSection, setSettingsSection] = useState<SettingsSection>("profile");
   const [importOpen, setImportOpen] = useState(false);
   const [restoreOpen, setRestoreOpen] = useState(false);
+  // A .docier file opened from File Explorer goes straight to the restore window.
+  const [openedBackup, clearOpenedBackup] = useOpenedBackup();
+  useEffect(() => {
+    if (openedBackup) setRestoreOpen(true);
+  }, [openedBackup]);
   const [relayRequest, setRelayRequest] = useState(0);
   // A first job or school started from the empty Home opens in Career History.
   const [addRequest, setAddRequest] = useState<{ kind: "job" | "school"; nonce: number } | null>(null);
@@ -493,7 +499,17 @@ export function Home({
         }}
         onMapsSaved={() => setMapRevision((n) => n + 1)}
       />
-      {restoreOpen ? <RestoreBackup onClose={() => setRestoreOpen(false)} onRestored={() => window.location.reload()} /> : null}
+      {restoreOpen ? (
+        <RestoreBackup
+          key={openedBackup ? `${openedBackup.name}-${openedBackup.lastModified}` : "picked"}
+          initialFile={openedBackup}
+          onClose={() => {
+            setRestoreOpen(false);
+            clearOpenedBackup();
+          }}
+          onRestored={() => window.location.reload()}
+        />
+      ) : null}
       <ExportBackupHost />
       {importOpen ? (
         <ResumeImport

@@ -1,5 +1,6 @@
 import { serve } from "@hono/node-server";
 import { serveStatic } from "@hono/node-server/serve-static";
+import { staticCacheControl } from "./static-cache";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { createApp } from "./app";
@@ -30,7 +31,13 @@ const app = createApp(db, {
 
 const staticRoot = process.env.PROFORNA_STATIC_ROOT ?? "web/dist";
 if (existsSync(staticRoot)) {
-  app.use("/*", serveStatic({ root: staticRoot }));
+  app.use(
+    "/*",
+    serveStatic({
+      root: staticRoot,
+      onFound: (path, c) => c.header("Cache-Control", staticCacheControl(path)),
+    }),
+  );
 }
 
 function loadSignInEnv() {

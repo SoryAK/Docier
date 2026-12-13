@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { Dialog, DialogHeader } from "@astryxdesign/core/Dialog";
@@ -35,7 +35,11 @@ export function RestoreBackup({
   // A protected backup starts with Docier's lock mark; only then is a password asked for.
   const [locked, setLocked] = useState(false);
   const [password, setPassword] = useState("");
+  // Each choice gets a number, so a slow read of an earlier file can't decide
+  // whether the file chosen since needs a password.
+  const choice = useRef(0);
   function choose(chosen: File | null) {
+    const mine = ++choice.current;
     setFile(chosen);
     setError(null);
     setLocked(false);
@@ -44,8 +48,10 @@ export function RestoreBackup({
       void chosen
         .slice(0, 8)
         .arrayBuffer()
-        .then((head) => setLocked(new TextDecoder().decode(head) === "DOCLOCK1"))
-        .catch(() => setLocked(false));
+        .then((head) => {
+          if (mine === choice.current) setLocked(new TextDecoder().decode(head) === "DOCLOCK1");
+        })
+        .catch(() => {});
     }
   }
   useEffect(() => {
@@ -78,6 +84,8 @@ export function RestoreBackup({
       code = undefined;
     }
     setError(restoreProblem(code));
+    // The server is the last word on whether the backup is protected.
+    if (code === "password-required" || code === "password-wrong") setLocked(true);
     if (!restoreRefused(code)) setUncertain(true);
     setPhase("pick");
   }

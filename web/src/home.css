@@ -3979,6 +3979,28 @@ button.home-status-item:hover {
   overflow: clip;
 }
 
+/*
+ * On a narrow screen the frame is the page's scroller, so the step's lower
+ * fields and Continue stay reachable. Clip can't pair with scrolling, so the
+ * sides are hidden instead.
+ */
+@media (max-width: 800px) {
+  .home-sheet.is-first-run {
+    overflow-x: hidden;
+    overflow-y: auto;
+  }
+
+  /* The step takes its full height instead of a share of the screen. */
+  .home-sheet.is-first-run > .first-run-stage {
+    min-height: max-content;
+  }
+
+  .home-sheet.is-first-run .onboarding {
+    height: auto;
+    overflow: visible;
+  }
+}
+
 /* Under the current step: why the pages below are dimmed. */
 .home-nav-note {
   margin: 2px 10px 6px;

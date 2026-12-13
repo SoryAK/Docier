@@ -426,36 +426,6 @@ pub fn run() {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::backup_arg;
-    use std::path::PathBuf;
-
-    fn args(list: &[&str]) -> Vec<String> {
-        list.iter().map(|arg| arg.to_string()).collect()
-    }
-
-    #[test]
-    fn finds_the_backup_windows_opened_docier_with() {
-        assert_eq!(
-            backup_arg(args(&["Docier.exe", r"C:\Users\me\Downloads\docier-backup.docier"])),
-            Some(PathBuf::from(r"C:\Users\me\Downloads\docier-backup.docier"))
-        );
-        assert_eq!(
-            backup_arg(args(&["Docier.exe", r"D:\Career.DOCIER"])),
-            Some(PathBuf::from(r"D:\Career.DOCIER"))
-        );
-    }
-
-    #[test]
-    fn ignores_everything_else() {
-        assert_eq!(backup_arg(args(&["Docier.exe"])), None);
-        assert_eq!(backup_arg(args(&["Docier.exe", r"C:\notes.zip"])), None);
-        // The program's own path never counts, whatever it is called.
-        assert_eq!(backup_arg(args(&[r"C:\odd\name.docier"])), None);
-    }
-}
-
-#[cfg(test)]
 mod vault_tests {
     use super::migrate_vault;
     use std::fs;
@@ -508,5 +478,35 @@ mod vault_tests {
         assert_eq!(fs::read(vault.join("docier.sqlite")).unwrap(), b"career");
         assert_eq!(fs::read(vault.join("uploads/resume.pdf")).unwrap(), b"pdf");
         let _ = fs::remove_dir_all(root);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::backup_arg;
+    use std::path::PathBuf;
+
+    fn args(list: &[&str]) -> Vec<String> {
+        list.iter().map(|arg| arg.to_string()).collect()
+    }
+
+    #[test]
+    fn finds_the_backup_windows_opened_docier_with() {
+        assert_eq!(
+            backup_arg(args(&["Docier.exe", r"C:\Users\me\Downloads\docier-backup.docier"])),
+            Some(PathBuf::from(r"C:\Users\me\Downloads\docier-backup.docier"))
+        );
+        assert_eq!(
+            backup_arg(args(&["Docier.exe", r"D:\Career.DOCIER"])),
+            Some(PathBuf::from(r"D:\Career.DOCIER"))
+        );
+    }
+
+    #[test]
+    fn ignores_everything_else() {
+        assert_eq!(backup_arg(args(&["Docier.exe"])), None);
+        assert_eq!(backup_arg(args(&["Docier.exe", r"C:\notes.zip"])), None);
+        // The program's own path never counts, whatever it is called.
+        assert_eq!(backup_arg(args(&[r"C:\odd\name.docier"])), None);
     }
 }

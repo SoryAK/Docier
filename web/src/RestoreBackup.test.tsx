@@ -81,3 +81,52 @@ describe("Restore backup", () => {
     expect([unsure.onClose.mock.calls.length, unsure.onRestored.mock.calls.length]).toEqual([0, 1]);
   });
 });
+
+describe("restoring a protected backup", () => {
+  const password = () => screen.queryByLabelText("Backup password", { selector: "input" });
+  /** A file whose first bytes arrive only when `release` is called, or never readable at all. */
+  function slowFile(bytes: Uint8Array, name: string, read: "slow" | "fails") {
+    const file = new File([bytes as Uint8Array<ArrayBuffer>], name);
+    let release = () => {};
+    const head = bytes.slice(0, 8).buffer;
+    file.slice = () =>
+      ({
+        arrayBuffer: () =>
+          read === "fails"
+            ? Promise.reject(new Error("unreadable"))
+            : new Promise<ArrayBuffer>((resolve) => {
+                release = () => resolve(head);
+              }),
+      }) as unknown as Blob;
+    return { file, release: () => release() };
+  }
+
+  it("asks for the password of the file chosen last, even when an earlier file is read after it", async () => {
+    const { user } = open();
+    const plain = slowFile(new TextEncoder().encode("PK plain zip"), "old.zip", "slow");
+    await choose(user, plain.file);
+    await choose(user, new File([new TextEncoder().encode("DOCLOCK1 locked")], "new.docier"));
+    expect(await screen.findByLabelText("Backup password", { selector: "input" })).toBeTruthy();
+    // The first file's read finishes late; it no longer decides anything.
+    plain.release();
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(password()).toBeTruthy();
+  });
+
+  it("offers the password field when the server says the backup needs one", async () => {
+    await server.addRole("Giants Direct");
+    const locked = await (
+      await fetch("/api/portability/export", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ password: "harbor lantern 42" }),
+      })
+    ).arrayBuffer();
+    const { user } = open();
+    await choose(user, slowFile(new Uint8Array(locked), "docier-backup.docier", "fails").file);
+    expect(password()).toBeNull();
+    await user.click(restoreButton());
+    expect(await screen.findByText("This backup is protected. Type its password, then restore.")).toBeTruthy();
+    expect(password()).toBeTruthy();
+  });
+});

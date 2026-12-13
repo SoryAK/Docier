@@ -275,20 +275,28 @@ function WelcomeCard({
   const startRef = useRef<HTMLButtonElement>(null);
   // The welcome is the page in Home's main area, where first run's steps were,
   // so finishing first run doesn't open a window over everything.
-  const [stage] = useState(() => document.querySelector<HTMLElement>(".home-sheet > .home-center, .home-sheet > .home-stage"));
+  // Found once Home is on screen, not while rendering: when Home replaces first
+  // run in the same moment, first run's main area is still there during render.
+  // Undefined until then; null when there is no main area, so it shows in place.
+  const [stage, setStage] = useState<HTMLElement | null | undefined>(undefined);
+  useLayoutEffect(() => {
+    setStage(document.querySelector<HTMLElement>(".home-sheet > .home-center, .home-sheet > .home-stage"));
+  }, []);
   const notNow = useRef(onNotNow);
   notNow.current = onNotNow;
   useEffect(() => {
+    if (stage === undefined) return;
     // The tour is the one to land on. Without scrolling: on a short screen the
     // page scrolls, and should open at its top.
     startRef.current?.focus({ preventScroll: true });
     if (ref.current?.parentElement) ref.current.parentElement.scrollTop = 0;
-  }, []);
+  }, [stage]);
   useEffect(() => {
     // Opening another page from the side panel is exploring on your own. Landing
-    // on Home itself (#/, as finishing first run does) isn't leaving.
+    // on Home itself (#/, as finishing first run does) isn't leaving, and neither
+    // is moving between the welcome's own preview pages while working on it.
     const leave = () => {
-      if (window.location.hash.replace(/^#\/?/, "") !== "") notNow.current();
+      if (window.location.hash.replace(/^#\/?/, "") !== "" && !readTourPreview()) notNow.current();
     };
     window.addEventListener("hashchange", leave);
     return () => window.removeEventListener("hashchange", leave);
@@ -405,6 +413,7 @@ function WelcomeCard({
     </section>
     </div>
   );
+  if (stage === undefined) return null;
   return stage ? createPortal(card, stage) : card;
 }
 

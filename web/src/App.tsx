@@ -5,6 +5,7 @@ import { readReviewOnboarding } from "./dev-routes";
 import { Home } from "./Home";
 import { readEvidenceRole, writeEvidenceRole } from "./onboarding-evidence";
 import { Onboarding } from "./Onboarding";
+import { BootBar } from "./WindowBar";
 import type { OnboardingProfileValue } from "./OnboardingProfile";
 
 type Me = {
@@ -68,6 +69,7 @@ export function App() {
   if (error) {
     return (
       <div className="boot">
+        <BootBar />
         <h1>Docier</h1>
         <p role="alert">{error}</p>
       </div>
@@ -77,6 +79,7 @@ export function App() {
   if (!me) {
     return (
       <div className="boot">
+        <BootBar />
         <h1>Docier</h1>
         <p>Checking…</p>
       </div>

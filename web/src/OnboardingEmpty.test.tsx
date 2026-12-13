@@ -100,10 +100,14 @@ describe("restoring a backup instead of first run", () => {
     await server.addRole("Giants Direct");
     await fetch("/api/onboarding/complete", { method: "POST" });
     const backup = await (await fetch("/api/portability/export")).arrayBuffer();
-    server.db.exec("DELETE FROM work_history; UPDATE profiles SET full_name = '', onboarding_completed_at = NULL");
+    server.db.exec(
+      "DELETE FROM work_history; UPDATE profiles SET full_name = '', first_name = '', last_name = '', onboarding_completed_at = NULL",
+    );
 
     const onRestored = vi.fn();
     const me = (await (await fetch("/api/me")).json()) as { profile: Parameters<typeof Onboarding>[0]["initialProfile"] };
+    // Nothing of the name is left before the restore, so it can only come back from the backup.
+    expect(me.profile.fullName).toBe("");
     render(<Onboarding initialProfile={me.profile} onFinished={() => {}} onRestored={onRestored} />);
     const user = userEvent.setup({ applyAccept: false });
     await user.click(await screen.findByRole("button", { name: "Already use Docier? Restore a backup" }));

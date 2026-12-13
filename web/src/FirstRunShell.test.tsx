@@ -1,9 +1,19 @@
 import { cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { FirstRunShell } from "./FirstRunShell";
+import { stubBrowser, useRealApp } from "./test/app-fetch";
 
-afterEach(cleanup);
+// The status bar asks the server for the Relay and notices.
+let server: ReturnType<typeof useRealApp>;
+beforeEach(() => {
+  stubBrowser();
+  server = useRealApp();
+});
+afterEach(() => {
+  cleanup();
+  server.close();
+});
 
 const NOBODY = { name: "", headline: "", photoSrc: null };
 

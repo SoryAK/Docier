@@ -27,6 +27,20 @@ export function startWindowDrag(event: ReactMouseEvent<HTMLElement>) {
   else void appWindow.startDragging();
 }
 
+/**
+ * The title bar on the screens before Home or first run, such as "Checking…"
+ * or a server that won't answer. It only moves the window and carries its
+ * buttons, so the window can always be closed. Nothing in a browser.
+ */
+export function BootBar() {
+  if (!isDesktopWindow()) return null;
+  return (
+    <header className="boot-bar" onMouseDown={startWindowDrag}>
+      <WindowControls />
+    </header>
+  );
+}
+
 export function WindowControls() {
   const desktop = isDesktopWindow();
   const [maximized, setMaximized] = useState(false);

@@ -7,7 +7,7 @@ export const RESTORE_EFFECTS = [
   "Gmail and other sign-ins aren't in a backup, so connect those again if you need to. On another computer, enter your AI model keys again too.",
 ] as const;
 
-const NOT_A_BACKUP = "That file isn't a Docier backup. Choose the zip file you got from Export backup. Nothing was changed.";
+const NOT_A_BACKUP = "That file isn't a Docier backup. Choose the .zip or .docier file you got from Back up Docier. Nothing was changed.";
 const DAMAGED = "That backup is damaged or was changed after it was exported. Try another copy. Nothing was changed.";
 const TOO_LARGE = "That backup is too large to restore. Nothing was changed.";
 

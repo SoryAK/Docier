@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { PLAIN_BACKUP_NAME, PROTECTED_BACKUP_NAME } from "@core/backup-password";
 
 // When this computer last exported a backup. Kept in the browser for now,
 // so it is per window profile and forgets on a cleared browser.
@@ -51,7 +52,7 @@ export async function exportBackup(fetcher: typeof fetch = fetch, password?: str
     const url = URL.createObjectURL(archive);
     const link = document.createElement("a");
     link.href = url;
-    link.download = "docier-backup.zip";
+    link.download = password ? PROTECTED_BACKUP_NAME : PLAIN_BACKUP_NAME;
     document.body.append(link);
     link.click();
     link.remove();

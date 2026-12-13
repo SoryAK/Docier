@@ -77,7 +77,8 @@ describe("protected backups through the app", () => {
       body: JSON.stringify({ password: PASSWORD }),
     });
     expect(exported.status).toBe(200);
-    expect(exported.headers.get("content-disposition")).toContain("docier-backup.zip");
+    // Its own ending, so nobody tries to open it as a zip.
+    expect(exported.headers.get("content-disposition")).toContain('filename="docier-backup.docier"');
     const bytes = await exported.arrayBuffer();
     expect(isLockedBackup(new Uint8Array(bytes))).toBe(true);
     expect(Buffer.from(bytes).includes(Buffer.from("Avery Lee"))).toBe(false);
@@ -107,6 +108,7 @@ describe("protected backups through the app", () => {
 
     const plain = await source.request("/api/portability/export", { method: "POST" });
     expect(plain.status).toBe(200);
+    expect(plain.headers.get("content-disposition")).toContain('filename="docier-backup.zip"');
     const bytes = await plain.arrayBuffer();
     expect(isLockedBackup(new Uint8Array(bytes))).toBe(false);
     expect((await restore(app(), bytes)).status).toBe(200);

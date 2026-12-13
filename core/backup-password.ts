@@ -10,3 +10,10 @@ export function backupPasswordProblem(password: string, again: string): string |
   if (password !== again) return "The two passwords don't match.";
   return null;
 }
+
+/** A plain backup is an ordinary zip. */
+export const PLAIN_BACKUP_NAME = "docier-backup.zip";
+/** A protected backup can't be opened as a zip, so it gets Docier's own ending. */
+export const PROTECTED_BACKUP_NAME = "docier-backup.docier";
+/** What the restore window's file picker takes: both kinds. */
+export const BACKUP_FILE_TYPES = ".zip,application/zip,.docier";

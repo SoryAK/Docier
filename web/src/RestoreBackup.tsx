@@ -7,6 +7,7 @@ import { HStack } from "@astryxdesign/core/HStack";
 import { Layout, LayoutContent, LayoutFooter } from "@astryxdesign/core/Layout";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
+import { BACKUP_FILE_TYPES } from "@core/backup-password";
 import { RESTORE_EFFECTS, restoreProblem, restoreRefused } from "@core/restore-backup";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { openExportBackup } from "./backup-age";
@@ -94,9 +95,9 @@ export function RestoreBackup({
               <VStack className="restore-backup-body" gap={3}>
                 <FileInput
                   label="Backup file"
-                  description="The zip file you got from Export backup. Only restore a backup you made yourself."
+                  description="The .zip or .docier file you got from Back up Docier. Only restore a backup you made yourself."
                   mode="input"
-                  accept=".zip,application/zip"
+                  accept={BACKUP_FILE_TYPES}
                   value={file}
                   placeholder="Choose a backup"
                   width="100%"

@@ -7,17 +7,21 @@ import { stubBrowser, useRealApp } from "./test/app-fetch";
 
 let server: ReturnType<typeof useRealApp>;
 let downloads: Blob[];
+let names: string[];
 beforeEach(() => {
   stubBrowser();
   server = useRealApp();
   downloads = [];
+  names = [];
   URL.createObjectURL ??= () => "";
   URL.revokeObjectURL ??= () => {};
   vi.spyOn(URL, "createObjectURL").mockImplementation((blob) => {
     downloads.push(blob as Blob);
     return "blob:backup";
   });
-  vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
+  vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (this: HTMLAnchorElement) {
+    names.push(this.download);
+  });
 });
 afterEach(() => {
   cleanup();
@@ -60,16 +64,16 @@ describe("Back up Docier", () => {
     expect(downloads).toHaveLength(1);
     const backup = await downloads[0]!.arrayBuffer();
     expect(new TextDecoder().decode(backup.slice(0, 8))).toBe("DOCLOCK1");
+    expect(names).toEqual(["docier-backup.docier"]);
     expect(window.localStorage.getItem("docier:last-backup")).not.toBeNull();
     cleanup();
 
     // Restoring the protected file elsewhere asks for its password.
     server.db.exec("DELETE FROM work_history");
     render(<RestoreBackup onClose={() => {}} onRestored={() => {}} />);
-    await user.upload(
-      document.querySelector<HTMLInputElement>('input[type=file][accept*="zip"]')!,
-      new File([backup], "docier-backup.zip", { type: "application/zip" }),
-    );
+    const picker = document.querySelector<HTMLInputElement>('input[type=file][accept*="zip"]')!;
+    expect(picker.accept.split(",")).toContain(".docier");
+    await user.upload(picker, new File([backup], "docier-backup.docier"));
     const restore = () => screen.getByRole("button", { name: "Restore", hidden: true });
     await user.click(restore());
     expect(await screen.findByText("This backup is protected. Type its password, then restore.")).toBeTruthy();
@@ -94,5 +98,6 @@ describe("Back up Docier", () => {
     await waitFor(() => expect(downloads).toHaveLength(1));
     const backup = await downloads[0]!.arrayBuffer();
     expect(new TextDecoder().decode(backup.slice(0, 2))).toBe("PK");
+    expect(names).toEqual(["docier-backup.zip"]);
   });
 });

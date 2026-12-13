@@ -1,0 +1,41 @@
+# Install Docier on Windows
+
+Docier runs on your computer. Your career stays in a file on this computer, not on a website.
+
+You need Windows 10 or 11, 64-bit. You don't need an administrator account.
+
+## Install
+
+1. Download `Docier_<version>_x64-setup.exe` from the release you were sent.
+2. Open it. Windows may say **Windows protected your PC**. Docier isn't signed with a certificate yet, so Windows doesn't recognise it. Click **More info**, then **Run anyway**.
+3. Follow the installer. It installs for your account only and adds Docier to the Start menu.
+4. If your computer doesn't have Microsoft Edge WebView2, the installer downloads it. Docier draws its window with it. Most Windows 10 and 11 computers already have it.
+
+Open Docier from the Start menu. The first run walks you through your profile.
+
+## Where your career is kept
+
+Everything you add is in `%APPDATA%\Docier`. Paste that into the File Explorer address bar to open it.
+
+- `docier.sqlite` is your career.
+- `uploads` holds the files you added.
+- `server.log` records Docier's last start. Send it with a bug report if Docier won't open.
+
+Download a backup from Docier now and then, and before you uninstall.
+
+## Close and reopen
+
+Close the window to quit. Docier stops everything it started. Only one Docier window can be open at a time. If you open a second one, Docier tells you it's already open.
+
+## Update
+
+Install the new version over the old one. Your career stays where it is.
+
+## Uninstall
+
+Open **Settings → Apps → Installed apps**, find Docier, and choose **Uninstall**. Uninstalling leaves `%APPDATA%\Docier` in place, so you can reinstall later and pick up where you left off. To remove your career too, delete that folder after uninstalling.
+
+## If Docier won't open
+
+- **"Docier is already open"**: close the other Docier window. If you can't find one, restart the computer.
+- **"The local server stopped" or "did not start"**: open `%APPDATA%\Docier\server.log` and send it with your report.

@@ -36,6 +36,15 @@ describe("first run with nothing filled in", () => {
     expect(await within(panel).findByText("Resume · 3 of 4")).toBeTruthy();
   });
 
+  it("fills in the account row at the foot of the side panel as you type your name", async () => {
+    const user = userEvent.setup();
+    await start();
+    const panel = screen.getByRole("navigation", { name: "Main" });
+    expect(within(panel).getByRole("button", { name: /^Your name/ })).toBeTruthy();
+    await user.type(await screen.findByRole("textbox", { name: /First name/ }), "Avery");
+    expect(within(panel).getByRole("button", { name: /^Avery/ })).toBeTruthy();
+  });
+
   it("points at the missing name when Continue is pressed", async () => {
     const user = userEvent.setup();
     await start();

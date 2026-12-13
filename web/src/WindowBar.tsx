@@ -1,7 +1,7 @@
 import { useEffect, useState, type MouseEvent as ReactMouseEvent } from "react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { Menu as MenuIcon } from "lucide-react";
-import { Icon } from "./HomeNav";
+import { ArrowLeft, ArrowRight, ChevronDown, Menu as MenuIcon, MessageSquareText } from "lucide-react";
+import { FIRST_RUN_LATER, HOME_NAV_ID, Icon } from "./HomeNav";
 import mark from "./branding/docier-mark.svg";
 import "./home.css";
 
@@ -77,11 +77,12 @@ export function WindowControls() {
 }
 
 /**
- * The same bar as Home's while first run is open. Nothing in its menus or
- * search works before there is a career, so they are shown but dimmed.
+ * The same bar as Home's while first run is open. The side panel button works;
+ * everything else needs a career first, so it is shown but dimmed.
  */
-export function FirstRunBar() {
-  const later = "Available once first run is done";
+export function FirstRunBar({ menuExpanded, onMenu }: { menuExpanded: boolean; onMenu: () => void }) {
+  const later = FIRST_RUN_LATER;
+  const menuLabel = menuExpanded ? "Collapse menu" : "Expand menu";
   return (
     <header className="home-bar is-desktop is-first-run" onMouseDown={startWindowDrag}>
       <div className="home-bar-start">
@@ -102,12 +103,51 @@ export function FirstRunBar() {
         </nav>
       </div>
       <div className="home-bar-search">
-        <div className="home-command">
+        <button type="button" className="home-bar-nav" aria-label="Go back" title={later} disabled>
+          <ArrowLeft size={16} strokeWidth={1.5} aria-hidden="true" />
+        </button>
+        <button type="button" className="home-bar-nav" aria-label="Go forward" title={later} disabled>
+          <ArrowRight size={16} strokeWidth={1.5} aria-hidden="true" />
+        </button>
+        <div className="home-command has-chat">
           <button type="button" className="home-search-pill" aria-label="Search" title={later} disabled>
             <Icon name="search" />
             <span>Search</span>
           </button>
+          <div className="home-command-chat">
+            <button type="button" className="home-command-btn" aria-label="Open chat" title={later} disabled>
+              <MessageSquareText size={15} strokeWidth={1.5} aria-hidden="true" />
+            </button>
+            <button type="button" className="home-command-btn is-caret" aria-label="Chat options" title={later} disabled>
+              <ChevronDown size={13} strokeWidth={1.6} aria-hidden="true" />
+            </button>
+          </div>
         </div>
+        <button type="button" className="home-account-requests home-bar-requests" aria-label="Requests" title={later} disabled>
+          <span className="home-account-rq" aria-hidden="true">Rq</span>
+        </button>
+      </div>
+      <div className="home-bar-end">
+        <button
+          type="button"
+          className="home-menu-btn"
+          aria-label={menuLabel}
+          title={menuLabel}
+          aria-expanded={menuExpanded}
+          aria-controls={HOME_NAV_ID}
+          onClick={onMenu}
+        >
+          <Icon name={menuExpanded ? "rail" : "railOff"} />
+        </button>
+        <button
+          type="button"
+          className="home-notice-btn home-proforna-toggle"
+          aria-label="Open the assistant panel"
+          title={later}
+          disabled
+        >
+          <Icon name="panelOff" />
+        </button>
       </div>
       <WindowControls />
     </header>

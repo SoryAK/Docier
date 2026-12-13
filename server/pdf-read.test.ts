@@ -17,6 +17,7 @@ async function textPdf(lines: string[]): Promise<Uint8Array> {
 }
 
 describe("bundled pdf reader", () => {
+  // Bundling the reader takes several seconds when the whole suite runs at once.
   it("reads resume text after the desktop server bundle", async () => {
     const bytes = await textPdf([
       "Lead Electrician at Acme Corp",
@@ -42,5 +43,5 @@ describe("bundled pdf reader", () => {
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
-  });
+  }, 30_000);
 });

@@ -3970,3 +3970,11 @@ button.home-status-item:hover {
 .home-sheet.is-first-run {
   overflow: clip;
 }
+
+/* Under the current step: why the pages below are dimmed. */
+.home-nav-note {
+  margin: 2px 10px 6px;
+  color: #737373;
+  font-size: 12px;
+  line-height: 1.4;
+}

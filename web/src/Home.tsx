@@ -31,6 +31,7 @@ import { HomeNav, type HomePage } from "./HomeNav";
 import { HomeProfileEdit } from "./HomeProfileEdit";
 import { HomeSearch, type SearchPlace } from "./HomeSearch";
 import { HomeSettings, type SettingsSection } from "./HomeSettings";
+import { ExportBackupHost } from "./ExportBackup";
 import { RestoreBackup } from "./RestoreBackup";
 import { ResumeImport } from "./ResumeImport";
 import { SocialMark } from "./SocialMark";
@@ -493,6 +494,7 @@ export function Home({
         onMapsSaved={() => setMapRevision((n) => n + 1)}
       />
       {restoreOpen ? <RestoreBackup onClose={() => setRestoreOpen(false)} onRestored={() => window.location.reload()} /> : null}
+      <ExportBackupHost />
       {importOpen ? (
         <ResumeImport
           onClose={() => setImportOpen(false)}

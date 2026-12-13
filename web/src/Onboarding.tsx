@@ -6,7 +6,6 @@ import { Button } from "@astryxdesign/core/Button";
 import { Icon } from "@astryxdesign/core/Icon";
 import { FileInput } from "@astryxdesign/core/FileInput";
 import { Selector } from "@astryxdesign/core/Selector";
-import { Stepper, Step } from "@astryxdesign/core/Stepper";
 import { Heading, Text } from "@astryxdesign/core/Text";
 import { RESUME_FILE_ACCEPT } from "@core/resume-preview";
 import { TextInput } from "@astryxdesign/core/TextInput";
@@ -87,6 +86,8 @@ import {
 } from "./onboarding-finish-store";
 import type { OnboardingProfileValue } from "./OnboardingProfile";
 import "./onboarding.css";
+import { FirstRunShell } from "./FirstRunShell";
+import { RestoreBackup } from "./RestoreBackup";
 
 type Me = {
   occupant: { id: string };
@@ -112,10 +113,15 @@ const STEP_LABEL: Record<OnboardingStep, string> = {
 export function Onboarding({
   initialProfile,
   onFinished,
+  onRestored = () => window.location.reload(),
 }: {
   initialProfile: OnboardingProfileValue;
   onFinished: (me: Me, next: OnboardingExit) => void;
+  /** After a backup is restored instead of first run: reloads, and the restored profile opens Home. */
+  onRestored?: () => void;
 }) {
+  // Someone who already uses Docier can bring a backup back instead of setting up again.
+  const [restoreOpen, setRestoreOpen] = useState(false);
   const openedName = personNameParts(initialProfile);
   const [firstName, setFirstName] = useState(openedName.firstName);
   const [lastName, setLastName] = useState(openedName.lastName);
@@ -1122,9 +1128,11 @@ export function Onboarding({
   }
 
   return (
+    <FirstRunShell step={Math.max(0, steps.indexOf(step))} total={steps.length} stepLabel={STEP_LABEL[step]}
+      account={{ name: `${firstName} ${lastName}`, headline, photoSrc: photoPreview }}
+    >
     <div className="onboarding">
       <div className="onboarding-stage">
-        <WashProgress step={step} steps={steps} />
         <div
           className="onboarding-sheet"
         >
@@ -1728,6 +1736,16 @@ export function Onboarding({
             />
           ) : null}
         </section>
+        {step === "name" ? (
+          <div className="onboarding-footnote">
+            <button type="button" className="onboarding-restore-link" onClick={() => setRestoreOpen(true)}>
+              Already use Docier? Restore a backup
+            </button>
+          </div>
+        ) : null}
+        {restoreOpen ? (
+          <RestoreBackup firstRun onClose={() => setRestoreOpen(false)} onRestored={onRestored} />
+        ) : null}
         {notes.length > 0 ? (
           <div className="onboarding-footnote">
             {notes.map((line) => (
@@ -1738,6 +1756,7 @@ export function Onboarding({
         </div>
       </div>
     </div>
+    </FirstRunShell>
   );
 }
 
@@ -1760,24 +1779,6 @@ function resumeBundles(queued: QueuedResume[], extracts: Map<string, ExtractedRe
   });
 }
 
-function WashProgress({ step, steps }: { step: OnboardingStep; steps: OnboardingStep[] }) {
-  return (
-    <div className="onboarding-stepper">
-      <Stepper
-        activeStep={Math.max(0, steps.indexOf(step))}
-        orientation="horizontal"
-        density="balanced"
-        indicatorPosition="on-track"
-        label="Onboarding progress"
-        horizontalOptions={{ minimumStepWidth: 112, collapsedVariant: "withLabel" }}
-      >
-        {steps.map((id, index) => (
-          <Step key={id} step={index} label={STEP_LABEL[id]} />
-        ))}
-      </Stepper>
-    </div>
-  );
-}
 
 function LocalModels({
   localProbe,

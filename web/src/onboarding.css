@@ -9,7 +9,10 @@
   --gold: #8a6d4f;
   --gold-light: #7a5f44;
   --gold-hover: #5c4632;
-  min-height: 100vh;
+  /* First run fills the main area of Home's frame, beside the side panel. */
+  display: flex;
+  flex-direction: column;
+  height: 100%;
   position: relative;
   overflow-x: hidden;
   overflow-y: auto;
@@ -23,7 +26,8 @@
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  min-height: 100vh;
+  flex: none;
+  min-height: 100%;
   padding: 1.75rem 1.25rem;
   box-sizing: border-box;
 }
@@ -678,12 +682,12 @@
 }
 
 .onboarding:has(.onboarding-compare) {
-  height: 100vh;
+  height: 100%;
   overflow: hidden;
 }
 
 .onboarding-stage:has(.onboarding-compare) {
-  height: 100%;
+  flex: 1 1 auto;
   min-height: 0;
   overflow: hidden;
 }
@@ -1666,34 +1670,6 @@
   }
 }
 
-.onboarding-stepper {
-  width: min(40rem, 100%);
-  margin: 0 0 1rem;
-}
-
-/* The on-track stepper draws each gap as the piece leaving one circle plus the
-   piece arriving at the next. Keep the arriving piece for spacing, and let the
-   leaving piece paint the whole gap so each transition is one segment. */
-.onboarding-stepper .astryx-step,
-.onboarding-stepper .astryx-step > div,
-.onboarding-stepper .astryx-step > div > div:first-child {
-  overflow: visible;
-}
-
-.onboarding-stepper .astryx-step:not(:first-child) > div > div:first-child > .astryx-step-connector:first-child {
-  background-color: transparent;
-}
-
-.onboarding-stepper .astryx-step:not(:first-child) > div > div:first-child > .astryx-step-connector:first-child::before {
-  opacity: 0;
-}
-
-.onboarding-stepper .astryx-step:not(:last-child) > div > div:first-child > .astryx-step-connector:last-child {
-  transform: scaleX(2);
-  transform-origin: left center;
-  z-index: 0;
-}
-
 .onboarding-steps {
   display: flex;
   flex-wrap: wrap;
@@ -2211,12 +2187,12 @@
 }
 
 .onboarding:has(.onboarding-roster) {
-  height: 100vh;
+  height: 100%;
   overflow: hidden;
 }
 
 .onboarding-stage:has(.onboarding-roster) {
-  height: 100%;
+  flex: 1 1 auto;
   min-height: 0;
   overflow: hidden;
 }
@@ -3037,4 +3013,21 @@ button.onboarding-verify-row {
   margin-top: 0.3rem;
   color: var(--muted);
   font-size: 0.78rem;
+}
+
+/* Under the profile step: a way in for someone who already uses Docier. */
+.onboarding-restore-link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: #525252;
+  font: inherit;
+  font-size: 13px;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+.onboarding-restore-link:hover {
+  color: #171717;
 }

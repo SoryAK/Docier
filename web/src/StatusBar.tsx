@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
+import { FIRST_RUN_LATER } from "./HomeNav";
 import { Check, Radio } from "lucide-react";
 import type { OccupantNoticeHref } from "@core/notices";
 import type { RelayStatus } from "@core/projection";
 import { HomeNotices } from "./HomeNotices";
 import { useFocusFirstItem } from "./menu-focus";
 import { useRelayStatus } from "./relay-status";
-import { backupAge, exportBackup, useBackupFailed, useLastBackup } from "./backup-age";
+import { backupAge, openExportBackup, useBackupFailed, useLastBackup } from "./backup-age";
 
 /**
  * The thin bar along the bottom of the window, as a desktop program has: the
@@ -15,13 +16,17 @@ import { backupAge, exportBackup, useBackupFailed, useLastBackup } from "./backu
 export function StatusBar({
   revision = 0,
   hasCareer = true,
+  firstRun = false,
   onRelay,
   onNotice,
 }: {
   revision?: number;
   /** With no jobs or schools there's nothing to show, so the Relay doesn't call for publishing. */
   hasCareer?: boolean;
-  onRelay: () => void;
+  /** During first run nothing is saved until the last step, and there's nothing to back up yet. */
+  firstRun?: boolean;
+  /** Opens the Relay menu. Left out during first run, when there's nothing to publish. */
+  onRelay?: () => void;
   onNotice: (href: OccupantNoticeHref) => void;
 }) {
   const relay = useRelayStatus(revision);
@@ -80,23 +85,39 @@ export function StatusBar({
 
   return (
     <footer className="home-status" aria-label="Status">
-      <button
-        type="button"
-        className={`home-status-item home-status-relay is-${relay?.state ?? "unknown"}${publishLead ? " is-lead" : ""}`}
-        aria-label={`Relay, ${relayText(relay).replace(/^Relay: ?/, "") || "status unknown"}`}
-        title="Relay: publish, preview and your public link"
-        data-tour="share"
-        data-relay-toggle=""
-        onClick={onRelay}
-      >
-        <Radio size={14} strokeWidth={1.6} aria-hidden="true" />
-        <span>{relayText(relay)}</span>
-      </button>
+      {onRelay ? (
+        <button
+          type="button"
+          className={`home-status-item home-status-relay is-${relay?.state ?? "unknown"}${publishLead ? " is-lead" : ""}`}
+          aria-label={`Relay, ${relayText(relay).replace(/^Relay: ?/, "") || "status unknown"}`}
+          title="Relay: publish, preview and your public link"
+          data-tour="share"
+          data-relay-toggle=""
+          onClick={onRelay}
+        >
+          <Radio size={14} strokeWidth={1.6} aria-hidden="true" />
+          <span>{relayText(relay)}</span>
+        </button>
+      ) : (
+        <button
+          type="button"
+          className={`home-status-item home-status-relay is-${relay?.state ?? "unknown"}`}
+          aria-label={`Relay, ${relayText(relay).replace(/^Relay: ?/, "") || "status unknown"}`}
+          title={FIRST_RUN_LATER}
+          aria-disabled="true"
+        >
+          <Radio size={14} strokeWidth={1.6} aria-hidden="true" />
+          <span>{relayText(relay)}</span>
+        </button>
+      )}
+      {firstRun ? null : (
       <span className="home-status-item is-plain" title="Docier saves as you go, in a file on this computer.">
         <Check size={14} strokeWidth={1.8} aria-hidden="true" />
         <span>Saved on this computer</span>
       </span>
+      )}
       <span className="home-status-gap" />
+      {firstRun ? null : (
       <button
         type="button"
         className={`home-status-item${stale || backupFailed ? " is-warn" : ""}`}
@@ -107,10 +128,11 @@ export function StatusBar({
               ? `Last backup ${lastBackup.toLocaleString()}. Click to export a new one.`
               : "Export a backup of your career"
         }
-        onClick={() => void exportBackup()}
+        onClick={openExportBackup}
       >
         <span>{backupFailed ? "Backup failed" : `Backup: ${age}`}</span>
       </button>
+      )}
       <div className="home-status-bell" ref={bell} onKeyDown={moveInNotices}>
         <HomeNotices
           open={noticesOpen}

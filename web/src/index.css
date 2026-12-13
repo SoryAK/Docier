@@ -89,6 +89,14 @@ button:disabled {
   text-align: center;
 }
 
+/* The desktop window's title bar before Home or first run: drag anywhere, buttons at the right. */
+.boot-bar {
+  position: fixed;
+  inset: 0 0 auto;
+  display: flex;
+  height: 35px;
+}
+
 .boot h1 {
   margin: 0;
   color: #8a6d4f;

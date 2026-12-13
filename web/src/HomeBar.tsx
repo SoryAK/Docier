@@ -9,7 +9,7 @@ import { normalizeSlug, publicationLink, type WorkMapPublicationSettings } from 
 import { HOME_NAV_ID, Icon } from "./HomeNav";
 import { AssistantToggle } from "./AssistantPanel";
 import { chatShowing, type AssistantAction, type AssistantState } from "@core/assistant-panel";
-import { exportBackup } from "./backup-age";
+import { openExportBackup } from "./backup-age";
 import type { RequestsTab } from "./Requests";
 import { RequestsButton } from "./AccountMenu";
 import { ArrowLeft, ArrowRight, ChevronDown, Menu as MenuIcon, MessageSquareText, Share2 } from "lucide-react";
@@ -17,6 +17,7 @@ import { AccessMenuSection, openAccess } from "./Access";
 import mark from "./branding/docier-mark.svg";
 import { readPreviewPlacement } from "./preview-placement";
 import { announceRelayChange, useRelayStatus } from "./relay-status";
+import { WindowControls, startWindowDrag } from "./WindowBar";
 
 export type HomeBioMode = "browse" | "preview" | "share";
 
@@ -447,7 +448,7 @@ export function HomeBar({
         ...(onRequests ? [{ label: "New request…", run: () => onRequests("new") }] : []),
         { label: "Settings", run: () => onSettings() },
         "separator",
-        { label: "Export backup", run: () => void exportBackup() },
+        { label: "Export backup", run: openExportBackup },
         { label: "Restore backup…", run: onRestore },
       ],
     },
@@ -485,9 +486,24 @@ export function HomeBar({
   ];
 
   return (
-    <header className="home-bar is-desktop" ref={barRef} onKeyDown={moveInMenu}>
+    <header className="home-bar is-desktop" ref={barRef} onKeyDown={moveInMenu} onMouseDown={startWindowDrag}>
       <div className="home-bar-start">
         <img className="home-bar-mark" src={mark} alt="" />
+        {/* The side panel's button sits above the panel it folds, next to the logo. */}
+        <button
+          type="button"
+          className="home-menu-btn"
+          data-tour="menu"
+          aria-label={
+            menuLabel ?? (menuExpanded ? "Collapse menu" : "Expand menu")
+          }
+          title={menuLabel ?? (menuExpanded ? "Collapse menu" : "Expand menu")}
+          aria-expanded={menuLabel ? undefined : menuExpanded}
+          aria-controls={menuLabel ? undefined : HOME_NAV_ID}
+          onClick={onMenu}
+        >
+          <Icon name={menuExpanded ? "rail" : "railOff"} />
+        </button>
         <AppMenus
           open={menu}
           onOpen={setMenu}
@@ -845,24 +861,11 @@ export function HomeBar({
             {publishNote || notice}
           </p>
         ) : null}
-        <button
-          type="button"
-          className="home-menu-btn"
-          data-tour="menu"
-          aria-label={
-            menuLabel ?? (menuExpanded ? "Collapse menu" : "Expand menu")
-          }
-          title={menuLabel ?? (menuExpanded ? "Collapse menu" : "Expand menu")}
-          aria-expanded={menuLabel ? undefined : menuExpanded}
-          aria-controls={menuLabel ? undefined : HOME_NAV_ID}
-          onClick={onMenu}
-        >
-          <Icon name={menuExpanded ? "rail" : "railOff"} />
-        </button>
         {onAssist && assistant ? (
           <AssistantToggle open={assistant.open} onAssist={onAssist} />
         ) : null}
       </div>
+      <WindowControls />
     </header>
   );
 }

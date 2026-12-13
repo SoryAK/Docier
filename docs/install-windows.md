@@ -21,7 +21,7 @@ Everything you add is in `%APPDATA%\Docier`. Paste that into the File Explorer a
 - `uploads` holds the files you added.
 - `server.log` records Docier's last start. Send it with a bug report if Docier won't open.
 
-Download a backup from Docier now and then, and before you uninstall.
+Download a backup from Docier now and then, and before you uninstall. Click **Backup** in the status bar. Protecting it with a password is on by default. A protected backup ends in `.docier` and opens only in Docier, so the file is safe to keep on a USB stick or send to yourself. Docier can't recover that password, so keep it somewhere you won't lose it. To bring a backup back, choose **Restore backup** from your account menu, or **Already use Docier? Restore a backup** on first run's first screen.
 
 ## Close and reopen
 

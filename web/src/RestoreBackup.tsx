@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { Dialog, DialogHeader } from "@astryxdesign/core/Dialog";
@@ -7,16 +7,34 @@ import { HStack } from "@astryxdesign/core/HStack";
 import { Layout, LayoutContent, LayoutFooter } from "@astryxdesign/core/Layout";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
+import { BACKUP_FILE_TYPES } from "@core/backup-password";
 import { RESTORE_EFFECTS, restoreProblem, restoreRefused } from "@core/restore-backup";
-import { exportBackup } from "./backup-age";
+import { TextInput } from "@astryxdesign/core/TextInput";
+import { openExportBackup } from "./backup-age";
 import "./restore-backup.css";
 
 /**
  * Puts a backup back. Every screen may be showing records the restore changed,
  * so once it's done the only way on is `onRestored`, which reloads the app.
+ * During first run there's nothing here yet to mix with or lose, so the window
+ * says what will happen instead of how a backup merges with what's here.
  */
-export function RestoreBackup({ onClose, onRestored }: { onClose: () => void; onRestored: () => void }) {
+export function RestoreBackup({
+  onClose,
+  onRestored,
+  firstRun = false,
+}: {
+  onClose: () => void;
+  onRestored: () => void;
+  firstRun?: boolean;
+}) {
   const [file, setFile] = useState<File | null>(null);
+  // A protected backup starts with Docier's lock mark; only then is a password asked for.
+  const [locked, setLocked] = useState(false);
+  const [password, setPassword] = useState("");
+  // Each choice gets a number, so a slow read of an earlier file can't decide
+  // whether the file chosen since needs a password.
+  const choice = useRef(0);
   const [phase, setPhase] = useState<"pick" | "restoring" | "done">("pick");
   const [error, setError] = useState<string | null>(null);
   // A failure the server didn't refuse up front may have changed records, so leaving reloads.
@@ -31,6 +49,7 @@ export function RestoreBackup({ onClose, onRestored }: { onClose: () => void; on
     try {
       const form = new FormData();
       form.set("archive", file);
+      if (locked) form.set("password", password);
       const response = await fetch("/api/portability/restore", { method: "POST", body: form });
       if (response.ok) {
         setPhase("done");
@@ -41,6 +60,8 @@ export function RestoreBackup({ onClose, onRestored }: { onClose: () => void; on
       code = undefined;
     }
     setError(restoreProblem(code));
+    // The server is the last word on whether the backup is protected.
+    if (code === "password-required" || code === "password-wrong") setLocked(true);
     if (!restoreRefused(code)) setUncertain(true);
     setPhase("pick");
   }
@@ -71,24 +92,60 @@ export function RestoreBackup({ onClose, onRestored }: { onClose: () => void; on
           <LayoutContent label="Restore backup">
             {done ? (
               <Text className="restore-backup-body" display="block" role="status">
-                Your backup is back. Docier needs to reload to show it.
+                {firstRun
+                  ? "Your backup is back. Docier opens to Home with it."
+                  : "Your backup is back. Docier needs to reload to show it."}
               </Text>
             ) : (
               <VStack className="restore-backup-body" gap={3}>
                 <FileInput
                   label="Backup file"
-                  description="The zip file you got from Export backup. Only restore a backup you made yourself."
+                  description="The .zip or .docier file you got from Back up Docier. Only restore a backup you made yourself."
                   mode="input"
-                  accept=".zip,application/zip"
+                  accept={BACKUP_FILE_TYPES}
                   value={file}
                   placeholder="Choose a backup"
                   width="100%"
                   isDisabled={phase === "restoring"}
                   onChange={(next) => {
-                    setFile(Array.isArray(next) ? (next[0] ?? null) : next);
+                    const chosen = Array.isArray(next) ? (next[0] ?? null) : next;
+                    const mine = ++choice.current;
+                    setFile(chosen);
                     setError(null);
+                    setLocked(false);
+                    setPassword("");
+                    if (chosen) {
+                      void chosen
+                        .slice(0, 8)
+                        .arrayBuffer()
+                        .then((head) => {
+                          if (mine === choice.current) setLocked(new TextDecoder().decode(head) === "DOCLOCK1");
+                        })
+                        .catch(() => {});
+                    }
                   }}
                 />
+                {locked ? (
+                  <TextInput
+                    label="Backup password"
+                    description="This backup is protected. Docier can't open it without the password it was exported with."
+                    type="password"
+                    autoComplete="off"
+                    width="100%"
+                    value={password}
+                    isDisabled={phase === "restoring"}
+                    onChange={(next) => {
+                      setPassword(next);
+                      setError(null);
+                    }}
+                  />
+                ) : null}
+                {firstRun ? (
+                  <Text display="block">
+                    Your career, profile and files come back from the backup, and Docier opens to Home.
+                  </Text>
+                ) : (
+                <>
                 <ul className="restore-backup-effects">
                   {RESTORE_EFFECTS.map((effect) => (
                     <li key={effect}>{effect}</li>
@@ -100,13 +157,15 @@ export function RestoreBackup({ onClose, onRestored }: { onClose: () => void; on
                     href="/api/portability/export"
                     onClick={(event) => {
                       event.preventDefault();
-                      void exportBackup();
+                      openExportBackup();
                     }}
                   >
                     Export a backup of what's here now
                   </a>{" "}
                   first if you might want it back.
                 </Text>
+                </>
+                )}
                 {error ? <Banner status="error" title={error} container="section" collapsible={false} role="alert" /> : null}
               </VStack>
             )}
@@ -116,7 +175,7 @@ export function RestoreBackup({ onClose, onRestored }: { onClose: () => void; on
           <LayoutFooter hasDivider>
             <HStack justify="end" gap={2}>
               {done ? (
-                <Button label="Reload Docier" variant="primary" onClick={onRestored} />
+                <Button label={firstRun ? "Open Docier" : "Reload Docier"} variant="primary" onClick={onRestored} />
               ) : (
                 <>
                   <Button

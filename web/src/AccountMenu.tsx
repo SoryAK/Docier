@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState } from "react";
-import { ChevronsUpDown, Settings } from "lucide-react";
-import { exportBackup } from "./backup-age";
+import { ChevronsUpDown, Settings, User } from "lucide-react";
+import { openExportBackup } from "./backup-age";
+import { FIRST_RUN_LATER } from "./HomeNav";
 import { useRequestsWaiting, type RequestsTab } from "./Requests";
 
 /**
@@ -119,7 +120,7 @@ export function AccountMenu({
             role="menuitem"
             onClick={() => {
               setOpen(false);
-              void exportBackup();
+              openExportBackup();
             }}
           >
             Export backup
@@ -167,6 +168,59 @@ export function AccountMenu({
             setOpen(false);
             onSettings();
           }}
+        >
+          <Settings size={17} strokeWidth={1.5} aria-hidden="true" />
+        </button>
+      )}
+    </div>
+  );
+}
+
+/** What the account row shows during first run, from what's been typed so far. */
+export type FirstRunAccountView = { name: string; headline: string; photoSrc: string | null };
+
+/**
+ * The account row at the foot of the side panel during first run. It fills in
+ * as the profile step is typed, and its menu and settings open once first run is done.
+ */
+export function FirstRunAccount({ account, slim }: { account: FirstRunAccountView; slim: boolean }) {
+  const name = account.name.trim();
+  const shown = name || "Your name";
+  const label = account.headline ? `${shown}, ${account.headline}` : shown;
+  const photo = account.photoSrc ? (
+    <img className="home-user-photo" src={account.photoSrc} alt="" width={28} height={28} />
+  ) : (
+    <span className="home-user-photo home-user-fallback" aria-hidden="true">
+      {name ? initials(name) : <User size={15} strokeWidth={1.6} />}
+    </span>
+  );
+  return (
+    <div className={`home-account is-first-run${slim ? " is-slim" : ""}`}>
+      <button
+        type="button"
+        className="home-account-chip"
+        aria-label={`${label}, ${FIRST_RUN_LATER.toLowerCase()}`}
+        title={slim ? shown : FIRST_RUN_LATER}
+        aria-disabled="true"
+      >
+        <span className="home-account-photo">{photo}</span>
+        {slim ? null : (
+          <>
+            <span className="home-account-text">
+              <span className={name ? "home-user-name" : "home-user-name is-empty"}>{shown}</span>
+              {account.headline ? <span className="home-user-role">{account.headline}</span> : null}
+            </span>
+            <ChevronsUpDown className="home-account-caret" size={14} strokeWidth={1.5} aria-hidden="true" />
+          </>
+        )}
+      </button>
+      {slim ? null : (
+        <button
+          type="button"
+          className="home-account-requests home-account-settings"
+          aria-label="Settings"
+          title={FIRST_RUN_LATER}
+          aria-disabled="true"
         >
           <Settings size={17} strokeWidth={1.5} aria-hidden="true" />
         </button>

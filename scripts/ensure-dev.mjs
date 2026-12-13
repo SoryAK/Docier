@@ -20,6 +20,8 @@ if (await listening(5173)) {
   const child = spawn("pnpm", ["dev"], {
     cwd: fileURLToPath(new URL("..", import.meta.url)),
     stdio: "inherit",
+    // pnpm is a .cmd script on Windows, which only runs through the shell.
+    shell: process.platform === "win32",
   });
   child.on("exit", (code) => process.exit(code ?? 0));
 }

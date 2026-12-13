@@ -3987,14 +3987,28 @@ button.home-status-item:hover {
   line-height: 1.4;
 }
 
-/* First run's step starts near the top of the main area, as Home's pages do, instead of floating in the middle of a tall window. */
-.first-run-stage .onboarding-stage {
-  justify-content: flex-start;
-  padding-top: 2.5rem;
-}
-
 /* The note sits under the bar's right-hand buttons, so it opens leftward and stays inside the window. */
 .home-bar.is-first-run .home-pub-status {
   left: auto;
   right: 0;
+}
+
+/* The account row during first run: your name as you type it, with its menu waiting on first run. */
+.home-account.is-first-run .home-account-chip,
+.home-account.is-first-run .home-account-settings {
+  cursor: default;
+}
+
+.home-account.is-first-run .home-account-chip:hover,
+.home-account.is-first-run .home-account-settings:hover {
+  background: transparent;
+}
+
+.home-account.is-first-run .home-account-caret,
+.home-account.is-first-run .home-account-settings {
+  color: #c4c4c4;
+}
+
+.home-user-name.is-empty {
+  color: #a3a3a3;
 }

@@ -230,11 +230,14 @@ export function FirstRunNav({
   step,
   total,
   stepLabel,
+  account,
   slim = false,
 }: {
   step: number;
   total: number;
   stepLabel: string;
+  /** The account row at the panel's foot, as on Home. */
+  account?: ReactNode;
   slim?: boolean;
 }) {
   return (
@@ -256,6 +259,7 @@ export function FirstRunNav({
         {CUSTOMIZATIONS.filter((item) => item.ready).map((item) => (
           <NavRow key={item.id} icon={item.id} label={item.label} slim={slim} locked />
         ))}
+        {account}
       </div>
     </nav>
   );

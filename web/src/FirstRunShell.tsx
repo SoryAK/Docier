@@ -1,4 +1,5 @@
 import { useState, type ReactNode } from "react";
+import { FirstRunAccount, type FirstRunAccountView } from "./AccountMenu";
 import { FirstRunNav } from "./HomeNav";
 import { StatusBar } from "./StatusBar";
 import { FirstRunBar } from "./WindowBar";
@@ -13,11 +14,13 @@ export function FirstRunShell({
   step,
   total,
   stepLabel,
+  account,
   children,
 }: {
   step: number;
   total: number;
   stepLabel: string;
+  account: FirstRunAccountView;
   children: ReactNode;
 }) {
   const [folded, setFolded] = useState(false);
@@ -31,11 +34,11 @@ export function FirstRunShell({
         <FirstRunBar menuExpanded={!folded} onMenu={() => setFolded((was) => !was)} />
         {folded ? (
           <section className="home-card home-rail" aria-label="Menu">
-            <FirstRunNav step={step} total={total} stepLabel={stepLabel} slim />
+            <FirstRunNav step={step} total={total} stepLabel={stepLabel} account={<FirstRunAccount account={account} slim />} slim />
           </section>
         ) : (
           <section className="home-card home-history" aria-label="Menu">
-            <FirstRunNav step={step} total={total} stepLabel={stepLabel} />
+            <FirstRunNav step={step} total={total} stepLabel={stepLabel} account={<FirstRunAccount account={account} slim={false} />} />
           </section>
         )}
         <main className="home-card home-stage first-run-stage">{children}</main>

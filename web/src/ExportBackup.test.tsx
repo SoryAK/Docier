@@ -86,7 +86,8 @@ describe("Back up Docier", () => {
     await user.click(restore());
     expect(await screen.findByText(/Your backup is back/)).toBeTruthy();
     expect(server.db.prepare("SELECT company FROM work_history").all()).toEqual([{ company: "Giants Direct" }]);
-  });
+    // Typing every field and two deliberately slow password checks take a few seconds.
+  }, 20_000);
 
   it("makes a plain backup when protection is turned off, and says who can read it", async () => {
     render(<ExportBackup onClose={() => {}} />);

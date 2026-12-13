@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { createApp } from "./app";
 import { openDatabase } from "./db";
 import { createHttpProjectionRelay, createHttpRequestRelay } from "./relay-client";
+import { exitWhenStdinCloses } from "./stdin-exit";
 
 loadSignInEnv();
 
@@ -63,5 +64,11 @@ const port = Number(process.env.PORT ?? 3000);
 // phone only needs WEB_HOST (see web/vite.config.ts). Set HOST=0.0.0.0 to open
 // the API itself.
 const hostname = process.env.HOST ?? "127.0.0.1";
-serve({ fetch: app.fetch, port, hostname });
+const server = serve({ fetch: app.fetch, port, hostname });
 console.log(`Docier http://${hostname}:${port}`);
+
+exitWhenStdinCloses(process.stdin, process.env, () => {
+  server.close();
+  db.close();
+  process.exit(0);
+});

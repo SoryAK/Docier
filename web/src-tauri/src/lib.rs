@@ -510,3 +510,26 @@ mod tests {
         assert_eq!(backup_arg(args(&[r"C:\odd\name.docier"])), None);
     }
 }
+
+#[cfg(test)]
+mod permission_tests {
+    /// The window's pages come from Docier's own server, which the desktop
+    /// framework treats as a remote page: a command it isn't explicitly granted
+    /// is refused without a word. So every command offered to the window must be
+    /// declared in build.rs and granted in the window's capability.
+    #[test]
+    fn every_command_the_window_can_call_is_granted() {
+        let lib = include_str!("lib.rs");
+        let build = include_str!("../build.rs");
+        let capability = include_str!("../capabilities/default.json");
+        let start = lib.find("generate_handler![").expect("commands are registered") + "generate_handler![".len();
+        let end = start + lib[start..].find(']').expect("command list ends");
+        let commands: Vec<&str> = lib[start..end].split(',').map(str::trim).filter(|name| !name.is_empty()).collect();
+        assert!(!commands.is_empty());
+        for command in commands {
+            assert!(build.contains(&format!("\"{command}\"")), "{command} is not declared in build.rs");
+            let permission = format!("\"allow-{}\"", command.replace('_', "-"));
+            assert!(capability.contains(&permission), "{command} is not granted in capabilities/default.json");
+        }
+    }
+}

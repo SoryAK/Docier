@@ -1,15 +1,24 @@
 {
   "identifier": "default",
-  "description": "Default Docier window. Docier's pages come from its own server on this computer, so that address is allowed to use the window.",
-  "windows": ["app"],
+  "description": "Default Docier window. Docier's pages come from its own server on this computer, so that address is allowed to use the window, and to take a backup opened from File Explorer.",
+  "windows": [
+    "app"
+  ],
   "remote": {
-    "urls": ["http://127.0.0.1:47321/*", "http://127.0.0.1:5173/*"]
+    "urls": [
+      "http://127.0.0.1:47321/*",
+      "http://127.0.0.1:5173/*"
+    ]
   },
   "permissions": [
     "core:default",
     "core:window:allow-minimize",
     "core:window:allow-toggle-maximize",
     "core:window:allow-close",
-    "core:window:allow-start-dragging"
+    "core:window:allow-start-dragging",
+    "core:event:allow-listen",
+    "core:event:allow-unlisten",
+    "allow-opened-backup-name",
+    "allow-take-opened-backup"
   ]
 }

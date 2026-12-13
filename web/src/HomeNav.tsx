@@ -226,11 +226,23 @@ export const FIRST_RUN_LATER = "Available once first run is done";
  * The side panel during first run: the same rows as Home's, dimmed until first
  * run is done, under a row that says how far along it is.
  */
-export function FirstRunNav({ step, total, slim = false }: { step: number; total: number; slim?: boolean }) {
+export function FirstRunNav({
+  step,
+  total,
+  stepLabel,
+  slim = false,
+}: {
+  step: number;
+  total: number;
+  stepLabel: string;
+  slim?: boolean;
+}) {
   return (
     <nav id={NAV_ID} className={slim ? "home-nav is-first-run is-collapsed" : "home-nav is-first-run"} aria-label="Main">
       <div className="home-nav-main">
-        <NavRow icon="compass" label={`Get started · ${step + 1} of ${total}`} current slim={slim} />
+        <NavHeading label="Get started" slim={slim} />
+        <NavRow icon="compass" label={`${stepLabel} · ${step + 1} of ${total}`} current slim={slim} />
+        {slim ? null : <p className="home-nav-note">Your pages open when you finish.</p>}
         <NavHeading label="Your career" slim={slim} />
         <NavRow icon="home" label="Home" slim={slim} locked />
         <NavRow icon="history" label="Career History" slim={slim} locked />

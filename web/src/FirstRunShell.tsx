@@ -9,7 +9,17 @@ import "./home.css";
  * status bar, with the step in the main area. The window looks the same from
  * the first screen to the last. The side panel folds to icons, as on Home.
  */
-export function FirstRunShell({ step, total, children }: { step: number; total: number; children: ReactNode }) {
+export function FirstRunShell({
+  step,
+  total,
+  stepLabel,
+  children,
+}: {
+  step: number;
+  total: number;
+  stepLabel: string;
+  children: ReactNode;
+}) {
   const [folded, setFolded] = useState(false);
   return (
     <div className="home is-first-run">
@@ -21,11 +31,11 @@ export function FirstRunShell({ step, total, children }: { step: number; total: 
         <FirstRunBar menuExpanded={!folded} onMenu={() => setFolded((was) => !was)} />
         {folded ? (
           <section className="home-card home-rail" aria-label="Menu">
-            <FirstRunNav step={step} total={total} slim />
+            <FirstRunNav step={step} total={total} stepLabel={stepLabel} slim />
           </section>
         ) : (
           <section className="home-card home-history" aria-label="Menu">
-            <FirstRunNav step={step} total={total} />
+            <FirstRunNav step={step} total={total} stepLabel={stepLabel} />
           </section>
         )}
         <main className="home-card home-stage first-run-stage">{children}</main>

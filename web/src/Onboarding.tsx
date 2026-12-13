@@ -6,7 +6,6 @@ import { Button } from "@astryxdesign/core/Button";
 import { Icon } from "@astryxdesign/core/Icon";
 import { FileInput } from "@astryxdesign/core/FileInput";
 import { Selector } from "@astryxdesign/core/Selector";
-import { Stepper, Step } from "@astryxdesign/core/Stepper";
 import { Heading, Text } from "@astryxdesign/core/Text";
 import { RESUME_FILE_ACCEPT } from "@core/resume-preview";
 import { TextInput } from "@astryxdesign/core/TextInput";
@@ -1123,10 +1122,9 @@ export function Onboarding({
   }
 
   return (
-    <FirstRunShell step={Math.max(0, steps.indexOf(step))} total={steps.length}>
+    <FirstRunShell step={Math.max(0, steps.indexOf(step))} total={steps.length} stepLabel={STEP_LABEL[step]}>
     <div className="onboarding">
       <div className="onboarding-stage">
-        <WashProgress step={step} steps={steps} />
         <div
           className="onboarding-sheet"
         >
@@ -1763,24 +1761,6 @@ function resumeBundles(queued: QueuedResume[], extracts: Map<string, ExtractedRe
   });
 }
 
-function WashProgress({ step, steps }: { step: OnboardingStep; steps: OnboardingStep[] }) {
-  return (
-    <div className="onboarding-stepper">
-      <Stepper
-        activeStep={Math.max(0, steps.indexOf(step))}
-        orientation="horizontal"
-        density="balanced"
-        indicatorPosition="on-track"
-        label="Onboarding progress"
-        horizontalOptions={{ minimumStepWidth: 112, collapsedVariant: "withLabel" }}
-      >
-        {steps.map((id, index) => (
-          <Step key={id} step={index} label={STEP_LABEL[id]} />
-        ))}
-      </Stepper>
-    </div>
-  );
-}
 
 function LocalModels({
   localProbe,

@@ -87,6 +87,7 @@ import {
 } from "./onboarding-finish-store";
 import type { OnboardingProfileValue } from "./OnboardingProfile";
 import "./onboarding.css";
+import { FirstRunBar } from "./WindowBar";
 
 type Me = {
   occupant: { id: string };
@@ -1123,6 +1124,7 @@ export function Onboarding({
 
   return (
     <div className="onboarding">
+      <FirstRunBar />
       <div className="onboarding-stage">
         <WashProgress step={step} steps={steps} />
         <div

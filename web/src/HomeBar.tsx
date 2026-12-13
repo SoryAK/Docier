@@ -17,6 +17,7 @@ import { AccessMenuSection, openAccess } from "./Access";
 import mark from "./branding/docier-mark.svg";
 import { readPreviewPlacement } from "./preview-placement";
 import { announceRelayChange, useRelayStatus } from "./relay-status";
+import { WindowControls, startWindowDrag } from "./WindowBar";
 
 export type HomeBioMode = "browse" | "preview" | "share";
 
@@ -485,7 +486,7 @@ export function HomeBar({
   ];
 
   return (
-    <header className="home-bar is-desktop" ref={barRef} onKeyDown={moveInMenu}>
+    <header className="home-bar is-desktop" ref={barRef} onKeyDown={moveInMenu} onMouseDown={startWindowDrag}>
       <div className="home-bar-start">
         <img className="home-bar-mark" src={mark} alt="" />
         <AppMenus
@@ -863,6 +864,7 @@ export function HomeBar({
           <AssistantToggle open={assistant.open} onAssist={onAssist} />
         ) : null}
       </div>
+      <WindowControls />
     </header>
   );
 }

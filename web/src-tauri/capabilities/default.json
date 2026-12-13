@@ -1,6 +1,15 @@
 {
   "identifier": "default",
-  "description": "Default Docier window",
+  "description": "Default Docier window. Docier's pages come from its own server on this computer, so that address is allowed to use the window.",
   "windows": ["app"],
-  "permissions": ["core:default"]
+  "remote": {
+    "urls": ["http://127.0.0.1:47321/*", "http://127.0.0.1:5173/*"]
+  },
+  "permissions": [
+    "core:default",
+    "core:window:allow-minimize",
+    "core:window:allow-toggle-maximize",
+    "core:window:allow-close",
+    "core:window:allow-start-dragging"
+  ]
 }

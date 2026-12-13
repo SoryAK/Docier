@@ -8,7 +8,7 @@ afterEach(cleanup);
 describe("first run inside Home's frame", () => {
   it("keeps the top bar, the side panel and the status bar around the step", () => {
     render(
-      <FirstRunShell step={1} total={4}>
+      <FirstRunShell step={1} total={4} stepLabel="Model">
         <p>The step card</p>
       </FirstRunShell>,
     );
@@ -19,13 +19,15 @@ describe("first run inside Home's frame", () => {
 
   it("marks where you are, and shows the career pages without opening them yet", () => {
     render(
-      <FirstRunShell step={1} total={4}>
+      <FirstRunShell step={1} total={4} stepLabel="Model">
         <p>The step card</p>
       </FirstRunShell>,
     );
     const panel = screen.getByRole("navigation", { name: "Main" });
-    const current = within(panel).getByText("Get started · 2 of 4").closest(".home-nav-item");
+    expect(within(panel).getByRole("heading", { name: "Get started" })).toBeTruthy();
+    const current = within(panel).getByText("Model · 2 of 4").closest(".home-nav-item");
     expect(current?.getAttribute("aria-current")).toBe("page");
+    expect(within(panel).getByText("Your pages open when you finish.")).toBeTruthy();
     for (const name of ["Home", "Career History", "My Network", "My Docs", "My Tools", "Gallery", "Canvas"]) {
       const row = within(panel).getByText(name).closest(".home-nav-item");
       expect(row?.getAttribute("aria-disabled"), name).toBe("true");
@@ -36,7 +38,7 @@ describe("first run inside Home's frame", () => {
 
   it("shows the Relay dimmed, since there's nothing to publish yet", () => {
     render(
-      <FirstRunShell step={0} total={4}>
+      <FirstRunShell step={0} total={4} stepLabel="Profile">
         <p>The step card</p>
       </FirstRunShell>,
     );
@@ -48,7 +50,7 @@ describe("first run inside Home's frame", () => {
   it("folds the side panel to icons and back", async () => {
     const user = userEvent.setup();
     render(
-      <FirstRunShell step={0} total={4}>
+      <FirstRunShell step={0} total={4} stepLabel="Profile">
         <p>The step card</p>
       </FirstRunShell>,
     );

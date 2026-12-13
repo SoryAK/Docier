@@ -26,6 +26,16 @@ async function toResume(user: ReturnType<typeof userEvent.setup>) {
 }
 
 describe("first run with nothing filled in", () => {
+  it("shows where you are once, in the side panel, as you go through the steps", async () => {
+    const user = userEvent.setup();
+    await start();
+    const panel = screen.getByRole("navigation", { name: "Main" });
+    expect(await within(panel).findByText("Profile · 1 of 4")).toBeTruthy();
+    expect(screen.queryByRole("list", { name: "Onboarding progress" })).toBeNull();
+    await toResume(user);
+    expect(await within(panel).findByText("Resume · 3 of 4")).toBeTruthy();
+  });
+
   it("points at the missing name when Continue is pressed", async () => {
     const user = userEvent.setup();
     await start();

@@ -95,6 +95,17 @@ export function FirstRunBar({ menuExpanded, onMenu }: { menuExpanded: boolean; o
     <header className="home-bar is-desktop is-first-run" onMouseDown={startWindowDrag}>
       <div className="home-bar-start">
         <img className="home-bar-mark" src={mark} alt="" />
+        <button
+          type="button"
+          className="home-menu-btn"
+          aria-label={menuLabel}
+          title={menuLabel}
+          aria-expanded={menuExpanded}
+          aria-controls={HOME_NAV_ID}
+          onClick={onMenu}
+        >
+          <Icon name={menuExpanded ? "rail" : "railOff"} />
+        </button>
         <nav className="home-appmenu" aria-label="Application menu">
           <div className="home-appmenu-all">
             <button type="button" className="home-appmenu-top" aria-label="Application menu" title={later} aria-disabled="true" onClick={sayLater}>
@@ -141,17 +152,6 @@ export function FirstRunBar({ menuExpanded, onMenu }: { menuExpanded: boolean; o
             {note}
           </p>
         ) : null}
-        <button
-          type="button"
-          className="home-menu-btn"
-          aria-label={menuLabel}
-          title={menuLabel}
-          aria-expanded={menuExpanded}
-          aria-controls={HOME_NAV_ID}
-          onClick={onMenu}
-        >
-          <Icon name={menuExpanded ? "rail" : "railOff"} />
-        </button>
         <button
           type="button"
           className="home-notice-btn home-proforna-toggle"

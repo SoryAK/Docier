@@ -379,7 +379,7 @@
     grid-template-columns: minmax(0, 1fr);
   }
 
-  .home-ws-body > .home-ws-inspector,
+  .home-ws-side > .home-ws-inspector,
   .home-ws-side {
     width: 100%;
   }

@@ -95,6 +95,10 @@
   background: #f5f3f0;
 }
 
+.sched-num {
+  font-variant-numeric: tabular-nums;
+}
+
 .sched-day-cell.is-outside {
   color: #a3a3aa;
 }
@@ -202,6 +206,7 @@
 }
 
 .sched-time {
+  font-variant-numeric: tabular-nums;
   flex: none;
   width: 2.6rem;
   color: #6b6b72;

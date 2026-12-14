@@ -22,7 +22,7 @@ function luminance(hex: string): number {
 }
 
 /** Navy on light lane colours, white on dark ones: whichever reads better. */
-export function laneInk(color: string): string {
+function laneInk(color: string): string {
   const fill = luminance(color);
   const withWhite = 1.05 / (fill + 0.05);
   const withNavy = (fill + 0.05) / (luminance(NAVY) + 0.05);

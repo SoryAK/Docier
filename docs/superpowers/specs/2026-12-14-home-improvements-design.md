@@ -166,3 +166,16 @@ All timing runs in wall-clock minutes, the same way the overlap logic in `core/h
 - How Home detects "came back into view": page change in `Home.tsx` versus a visibility hook. Either is fine if both cases reload.
 - Component split. `ScheduleForms.tsx` is about 900 lines. Pulling `ShiftForm` into its own file while adding the rest warning is fine and encouraged.
 - Server route names and shapes, following the existing settings routes (e.g. maps).
+
+## Calls made after the builder check
+
+These are the designer's calls, not the occupant's; the occupant can overrule any of them.
+
+- **Steps carry all their roles.** `HomeNextStep` gains `roleIds: string[]`, the roles the step lists in order; `roleId` stays as the first for existing callers. The dialog walks the list as it was when it opened, and moves past a role once it's saved.
+- **Set-aside is by kind, on purpose.** "Don't suggest this again" on "Write what you did" means never suggest writing it, even for a new role. "Not now" hides the kind until `until`, compared with the local date. Every kind can be set aside, `map` and `current` included.
+- **The set-aside count shows only what would show.** "N steps set aside" counts kinds that have something to do right now; Show lists those. A kind with nothing to do isn't listed, and comes back as a step on its own once it has.
+- **Nothing flashes in.** Set-asides load with the steps in one request, and the card shows nothing until both arrive. The rest minimum loads with the schedule feed. Until it does, no rest notes show, rather than notes at the default.
+- **Shifts only, all current roles together.** The Next line, week-view overlaps and rest gaps count shifts only, never tasks. Shifts from every current role are one chain, since one person can't work two shifts at once.
+- **Narrow screens are unchanged.** Below the split-screen breakpoint the activity panel behaves as it does today.
+- **The tour keeps its fallbacks.** The short (first-run) tour keeps `overview` as a fallback anchor, now on the timeline. The `schedule` step is dropped when the Schedule card isn't on screen, e.g. on a phone or with no current role.
+- **Refresh waits on a shared "busy" flag.** A small Home context: any open form or dialog marks Home busy, and the quiet reload waits until it clears.

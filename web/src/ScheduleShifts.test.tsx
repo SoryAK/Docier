@@ -337,6 +337,13 @@ describe("Filtering the Schedule card", () => {
   beforeEach(() => window.localStorage.removeItem(KEY));
   afterEach(() => window.localStorage.removeItem(KEY));
 
+  // A plain click, as a keyboard or screen reader gives. A pressed pointer would
+  // be placed by the control's tap tracking, and this page has no layout to
+  // place it with: every chip sits at 0,0, so it would credit the tap to All.
+  function pick(region: HTMLElement, name: string) {
+    fireEvent.click(within(region).getByRole("radio", { name }));
+  }
+
   async function shiftsAndTasks() {
     const role = await seedRole();
     await addShifts(role, { day: "2026-12-15" });
@@ -353,11 +360,12 @@ describe("Filtering the Schedule card", () => {
     const user = userEvent.setup();
     await within(region).findByText("Send thank-you notes");
     const filters = within(region).getByRole("radiogroup", { name: "Show" });
-    await user.click(within(filters).getByRole("radio", { name: "Shifts" }));
+    expect(filters).toBeTruthy();
+    pick(region, "Shifts");
     expect(within(region).queryByText("Send thank-you notes")).toBeNull();
     expect(within(region).getAllByText("Night").length).toBeGreaterThan(0);
     expect(within(region).getByRole("button", { name: "Tuesday, December 15, 1 item" })).toBeTruthy();
-    await user.click(within(filters).getByRole("radio", { name: "Tasks" }));
+    pick(region, "Tasks");
     expect(within(region).getByText("Send thank-you notes")).toBeTruthy();
     expect(within(region).queryByText("Night")).toBeNull();
     await user.click(within(region).getByRole("button", { name: "Tuesday, December 15, 1 item" }));
@@ -369,7 +377,7 @@ describe("Filtering the Schedule card", () => {
     await shiftsAndTasks();
     const region = await showCard();
     await within(region).findByText("Send thank-you notes");
-    await userEvent.setup().click(within(region).getByRole("radio", { name: "Shifts" }));
+    pick(region, "Shifts");
     cleanup();
     const again = await showCard();
     await waitFor(() => expect(within(again).getByRole("radio", { name: "Shifts" }).getAttribute("aria-checked")).toBe("true"));

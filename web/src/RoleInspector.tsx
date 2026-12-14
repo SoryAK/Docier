@@ -26,7 +26,8 @@ export function RoleInspector({
   const title = role.title.trim() || role.organization.trim() || "Role";
   const period = formatHistoryPeriod(role.startDate, role.endDate, role.isCurrent);
   const length = formatTenureMonths(tenureMonths(role.startDate, role.endDate, role.isCurrent));
-  const place = role.locationLabel.trim() || role.locations[0]?.address.trim() || "Not set";
+  const written = role.locationLabel.trim() || role.locations[0]?.address.trim() || "";
+  const place = written || "Not set";
   const highlights = role.achievements.map((item) => item.trim()).filter(Boolean).slice(0, 3);
   const hasPlace = roleHasMapPlace(role);
 
@@ -60,7 +61,7 @@ export function RoleInspector({
       <section className="home-ws-inspector-section">
         <div className="home-ws-inspector-head">
           <h3>Highlights</h3>
-          <button type="button" className="home-ws-link" onClick={() => onOpen({ tab: "achievements" })}>
+          <button type="button" className="home-ws-link" aria-label="Add highlight" onClick={() => onOpen({ tab: "achievements" })}>
             <Plus size={13} aria-hidden="true" /> Add
           </button>
         </div>
@@ -80,7 +81,7 @@ export function RoleInspector({
           <h3>Place</h3>
           {hasPlace ? (
             <span className="home-ws-inspector-actions">
-              <button type="button" className="home-ws-link" onClick={() => onOpen({ tab: "overview" })}>
+              <button type="button" className="home-ws-link" aria-label="Edit place" onClick={() => onOpen({ tab: "overview" })}>
                 Edit
               </button>
               <button type="button" className="home-ws-link" onClick={onOpenMap}>
@@ -88,7 +89,7 @@ export function RoleInspector({
               </button>
             </span>
           ) : (
-            <button type="button" className="home-ws-link" onClick={() => onOpen({ tab: "overview" })}>
+            <button type="button" className="home-ws-link" aria-label="Add place" onClick={() => onOpen({ tab: "overview" })}>
               <Plus size={13} aria-hidden="true" /> Add
             </button>
           )}
@@ -98,7 +99,7 @@ export function RoleInspector({
             <CareerMap fitKey={role.id} fitMode="pin" onSelect={() => {}} roles={[role]} selectedId={null} settings={settings} viewKey="home-inspector" />
           </div>
         ) : (
-          <p className="home-ws-inspector-note">This role has no place yet.</p>
+          <p className="home-ws-inspector-note">{written ? `${written} isn't on the map yet.` : "This role has no place yet."}</p>
         )}
       </section>
 

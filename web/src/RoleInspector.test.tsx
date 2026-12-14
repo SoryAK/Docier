@@ -63,19 +63,25 @@ describe("the selected role panel", () => {
     const onOpen = vi.fn();
     show({ ...(await baseRole()), achievements: [] }, { onOpen });
     expect(screen.getByText("No highlights yet. What did you do here that you're proud of?")).toBeTruthy();
-    const section = screen.getByRole("heading", { name: "Highlights" }).closest("section")!;
-    await userEvent.setup().click(section.querySelector("button")!);
+    await userEvent.setup().click(screen.getByRole("button", { name: "Add highlight" }));
     expect(onOpen).toHaveBeenCalledWith({ tab: "achievements" });
   });
 
   it("offers a place when there is none", async () => {
     const onOpen = vi.fn();
-    show({ ...(await baseRole()), locations: [] }, { onOpen });
+    show({ ...(await baseRole()), locationLabel: "", locations: [] }, { onOpen });
     expect(screen.getByText("This role has no place yet.")).toBeTruthy();
     const section = screen.getByRole("heading", { name: "Place" }).closest("section")!;
     expect(section.getAttribute("data-tour")).toBe("map");
-    await userEvent.setup().click(section.querySelector("button")!);
+    await userEvent.setup().click(screen.getByRole("button", { name: "Add place" }));
     expect(onOpen).toHaveBeenCalledWith({ tab: "overview" });
+  });
+
+  it("says a written place isn't on the map yet, rather than that there is none", async () => {
+    show({ ...(await baseRole()), locationLabel: "Philadelphia, PA", locations: [] });
+    expect(screen.getByText("Philadelphia, PA isn't on the map yet.")).toBeTruthy();
+    expect(screen.queryByText("This role has no place yet.")).toBeNull();
+    expect(screen.getByRole("button", { name: "Add place" })).toBeTruthy();
   });
 
   it("opens the role and its settings", async () => {
@@ -95,7 +101,7 @@ describe("the selected role panel", () => {
     const user = userEvent.setup();
     await user.click(screen.getByRole("button", { name: "Open map" }));
     expect(onOpenMap).toHaveBeenCalledTimes(1);
-    await user.click(screen.getByRole("button", { name: "Edit" }));
+    await user.click(screen.getByRole("button", { name: "Edit place" }));
     expect(onOpen).toHaveBeenCalledWith({ tab: "overview" });
   });
 });

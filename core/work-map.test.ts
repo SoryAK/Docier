@@ -596,6 +596,7 @@ describe("Work Map role create", () => {
         title: "Mechanical engineering",
         organization: "Delaware County Community College",
         locationLabel: "Media, PA",
+        careerGroup: "",
         startDate: "2018-08",
         endDate: "2020-12",
         isCurrent: false,

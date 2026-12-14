@@ -7,6 +7,7 @@ const fields: RoleFields = {
   title: "Technician",
   organization: "Giants Direct",
   locationLabel: "Lancaster, PA",
+  careerGroup: "",
   startDate: "2024-06-01",
   endDate: "",
   isCurrent: true,

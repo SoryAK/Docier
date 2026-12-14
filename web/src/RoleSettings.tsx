@@ -42,6 +42,7 @@ import {
   SparklesIcon,
   StarIcon,
   SunIcon,
+  RectangleGroupIcon,
   TagIcon,
   TrashIcon,
   TrophyIcon,
@@ -77,6 +78,8 @@ import { brandLogoIcon } from "./BrandLogo";
 import { socialMarkIcon } from "./SocialMark";
 import { PAY_ERROR, PAY_PANELS, PayPanels, payBody, payDraft, type PayPanel } from "./RoleSettingsPay";
 import { SettingsCard, SettingsRow, SettingsStatus } from "./SettingsRows";
+import { GroupInput } from "./GroupInput";
+import { useCareerGroups } from "./use-career-groups";
 
 export type RoleSettingsPanel = "basics" | "about" | "achievements" | "schedule" | "shifts" | "team" | "growth" | PayPanel | GearPanel | ReflectionPanel;
 
@@ -162,6 +165,7 @@ function roleDraft(role: WorkMapRole) {
     kind: role.kind,
     organization: role.organization,
     title: role.title,
+    careerGroup: role.careerGroup,
     place: pinned ? formatHistoryPlace(role) : role.locationLabel,
     start: role.startDate.slice(0, 7),
     end: role.endDate.slice(0, 7),
@@ -248,6 +252,7 @@ export function RoleSettings({
   const [initialRole] = useState(() => roleDraft(role));
   const [initialSetup, setInitialSetup] = useState(() => setupDraft(role));
   const [draft, setDraft] = useState(initialRole);
+  const careerGroups = useCareerGroups();
   const [setup, setSetup] = useState(initialSetup);
   const [initialPay, setInitialPay] = useState(() => payDraft(role));
   const [pay, setPay] = useState(initialPay);
@@ -401,6 +406,7 @@ export function RoleSettings({
             kind: draft.kind,
             title: draft.title.trim(),
             organization: draft.organization.trim(),
+            careerGroup: draft.careerGroup.trim(),
             locationLabel: pinned && draft.place.trim() === initialRole.place.trim() ? role.locationLabel : draft.place.trim(),
             startDate: keep(draft.start, role.startDate),
             endDate: draft.current ? "" : keep(draft.end, role.endDate),
@@ -466,6 +472,12 @@ export function RoleSettings({
                 ]}
               />
             }
+          />
+          <SettingsRow
+            title="Group"
+            icon={RectangleGroupIcon}
+            description="An optional name that gathers related roles, such as Technical or Care."
+            control={<GroupInput inRow value={draft.careerGroup} groups={careerGroups} onChange={(value) => edit({ careerGroup: value })} />}
           />
           <SettingsRow
             title={school ? "School" : "Company"}

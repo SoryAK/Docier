@@ -63,6 +63,26 @@ describe("records a backup brings back", () => {
     saveSharedCanvas(at.db, at.occupantId, { boards, revision: at.revision() });
   const boardNames = (at: typeof source) => readStudyBoards(at.db, at.occupantId).map((item) => item.name);
 
+  it("carries a role's group", async () => {
+    const id = (await source.send("POST", "/api/work-map/roles", { ...job, careerGroup: "Technical" })).body.role.id as string;
+
+    target.restore(source.backup());
+
+    expect(((await target.role(id)) as Role & { careerGroup: string }).careerGroup).toBe("Technical");
+  });
+
+  it("restores an older backup without groups", async () => {
+    const id = (await source.send("POST", "/api/work-map/roles", job)).body.role.id as string;
+    // A backup from before groups: its roles have no group column at all.
+    source.db.exec("ALTER TABLE work_history DROP COLUMN career_group");
+
+    target.restore(source.backup());
+
+    const after = (await target.role(id)) as Role & { careerGroup: string };
+    expect(after.title).toBe("Technician");
+    expect(after.careerGroup).toBe("");
+  });
+
   it("brings back a job's people, and edits that can still be undone", async () => {
     const id = (await source.send("POST", "/api/work-map/roles", job)).body.role.id as string;
     await source.send("POST", `/api/work-map/roles/${id}/people`, { contact: { name: "Maria Reyes" }, note: "trained me", since: "2024-06" });

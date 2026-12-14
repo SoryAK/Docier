@@ -42,6 +42,7 @@ const role = (fields: Partial<WorkMapRole> = {}): WorkMapRole => ({
   title: "Electrician",
   organization: "Giants Direct",
   locationLabel: "",
+  careerGroup: "",
   startDate: "2020-01",
   endDate: "",
   isCurrent: false,

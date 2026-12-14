@@ -14,6 +14,7 @@ export type RoleFields = {
   title: string;
   organization: string;
   locationLabel: string;
+  careerGroup: string;
   startDate: string;
   endDate: string;
   isCurrent: boolean;
@@ -68,6 +69,7 @@ const FIELD_LABEL: Record<Exclude<keyof RoleFields, "achievements">, string> = {
   title: "title",
   organization: "company",
   locationLabel: "place",
+  careerGroup: "group",
   startDate: "start date",
   endDate: "end date",
   isCurrent: "current",

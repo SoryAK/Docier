@@ -186,3 +186,81 @@ describe("interviewKindLabel", () => {
     expect(interviewKindLabel("Coffee chat")).toBe("Coffee chat");
   });
 });
+
+function shift(id: string, day: string, over: Record<string, unknown> = {}) {
+  return {
+    id,
+    role_id: "r1",
+    day,
+    start: "19:00",
+    end: "07:00",
+    name: "Night",
+    note: "",
+    series_id: null,
+    role_title: "Nurse",
+    organization: "Penn Medicine",
+    role_current: true,
+    series_size: 1,
+    ...over,
+  };
+}
+
+describe("shifts on the schedule", () => {
+  it("turns current roles' shifts into items", () => {
+    const items = scheduleItems(
+      feed({ shifts: [shift("s1", "2026-12-15"), shift("s2", "2026-12-15", { role_id: "r2", role_current: false })] }),
+    );
+    expect(items).toHaveLength(1);
+    expect(items[0]).toMatchObject({
+      kind: "shift",
+      id: "s1",
+      parentId: "r1",
+      title: "Night",
+      detail: "Penn Medicine",
+      time: "19:00",
+      until: "07:00",
+      done: false,
+      open: false,
+    });
+  });
+
+  it("names an unnamed shift and falls back to the role title", () => {
+    const [item] = scheduleItems(feed({ shifts: [shift("s1", "2026-12-15", { name: "", organization: "" })] }));
+    expect(item!.title).toBe("Shift");
+    expect(item!.detail).toBe("Nurse");
+  });
+
+  it("skips a shift whose day does not read", () => {
+    expect(scheduleItems(feed({ shifts: [shift("s1", "2026-02-30")] }))).toEqual([]);
+  });
+
+  it("puts an overnight shift only on its start day", () => {
+    const items = scheduleItems(feed({ shifts: [shift("s1", "2026-12-31")] }));
+    expect(itemsOn(items, "2026-12-31")).toHaveLength(1);
+    expect(itemsOn(items, "2027-01-01")).toEqual([]);
+  });
+
+  it("never counts a shift as overdue", () => {
+    const items = scheduleItems(feed({ shifts: [shift("s1", "2026-12-10"), shift("s2", "2026-12-14")] }));
+    const { overdue, days } = comingUp(items, "2026-12-14");
+    expect(overdue).toEqual([]);
+    expect(days.flatMap((d) => d.items.map((i) => i.id))).toEqual(["s2"]);
+    expect(days[0]!.day).toBe("2026-12-14");
+  });
+
+  it("orders a day: untimed first, then by time", () => {
+    const items = scheduleItems(
+      feed({
+        interviews: [interview("i1", "2026-12-15T10:00")],
+        plans: [plan([task("t1", "2026-12-15")])],
+        shifts: [shift("s1", "2026-12-15", { start: "07:00", end: "19:00" })],
+      }),
+    );
+    expect(itemsOn(items, "2026-12-15").map((i) => i.id)).toEqual(["t1", "s1", "i1"]);
+  });
+
+  it("marks shift days on the grid first", () => {
+    const items = scheduleItems(feed({ plans: [plan([task("t1", "2026-12-20")])], shifts: [shift("s1", "2026-12-20")] }));
+    expect(monthGrid(2026, 11, items, "2026-12-14").find((c) => c.day === "2026-12-20")!.kinds).toEqual(["shift", "task"]);
+  });
+});

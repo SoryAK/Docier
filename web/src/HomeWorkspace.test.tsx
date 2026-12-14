@@ -152,4 +152,12 @@ describe("Home as a workspace", () => {
     await new Promise((resolve) => setTimeout(resolve, 50));
     expect(screen.queryByRole("dialog")).toBeNull();
   }, 15_000);
+
+  it("puts the schedule above the role", async () => {
+    await twoJobs();
+    await showHome();
+    const role = await screen.findByRole("complementary", { name: "Selected role" });
+    const schedule = await screen.findByRole("region", { name: "Schedule" });
+    expect(schedule.compareDocumentPosition(role) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
 });

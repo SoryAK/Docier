@@ -1,0 +1,282 @@
+import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { ChevronLeft, ChevronRight, Plus } from "lucide-react";
+import {
+  comingUp,
+  itemsOn,
+  localDay,
+  monthGrid,
+  scheduleItems,
+  type ScheduleFeed,
+  type ScheduleItem,
+  type ScheduleKind,
+} from "@core/home-schedule";
+import "./schedule-card.css";
+
+/** How many items Coming up shows before "Show all". */
+const FIRST_ITEMS = 4;
+
+const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+const WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+const WEEKDAY_LETTERS = ["S", "M", "T", "W", "T", "F", "S"];
+
+function parseDay(day: string): Date {
+  const [y, m, d] = day.split("-").map(Number) as [number, number, number];
+  return new Date(y, m - 1, d);
+}
+
+function shiftDay(day: string, by: number): string {
+  const date = parseDay(day);
+  return localDay(new Date(date.getFullYear(), date.getMonth(), date.getDate() + by));
+}
+
+function dayName(day: string): string {
+  const date = parseDay(day);
+  return `${WEEKDAYS[date.getDay()]}, ${MONTHS[date.getMonth()]} ${date.getDate()}`;
+}
+
+function shortDay(day: string): string {
+  const date = parseDay(day);
+  return `${WEEKDAYS[date.getDay()]!.slice(0, 3)} ${date.getDate()}`;
+}
+
+function kindName(kind: ScheduleKind): string {
+  return kind === "interview" ? "Interview" : kind === "offer" ? "Offer decision" : "Task";
+}
+
+/** The month, and what is coming up, from interviews, offer decisions and dated tasks. */
+export function ScheduleCard({
+  today,
+  canAddApplicationItems,
+  onOpenOpportunities,
+}: {
+  today: Date;
+  canAddApplicationItems: boolean;
+  onOpenOpportunities: () => void;
+}) {
+  void onOpenOpportunities;
+  const todayDay = localDay(today);
+  const [feed, setFeed] = useState<ScheduleFeed | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [view, setView] = useState({ year: today.getFullYear(), month: today.getMonth() });
+  const [picked, setPicked] = useState<string | null>(null);
+  const [all, setAll] = useState(false);
+  const [focusDay, setFocusDay] = useState<string | null>(null);
+  const cells = useRef(new Map<string, HTMLButtonElement>());
+  const live = useRef(true);
+
+  /** Loads the schedule again. Forms call it after a change. */
+  const reload = useCallback(async () => {
+    try {
+      const response = await fetch("/api/career-management");
+      if (!response.ok) throw new Error("load failed");
+      const body = (await response.json()) as ScheduleFeed;
+      if (live.current) {
+        setFeed(body);
+        setFailed(false);
+      }
+    } catch {
+      if (live.current) setFailed(true);
+    }
+  }, []);
+
+  useEffect(() => {
+    live.current = true;
+    void reload();
+    return () => {
+      live.current = false;
+    };
+  }, [reload]);
+
+  const items = useMemo(() => (feed ? scheduleItems(feed) : []), [feed]);
+  const grid = useMemo(() => monthGrid(view.year, view.month, items, todayDay), [view, items, todayDay]);
+  const upcoming = useMemo(() => comingUp(items, todayDay), [items, todayDay]);
+
+  useEffect(() => {
+    if (!focusDay) return;
+    const node = cells.current.get(focusDay);
+    if (node) {
+      node.focus();
+      setFocusDay(null);
+    }
+  }, [focusDay, grid]);
+
+  function step(by: number) {
+    const date = new Date(view.year, view.month + by, 1);
+    setView({ year: date.getFullYear(), month: date.getMonth() });
+  }
+
+  const inGrid = (day: string) => grid.some((cell) => cell.day === day);
+  const firstOfMonth = grid.find((cell) => cell.inMonth)?.day ?? grid[0]?.day ?? null;
+  const tabStop = picked && inGrid(picked) ? picked : inGrid(todayDay) ? todayDay : firstOfMonth;
+
+  function move(day: string, event: KeyboardEvent<HTMLButtonElement>) {
+    const by = event.key === "ArrowLeft" ? -1 : event.key === "ArrowRight" ? 1 : event.key === "ArrowUp" ? -7 : event.key === "ArrowDown" ? 7 : 0;
+    if (by === 0) return;
+    event.preventDefault();
+    const target = shiftDay(day, by);
+    if (!inGrid(target)) {
+      const date = parseDay(target);
+      setView({ year: date.getFullYear(), month: date.getMonth() });
+    }
+    setFocusDay(target);
+  }
+
+  const emptyText = canAddApplicationItems
+    ? "Nothing scheduled. Add an interview, an offer decision or a task."
+    : "Nothing scheduled. Add a task with a due date.";
+
+  function row(item: ScheduleItem) {
+    const time = item.time ?? "Due";
+    return (
+      <li key={`${item.kind}-${item.id}`}>
+        <button
+          type="button"
+          className={`sched-item${item.done ? " is-done" : ""}`}
+          aria-label={`${item.title}, ${item.detail}, ${item.time ?? "due"}`}
+        >
+          <span className="sched-time">{time}</span>
+          <span className={`sched-mark is-${item.kind}`} title={kindName(item.kind)} aria-hidden="true" />
+          <span className="sched-text">
+            <span className="sched-title">{item.title}</span>
+            <span className="sched-detail">{item.detail}</span>
+          </span>
+        </button>
+      </li>
+    );
+  }
+
+  function list() {
+    if (failed) return <p className="sched-note">Could not load your schedule.</p>;
+    if (!feed) return null;
+    if (picked) {
+      const day = itemsOn(items, picked);
+      return (
+        <>
+          <div className="sched-list-head">
+            <h3 className="sched-heading">{`${WEEKDAYS[parseDay(picked).getDay()]} ${parseDay(picked).getDate()}`}</h3>
+            <button type="button" className="sched-link" onClick={() => setPicked(null)}>
+              Coming up
+            </button>
+          </div>
+          {day.length === 0 ? <p className="sched-note">Nothing on this day.</p> : <ul className="sched-items">{day.map(row)}</ul>}
+        </>
+      );
+    }
+    if (items.length === 0) return <p className="sched-note">{emptyText}</p>;
+    const total = upcoming.overdue.length + upcoming.days.reduce((n, d) => n + d.items.length, 0);
+    if (total === 0) {
+      return (
+        <>
+          <h3 className="sched-heading">Coming up</h3>
+          <p className="sched-note">Nothing coming up.</p>
+        </>
+      );
+    }
+    let room = all ? Infinity : FIRST_ITEMS;
+    const take = (list: ScheduleItem[]) => {
+      const part = list.slice(0, room);
+      room -= part.length;
+      return part;
+    };
+    const overdue = take(upcoming.overdue);
+    const days = upcoming.days.map((d) => ({ day: d.day, items: take(d.items) })).filter((d) => d.items.length > 0);
+    return (
+      <>
+        <div className="sched-list-head">
+          <h3 className="sched-heading">Coming up</h3>
+          {total > FIRST_ITEMS ? (
+            <button type="button" className="sched-link" onClick={() => setAll(!all)}>
+              {all ? "Show fewer" : `Show all ${total}`}
+            </button>
+          ) : null}
+        </div>
+        {overdue.length > 0 ? (
+          <>
+            <h4 className="sched-day is-overdue">Overdue</h4>
+            <ul className="sched-items">{overdue.map(row)}</ul>
+          </>
+        ) : null}
+        {days.map((d) => (
+          <div key={d.day}>
+            <h4 className="sched-day">{d.day === todayDay ? `Today · ${shortDay(d.day)}` : shortDay(d.day)}</h4>
+            <ul className="sched-items">{d.items.map(row)}</ul>
+          </div>
+        ))}
+      </>
+    );
+  }
+
+  const weeks: (typeof grid)[] = [];
+  for (let i = 0; i < grid.length; i += 7) weeks.push(grid.slice(i, i + 7));
+
+  return (
+    <section className="home-ws-card sched" aria-label="Schedule">
+      <header className="sched-head">
+        <h2 className="home-ws-title">Schedule</h2>
+        <button type="button" className="sched-add" aria-label="Add to schedule">
+          <Plus size={14} aria-hidden="true" /> Add
+        </button>
+      </header>
+      <div className="sched-month">
+        <button type="button" className="sched-nav" aria-label="Previous month" onClick={() => step(-1)}>
+          <ChevronLeft size={16} aria-hidden="true" />
+        </button>
+        <span className="sched-month-title" aria-live="polite">
+          {MONTHS[view.month]} {view.year}
+        </span>
+        <button type="button" className="sched-nav" aria-label="Next month" onClick={() => step(1)}>
+          <ChevronRight size={16} aria-hidden="true" />
+        </button>
+      </div>
+      <div role="grid" className="sched-grid" aria-label={`${MONTHS[view.month]} ${view.year}`}>
+        <div role="row" className="sched-week">
+          {WEEKDAY_LETTERS.map((letter, i) => (
+            <span key={i} role="columnheader" className="sched-weekday" aria-label={WEEKDAYS[i]}>
+              {letter}
+            </span>
+          ))}
+        </div>
+        {weeks.map((week) => (
+          <div key={week[0]!.day} role="row" className="sched-week">
+            {week.map((cell) => {
+              const count = itemsOn(items, cell.day).length;
+              const name = `${dayName(cell.day)}${count > 0 ? `, ${count} ${count === 1 ? "item" : "items"}` : ""}`;
+              const classes = ["sched-day-cell"];
+              if (!cell.inMonth) classes.push("is-outside");
+              if (cell.isToday) classes.push("is-today");
+              if (cell.day === picked) classes.push("is-picked");
+              return (
+                <span key={cell.day} role="gridcell" className="sched-cell">
+                  <button
+                    type="button"
+                    className={classes.join(" ")}
+                    ref={(node) => {
+                      if (node) cells.current.set(cell.day, node);
+                      else cells.current.delete(cell.day);
+                    }}
+                    aria-label={name}
+                    aria-pressed={cell.day === picked}
+                    aria-current={cell.isToday ? "date" : undefined}
+                    tabIndex={cell.day === tabStop ? 0 : -1}
+                    onClick={() => setPicked(cell.day === picked ? null : cell.day)}
+                    onKeyDown={(event) => move(cell.day, event)}
+                  >
+                    <span className="sched-num" aria-hidden="true">
+                      {parseDay(cell.day).getDate()}
+                    </span>
+                    <span className="sched-dots" aria-hidden="true">
+                      {cell.kinds.slice(0, 3).map((kind) => (
+                        <span key={kind} className={`sched-dot is-${kind}`} />
+                      ))}
+                    </span>
+                  </button>
+                </span>
+              );
+            })}
+          </div>
+        ))}
+      </div>
+      <div className="sched-list">{list()}</div>
+    </section>
+  );
+}

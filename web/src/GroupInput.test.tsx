@@ -43,6 +43,21 @@ describe("the Group field", () => {
     expect((field as HTMLInputElement).value).toBe("Care");
   });
 
+  it("lets the keyboard pick a suggestion, and Escape close the list", async () => {
+    const user = userEvent.setup();
+    render(<Harness groups={["Care", "Technical"]} />);
+    const field = screen.getByRole("combobox", { name: "Group" }) as HTMLInputElement;
+    await user.click(field);
+    await user.keyboard("{ArrowDown}{ArrowDown}");
+    expect(field.getAttribute("aria-activedescendant")).toBe(screen.getByRole("option", { name: "Technical" }).id);
+    await user.keyboard("{Enter}");
+    expect(field.value).toBe("Technical");
+    await user.clear(field);
+    expect(screen.getByRole("listbox", { name: "Groups you use" })).toBeTruthy();
+    await user.keyboard("{Escape}");
+    expect(screen.queryByRole("listbox", { name: "Groups you use" })).toBeNull();
+  });
+
   it("stops at 40 characters", () => {
     render(<Harness groups={[]} />);
     expect((screen.getByRole("combobox", { name: "Group" }) as HTMLInputElement).maxLength).toBe(40);

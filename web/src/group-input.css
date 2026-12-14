@@ -59,19 +59,15 @@
   list-style: none;
 }
 
-.group-input-list button {
-  width: 100%;
+.group-input-list [role="option"] {
   padding: 0.4rem 0.5rem;
-  border: 0;
   border-radius: 4px;
-  background: none;
-  font: inherit;
   font-size: 0.85rem;
-  text-align: left;
   cursor: pointer;
 }
 
-.group-input-list button:hover {
+.group-input-list [role="option"]:hover,
+.group-input-list [role="option"].is-active {
   background: #f4f4f5;
 }
 

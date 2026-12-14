@@ -343,3 +343,18 @@
     transition: none;
   }
 }
+
+/* Hours of shifts this week, beside the card's title. */
+.sched-title {
+  display: flex;
+  align-items: baseline;
+  gap: 0.5rem;
+  min-width: 0;
+}
+
+.sched-week-hours {
+  color: #5a6472;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}

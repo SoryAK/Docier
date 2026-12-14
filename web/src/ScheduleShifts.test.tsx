@@ -311,3 +311,23 @@ describe("Setting up a role's shifts from the shift form", () => {
     expect(within(dialog).queryByRole("button", { name: "Set up shifts for this role" })).toBeNull();
   });
 });
+
+describe("Hours this week on the Schedule card", () => {
+  it("adds up this week's shifts beside the title", async () => {
+    const role = await seedRole();
+    // Monday the 14th: this week runs Sunday the 13th to Saturday the 19th.
+    await addShifts(role, { day: "2026-12-15" });
+    await addShifts(role, { day: "2026-12-17", start: "07:00", end: "19:00", name: "Day" });
+    await addShifts(role, { day: "2026-12-22" });
+    const region = await showCard();
+    expect(await within(region).findByText("24 h this week")).toBeTruthy();
+  });
+
+  it("says nothing when there are no shifts this week", async () => {
+    const role = await seedRole();
+    await addShifts(role, { day: "2026-12-22" });
+    const region = await showCard();
+    await within(region).findByText("Coming up");
+    expect(within(region).queryByText(/this week$/)).toBeNull();
+  });
+});

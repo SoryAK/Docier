@@ -385,3 +385,37 @@ describe("Filtering the Schedule card", () => {
     expect(within(region).queryByRole("radiogroup", { name: "Show" })).toBeNull();
   });
 });
+
+describe("Overlapping shifts on the Schedule card", () => {
+  it("marks the day and both shifts, with when they overlap", async () => {
+    const role = await seedRole();
+    await addShifts(role, { day: "2026-12-15", start: "07:00", end: "19:00", name: "Day" });
+    await addShifts(role, { day: "2026-12-15", start: "15:00", end: "23:00", name: "Evening" });
+    const region = await showCard();
+    const cell = await within(region).findByRole("button", { name: "Tuesday, December 15, 2 items, shifts overlap" });
+    expect(cell).toBeTruthy();
+    const day = within(region).getByRole("button", { name: /^Day, Penn Medicine, 07:00–19:00/ });
+    expect(day.getAttribute("aria-label")).toBe("Day, Penn Medicine, 07:00–19:00, overlaps Evening 15:00–19:00");
+    expect(within(day).getByText("Overlaps Evening · Penn Medicine, 15:00–19:00")).toBeTruthy();
+    expect(within(region).getByText("Overlaps Day · Penn Medicine, 15:00–19:00")).toBeTruthy();
+  });
+
+  it("marks a night shift running into the next morning on both days", async () => {
+    const role = await seedRole();
+    await addShifts(role, { day: "2026-12-15" });
+    await addShifts(role, { day: "2026-12-16", start: "06:00", end: "14:00", name: "Early" });
+    const region = await showCard();
+    expect(await within(region).findByRole("button", { name: "Tuesday, December 15, 1 item, shifts overlap" })).toBeTruthy();
+    expect(within(region).getByRole("button", { name: "Wednesday, December 16, 1 item, shifts overlap" })).toBeTruthy();
+    expect(within(region).getByText("Overlaps Early · Penn Medicine, 06:00–07:00")).toBeTruthy();
+  });
+
+  it("says nothing when shifts only meet", async () => {
+    const role = await seedRole();
+    await addShifts(role, { day: "2026-12-15" });
+    await addShifts(role, { day: "2026-12-16", start: "07:00", end: "19:00", name: "Day" });
+    const region = await showCard();
+    await within(region).findByRole("button", { name: "Tuesday, December 15, 1 item" });
+    expect(within(region).queryByText(/^Overlaps/)).toBeNull();
+  });
+});

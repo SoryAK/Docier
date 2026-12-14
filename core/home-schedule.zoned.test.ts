@@ -12,6 +12,7 @@ import {
   scheduleItems,
   weekHours,
   filterSchedule,
+  shiftClashes,
   scheduleFilters,
   type ScheduleItem,
   hoursLabel,
@@ -345,5 +346,50 @@ describe("filterSchedule", () => {
     expect(scheduleFilters(items, true)[2]).toEqual({ value: "rest", label: "Job search" });
     expect(scheduleFilters([make("shift", "s")], false)).toEqual([]);
     expect(scheduleFilters([make("task", "t")], false)).toEqual([]);
+  });
+});
+
+describe("shiftClashes", () => {
+  const at = (id: string, day: string, start: string, end: string, over: Partial<ScheduleItem> = {}): ScheduleItem => ({
+    kind: "shift",
+    id,
+    parentId: "r1",
+    day,
+    time: start,
+    until: end,
+    title: id,
+    detail: "Penn Medicine",
+    done: false,
+    open: false,
+    ...over,
+  });
+
+  it("finds shifts that overlap on the same day, with the overlap's times", () => {
+    const day = at("Day", "2026-12-15", "07:00", "19:00");
+    const evening = at("Evening", "2026-12-15", "15:00", "23:00", { detail: "Jefferson" });
+    const clashes = shiftClashes([day, evening]);
+    expect(clashes.get("Day")).toEqual([{ with: evening, from: "15:00", to: "19:00" }]);
+    expect(clashes.get("Evening")).toEqual([{ with: day, from: "15:00", to: "19:00" }]);
+  });
+
+  it("finds an overnight shift running into the next morning's", () => {
+    const night = at("Night", "2026-12-15", "19:00", "07:00");
+    const early = at("Early", "2026-12-16", "06:00", "14:00");
+    const clashes = shiftClashes([night, early]);
+    expect(clashes.get("Night")).toEqual([{ with: early, from: "06:00", to: "07:00" }]);
+    expect(clashes.get("Early")).toEqual([{ with: night, from: "06:00", to: "07:00" }]);
+  });
+
+  it("lets one shift end as the next begins, and ignores what isn't a shift", () => {
+    const night = at("Night", "2026-12-15", "19:00", "07:00");
+    const day = at("Day", "2026-12-16", "07:00", "19:00");
+    const task = { ...at("Task", "2026-12-16", "08:00", "09:00"), kind: "task" as const };
+    expect(shiftClashes([night, day, task]).size).toBe(0);
+  });
+
+  it("crosses a month and a year end", () => {
+    const night = at("Night", "2026-12-31", "22:00", "06:00");
+    const early = at("Early", "2027-01-01", "05:00", "13:00");
+    expect(shiftClashes([night, early]).get("Night")).toEqual([{ with: early, from: "05:00", to: "06:00" }]);
   });
 });

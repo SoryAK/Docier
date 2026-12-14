@@ -358,3 +358,28 @@
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
+
+/* Shifts that overlap: a rust mark on the day, and a note on each shift. */
+.sched-day-cell.is-clash {
+  position: relative;
+}
+
+.sched-day-cell.is-clash::after {
+  content: "";
+  position: absolute;
+  top: 2px;
+  right: 4px;
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  background: #b4532a;
+  box-shadow: 0 0 0 1.5px #fff;
+}
+
+.sched-clash-note {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  color: #b4532a;
+  font-size: 12px;
+}

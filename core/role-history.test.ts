@@ -12,6 +12,7 @@ function role(over: Partial<WorkMapRole> & { milestones?: WorkMapMoment[]; event
     title: "Mechatronics and Robotics Technician",
     organization: "Giants Direct",
     locationLabel: "",
+    careerGroup: "",
     startDate: "2024-06-01",
     endDate: "",
     isCurrent: true,

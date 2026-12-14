@@ -11,6 +11,7 @@ import type { RoleDocument } from "./role-documents";
 import type { AchievementLinks } from "./role-achievements";
 import type { CanvasBoard } from "./canvas-board";
 import { formatHistoryPlace } from "./career-history";
+import { prepareCareerGroup } from "./career-groups";
 import type { ProjectionVisibility } from "./projection";
 import {
   canonicalFacts,
@@ -386,6 +387,8 @@ export type WorkMapRole = {
   title: string;
   organization: string;
   locationLabel: string;
+  /** The occupant's own group for this role ("" for none); roles in one group share a lane on Home. */
+  careerGroup: string;
   startDate: string;
   endDate: string;
   isCurrent: boolean;
@@ -535,6 +538,7 @@ export type WorkMapRoleDraft = {
   title: string;
   organization: string;
   locationLabel: string;
+  careerGroup: string;
   startDate: string;
   endDate: string;
   isCurrent: boolean;
@@ -552,6 +556,7 @@ export function prepareWorkMapRoleDraft(input: {
   title?: unknown;
   organization?: unknown;
   locationLabel?: unknown;
+  careerGroup?: unknown;
   startDate?: unknown;
   endDate?: unknown;
   isCurrent?: unknown;
@@ -559,9 +564,11 @@ export function prepareWorkMapRoleDraft(input: {
   achievements?: unknown;
 }):
   | { ok: true; value: WorkMapRoleDraft }
-  | { ok: false; error: "kind-invalid" | "name-required" } {
+  | { ok: false; error: "kind-invalid" | "name-required" | "group-too-long" } {
   const kind = prepareWorkMapRoleCreate(input);
   if (!kind.ok) return kind;
+  const careerGroup = prepareCareerGroup(input.careerGroup);
+  if (!careerGroup.ok) return careerGroup;
   const title = draftText(input.title);
   const organization = draftText(input.organization);
   if (("title" in input || "organization" in input) && !title && !organization) {
@@ -580,6 +587,7 @@ export function prepareWorkMapRoleDraft(input: {
       title,
       organization,
       locationLabel: draftText(input.locationLabel),
+      careerGroup: careerGroup.value,
       startDate: draftText(input.startDate),
       endDate: draftText(input.endDate),
       isCurrent: input.isCurrent === true,

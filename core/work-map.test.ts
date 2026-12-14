@@ -1243,6 +1243,7 @@ function sampleRole(overrides: Partial<WorkMapRole> = {}): WorkMapRole {
     title: "Systems Technician",
     organization: "Current Co",
     locationLabel: "Philadelphia",
+    careerGroup: "",
     startDate: "2024-01-01",
     endDate: "",
     isCurrent: true,

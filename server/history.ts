@@ -854,6 +854,7 @@ function factRole(role: ComparedRoleUpdate, kind: WorkMapRole["kind"]): WorkMapR
     title: role.title,
     organization: role.organization,
     locationLabel: role.location,
+    careerGroup: "",
     startDate: role.startDate,
     endDate: role.isCurrent ? "" : role.endDate,
     isCurrent: role.isCurrent,

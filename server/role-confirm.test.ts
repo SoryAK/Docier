@@ -138,6 +138,7 @@ describe("asking someone to confirm you worked together", () => {
         title: "Technician",
         organization: "Giants Direct",
         locationLabel: "",
+        careerGroup: "",
         startDate: "2024-06-01",
         endDate: "",
         isCurrent: true,

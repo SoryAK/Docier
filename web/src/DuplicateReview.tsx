@@ -1653,6 +1653,7 @@ function roleCheckItem(role: WorkMapRole): OnboardingCheckItem {
 function draftCheckItem(draft: ReviewDraft): OnboardingCheckItem {
   return roleCheckItem({
     ...draftRole(draft),
+    careerGroup: "",
     locations: [],
     media: [],
     linkedEvidence: [],

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { SegmentedControl, SegmentedControlItem } from "@astryxdesign/core/SegmentedControl";
-import { ChevronDown, ChevronLeft, ChevronRight, Plus } from "lucide-react";
+import { ChevronDown, ChevronLeft, ChevronRight, Plus, TriangleAlert } from "lucide-react";
 import {
   comingUp,
   filterSchedule,
@@ -10,6 +10,7 @@ import {
   monthGrid,
   scheduleFilters,
   scheduleItems,
+  shiftClashes,
   weekHours,
   type ScheduleFeed,
   type ScheduleFilter,
@@ -181,6 +182,7 @@ export function ScheduleCard({
   // With nothing to tell apart, a saved filter doesn't hide anything.
   const shown = filters.length > 0 ? filter : "all";
   const items = useMemo(() => filterSchedule(allItems, shown), [allItems, shown]);
+  const clashes = useMemo(() => shiftClashes(allItems), [allItems]);
   const weekMinutes = useMemo(() => (feed ? weekHours(feed, todayDay) : 0), [feed, todayDay]);
   const grid = useMemo(() => monthGrid(view.year, view.month, items, todayDay), [view, items, todayDay]);
   const upcoming = useMemo(() => comingUp(items, todayDay), [items, todayDay]);
@@ -224,12 +226,14 @@ export function ScheduleCard({
   function row(item: ScheduleItem) {
     const range = item.kind === "shift" && item.time && item.until ? shiftTimes(item.time, item.until) : null;
     const time = range ?? item.time ?? "Due";
+    const overlaps = clashes.get(item.id) ?? [];
+    const spoken = overlaps.map((c) => `, overlaps ${c.with.title} ${c.from}–${c.to}`).join("");
     return (
       <li key={`${item.kind}-${item.id}`}>
         <button
           type="button"
-          className={`sched-item is-${item.kind}${item.done ? " is-done" : ""}`}
-          aria-label={`${item.title}, ${item.detail}, ${range ?? item.time ?? "due"}`}
+          className={`sched-item is-${item.kind}${item.done ? " is-done" : ""}${overlaps.length > 0 ? " is-clash" : ""}`}
+          aria-label={`${item.title}, ${item.detail}, ${range ?? item.time ?? "due"}${spoken}`}
           onClick={() => setForm({ kind: item.kind, id: item.id })}
         >
           <span className="sched-time">{time}</span>
@@ -237,6 +241,12 @@ export function ScheduleCard({
           <span className="sched-text">
             <span className="sched-title">{item.title}</span>
             <span className="sched-detail">{item.detail}</span>
+            {overlaps.map((c) => (
+              <span key={c.with.id} className="sched-clash-note" aria-hidden="true">
+                <TriangleAlert size={12} aria-hidden="true" />
+                {`Overlaps ${c.with.title} · ${c.with.detail}, ${c.from}–${c.to}`}
+              </span>
+            ))}
           </span>
         </button>
       </li>
@@ -421,9 +431,12 @@ export function ScheduleCard({
         {weeks.map((week) => (
           <div key={week[0]!.day} role="row" className="sched-week">
             {week.map((cell) => {
-              const count = itemsOn(items, cell.day).length;
-              const name = `${dayName(cell.day)}${count > 0 ? `, ${count} ${count === 1 ? "item" : "items"}` : ""}`;
+              const onDay = itemsOn(items, cell.day);
+              const count = onDay.length;
+              const clash = onDay.some((item) => clashes.has(item.id));
+              const name = `${dayName(cell.day)}${count > 0 ? `, ${count} ${count === 1 ? "item" : "items"}` : ""}${clash ? ", shifts overlap" : ""}`;
               const classes = ["sched-day-cell"];
+              if (clash) classes.push("is-clash");
               if (!cell.inMonth) classes.push("is-outside");
               if (cell.isToday) classes.push("is-today");
               if (cell.day === picked) classes.push("is-picked");

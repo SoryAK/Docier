@@ -292,3 +292,40 @@ export function scheduleFilters(
     { value: "rest", label: canAddApplicationItems ? "Job search" : "Tasks" },
   ];
 }
+
+/** Another shift a shift overlaps, and the clock times they overlap. */
+export type ShiftClash = { with: ScheduleItem; from: string; to: string };
+
+function clockOf(minutes: number): string {
+  const inDay = ((minutes % 1440) + 1440) % 1440;
+  return `${String(Math.floor(inDay / 60)).padStart(2, "0")}:${String(inDay % 60).padStart(2, "0")}`;
+}
+
+/**
+ * Shifts that overlap another, by id. Wall-clock times on calendar days, so an
+ * overnight shift runs into the next morning; one shift may end as the next begins.
+ */
+export function shiftClashes(items: ScheduleItem[]): Map<string, ShiftClash[]> {
+  const spans = items
+    .filter((item) => item.kind === "shift" && item.time && item.until)
+    .map((item) => {
+      const [y, m, d] = item.day.split("-").map(Number);
+      const start = (Date.UTC(y, m - 1, d) / 60000) + minutesOf(item.time!);
+      const length = minutesOf(item.until!) - minutesOf(item.time!);
+      return { item, start, end: start + (length > 0 ? length : length + 1440) };
+    })
+    .sort((a, b) => a.start - b.start);
+  const clashes = new Map<string, ShiftClash[]>();
+  const add = (id: string, clash: ShiftClash) => clashes.set(id, [...(clashes.get(id) ?? []), clash]);
+  for (let i = 0; i < spans.length; i++) {
+    for (let j = i + 1; j < spans.length && spans[j].start < spans[i].end; j++) {
+      const a = spans[i];
+      const b = spans[j];
+      const from = clockOf(b.start);
+      const to = clockOf(Math.min(a.end, b.end));
+      add(a.item.id, { with: b.item, from, to });
+      add(b.item.id, { with: a.item, from, to });
+    }
+  }
+  return clashes;
+}

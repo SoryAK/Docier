@@ -13,6 +13,7 @@ import {
   weekHours,
   filterSchedule,
   shiftClashes,
+  clashesFor,
   scheduleFilters,
   type ScheduleItem,
   hoursLabel,
@@ -391,5 +392,39 @@ describe("shiftClashes", () => {
     const night = at("Night", "2026-12-31", "22:00", "06:00");
     const early = at("Early", "2027-01-01", "05:00", "13:00");
     expect(shiftClashes([night, early]).get("Night")).toEqual([{ with: early, from: "05:00", to: "06:00" }]);
+  });
+});
+
+describe("clashesFor", () => {
+  const at = (id: string, day: string, start: string, end: string): ScheduleItem => ({
+    kind: "shift",
+    id,
+    parentId: "r1",
+    day,
+    time: start,
+    until: end,
+    title: id,
+    detail: "Penn Medicine",
+    done: false,
+    open: false,
+  });
+  const night = at("Night", "2026-12-15", "19:00", "07:00");
+  const evening = at("Evening", "2026-12-23", "15:00", "23:00");
+
+  it("finds what a shift being added would overlap, on each day it repeats", () => {
+    const found = clashesFor([night, evening], { days: ["2026-12-16", "2026-12-23"], start: "06:00", end: "16:00" });
+    expect(found).toEqual([
+      { with: night, from: "06:00", to: "07:00" },
+      { with: evening, from: "15:00", to: "16:00" },
+    ]);
+  });
+
+  it("leaves out the shift being changed", () => {
+    expect(clashesFor([night], { days: ["2026-12-15"], start: "18:00", end: "06:00" }, "Night")).toEqual([]);
+    expect(clashesFor([night], { days: ["2026-12-15"], start: "18:00", end: "06:00" })).toHaveLength(1);
+  });
+
+  it("finds nothing for times that only meet", () => {
+    expect(clashesFor([night], { days: ["2026-12-16"], start: "07:00", end: "19:00" })).toEqual([]);
   });
 });

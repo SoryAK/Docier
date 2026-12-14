@@ -329,3 +329,31 @@ export function shiftClashes(items: ScheduleItem[]): Map<string, ShiftClash[]> {
   }
   return clashes;
 }
+
+/**
+ * What a shift being added or changed would overlap: one clash per shift it
+ * meets, on any of its days, in the order they come. `ignoreId` is the shift
+ * being changed, which can't clash with itself.
+ */
+export function clashesFor(
+  items: ScheduleItem[],
+  shift: { days: string[]; start: string; end: string },
+  ignoreId?: string,
+): ShiftClash[] {
+  const PREFIX = "\u0000new-";
+  const others = items.filter((item) => item.id !== ignoreId);
+  const added: ScheduleItem[] = shift.days.map((day, n) => ({
+    kind: "shift",
+    id: `${PREFIX}${n}`,
+    parentId: "",
+    day,
+    time: shift.start,
+    until: shift.end,
+    title: "",
+    detail: "",
+    done: false,
+    open: false,
+  }));
+  const map = shiftClashes([...others, ...added]);
+  return added.flatMap((item) => (map.get(item.id) ?? []).filter((clash) => !clash.with.id.startsWith(PREFIX)));
+}

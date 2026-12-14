@@ -10,7 +10,7 @@ import { Layout, LayoutContent, LayoutFooter } from "@astryxdesign/core/Layout";
 import { Selector } from "@astryxdesign/core/Selector";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { VStack } from "@astryxdesign/core/VStack";
-import { INTERVIEW_KINDS, readScheduleDate, type ScheduleFeed } from "@core/home-schedule";
+import { clashesFor, INTERVIEW_KINDS, readScheduleDate, scheduleItems, type ScheduleFeed } from "@core/home-schedule";
 import { isOvernight, prepareRepeat, shiftTimes } from "@core/role-shifts";
 
 const NEW_PLAN = "__new-plan__";
@@ -813,6 +813,11 @@ export function ShiftForm({
   const repeat = !found && repeatUntil && day ? prepareRepeat(day, repeatUntil) : null;
   const adds = repeat?.ok ? repeat.days.length : 0;
   const overnight = Boolean(start && end) && isOvernight(start, end);
+  // Overlaps are a warning only: the shift still saves.
+  const overlaps =
+    noRoles || !/^\d{4}-\d{2}-\d{2}$/.test(day) || !start || !end || start === end
+      ? []
+      : clashesFor(scheduleItems(feed), { days: repeat?.ok ? repeat.days : [day], start, end }, found?.id);
   const shiftOptions = [
     ...namedShifts.map((item) => ({ value: item.id, label: `${item.name} · ${shiftTimes(item.start, item.end)}` })),
     { value: CUSTOM_TIMES, label: "Custom times" },
@@ -885,6 +890,14 @@ export function ShiftForm({
               {adds > 0 ? <small id="shift-repeat-note">{`Adds ${adds} ${adds === 1 ? "shift" : "shifts"}`}</small> : null}
             </div>
           )}
+          {overlaps.length > 0 ? (
+            <ul className="sched-clash-warn">
+              {overlaps.slice(0, 3).map((clash) => (
+                <li key={`${clash.with.id}-${clash.from}`}>{`Overlaps ${clash.with.title} · ${clash.with.detail} on ${shiftDayName(clash.with.day)}, ${clash.from}–${clash.to}`}</li>
+              ))}
+              {overlaps.length > 3 ? <li>{`and ${overlaps.length - 3} more`}</li> : null}
+            </ul>
+          ) : null}
         </VStack>
       )}
     </FormDialog>

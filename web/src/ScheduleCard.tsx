@@ -10,7 +10,8 @@ import {
   type ScheduleItem,
   type ScheduleKind,
 } from "@core/home-schedule";
-import { InterviewForm, OfferForm, TaskForm } from "./ScheduleForms";
+import { shiftTimes } from "@core/role-shifts";
+import { InterviewForm, OfferForm, ShiftForm, TaskForm, type ShiftRole } from "./ScheduleForms";
 import "./schedule-card.css";
 
 /** How many items Coming up shows before "Show all". */
@@ -41,10 +42,10 @@ function shortDay(day: string): string {
 }
 
 function kindName(kind: ScheduleKind): string {
-  return kind === "interview" ? "Interview" : kind === "offer" ? "Offer decision" : "Task";
+  return kind === "shift" ? "Shift" : kind === "interview" ? "Interview" : kind === "offer" ? "Offer decision" : "Task";
 }
 
-/** The month, and what is coming up, from interviews, offer decisions and dated tasks. */
+/** The month, and what is coming up, from shifts, interviews, offer decisions and dated tasks. */
 export function ScheduleCard({
   today,
   canAddApplicationItems,
@@ -56,6 +57,7 @@ export function ScheduleCard({
 }) {
   const todayDay = localDay(today);
   const [feed, setFeed] = useState<ScheduleFeed | null>(null);
+  const [roles, setRoles] = useState<ShiftRole[]>([]);
   const [failed, setFailed] = useState(false);
   const [view, setView] = useState({ year: today.getFullYear(), month: today.getMonth() });
   const [picked, setPicked] = useState<string | null>(null);
@@ -93,11 +95,13 @@ export function ScheduleCard({
   const reload = useCallback(async () => {
     const request = ++latest.current;
     try {
-      const response = await fetch("/api/career-management");
-      if (!response.ok) throw new Error("load failed");
+      const [response, shiftResponse] = await Promise.all([fetch("/api/career-management"), fetch("/api/shifts")]);
+      if (!response.ok || !shiftResponse.ok) throw new Error("load failed");
       const body = (await response.json()) as ScheduleFeed;
+      const shiftBody = (await shiftResponse.json()) as { shifts: NonNullable<ScheduleFeed["shifts"]>; roles: ShiftRole[] };
       if (live.current && request === latest.current) {
-        setFeed(body);
+        setFeed({ ...body, shifts: shiftBody.shifts });
+        setRoles(shiftBody.roles);
         setFailed(false);
       }
     } catch {
@@ -150,17 +154,18 @@ export function ScheduleCard({
   }
 
   const emptyText = canAddApplicationItems
-    ? "Nothing scheduled. Add an interview, an offer decision or a task."
-    : "Nothing scheduled. Add a task with a due date.";
+    ? "Nothing scheduled. Add a shift, an interview, an offer decision or a task."
+    : "Nothing scheduled. Add a shift or a task with a due date.";
 
   function row(item: ScheduleItem) {
-    const time = item.time ?? "Due";
+    const range = item.kind === "shift" && item.time && item.until ? shiftTimes(item.time, item.until) : null;
+    const time = range ?? item.time ?? "Due";
     return (
       <li key={`${item.kind}-${item.id}`}>
         <button
           type="button"
           className={`sched-item${item.done ? " is-done" : ""}`}
-          aria-label={`${item.title}, ${item.detail}, ${item.time ?? "due"}`}
+          aria-label={`${item.title}, ${item.detail}, ${range ?? item.time ?? "due"}`}
           onClick={() => setForm({ kind: item.kind, id: item.id })}
         >
           <span className="sched-time">{time}</span>
@@ -255,16 +260,16 @@ export function ScheduleCard({
             type="button"
             className="sched-add"
             aria-label="Add to schedule"
-            aria-expanded={canAddApplicationItems ? menuOpen : undefined}
-            aria-controls={canAddApplicationItems && menuOpen ? menuId : undefined}
-            onClick={() => (canAddApplicationItems ? setMenuOpen(!menuOpen) : setForm({ kind: "task", id: null }))}
+            aria-expanded={menuOpen}
+            aria-controls={menuOpen ? menuId : undefined}
+            onClick={() => setMenuOpen(!menuOpen)}
           >
             <Plus size={14} aria-hidden="true" /> Add
           </button>
-          {canAddApplicationItems && menuOpen ? (
+          {menuOpen ? (
             // Pressing a choice doesn't move focus first, so the list stays open for the click.
             <div className="sched-add-menu" id={menuId} onMouseDown={(event) => event.preventDefault()}>
-              {(["interview", "offer", "task"] as const).map((kind) => (
+              {(canAddApplicationItems ? (["shift", "interview", "offer", "task"] as const) : (["shift", "task"] as const)).map((kind) => (
                 <button
                   key={kind}
                   type="button"
@@ -345,6 +350,14 @@ export function ScheduleCard({
       <div className="sched-list">{list()}</div>
       {feed ? (
         <>
+          <ShiftForm
+            feed={feed}
+            roles={roles}
+            editing={form?.kind === "shift" && form.id ? { shiftId: form.id } : null}
+            isOpen={form?.kind === "shift"}
+            onClose={() => setForm(null)}
+            onSaved={() => void reload()}
+          />
           <TaskForm
             feed={feed}
             editing={form?.kind === "task" && form.id ? { taskId: form.id } : null}

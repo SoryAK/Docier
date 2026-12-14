@@ -102,11 +102,67 @@ describe("ScheduleCard", () => {
     expect(rows().length).toBe(4);
   });
 
-  it("says how to start when empty", async () => {
+  it("says how to add when nothing is scheduled", async () => {
     const view = render(card(false));
-    await screen.findByText("Nothing scheduled. Add a task with a due date.");
+    await screen.findByText("Nothing scheduled. Add a shift or a task with a due date.");
     view.rerender(card(true));
-    await screen.findByText("Nothing scheduled. Add an interview, an offer decision or a task.");
+    await screen.findByText("Nothing scheduled. Add a shift, an interview, an offer decision or a task.");
+  });
+
+  it("the Add menu lists Shift first", async () => {
+    const view = render(card(false));
+    const user = userEvent.setup();
+    const names = () => [...document.querySelectorAll(".sched-add-menu button")].map((b) => b.textContent);
+    await screen.findByText("Nothing scheduled. Add a shift or a task with a due date.");
+    await user.click(screen.getByRole("button", { name: "Add to schedule" }));
+    expect(names()).toEqual(["Shift", "Task"]);
+    await user.click(screen.getByRole("button", { name: "Task" }));
+    expect(await screen.findByText("New task")).toBeTruthy();
+    view.unmount();
+    render(card(true));
+    await screen.findByText("Nothing scheduled. Add a shift, an interview, an offer decision or a task.");
+    await user.click(screen.getByRole("button", { name: "Add to schedule" }));
+    expect(names()).toEqual(["Shift", "Interview", "Offer decision", "Task"]);
+  });
+
+  it("one failed load fails the card", async () => {
+    server.failWhen((_m, p) => p.startsWith("/api/shifts"));
+    render(card());
+    await screen.findByText("Could not load your schedule.");
+  });
+});
+
+describe("ScheduleCard shifts", () => {
+  async function seedShift() {
+    const added = await send("POST", "/api/work-map/roles", {
+      kind: "job",
+      title: "Nurse",
+      organization: "Penn Medicine",
+      startDate: "2022-03-01",
+      isCurrent: true,
+    });
+    const role = ((await added.json()) as { role: { id: string } }).role.id;
+    await send("PUT", `/api/work-map/roles/${role}/work-setup`, { shifts: [{ name: "Night", start: "19:00", end: "07:00" }] });
+    await send("POST", `/api/roles/${role}/shifts`, { day: "2026-12-15", start: "19:00", end: "07:00", name: "Night", note: "" });
+  }
+
+  it("shows a shift with its times", async () => {
+    await seedShift();
+    render(card());
+    await screen.findByRole("button", { name: "Tuesday, December 15, 1 item" });
+    const region = screen.getByRole("region", { name: "Schedule" });
+    const row = within(region).getByRole("button", { name: /19:00–07:00$/ });
+    expect(row.textContent).toContain("19:00–07:00");
+    expect(within(row).getByText("Night")).toBeTruthy();
+    expect(within(row).getByText("Penn Medicine")).toBeTruthy();
+  });
+
+  it("marks shifts in gold", async () => {
+    await seedShift();
+    render(card());
+    const region = await screen.findByRole("region", { name: "Schedule" });
+    const row = await within(region).findByRole("button", { name: /19:00–07:00$/ });
+    expect(row.querySelector(".sched-mark")!.classList.contains("is-shift")).toBe(true);
   });
 });
 

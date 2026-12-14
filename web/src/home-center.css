@@ -1223,3 +1223,36 @@
   font-size: 0.95rem;
   text-align: center;
 }
+
+/*
+ * Home's workspace with the activity panel open: the panel (History or Updates,
+ * with docked chat lying over it) slides over the workspace's right column
+ * instead of taking a column of its own, so the timeline keeps the width and the
+ * two columns it has with the panel closed. Career History and the story pages
+ * keep their column.
+ */
+@media (min-width: 801px) {
+  .home-sheet:not(.is-panel-closed):not(.is-right-open) .home-story-layout:has(> .home-workspace) {
+    position: relative;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr);
+  }
+
+  .home-sheet:not(.is-panel-closed):not(.is-right-open) .home-story-layout:has(> .home-workspace) > .home-story-recent {
+    position: absolute;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 6;
+    box-sizing: border-box;
+    width: var(--home-rail);
+    margin: 0;
+    background: #fff;
+    box-shadow: -8px 0 24px rgba(0, 0, 0, 0.08);
+  }
+
+  /* Chat lies over that panel and follows its box, so it casts the same shadow. */
+  .home-sheet.is-chat-docked:has(.home-story-layout > .home-workspace) > .home-proforna.is-over-rail {
+    box-shadow: -8px 0 24px rgba(0, 0, 0, 0.08);
+  }
+}

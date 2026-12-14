@@ -1,0 +1,32 @@
+/** The most characters a role's group can have, once tidied. */
+export const CAREER_GROUP_MAX = 40;
+
+function tidy(value: string): string {
+  return value.trim().replace(/\s+/g, " ");
+}
+
+/** A role's group as it is stored: tidied, "" for none, refused when too long. */
+export function prepareCareerGroup(
+  value: unknown,
+): { ok: true; value: string } | { ok: false; error: "group-too-long" } {
+  const group = typeof value === "string" ? tidy(value) : "";
+  if (group.length > CAREER_GROUP_MAX) return { ok: false, error: "group-too-long" };
+  return { ok: true, value: group };
+}
+
+/** What makes two groups the same group: case and spacing don't count. */
+export function careerGroupKey(value: string): string {
+  return tidy(value).toLowerCase();
+}
+
+/** Each group in use once, spelled as on its most recently started role, A to Z. */
+export function careerGroupsInUse(roles: Array<{ careerGroup: string; startDate: string }>): string[] {
+  const latest = new Map<string, { spelling: string; start: string }>();
+  for (const role of roles) {
+    const key = careerGroupKey(role.careerGroup);
+    if (!key) continue;
+    const seen = latest.get(key);
+    if (!seen || role.startDate > seen.start) latest.set(key, { spelling: tidy(role.careerGroup), start: role.startDate });
+  }
+  return [...latest.values()].map((item) => item.spelling).sort((a, b) => a.localeCompare(b));
+}

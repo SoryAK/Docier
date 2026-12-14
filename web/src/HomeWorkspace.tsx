@@ -5,7 +5,9 @@ import { homeNextSteps, unknownPlaceKey } from "@core/home-next-steps";
 import type { MapSettings } from "@core/map-settings";
 import type { RoleSearchTarget } from "@core/role-search";
 import type { WorkMapRole } from "@core/work-map";
+import { isHiddenArea } from "@core/release-areas";
 import { RoleInspector } from "./RoleInspector";
+import { ScheduleCard } from "./ScheduleCard";
 import { WorkspaceHeader } from "./WorkspaceHeader";
 import { WorkspaceSteps } from "./WorkspaceSteps";
 import { WorkspaceTimeline } from "./WorkspaceTimeline";
@@ -57,15 +59,24 @@ export function HomeWorkspace({
             }}
           />
         </div>
-        {selected ? (
-          <RoleInspector
-            role={selected}
-            laneLabel={laneLabel}
-            settings={settings}
-            onOpen={(target) => onOpenRole(selected.id, target)}
-            onOpenMap={onOpenMap}
+        <div className="home-ws-side">
+          <ScheduleCard
+            today={now}
+            canAddApplicationItems={!isHiddenArea("opportunities")}
+            onOpenOpportunities={() => {
+              window.location.hash = "#opportunities";
+            }}
           />
-        ) : null}
+          {selected ? (
+            <RoleInspector
+              role={selected}
+              laneLabel={laneLabel}
+              settings={settings}
+              onOpen={(target) => onOpenRole(selected.id, target)}
+              onOpenMap={onOpenMap}
+            />
+          ) : null}
+        </div>
       </div>
     </div>
   );

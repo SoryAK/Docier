@@ -10,7 +10,7 @@ import { Layout, LayoutContent, LayoutFooter } from "@astryxdesign/core/Layout";
 import { Selector } from "@astryxdesign/core/Selector";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { VStack } from "@astryxdesign/core/VStack";
-import { clashesFor, INTERVIEW_KINDS, readScheduleDate, scheduleItems, type ScheduleFeed } from "@core/home-schedule";
+import { clashesFor, hasLaterInSeries, INTERVIEW_KINDS, readScheduleDate, scheduleItems, type ScheduleFeed } from "@core/home-schedule";
 import { isOvernight, prepareRepeat, shiftTimes } from "@core/role-shifts";
 
 const NEW_PLAN = "__new-plan__";
@@ -805,6 +805,8 @@ export function ShiftForm({
   }
 
   const inSeries = found !== null && found.series_size > 1;
+  // "The later ones" only when there are some: the last shift of a repeat has none.
+  const hasLater = found !== null && hasLaterInSeries(feed.shifts ?? [], found.id);
   const removeTitle = !found
     ? undefined
     : inSeries
@@ -834,7 +836,7 @@ export function ShiftForm({
       closeLabel={noRoles ? "Close" : "Cancel"}
       removeTitle={removeTitle}
       removeChoices={
-        inSeries
+        hasLater
           ? [
               { label: "Just this shift", onChoose: () => void remove("one") },
               { label: "This and the later ones", onChoose: () => void remove("following") },

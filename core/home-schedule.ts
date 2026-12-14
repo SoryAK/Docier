@@ -357,3 +357,10 @@ export function clashesFor(
   const map = shiftClashes([...others, ...added]);
   return added.flatMap((item) => (map.get(item.id) ?? []).filter((clash) => !clash.with.id.startsWith(PREFIX)));
 }
+
+/** Whether any shift of the same weekly repeat comes after this one. */
+export function hasLaterInSeries(shifts: NonNullable<ScheduleFeed["shifts"]>, id: string): boolean {
+  const shift = shifts.find((item) => item.id === id);
+  if (!shift?.series_id) return false;
+  return shifts.some((item) => item.series_id === shift.series_id && item.day > shift.day);
+}

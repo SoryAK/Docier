@@ -4,6 +4,16 @@ export const PRODUCT = {
   kind: "personal-career-management",
 } as const;
 
+export {
+  defaultInspectorRoleId,
+  nowLine,
+  roleHasMapPlace,
+  workspaceFacts,
+  workspaceTimeline,
+  type TimelineBar,
+  type TimelineLane,
+  type TimelineRange,
+} from "./home-workspace";
 export { CAREER_GROUP_MAX, careerGroupKey, careerGroupsInUse, mergedCareerGroup, prepareCareerGroup } from "./career-groups";
 export {
   isOnboardingProfileComplete,

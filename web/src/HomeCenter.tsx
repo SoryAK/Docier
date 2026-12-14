@@ -11,6 +11,7 @@ import { MagnifyingGlassIcon } from "@heroicons/react/24/outline";
 import { formatHistoryPeriod, presentCareerHistoryStats } from "@core/career-history";
 import { careerMonth, rolesToConfirmCurrent } from "@core/career-timeline";
 import type { MapSettings } from "@core/map-settings";
+import { roleHasMapPlace } from "@core/home-workspace";
 import { rolesToPlace } from "@core/role-places";
 import { roleCoverPhoto, type WorkMapRole } from "@core/work-map";
 import { ArrowLeft, BriefcaseBusiness, FileText, GraduationCap, MapPin, type LucideIcon } from "lucide-react";
@@ -140,8 +141,8 @@ export function HomeCenter({
   )
     .slice()
     .sort((left, right) => compareRecent(left, right, recentSort));
-  const placed = roles.filter(roleHasPlace);
-  const mapFit: MapFitMode = focus && roleHasPlace(focus) ? "pin" : focus ? "hold" : "visible";
+  const placed = roles.filter(roleHasMapPlace);
+  const mapFit: MapFitMode = focus && roleHasMapPlace(focus) ? "pin" : focus ? "hold" : "visible";
   // Roles whose written place the lookup doesn't know; they ask for a workplace instead.
   const [unknownPlaces, setUnknownPlaces] = useState<string[]>([]);
   const story = useMemo(() => storyFeed(roles, unknownPlaces), [roles, unknownPlaces]);
@@ -689,7 +690,7 @@ function storyMissing(roles: WorkMapRole[], unknownPlaces: string[]): StoryGap[]
       place: true,
       lacks: (role: WorkMapRole) => placeable.has(role),
     },
-    { verb: "Add a workplace to", lacks: (role: WorkMapRole) => !roleHasPlace(role) && !placeable.has(role) },
+    { verb: "Add a workplace to", lacks: (role: WorkMapRole) => !roleHasMapPlace(role) && !placeable.has(role) },
     { verb: "Add skills to", lacks: (role: WorkMapRole) => role.details.skills.length === 0 },
     { verb: "Add a photo to", lacks: (role: WorkMapRole) => !roleCoverPhoto(role.media) },
     { verb: "Add milestones to", lacks: (role: WorkMapRole) => role.details.milestones.length === 0 },
@@ -793,12 +794,6 @@ function inboxStamp(value: string, now = new Date()): string {
   if (!label) return "";
   if (year === now.getFullYear()) return day && day !== 1 ? `${label} ${day}` : label;
   return day && day !== 1 ? `${label} ${day}, ${year}` : `${label} ${year}`;
-}
-
-function roleHasPlace(role: WorkMapRole): boolean {
-  return role.locations.some(
-    (location) => Number.isFinite(location.latitude) && Number.isFinite(location.longitude),
-  );
 }
 
 /** How many next steps show before "Show all". */

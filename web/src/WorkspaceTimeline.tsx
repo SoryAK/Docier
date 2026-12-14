@@ -11,6 +11,24 @@ const RANGES: Array<{ value: TimelineRange; label: string }> = [
   { value: "all", label: "All" },
 ];
 
+const NAVY = "#0d345e";
+
+function luminance(hex: string): number {
+  const channels = [1, 3, 5].map((at) => {
+    const value = parseInt(hex.slice(at, at + 2), 16) / 255;
+    return value <= 0.03928 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
+  });
+  return 0.2126 * channels[0]! + 0.7152 * channels[1]! + 0.0722 * channels[2]!;
+}
+
+/** Navy on light lane colours, white on dark ones: whichever reads better. */
+export function laneInk(color: string): string {
+  const fill = luminance(color);
+  const withWhite = 1.05 / (fill + 0.05);
+  const withNavy = (fill + 0.05) / (luminance(NAVY) + 0.05);
+  return withWhite >= withNavy ? "#fff" : NAVY;
+}
+
 export function WorkspaceTimeline({
   roles,
   now,
@@ -131,6 +149,7 @@ export function WorkspaceTimeline({
                           width: `max(0.5rem, ${((item.end - item.start + 1) / width) * 100}%)`,
                           top: `${rowIndex * 22 + 2}px`,
                           ["--lane-color" as string]: lane.color,
+                          ["--lane-ink" as string]: laneInk(lane.color),
                         }}
                         title={about}
                         aria-label={about}

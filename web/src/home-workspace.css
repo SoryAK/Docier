@@ -114,7 +114,7 @@
   border: 0;
   border-radius: 4px;
   background: var(--lane-color, #0d345e);
-  color: #fff;
+  color: var(--lane-ink, #fff);
   font: inherit;
   font-size: 12px;
   font-weight: 600;
@@ -130,9 +130,12 @@
   text-overflow: ellipsis;
 }
 
-.home-ws-bar.is-current {
-  -webkit-mask-image: linear-gradient(to right, #000 75%, rgb(0 0 0 / 45%));
-  mask-image: linear-gradient(to right, #000 75%, rgb(0 0 0 / 45%));
+.home-ws-bar.is-current::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(to right, transparent 75%, rgb(255 255 255 / 55%));
+  pointer-events: none;
 }
 
 .home-ws-bar.is-school {

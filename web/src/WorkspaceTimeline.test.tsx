@@ -95,4 +95,11 @@ describe("WorkspaceTimeline", () => {
     await userEvent.click(screen.getByRole("button", { name: "1 role without dates" }));
     expect(onSelect).toHaveBeenCalledWith("nodate");
   });
+
+  it("keeps bar text readable on light and dark lanes", () => {
+    render(<WorkspaceTimeline roles={grouped} now={now} selectedId={null} onSelect={() => {}} />);
+    // Tech is the newest lane (navy), Care the second (tan).
+    expect(bar(/Engineer · Acme/)!.style.getPropertyValue("--lane-ink")).toBe("#fff");
+    expect(bar(/Carer · Oak Court/)!.style.getPropertyValue("--lane-ink")).toBe("#0d345e");
+  });
 });

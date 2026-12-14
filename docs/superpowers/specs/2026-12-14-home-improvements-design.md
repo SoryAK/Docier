@@ -179,3 +179,12 @@ These are the designer's calls, not the occupant's; the occupant can overrule an
 - **Narrow screens are unchanged.** Below the split-screen breakpoint the activity panel behaves as it does today.
 - **The tour keeps its fallbacks.** The short (first-run) tour keeps `overview` as a fallback anchor, now on the timeline. The `schedule` step is dropped when the Schedule card isn't on screen, e.g. on a phone or with no current role.
 - **Refresh waits on a shared "busy" flag.** A small Home context: any open form or dialog marks Home busy, and the quiet reload waits until it clears.
+
+## The occupant's answer after the builder check
+
+**"Yes, still here" is remembered per role.**
+- Answering it stores the date on the role, in a new nullable `work_history.current_confirmed_at` column (ISO date). Export and restore carry it with the role, and an older backup without it restores as not confirmed.
+- `rolesToConfirmCurrent` leaves out a role whose `current_confirmed_at` is set. Confirming one role among several drops it from the step, so the count goes down.
+- The role's settings show "Confirmed current on 14 Dec 2026" with an **Ask again** button that clears the date (read, change, remove together).
+- Giving the role an end date clears the date, in the same core save path, so a later return to ongoing asks again.
+- **It ended** saves the end month through the role's normal save path, so the role is no longer current.

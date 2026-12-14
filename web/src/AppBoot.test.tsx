@@ -1,7 +1,6 @@
 import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "./App";
-import { markRestored, takeRestoredNotice } from "./restored-notice";
 import { stubBrowser, useRealApp } from "./test/app-fetch";
 
 vi.mock("@tauri-apps/api/window", () => ({
@@ -42,15 +41,5 @@ describe("Docier's first screens in the desktop window", () => {
     render(<App />);
     expect(await screen.findByRole("alert")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Close" })).toBeTruthy();
-  });
-});
-
-describe("After a restore", () => {
-  it("says the backup is back even when Docier lands in first run", async () => {
-    // A backup made before first run was finished brings first run back with it.
-    markRestored();
-    render(<App />);
-    expect(await screen.findByText("Your backup is back, with your career, profile and files.")).toBeTruthy();
-    expect(takeRestoredNotice()).toBe(false);
   });
 });

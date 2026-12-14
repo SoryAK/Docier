@@ -85,7 +85,7 @@ describe("Back up Docier", () => {
     await user.clear(field("Backup password"));
     await user.type(field("Backup password"), PASSWORD);
     await user.click(restore());
-    await waitFor(() => expect(onRestored).toHaveBeenCalledOnce());
+    expect(await screen.findByText(/Your backup is back/)).toBeTruthy();
     expect(server.db.prepare("SELECT company FROM work_history").all()).toEqual([{ company: "Giants Direct" }]);
     // Typing every field and two deliberately slow password checks take a few seconds.
   }, 20_000);

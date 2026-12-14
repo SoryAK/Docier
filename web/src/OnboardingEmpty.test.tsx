@@ -123,12 +123,13 @@ describe("restoring a backup instead of first run", () => {
       new File([backup], "docier-backup.zip", { type: "application/zip" }),
     );
     await user.click(screen.getByRole("button", { name: "Restore", hidden: true }));
-    // Docier is already open, so it goes straight on to Home; a notice there says the backup is back.
-    await waitFor(() => expect(onRestored).toHaveBeenCalledOnce());
-    expect(screen.queryByRole("button", { name: "Go to Home", hidden: true })).toBeNull();
+    // Docier is already open, so the card just says the backup is back and then goes on to Home by itself.
+    expect(await screen.findByText("Your backup is back, with your career, profile and files.")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /Go to Home|Open Docier/, hidden: true })).toBeNull();
+    await waitFor(() => expect(onRestored).toHaveBeenCalledOnce(), { timeout: 6000 });
 
     const after = (await (await fetch("/api/me")).json()) as { profile: { fullName: string; onboardingCompletedAt: string | null } };
     expect(after.profile.fullName).toBe("Avery Lee");
     expect(after.profile.onboardingCompletedAt).toBeTruthy();
-  });
+  }, 15_000);
 });

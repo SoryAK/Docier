@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 // A zone with daylight saving, so the repeat test crosses a real clock change.
-process.env.TZ = "America/New_York";
+// The core-zoned project in vitest.config.ts starts this file in America/New_York.
 import { isOvernight, prepareRepeat, prepareShift, shiftTimes, weeklyDays } from "./role-shifts";
 
 describe("shifts", () => {

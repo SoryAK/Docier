@@ -1234,9 +1234,10 @@
  * rules above and must stay after them.
  */
 @media (min-width: 801px) {
-  /* .home-center holds the layout. 925px is the 900px at which the workspace goes
-     to one column, plus the workspace's own 0.75rem padding on each side. */
-  @container (min-width: 925px) {
+  /* .home-center holds the layout. 945px: the workspace goes to one column at
+     924px (900px plus its 0.75rem padding each side), plus room for a classic
+     17px scrollbar. */
+  @container (min-width: 945px) {
     .home-sheet:not(.is-panel-closed):not(.is-right-open) .home-story-layout:has(> .home-workspace) {
       position: relative;
       grid-template-columns: minmax(0, 1fr);

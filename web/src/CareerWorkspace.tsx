@@ -21,7 +21,7 @@ import { searchPlaces } from "./place-search";
 import { LifeAnchors } from "./LifeAnchors";
 import type { HomePage } from "./HomeNav";
 import { openRequests } from "./Requests";
-import { InterviewForm, OfferForm, TaskForm } from "./ScheduleForms";
+import { InterviewForm, OfferForm, TaskForm, isOpenApplication } from "./ScheduleForms";
 import "./career-workspace.css";
 
 type ResumeRevision = {
@@ -705,18 +705,22 @@ function OpportunitiesPage() {
                           {`Offer decision · ${dateLabel(item.decision_due_at)}`}
                         </button>
                       ))}
-                    <button
-                      type="button"
-                      onClick={() => setScheduleForm({ kind: "interview", id: null, parentId: application.id })}
-                    >
-                      Add interview
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setScheduleForm({ kind: "offer", id: null, parentId: application.id })}
-                    >
-                      Add offer
-                    </button>
+                    {isOpenApplication(application.stage) ? (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => setScheduleForm({ kind: "interview", id: null, parentId: application.id })}
+                        >
+                          Add interview
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setScheduleForm({ kind: "offer", id: null, parentId: application.id })}
+                        >
+                          Add offer
+                        </button>
+                      </>
+                    ) : null}
                   </div>
                   </>
                 ) : (

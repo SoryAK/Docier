@@ -64,4 +64,14 @@ describe("Opportunities page schedule forms", () => {
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     await screen.findByRole("button", { name: "Call Mercy HR · 2026-12-16" });
   });
+
+  it("offers no new interview or offer on a closed application", async () => {
+    const applicationId = await seedApplication();
+    await send("POST", `/api/applications/${applicationId}/transition`, { stage: "withdrawn" });
+    render(<CareerWorkspace page="opportunities" />);
+    await screen.findByText("Clinical Nurse Manager");
+    await screen.findByText("withdrawn");
+    expect(screen.queryByRole("button", { name: "Add interview" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Add offer" })).toBeNull();
+  });
 });

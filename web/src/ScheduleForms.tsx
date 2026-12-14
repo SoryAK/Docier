@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { AlertDialog } from "@astryxdesign/core/AlertDialog";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
@@ -44,6 +44,103 @@ export function RemoveConfirm({
   );
 }
 
+
+/** The guard every schedule form shares: one save or removal at a time. It stays held after a success, until the form opens again. */
+function useSaveGuard() {
+  const [saving, setSaving] = useState(false);
+  const busy = useRef(false);
+  return {
+    saving,
+    busy,
+    start() {
+      busy.current = true;
+      setSaving(true);
+    },
+    release() {
+      busy.current = false;
+      setSaving(false);
+    },
+  };
+}
+
+/** The dialog every schedule form sits in: header, Remove (when changing), Cancel and Save. */
+function FormDialog({
+  title,
+  label,
+  isOpen,
+  onClose,
+  saving,
+  canSave = true,
+  removeTitle,
+  removing,
+  onRemoving,
+  onRemove,
+  onSave,
+  children,
+}: {
+  title: string;
+  label: string;
+  isOpen: boolean;
+  onClose: () => void;
+  saving: boolean;
+  canSave?: boolean;
+  /** Set when changing a stored record: the question Remove asks. */
+  removeTitle?: string;
+  removing: boolean;
+  onRemoving: (next: boolean) => void;
+  onRemove: () => void;
+  onSave: () => void;
+  children: ReactNode;
+}) {
+  return (
+    <>
+      <Dialog
+        isOpen={isOpen}
+        onOpenChange={(next) => {
+          if (!next) onClose();
+        }}
+        width={440}
+        purpose="form"
+      >
+        <Layout
+          padding={4}
+          header={<DialogHeader title={title} onOpenChange={onClose} hasDivider={false} />}
+          content={<LayoutContent label={label}>{children}</LayoutContent>}
+          footer={
+            <LayoutFooter>
+              <HStack gap={2} vAlign="center">
+                {removeTitle !== undefined ? <Button label="Remove" variant="secondary" isDisabled={saving} onClick={() => onRemoving(true)} /> : null}
+                <Button label="Cancel" variant="secondary" isDisabled={saving} onClick={onClose} />
+                {canSave ? <Button label="Save" variant="primary" isDisabled={saving} onClick={onSave} /> : null}
+              </HStack>
+            </LayoutFooter>
+          }
+        />
+      </Dialog>
+      <RemoveConfirm title={removeTitle ?? ""} isOpen={removing} onClose={() => onRemoving(false)} onRemove={onRemove} />
+    </>
+  );
+}
+
+/** Saves or removes one record, and reports the outcome. Keeps the guard held on success. */
+async function attempt(
+  guard: ReturnType<typeof useSaveGuard>,
+  fail: (text: string) => void,
+  failure: string,
+  run: () => Promise<void>,
+  done: () => void,
+) {
+  guard.start();
+  try {
+    await run();
+  } catch {
+    fail(failure);
+    guard.release();
+    return;
+  }
+  done();
+}
+
 type TaskRecord = ScheduleFeed["plans"][number]["tasks"][number];
 
 function findTask(feed: ScheduleFeed, taskId: string): { plan: ScheduleFeed["plans"][number]; task: TaskRecord } | null {
@@ -52,6 +149,16 @@ function findTask(feed: ScheduleFeed, taskId: string): { plan: ScheduleFeed["pla
     if (task) return { plan, task };
   }
   return null;
+}
+
+async function send(url: string, method: string, body?: unknown): Promise<Response> {
+  const response = await fetch(url, {
+    method,
+    headers: body === undefined ? undefined : { "content-type": "application/json" },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  if (!response.ok) throw new Error(`${method} ${url} failed`);
+  return response;
 }
 
 /** Adds a task, or changes one. The same fields do both. */
@@ -81,8 +188,7 @@ export function TaskForm({
   const [planTitle, setPlanTitle] = useState("");
   const [message, setMessage] = useState<string | null>(null);
   const [removing, setRemoving] = useState(false);
-  const [saving, setSaving] = useState(false);
-  const busy = useRef(false);
+  const guard = useSaveGuard();
   // A plan made by an earlier Save that did not finish. A retry adds to it.
   const [createdPlan, setCreatedPlan] = useState<{ id: string; title: string } | null>(null);
 
@@ -96,149 +202,102 @@ export function TaskForm({
     setMessage(null);
     setRemoving(false);
     setCreatedPlan(null);
-    busy.current = false;
-    setSaving(false);
+    guard.release();
     // Reset when the form opens, or opens on another task.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isOpen, editing?.taskId]);
 
-  function release() {
-    busy.current = false;
-    setSaving(false);
-  }
-
   async function save() {
-    if (busy.current) return;
+    if (guard.busy.current) return;
     if (!title.trim()) {
       setMessage("Give the task a title.");
       return;
     }
-    busy.current = true;
-    setSaving(true);
-    try {
-      if (found) {
-        const status = done ? "done" : found.task.status === "done" ? "todo" : found.task.status;
-        const response = await fetch(`/api/tasks/${found.task.id}`, {
-          method: "PUT",
-          headers: { "content-type": "application/json" },
-          body: JSON.stringify({ title: title.trim(), dueOn, status }),
-        });
-        if (!response.ok) throw new Error("save failed");
-      } else {
+    if (!found && !(fixedPlan?.id ?? createdPlan?.id) && plan === NEW_PLAN && !planTitle.trim()) {
+      setMessage("Give the new plan a title.");
+      return;
+    }
+    await attempt(
+      guard,
+      setMessage,
+      "Could not save that task.",
+      async () => {
+        if (found) {
+          const status = done ? "done" : found.task.status === "done" ? "todo" : found.task.status;
+          await send(`/api/tasks/${found.task.id}`, "PUT", { title: title.trim(), dueOn, status });
+          return;
+        }
         let target = fixedPlan?.id ?? createdPlan?.id ?? plan;
         if (target === NEW_PLAN) {
-          if (!planTitle.trim()) {
-            setMessage("Give the new plan a title.");
-            release();
-            return;
-          }
-          const made = await fetch("/api/plans", {
-            method: "POST",
-            headers: { "content-type": "application/json" },
-            body: JSON.stringify({ title: planTitle.trim(), outcome: "", horizon: "90 days" }),
-          });
-          if (!made.ok) throw new Error("plan failed");
+          const made = await send("/api/plans", "POST", { title: planTitle.trim(), outcome: "", horizon: "90 days" });
           target = ((await made.json()) as { plan: { id: string } }).plan.id;
           setCreatedPlan({ id: target, title: planTitle.trim() });
         }
-        const response = await fetch(`/api/plans/${target}/tasks`, {
-          method: "POST",
-          headers: { "content-type": "application/json" },
-          body: JSON.stringify({ title: title.trim(), dueOn }),
-        });
-        if (!response.ok) throw new Error("save failed");
-      }
-    } catch {
-      setMessage("Could not save that task.");
-      release();
-      return;
-    }
-    // Stay guarded until the form opens again: the dialog may still be on screen while it closes.
-    onClose();
-    onSaved();
+        await send(`/api/plans/${target}/tasks`, "POST", { title: title.trim(), dueOn });
+      },
+      () => {
+        onClose();
+        onSaved();
+      },
+    );
   }
 
   async function remove() {
-    if (!found || busy.current) return;
+    if (!found || guard.busy.current) return;
     setRemoving(false);
-    busy.current = true;
-    setSaving(true);
-    try {
-      const response = await fetch(`/api/tasks/${found.task.id}`, { method: "DELETE" });
-      if (!response.ok) throw new Error("remove failed");
-    } catch {
-      setMessage("Could not remove that task.");
-      release();
-      return;
-    }
-    // Stay guarded until the form opens again: the dialog may still be on screen while it closes.
-    onClose();
-    onSaved();
+    await attempt(guard, setMessage, "Could not remove that task.", () => send(`/api/tasks/${found.task.id}`, "DELETE").then(() => undefined), () => {
+      onClose();
+      onSaved();
+    });
   }
 
   const planOptions = [...choices.map((item) => ({ value: item.id, label: item.title })), { value: NEW_PLAN, label: "New plan…" }];
 
   return (
-    <>
-      <Dialog
-        isOpen={isOpen}
-        onOpenChange={(next) => {
-          if (!next) onClose();
-        }}
-        width={440}
-        purpose="form"
-      >
-        <Layout
-          padding={4}
-          header={<DialogHeader title={found ? "Edit task" : "New task"} onOpenChange={onClose} hasDivider={false} />}
-          content={
-            <LayoutContent label="Task">
-              <VStack gap={3}>
-                <FormError message={message} />
-                <TextInput label="Title" isRequired value={title} onChange={setTitle} />
-                <div className="sched-field">
-                  <label htmlFor="task-due-on">Due date</label>
-                  <input id="task-due-on" type="date" value={dueOn} aria-describedby="task-due-note" onChange={(event) => setDueOn(event.target.value)} />
-                  <small id="task-due-note">A task without a due date won't appear on the schedule.</small>
-                </div>
-                {fixedPlan || createdPlan ? (
-                  <VStack gap={1}>
-                    <span>Plan</span>
-                    <span>{fixedPlan?.title ?? createdPlan?.title}</span>
-                  </VStack>
-                ) : (
-                  <>
-                    <Selector label="Plan" value={plan} onChange={setPlan} options={planOptions} />
-                    {plan === NEW_PLAN ? <TextInput label="Plan title" value={planTitle} onChange={setPlanTitle} /> : null}
-                  </>
-                )}
-                {found ? <CheckboxInput label="Done" value={done} onChange={setDone} /> : null}
-              </VStack>
-            </LayoutContent>
-          }
-          footer={
-            <LayoutFooter>
-              <HStack gap={2} vAlign="center">
-                {found ? <Button label="Remove" variant="secondary" isDisabled={saving} onClick={() => setRemoving(true)} /> : null}
-                <Button label="Cancel" variant="secondary" isDisabled={saving} onClick={onClose} />
-                <Button label="Save" variant="primary" isDisabled={saving} onClick={() => void save()} />
-              </HStack>
-            </LayoutFooter>
-          }
-        />
-      </Dialog>
-      <RemoveConfirm
-        title={`Remove the task "${found?.task.title ?? ""}"?`}
-        isOpen={removing}
-        onClose={() => setRemoving(false)}
-        onRemove={() => void remove()}
-      />
-    </>
+    <FormDialog
+      title={found ? "Edit task" : "New task"}
+      label="Task"
+      isOpen={isOpen}
+      onClose={onClose}
+      saving={guard.saving}
+      removeTitle={found ? `Remove the task "${found.task.title}"?` : undefined}
+      removing={removing}
+      onRemoving={setRemoving}
+      onRemove={() => void remove()}
+      onSave={() => void save()}
+    >
+      <VStack gap={3}>
+        <FormError message={message} />
+        <TextInput label="Title" isRequired value={title} onChange={setTitle} />
+        <div className="sched-field">
+          <label htmlFor="task-due-on">Due date</label>
+          <input id="task-due-on" type="date" value={dueOn} aria-describedby="task-due-note" onChange={(event) => setDueOn(event.target.value)} />
+          <small id="task-due-note">A task without a due date won't appear on the schedule.</small>
+        </div>
+        {fixedPlan || createdPlan ? (
+          <VStack gap={1}>
+            <span>Plan</span>
+            <span>{fixedPlan?.title ?? createdPlan?.title}</span>
+          </VStack>
+        ) : (
+          <>
+            <Selector label="Plan" value={plan} onChange={setPlan} options={planOptions} />
+            {plan === NEW_PLAN ? <TextInput label="Plan title" value={planTitle} onChange={setPlanTitle} /> : null}
+          </>
+        )}
+        {found ? <CheckboxInput label="Done" value={done} onChange={setDone} /> : null}
+      </VStack>
+    </FormDialog>
   );
 }
 
 const OTHER_KIND = "__other__";
 const CLOSED_STAGES = new Set(["withdrawn", "rejected", "declined"]);
+
+/** Whether an application still takes new interviews and offers. */
+export function isOpenApplication(stage: string): boolean {
+  return !CLOSED_STAGES.has(stage);
+}
 
 type ApplicationChoice = { id: string; label: string; organization: string };
 
@@ -256,9 +315,25 @@ function applicationChoice(feed: ScheduleFeed, applicationId: string): Applicati
 /** The applications an interview or offer can be added to. */
 function openApplications(feed: ScheduleFeed): ApplicationChoice[] {
   return feed.applications
-    .filter((item) => !CLOSED_STAGES.has(item.stage))
+    .filter((item) => isOpenApplication(item.stage))
     .map((item) => applicationChoice(feed, item.id))
     .filter((item): item is ApplicationChoice => item !== null);
+}
+
+/**
+ * Which application an interview or offer form is for: the stored one when changing,
+ * the preset one when given, else a choice. `fixed` is shown as text, not a picker.
+ */
+function useApplicationTarget(feed: ScheduleFeed, storedApplicationId: string | null, presetId: string | undefined) {
+  const choices = openApplications(feed);
+  const stored = storedApplicationId !== null;
+  const fixed: ApplicationChoice | null = stored
+    ? (applicationChoice(feed, storedApplicationId) ?? { id: storedApplicationId, label: "Application not found", organization: "" })
+    : presetId
+      ? applicationChoice(feed, presetId)
+      : null;
+  const initial = fixed?.id ?? choices[0]?.id ?? "";
+  return { choices, fixed, initial, noApplications: !fixed && choices.length === 0 };
 }
 
 /** What a datetime-local input can show: `YYYY-MM-DDTHH:mm`, or nothing. */
@@ -290,6 +365,15 @@ function ApplicationField({
   return <Selector label="Application" value={value} onChange={onChange} options={choices.map((item) => ({ value: item.id, label: item.label }))} />;
 }
 
+function NoApplications({ onOpenOpportunities }: { onOpenOpportunities: () => void }) {
+  return (
+    <VStack gap={3}>
+      <p>Start an application on Opportunities first</p>
+      <Button label="Open Opportunities" variant="secondary" onClick={onOpenOpportunities} />
+    </VStack>
+  );
+}
+
 /** Adds an interview, or changes one. The same fields do both. */
 export function InterviewForm({
   feed,
@@ -309,8 +393,7 @@ export function InterviewForm({
   onOpenOpportunities: () => void;
 }) {
   const found = editing ? (feed.interviews.find((item) => item.id === editing.interviewId) ?? null) : null;
-  const fixed = found ? applicationChoice(feed, found.application_id) : null;
-  const choices = openApplications(feed);
+  const target = useApplicationTarget(feed, found?.application_id ?? null, applicationId);
 
   const [application, setApplication] = useState("");
   const [kind, setKind] = useState(INTERVIEW_KINDS[0]!.value);
@@ -319,13 +402,11 @@ export function InterviewForm({
   const [notes, setNotes] = useState("");
   const [message, setMessage] = useState<string | null>(null);
   const [removing, setRemoving] = useState(false);
-  const [saving, setSaving] = useState(false);
-  const busy = useRef(false);
+  const guard = useSaveGuard();
 
   useEffect(() => {
     if (!isOpen) return;
-    const preset = applicationId && choices.some((item) => item.id === applicationId) ? applicationId : choices[0]?.id;
-    setApplication(preset ?? "");
+    setApplication(target.initial);
     const storedKind = found?.kind;
     if (storedKind === undefined) {
       setKind(INTERVIEW_KINDS[0]!.value);
@@ -341,120 +422,73 @@ export function InterviewForm({
     setNotes(found?.notes ?? "");
     setMessage(null);
     setRemoving(false);
-    busy.current = false;
-    setSaving(false);
+    guard.release();
     // Reset when the form opens, or opens on another interview.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isOpen, editing?.interviewId]);
 
-  function release() {
-    busy.current = false;
-    setSaving(false);
-  }
-
   async function save() {
-    if (busy.current) return;
+    if (guard.busy.current) return;
     if (!at) {
       setMessage("Pick a date and time.");
       return;
     }
-    busy.current = true;
-    setSaving(true);
-    try {
-      const body = JSON.stringify({
-        kind: kind === OTHER_KIND ? kindName.trim() || "other" : kind,
-        scheduledAt: at,
-        notes,
-      });
-      const response = await fetch(found ? `/api/interviews/${found.id}` : `/api/applications/${application}/interviews`, {
-        method: found ? "PUT" : "POST",
-        headers: { "content-type": "application/json" },
-        body,
-      });
-      if (!response.ok) throw new Error("save failed");
-    } catch {
-      setMessage("Could not save that interview.");
-      release();
-      return;
-    }
-    // Stay guarded until the form opens again: the dialog may still be on screen while it closes.
-    onClose();
-    onSaved();
+    const body = { kind: kind === OTHER_KIND ? kindName.trim() || "other" : kind, scheduledAt: at, notes };
+    await attempt(
+      guard,
+      setMessage,
+      "Could not save that interview.",
+      () =>
+        (found ? send(`/api/interviews/${found.id}`, "PUT", body) : send(`/api/applications/${application}/interviews`, "POST", body)).then(() => undefined),
+      () => {
+        onClose();
+        onSaved();
+      },
+    );
   }
 
   async function remove() {
-    if (!found || busy.current) return;
+    if (!found || guard.busy.current) return;
     setRemoving(false);
-    busy.current = true;
-    setSaving(true);
-    try {
-      const response = await fetch(`/api/interviews/${found.id}`, { method: "DELETE" });
-      if (!response.ok) throw new Error("remove failed");
-    } catch {
-      setMessage("Could not remove that interview.");
-      release();
-      return;
-    }
-    onClose();
-    onSaved();
+    await attempt(guard, setMessage, "Could not remove that interview.", () => send(`/api/interviews/${found.id}`, "DELETE").then(() => undefined), () => {
+      onClose();
+      onSaved();
+    });
   }
 
-  const noApplications = !found && choices.length === 0;
   const kindOptions = [...INTERVIEW_KINDS.map((item) => ({ value: item.value, label: item.label })), { value: OTHER_KIND, label: "Other" }];
+  const organization = target.fixed?.organization;
 
   return (
-    <>
-      <Dialog
-        isOpen={isOpen}
-        onOpenChange={(next) => {
-          if (!next) onClose();
-        }}
-        width={440}
-        purpose="form"
-      >
-        <Layout
-          padding={4}
-          header={<DialogHeader title={found ? "Edit interview" : "New interview"} onOpenChange={onClose} hasDivider={false} />}
-          content={
-            <LayoutContent label="Interview">
-              {noApplications ? (
-                <VStack gap={3}>
-                  <p>Start an application on Opportunities first</p>
-                  <Button label="Open Opportunities" variant="secondary" onClick={onOpenOpportunities} />
-                </VStack>
-              ) : (
-                <VStack gap={3}>
-                  <FormError message={message} />
-                  <ApplicationField fixed={fixed} choices={choices} value={application} onChange={setApplication} />
-                  <Selector label="Kind" value={kind} onChange={setKind} options={kindOptions} />
-                  {kind === OTHER_KIND ? <TextInput label="Kind name" value={kindName} onChange={setKindName} /> : null}
-                  <div className="sched-field">
-                    <label htmlFor="interview-at">Date and time</label>
-                    <input id="interview-at" type="datetime-local" required value={at} onChange={(event) => setAt(event.target.value)} />
-                  </div>
-                  <TextInput label="Notes" value={notes} onChange={setNotes} />
-                </VStack>
-              )}
-            </LayoutContent>
-          }
-          footer={
-            <LayoutFooter>
-              <HStack gap={2} vAlign="center">
-                {found ? <Button label="Remove" variant="secondary" isDisabled={saving} onClick={() => setRemoving(true)} /> : null}
-                <Button label="Cancel" variant="secondary" isDisabled={saving} onClick={onClose} />
-                {noApplications ? null : <Button label="Save" variant="primary" isDisabled={saving} onClick={() => void save()} />}
-              </HStack>
-            </LayoutFooter>
-          }
-        />
-      </Dialog>
-      <RemoveConfirm
-        title={`Remove the interview with ${fixed?.organization ?? ""}?`}
-        isOpen={removing}
-        onClose={() => setRemoving(false)}
-        onRemove={() => void remove()}
-      />
-    </>
+    <FormDialog
+      title={found ? "Edit interview" : "New interview"}
+      label="Interview"
+      isOpen={isOpen}
+      onClose={onClose}
+      saving={guard.saving}
+      canSave={!target.noApplications}
+      removeTitle={found ? (organization ? `Remove the interview with ${organization}?` : "Remove this interview?") : undefined}
+      removing={removing}
+      onRemoving={setRemoving}
+      onRemove={() => void remove()}
+      onSave={() => void save()}
+    >
+      {target.noApplications ? (
+        <NoApplications onOpenOpportunities={onOpenOpportunities} />
+      ) : (
+        <VStack gap={3}>
+          <FormError message={message} />
+          <ApplicationField fixed={target.fixed} choices={target.choices} value={application} onChange={setApplication} />
+          <Selector label="Kind" value={kind} onChange={setKind} options={kindOptions} />
+          {kind === OTHER_KIND ? <TextInput label="Kind name" value={kindName} onChange={setKindName} /> : null}
+          <div className="sched-field">
+            <label htmlFor="interview-at">Date and time</label>
+            <input id="interview-at" type="datetime-local" required value={at} onChange={(event) => setAt(event.target.value)} />
+          </div>
+          <TextInput label="Notes" value={notes} onChange={setNotes} />
+        </VStack>
+      )}
+    </FormDialog>
   );
 }
 
@@ -477,136 +511,85 @@ export function OfferForm({
   onOpenOpportunities: () => void;
 }) {
   const found = editing ? (feed.offers.find((item) => item.id === editing.offerId) ?? null) : null;
-  const fixed = found ? applicationChoice(feed, found.application_id) : null;
-  const choices = openApplications(feed);
+  const target = useApplicationTarget(feed, found?.application_id ?? null, applicationId);
 
   const [application, setApplication] = useState("");
   const [summary, setSummary] = useState("");
   const [decideBy, setDecideBy] = useState("");
   const [message, setMessage] = useState<string | null>(null);
   const [removing, setRemoving] = useState(false);
-  const [saving, setSaving] = useState(false);
-  const busy = useRef(false);
+  const guard = useSaveGuard();
 
   useEffect(() => {
     if (!isOpen) return;
-    const preset = applicationId && choices.some((item) => item.id === applicationId) ? applicationId : choices[0]?.id;
-    setApplication(preset ?? "");
+    setApplication(target.initial);
     setSummary(found?.summary ?? "");
     setDecideBy(readScheduleDate(found?.decision_due_at)?.day ?? "");
     setMessage(null);
     setRemoving(false);
-    busy.current = false;
-    setSaving(false);
+    guard.release();
     // Reset when the form opens, or opens on another offer.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isOpen, editing?.offerId]);
 
-  function release() {
-    busy.current = false;
-    setSaving(false);
-  }
-
   async function save() {
-    if (busy.current) return;
+    if (guard.busy.current) return;
     if (!summary.trim()) {
       setMessage("Write a short summary of the offer.");
       return;
     }
-    busy.current = true;
-    setSaving(true);
-    try {
-      const response = await fetch(found ? `/api/offers/${found.id}` : `/api/applications/${application}/offers`, {
-        method: found ? "PUT" : "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ summary: summary.trim(), decisionDueAt: decideBy }),
-      });
-      if (!response.ok) throw new Error("save failed");
-    } catch {
-      setMessage("Could not save that offer.");
-      release();
-      return;
-    }
-    onClose();
-    onSaved();
+    const body = { summary: summary.trim(), decisionDueAt: decideBy };
+    await attempt(
+      guard,
+      setMessage,
+      "Could not save that offer.",
+      () => (found ? send(`/api/offers/${found.id}`, "PUT", body) : send(`/api/applications/${application}/offers`, "POST", body)).then(() => undefined),
+      () => {
+        onClose();
+        onSaved();
+      },
+    );
   }
 
   async function remove() {
-    if (!found || busy.current) return;
+    if (!found || guard.busy.current) return;
     setRemoving(false);
-    busy.current = true;
-    setSaving(true);
-    try {
-      const response = await fetch(`/api/offers/${found.id}`, { method: "DELETE" });
-      if (!response.ok) throw new Error("remove failed");
-    } catch {
-      setMessage("Could not remove that offer.");
-      release();
-      return;
-    }
-    onClose();
-    onSaved();
+    await attempt(guard, setMessage, "Could not remove that offer.", () => send(`/api/offers/${found.id}`, "DELETE").then(() => undefined), () => {
+      onClose();
+      onSaved();
+    });
   }
 
-  const noApplications = !found && choices.length === 0;
+  const organization = target.fixed?.organization;
 
   return (
-    <>
-      <Dialog
-        isOpen={isOpen}
-        onOpenChange={(next) => {
-          if (!next) onClose();
-        }}
-        width={440}
-        purpose="form"
-      >
-        <Layout
-          padding={4}
-          header={<DialogHeader title={found ? "Edit offer decision" : "New offer decision"} onOpenChange={onClose} hasDivider={false} />}
-          content={
-            <LayoutContent label="Offer decision">
-              {noApplications ? (
-                <VStack gap={3}>
-                  <p>Start an application on Opportunities first</p>
-                  <Button label="Open Opportunities" variant="secondary" onClick={onOpenOpportunities} />
-                </VStack>
-              ) : (
-                <VStack gap={3}>
-                  <FormError message={message} />
-                  <ApplicationField fixed={fixed} choices={choices} value={application} onChange={setApplication} />
-                  <TextInput label="Summary" isRequired value={summary} onChange={setSummary} />
-                  <div className="sched-field">
-                    <label htmlFor="offer-decide-by">Decide by</label>
-                    <input
-                      id="offer-decide-by"
-                      type="date"
-                      value={decideBy}
-                      aria-describedby="offer-decide-note"
-                      onChange={(event) => setDecideBy(event.target.value)}
-                    />
-                    <small id="offer-decide-note">An offer without a decide-by date won't appear on the schedule.</small>
-                  </div>
-                </VStack>
-              )}
-            </LayoutContent>
-          }
-          footer={
-            <LayoutFooter>
-              <HStack gap={2} vAlign="center">
-                {found ? <Button label="Remove" variant="secondary" isDisabled={saving} onClick={() => setRemoving(true)} /> : null}
-                <Button label="Cancel" variant="secondary" isDisabled={saving} onClick={onClose} />
-                {noApplications ? null : <Button label="Save" variant="primary" isDisabled={saving} onClick={() => void save()} />}
-              </HStack>
-            </LayoutFooter>
-          }
-        />
-      </Dialog>
-      <RemoveConfirm
-        title={`Remove the offer decision from ${fixed?.organization ?? ""}?`}
-        isOpen={removing}
-        onClose={() => setRemoving(false)}
-        onRemove={() => void remove()}
-      />
-    </>
+    <FormDialog
+      title={found ? "Edit offer decision" : "New offer decision"}
+      label="Offer decision"
+      isOpen={isOpen}
+      onClose={onClose}
+      saving={guard.saving}
+      canSave={!target.noApplications}
+      removeTitle={found ? (organization ? `Remove the offer decision from ${organization}?` : "Remove this offer decision?") : undefined}
+      removing={removing}
+      onRemoving={setRemoving}
+      onRemove={() => void remove()}
+      onSave={() => void save()}
+    >
+      {target.noApplications ? (
+        <NoApplications onOpenOpportunities={onOpenOpportunities} />
+      ) : (
+        <VStack gap={3}>
+          <FormError message={message} />
+          <ApplicationField fixed={target.fixed} choices={target.choices} value={application} onChange={setApplication} />
+          <TextInput label="Summary" isRequired value={summary} onChange={setSummary} />
+          <div className="sched-field">
+            <label htmlFor="offer-decide-by">Decide by</label>
+            <input id="offer-decide-by" type="date" value={decideBy} aria-describedby="offer-decide-note" onChange={(event) => setDecideBy(event.target.value)} />
+            <small id="offer-decide-note">An offer without a decide-by date won't appear on the schedule.</small>
+          </div>
+        </VStack>
+      )}
+    </FormDialog>
   );
 }

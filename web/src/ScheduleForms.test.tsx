@@ -277,4 +277,15 @@ describe("Interview and offer forms on the Schedule card", () => {
     const stored = (await (await send("GET", "/api/career-management")).json()) as { interviews: unknown[] };
     expect(stored.interviews.length).toBe(0);
   });
+
+  it("closes the Add menu on Escape and returns focus", async () => {
+    render(appCard());
+    const region = await screen.findByRole("region", { name: "Schedule" });
+    const user = userEvent.setup();
+    const add = within(region).getByRole("button", { name: "Add to schedule" });
+    await user.click(add);
+    await user.keyboard("{Escape}");
+    expect(add.getAttribute("aria-expanded")).toBe("false");
+    expect(document.activeElement).toBe(add);
+  });
 });

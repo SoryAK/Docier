@@ -1,4 +1,4 @@
-import { cleanup, render, screen, within } from "@testing-library/react";
+import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Onboarding } from "./Onboarding";
@@ -113,7 +113,7 @@ describe("restoring a backup instead of first run", () => {
     await user.click(await screen.findByRole("button", { name: "Already use Docier? Restore a backup" }));
 
     // A fresh install has nothing to mix with, so the window says what will happen instead.
-    expect(await screen.findByText("Your career, profile and files come back from the backup, and Docier opens to Home.")).toBeTruthy();
+    expect(await screen.findByText("Your career, profile and files come back from the backup, and you go straight to Home.")).toBeTruthy();
     expect(screen.queryByText(/Anything new you've added since the backup stays/)).toBeNull();
     expect(screen.queryByText(/Export a backup of what's here now/)).toBeNull();
 
@@ -123,11 +123,13 @@ describe("restoring a backup instead of first run", () => {
       new File([backup], "docier-backup.zip", { type: "application/zip" }),
     );
     await user.click(screen.getByRole("button", { name: "Restore", hidden: true }));
-    await user.click(await screen.findByRole("button", { name: "Open Docier", hidden: true }));
-    expect(onRestored).toHaveBeenCalledOnce();
+    // Docier is already open, so the card just says the backup is back and then goes on to Home by itself.
+    expect(await screen.findByText("Your backup is back, with your career, profile and files.")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /Go to Home|Open Docier/, hidden: true })).toBeNull();
+    await waitFor(() => expect(onRestored).toHaveBeenCalledOnce(), { timeout: 6000 });
 
     const after = (await (await fetch("/api/me")).json()) as { profile: { fullName: string; onboardingCompletedAt: string | null } };
     expect(after.profile.fullName).toBe("Avery Lee");
     expect(after.profile.onboardingCompletedAt).toBeTruthy();
-  });
+  }, 15_000);
 });

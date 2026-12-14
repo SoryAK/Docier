@@ -15,10 +15,15 @@ import "./restore-backup.css";
 
 /**
  * Puts a backup back. Every screen may be showing records the restore changed,
- * so once it's done the only way on is `onRestored`, which reloads the app.
+ * so once it's done the card says the backup is back, then fades out on its own
+ * and `onRestored` reloads the app.
  * During first run there's nothing here yet to mix with or lose, so the window
  * says what will happen instead of how a backup merges with what's here.
  */
+/** How long the card says the backup is back before it fades out and Docier reloads. */
+export const RESTORED_NOTICE_MS = 3000;
+const FADE_MS = 250;
+
 export function RestoreBackup({
   onClose,
   onRestored,
@@ -91,9 +96,24 @@ export function RestoreBackup({
   }
 
   const done = phase === "done";
+  const [leaving, setLeaving] = useState(false);
+  useEffect(() => {
+    if (!done) return;
+    let reload: ReturnType<typeof setTimeout> | undefined;
+    const fade = setTimeout(() => {
+      setLeaving(true);
+      reload = setTimeout(onRestored, FADE_MS);
+    }, RESTORED_NOTICE_MS);
+    return () => {
+      clearTimeout(fade);
+      clearTimeout(reload);
+    };
+    // onRestored is the caller's reload; a new function from a re-render is the same step.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [done]);
   return (
     <Dialog
-      isOpen
+      isOpen={!leaving}
       onOpenChange={(next) => {
         if (!next && phase === "pick") leave();
       }}
@@ -117,9 +137,7 @@ export function RestoreBackup({
           <LayoutContent label="Restore backup">
             {done ? (
               <Text className="restore-backup-body" display="block" role="status">
-                {firstRun
-                  ? "Your backup is back. Docier opens to Home with it."
-                  : "Your backup is back. Docier needs to reload to show it."}
+                Your backup is back, with your career, profile and files.
               </Text>
             ) : (
               <VStack className="restore-backup-body" gap={3}>
@@ -151,7 +169,7 @@ export function RestoreBackup({
                 ) : null}
                 {firstRun ? (
                   <Text display="block">
-                    Your career, profile and files come back from the backup, and Docier opens to Home.
+                    Your career, profile and files come back from the backup, and you go straight to Home.
                   </Text>
                 ) : (
                 <>
@@ -181,28 +199,25 @@ export function RestoreBackup({
           </LayoutContent>
         }
         footer={
-          <LayoutFooter hasDivider style={{ paddingTop: "0.75rem" }}>
-            <HStack justify="end" gap={2}>
-              {done ? (
-                <Button label={firstRun ? "Open Docier" : "Reload Docier"} variant="primary" onClick={onRestored} />
-              ) : (
-                <>
-                  <Button
-                    label={uncertain ? "Close and reload" : "Cancel"}
-                    variant="ghost"
-                    isDisabled={phase === "restoring"}
-                    onClick={leave}
-                  />
-                  <Button
-                    label={phase === "restoring" ? "Restoring…" : "Restore"}
-                    variant="primary"
-                    isDisabled={!file || phase === "restoring"}
-                    onClick={() => void restore()}
-                  />
-                </>
-              )}
-            </HStack>
-          </LayoutFooter>
+          // Once it's done there's nothing to choose: the card goes away on its own.
+          done ? undefined : (
+            <LayoutFooter hasDivider style={{ paddingTop: "0.75rem" }}>
+              <HStack justify="end" gap={2}>
+                <Button
+                  label={uncertain ? "Close and reload" : "Cancel"}
+                  variant="ghost"
+                  isDisabled={phase === "restoring"}
+                  onClick={leave}
+                />
+                <Button
+                  label={phase === "restoring" ? "Restoring…" : "Restore"}
+                  variant="primary"
+                  isDisabled={!file || phase === "restoring"}
+                  onClick={() => void restore()}
+                />
+              </HStack>
+            </LayoutFooter>
+          )
         }
       />
     </Dialog>

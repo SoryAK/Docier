@@ -28,7 +28,7 @@ const choose = (user: ReturnType<typeof userEvent.setup>, file: File) =>
 const restoreButton = () => screen.getByRole<HTMLButtonElement>("button", { name: "Restore", hidden: true });
 
 describe("Restore backup", () => {
-  it("puts a deleted job back, keeps a newer one, and reloads only when asked", async () => {
+  it("puts a deleted job back, keeps a newer one, and says so in the same card before reloading on its own", async () => {
     await server.addRole("Giants Direct");
     const backup = await (await fetch("/api/portability/export")).arrayBuffer();
     server.db.exec("DELETE FROM work_history");
@@ -39,11 +39,25 @@ describe("Restore backup", () => {
     expect(server.requests.some((request) => request.path.endsWith("/restore"))).toBe(false);
     await user.click(restoreButton());
 
-    const reload = await screen.findByRole("button", { name: "Reload Docier", hidden: true });
+    // The same card says the backup is back, with nothing to click, long enough to read.
+    expect(await screen.findByText("Your backup is back, with your career, profile and files.")).toBeTruthy();
     expect(jobs()).toEqual(["Giants Direct", "Newer job"]);
+    expect(screen.queryByRole("button", { name: /Reload Docier|Go to Home|Cancel|Restore|Close/, hidden: true })).toBeNull();
     expect(onRestored).not.toHaveBeenCalled();
-    await user.click(reload);
-    expect(onRestored).toHaveBeenCalledOnce();
+    // Then it goes away on its own and Docier reloads.
+    await waitFor(() => expect(onRestored).toHaveBeenCalledOnce(), { timeout: 6000 });
+  }, 15_000);
+
+  it("can't be left while it says the backup is back", async () => {
+    await server.addRole("Giants Direct");
+    const backup = await (await fetch("/api/portability/export")).arrayBuffer();
+    const { user, onClose, onRestored } = open();
+    await choose(user, new File([backup], "docier-backup.zip", { type: "application/zip" }));
+    await user.click(restoreButton());
+    await screen.findByText("Your backup is back, with your career, profile and files.");
+    await user.keyboard("{Escape}");
+    expect(onClose).not.toHaveBeenCalled();
+    expect(onRestored).not.toHaveBeenCalled();
   });
 
   it("says when the file isn't a backup, and changes nothing", async () => {

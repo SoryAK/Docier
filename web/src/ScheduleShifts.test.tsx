@@ -331,3 +331,57 @@ describe("Hours this week on the Schedule card", () => {
     expect(within(region).queryByText(/this week$/)).toBeNull();
   });
 });
+
+describe("Filtering the Schedule card", () => {
+  const KEY = "docier:schedule-filter";
+  beforeEach(() => window.localStorage.removeItem(KEY));
+  afterEach(() => window.localStorage.removeItem(KEY));
+
+  async function shiftsAndTasks() {
+    const role = await seedRole();
+    await addShifts(role, { day: "2026-12-15" });
+    await send("POST", "/api/plans", {
+      title: "Job search plan",
+      horizon: "90 days",
+      tasks: [{ title: "Send thank-you notes", dueOn: "2026-12-15" }],
+    });
+  }
+
+  it("shows only shifts, or only the rest, across the list, the month and a picked day", async () => {
+    await shiftsAndTasks();
+    const region = await showCard();
+    const user = userEvent.setup();
+    await within(region).findByText("Send thank-you notes");
+    const filters = within(region).getByRole("radiogroup", { name: "Show" });
+    await user.click(within(filters).getByRole("radio", { name: "Shifts" }));
+    expect(within(region).queryByText("Send thank-you notes")).toBeNull();
+    expect(within(region).getAllByText("Night").length).toBeGreaterThan(0);
+    expect(within(region).getByRole("button", { name: "Tuesday, December 15, 1 item" })).toBeTruthy();
+    await user.click(within(filters).getByRole("radio", { name: "Tasks" }));
+    expect(within(region).getByText("Send thank-you notes")).toBeTruthy();
+    expect(within(region).queryByText("Night")).toBeNull();
+    await user.click(within(region).getByRole("button", { name: "Tuesday, December 15, 1 item" }));
+    expect(within(region).getByText("Send thank-you notes")).toBeTruthy();
+    expect(within(region).queryByText("Night")).toBeNull();
+  });
+
+  it("keeps the filter the next time Home opens", async () => {
+    await shiftsAndTasks();
+    const region = await showCard();
+    await within(region).findByText("Send thank-you notes");
+    await userEvent.setup().click(within(region).getByRole("radio", { name: "Shifts" }));
+    cleanup();
+    const again = await showCard();
+    await waitFor(() => expect(within(again).getByRole("radio", { name: "Shifts" }).getAttribute("aria-checked")).toBe("true"));
+    expect(within(again).queryByText("Send thank-you notes")).toBeNull();
+  });
+
+  it("has no filters when there are only shifts, and shows them all", async () => {
+    window.localStorage.setItem(KEY, "rest");
+    const role = await seedRole();
+    await addShifts(role, { day: "2026-12-15" });
+    const region = await showCard();
+    expect((await within(region).findAllByText("Night")).length).toBeGreaterThan(0);
+    expect(within(region).queryByRole("radiogroup", { name: "Show" })).toBeNull();
+  });
+});

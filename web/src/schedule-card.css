@@ -247,3 +247,41 @@
 .sched-field small {
   color: #6b6b72;
 }
+
+.sched-add-wrap {
+  position: relative;
+}
+
+.sched-add-menu {
+  position: absolute;
+  top: calc(100% + 4px);
+  right: 0;
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  min-width: 9rem;
+  padding: 0.25rem;
+  border-radius: 8px;
+  background: #fff;
+  box-shadow: 0 1px 2px rgb(13 52 94 / 8%), 0 8px 24px rgb(13 52 94 / 14%);
+}
+
+.sched-add-menu button {
+  padding: 0.4rem 0.6rem;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: #0d345e;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.sched-add-menu button:hover {
+  background: #f5f3f0;
+}
+
+.sched-add-menu button:focus-visible {
+  outline: 2px solid #0d345e;
+  outline-offset: 1px;
+}

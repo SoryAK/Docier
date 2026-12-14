@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { ChevronLeft, ChevronRight, Plus } from "lucide-react";
 import {
   comingUp,
@@ -10,7 +10,7 @@ import {
   type ScheduleItem,
   type ScheduleKind,
 } from "@core/home-schedule";
-import { TaskForm } from "./ScheduleForms";
+import { InterviewForm, OfferForm, TaskForm } from "./ScheduleForms";
 import "./schedule-card.css";
 
 /** How many items Coming up shows before "Show all". */
@@ -54,7 +54,6 @@ export function ScheduleCard({
   canAddApplicationItems: boolean;
   onOpenOpportunities: () => void;
 }) {
-  void onOpenOpportunities;
   const todayDay = localDay(today);
   const [feed, setFeed] = useState<ScheduleFeed | null>(null);
   const [failed, setFailed] = useState(false);
@@ -65,7 +64,10 @@ export function ScheduleCard({
   const cells = useRef(new Map<string, HTMLButtonElement>());
   const live = useRef(true);
   const latest = useRef(0);
-  const [form, setForm] = useState<{ taskId: string | null } | null>(null);
+  const [form, setForm] = useState<{ kind: ScheduleKind; id: string | null } | null>(null);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const menuId = useId();
+  const wrapRef = useRef<HTMLDivElement>(null);
 
   /** Loads the schedule again. Forms call it after a change. */
   const reload = useCallback(async () => {
@@ -137,7 +139,7 @@ export function ScheduleCard({
           type="button"
           className={`sched-item${item.done ? " is-done" : ""}`}
           aria-label={`${item.title}, ${item.detail}, ${item.time ?? "due"}`}
-          onClick={item.kind === "task" ? () => setForm({ taskId: item.id }) : undefined}
+          onClick={() => setForm({ kind: item.kind, id: item.id })}
         >
           <span className="sched-time">{time}</span>
           <span className={`sched-mark is-${item.kind}`} title={kindName(item.kind)} aria-hidden="true" />
@@ -218,9 +220,42 @@ export function ScheduleCard({
     <section className="home-ws-card sched" aria-label="Schedule">
       <header className="sched-head">
         <h2 className="home-ws-title">Schedule</h2>
-        <button type="button" className="sched-add" aria-label="Add to schedule" onClick={() => setForm({ taskId: null })}>
-          <Plus size={14} aria-hidden="true" /> Add
-        </button>
+        <div
+          className="sched-add-wrap"
+          ref={wrapRef}
+          onBlur={(event) => {
+            // Focus left the button and its list: the list closes.
+            if (!wrapRef.current?.contains(event.relatedTarget as Node | null)) setMenuOpen(false);
+          }}
+        >
+          <button
+            type="button"
+            className="sched-add"
+            aria-label="Add to schedule"
+            aria-expanded={canAddApplicationItems ? menuOpen : undefined}
+            aria-controls={canAddApplicationItems && menuOpen ? menuId : undefined}
+            onClick={() => (canAddApplicationItems ? setMenuOpen(!menuOpen) : setForm({ kind: "task", id: null }))}
+          >
+            <Plus size={14} aria-hidden="true" /> Add
+          </button>
+          {canAddApplicationItems && menuOpen ? (
+            // Pressing a choice doesn't move focus first, so the list stays open for the click.
+            <div className="sched-add-menu" id={menuId} onMouseDown={(event) => event.preventDefault()}>
+              {(["interview", "offer", "task"] as const).map((kind) => (
+                <button
+                  key={kind}
+                  type="button"
+                  onClick={() => {
+                    setMenuOpen(false);
+                    setForm({ kind, id: null });
+                  }}
+                >
+                  {kindName(kind)}
+                </button>
+              ))}
+            </div>
+          ) : null}
+        </div>
       </header>
       <div className="sched-month">
         <button type="button" className="sched-nav" aria-label="Previous month" onClick={() => step(-1)}>
@@ -283,13 +318,37 @@ export function ScheduleCard({
       </div>
       <div className="sched-list">{list()}</div>
       {feed ? (
-        <TaskForm
-          feed={feed}
-          editing={form?.taskId ? { taskId: form.taskId } : null}
-          isOpen={form !== null}
-          onClose={() => setForm(null)}
-          onSaved={() => void reload()}
-        />
+        <>
+          <TaskForm
+            feed={feed}
+            editing={form?.kind === "task" && form.id ? { taskId: form.id } : null}
+            isOpen={form?.kind === "task"}
+            onClose={() => setForm(null)}
+            onSaved={() => void reload()}
+          />
+          <InterviewForm
+            feed={feed}
+            editing={form?.kind === "interview" && form.id ? { interviewId: form.id } : null}
+            isOpen={form?.kind === "interview"}
+            onClose={() => setForm(null)}
+            onSaved={() => void reload()}
+            onOpenOpportunities={() => {
+              setForm(null);
+              onOpenOpportunities();
+            }}
+          />
+          <OfferForm
+            feed={feed}
+            editing={form?.kind === "offer" && form.id ? { offerId: form.id } : null}
+            isOpen={form?.kind === "offer"}
+            onClose={() => setForm(null)}
+            onSaved={() => void reload()}
+            onOpenOpportunities={() => {
+              setForm(null);
+              onOpenOpportunities();
+            }}
+          />
+        </>
       ) : null}
     </section>
   );

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { AlertDialog } from "@astryxdesign/core/AlertDialog";
 import type { FitJudgment } from "@core/fit-judgment";
+import { interviewKindLabel, readScheduleDate } from "@core/home-schedule";
 import {
   SEARCH_RADIUS_MILES,
   listingPay,
@@ -20,6 +21,7 @@ import { searchPlaces } from "./place-search";
 import { LifeAnchors } from "./LifeAnchors";
 import type { HomePage } from "./HomeNav";
 import { openRequests } from "./Requests";
+import { InterviewForm, OfferForm, TaskForm } from "./ScheduleForms";
 import "./career-workspace.css";
 
 type ResumeRevision = {
@@ -71,6 +73,8 @@ type CareerManagement = {
     stage: string;
     next_step: string;
   }>;
+  interviews: Array<{ id: string; application_id: string; kind: string; scheduled_at: string; notes: string }>;
+  offers: Array<{ id: string; application_id: string; summary: string; decision_due_at: string | null; status: string }>;
   contacts: Array<{
     id: string;
     name: string;
@@ -84,7 +88,8 @@ type CareerManagement = {
     title: string;
     outcome: string;
     horizon: string;
-    tasks: unknown[];
+    status: string;
+    tasks: Array<{ id: string; plan_id: string; title: string; due_on: string | null; status: string }>;
   }>;
   actions: Array<{ id: string; kind: string; status: string; destination: string }>;
 };
@@ -186,6 +191,13 @@ function AnchorMark() {
   );
 }
 
+/** A stored date for a button: the day and time when it reads, else what is stored, else "no date". */
+function dateLabel(stored: string | null): string {
+  const when = readScheduleDate(stored);
+  if (when) return when.time ? `${when.day} ${when.time}` : when.day;
+  return stored?.trim() ? stored.trim() : "no date";
+}
+
 function OpportunitiesPage() {
   const [data, setData] = useState<CareerManagement | null>(null);
   const [roles, setRoles] = useState<WorkMapRole[]>([]);
@@ -220,6 +232,11 @@ function OpportunitiesPage() {
   const opportunityDraft = useRef(0);
   const planDraft = useRef(0);
   const [message, setMessage] = useState("");
+  const [scheduleForm, setScheduleForm] = useState<{
+    kind: "interview" | "offer" | "task";
+    id: string | null;
+    parentId?: string;
+  } | null>(null);
 
   useEffect(() => {
     void load();
@@ -635,6 +652,7 @@ function OpportunitiesPage() {
                     )}
                   </div>
                 ) : application ? (
+                  <>
                   <div className="application-state">
                     <strong>{application.stage}</strong>
                     <select
@@ -664,6 +682,43 @@ function OpportunitiesPage() {
                       Remove
                     </button>
                   </div>
+                  <div className="opportunity-actions">
+                    {(data?.interviews ?? [])
+                      .filter((item) => item.application_id === application.id)
+                      .map((item) => (
+                        <button
+                          key={item.id}
+                          type="button"
+                          onClick={() => setScheduleForm({ kind: "interview", id: item.id })}
+                        >
+                          {`${interviewKindLabel(item.kind)} · ${dateLabel(item.scheduled_at)}`}
+                        </button>
+                      ))}
+                    {(data?.offers ?? [])
+                      .filter((item) => item.application_id === application.id)
+                      .map((item) => (
+                        <button
+                          key={item.id}
+                          type="button"
+                          onClick={() => setScheduleForm({ kind: "offer", id: item.id })}
+                        >
+                          {`Offer decision · ${dateLabel(item.decision_due_at)}`}
+                        </button>
+                      ))}
+                    <button
+                      type="button"
+                      onClick={() => setScheduleForm({ kind: "interview", id: null, parentId: application.id })}
+                    >
+                      Add interview
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setScheduleForm({ kind: "offer", id: null, parentId: application.id })}
+                    >
+                      Add offer
+                    </button>
+                  </div>
+                  </>
                 ) : (
                   <div className="opportunity-actions">
                     <button onClick={() => void startApplication(opportunity.id)}>
@@ -771,9 +826,54 @@ function OpportunitiesPage() {
                 >
                   Remove
                 </button>
+                {plan.tasks.map((task) => (
+                  <button
+                    key={task.id}
+                    type="button"
+                    onClick={() => setScheduleForm({ kind: "task", id: task.id })}
+                  >
+                    {`${task.title} · ${dateLabel(task.due_on)}`}
+                  </button>
+                ))}
+                <button
+                  type="button"
+                  onClick={() => setScheduleForm({ kind: "task", id: null, parentId: plan.id })}
+                >
+                  Add task
+                </button>
               </div>
             ))}
           </form>
+          {data ? (
+            <>
+              <TaskForm
+                feed={data}
+                editing={scheduleForm?.kind === "task" && scheduleForm.id ? { taskId: scheduleForm.id } : null}
+                planId={scheduleForm?.kind === "task" ? scheduleForm.parentId : undefined}
+                isOpen={scheduleForm?.kind === "task"}
+                onClose={() => setScheduleForm(null)}
+                onSaved={() => void load()}
+              />
+              <InterviewForm
+                feed={data}
+                editing={scheduleForm?.kind === "interview" && scheduleForm.id ? { interviewId: scheduleForm.id } : null}
+                applicationId={scheduleForm?.kind === "interview" ? scheduleForm.parentId : undefined}
+                isOpen={scheduleForm?.kind === "interview"}
+                onClose={() => setScheduleForm(null)}
+                onSaved={() => void load()}
+                onOpenOpportunities={() => setScheduleForm(null)}
+              />
+              <OfferForm
+                feed={data}
+                editing={scheduleForm?.kind === "offer" && scheduleForm.id ? { offerId: scheduleForm.id } : null}
+                applicationId={scheduleForm?.kind === "offer" ? scheduleForm.parentId : undefined}
+                isOpen={scheduleForm?.kind === "offer"}
+                onClose={() => setScheduleForm(null)}
+                onSaved={() => void load()}
+                onOpenOpportunities={() => setScheduleForm(null)}
+              />
+            </>
+          ) : null}
           <AlertDialog
             isOpen={removingPlan != null}
             onOpenChange={(next) => {

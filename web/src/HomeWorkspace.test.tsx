@@ -110,4 +110,46 @@ describe("Home as a workspace", () => {
     for (let step = 0; step < 4; step += 1) await user.tab();
     await waitFor(() => expect(within(header).queryByRole("button", { name: "Internship" })).toBeNull());
   });
+
+  it("names the header by what it shows, and leaves out jobs when there are only schools", async () => {
+    await send("POST", "/api/work-map/roles", { kind: "school", title: "BSN", organization: "Drexel University", startDate: "2012-09", endDate: "2016-06" });
+    await showHome();
+    const header = await screen.findByRole("region", { name: "Last role" });
+    expect(within(header).getByText("Last")).toBeTruthy();
+    expect(within(header).getByText("1 school")).toBeTruthy();
+    expect(within(header).queryByText(/jobs?$/)).toBeNull();
+    expect(screen.queryByRole("region", { name: "Current role" })).toBeNull();
+  });
+
+  it("opens a next step's role without opening a folded sidebar", async () => {
+    await twoJobs();
+    window.localStorage.setItem("proforna.navCollapsed", "1");
+    await showHome();
+    const steps = await screen.findByRole("region", { name: "Next steps" });
+    const user = userEvent.setup();
+    await user.click(within(steps).getByRole("button", { name: "Write what you did for 2 roles" }));
+    await waitFor(() => expect(window.location.hash).toMatch(/^#\/history\//));
+    expect(window.localStorage.getItem("proforna.navCollapsed")).toBe("1");
+  });
+
+  it("doesn't reopen a role's settings when the role is opened again after going back", async () => {
+    await twoJobs();
+    await showHome();
+    const user = userEvent.setup();
+    let panel = await screen.findByRole("complementary", { name: "Selected role" });
+    await user.click(within(panel).getByRole("button", { name: "Edit role" }));
+    expect(await screen.findByRole("dialog")).toBeTruthy();
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    // Back to Home, as the browser's Back would.
+    window.location.hash = "";
+    window.dispatchEvent(new HashChangeEvent("hashchange"));
+    panel = await screen.findByRole("complementary", { name: "Selected role" });
+    await user.click(within(panel).getByRole("button", { name: "Open in Career History" }));
+    await waitFor(() => expect(window.location.hash).toMatch(/^#\/history\//));
+    // The role is shown again (a modal would hide it from the accessibility tree, so look in the page itself).
+    await waitFor(() => expect(document.querySelector(".home-role")).not.toBeNull());
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(screen.queryByRole("dialog")).toBeNull();
+  }, 15_000);
 });

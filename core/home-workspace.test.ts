@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { careerGroupKey } from "./career-groups";
-import { nowLine, roleHasMapPlace, workspaceFacts, workspaceTimeline } from "./home-workspace";
+import { laneKeyOf, laneLabelOf, nowLine, roleHasMapPlace, workspaceFacts, workspaceTimeline } from "./home-workspace";
 import type { WorkMapLocation, WorkMapRole } from "./work-map";
 
 function role(over: Partial<WorkMapRole> = {}): WorkMapRole {
@@ -78,8 +77,34 @@ describe("home workspace", () => {
   });
   it("leaves hidden lanes out without changing the others' colours", () => {
     const roles = [role({ id: "a", careerGroup: "Care", startDate: "2020-01-01", isCurrent: true }), role({ id: "b", careerGroup: "Tech", startDate: "2019-01-01", endDate: "2020-01-01" })];
-    const shown = workspaceTimeline(roles, { now, range: "all", hidden: [careerGroupKey("Care")] });
+    const shown = workspaceTimeline(roles, { now, range: "all", hidden: [laneKeyOf(roles[0]!)] });
     expect(shown.lanes.map((lane) => [lane.label, lane.color])).toEqual([["Tech", "#ead8b4"]]);
     expect(shown.allLanes).toHaveLength(2);
+  });
+  it("keeps a group named Work or School apart from the Work and School lanes", () => {
+    const t = workspaceTimeline([
+      role({ id: "grouped", careerGroup: "Work", startDate: "2020-01-01", endDate: "2021-01-01" }),
+      role({ id: "loose", startDate: "2022-01-01", endDate: "2023-01-01" }),
+      role({ id: "class", careerGroup: "school", kind: "school", startDate: "2010-01-01", endDate: "2011-01-01" }),
+      role({ id: "uni", kind: "school", startDate: "2012-01-01", endDate: "2013-01-01" }),
+    ], { now, range: "all" });
+    const keys = t.lanes.map((lane) => lane.key);
+    expect(new Set(keys).size).toBe(keys.length);
+    expect(t.lanes.map((lane) => [lane.label, lane.kind, lane.rows.flat().map((bar) => bar.roleId)])).toEqual([
+      ["Work", "group", ["grouped"]],
+      ["school", "group", ["class"]],
+      ["Work", "work", ["loose"]],
+      ["School", "school", ["uni"]],
+    ]);
+  });
+  it("names a role's lane, dated or not", () => {
+    const roles = [
+      role({ id: "a", careerGroup: "care", startDate: "2019-01-01", endDate: "2020-01-01" }),
+      role({ id: "b", careerGroup: "Care", startDate: "2021-01-01", endDate: "2022-01-01" }),
+      role({ id: "c", careerGroup: "  Field   Ops ", startDate: "" }),
+      role({ id: "d", startDate: "" }),
+      role({ id: "e", kind: "school", startDate: "" }),
+    ];
+    expect(roles.map((item) => laneLabelOf(roles, item))).toEqual(["Care", "Care", "Field Ops", "Work", "School"]);
   });
 });

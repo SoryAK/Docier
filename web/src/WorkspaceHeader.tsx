@@ -62,7 +62,7 @@ export function WorkspaceHeader({
   const tenure = facts.tenure.trim();
 
   return (
-    <section className="home-ws-card home-ws-header" aria-label="Current role" data-tour="overview">
+    <section className="home-ws-card home-ws-header" aria-label={current ? "Current role" : "Last role"} data-tour="overview">
       <div className="home-ws-header-now">
         <span className="home-ws-header-label">{current ? "Now" : "Last"}</span>
         <span className="home-ws-header-role">{name}</span>
@@ -73,7 +73,7 @@ export function WorkspaceHeader({
         ) : null}
       </div>
       <ul className="home-ws-header-facts" aria-label="Career facts">
-        <li className="home-ws-fact">{count(facts.jobs, "job", "jobs")}</li>
+        {facts.jobs > 0 || facts.schools === 0 ? <li className="home-ws-fact">{count(facts.jobs, "job", "jobs")}</li> : null}
         {tenure && tenure !== "—" ? <li className="home-ws-fact">{`${tenure} working`}</li> : null}
         {facts.places > 0 ? <li className="home-ws-fact">{count(facts.places, "place", "places")}</li> : null}
         {facts.schools > 0 ? <li className="home-ws-fact">{count(facts.schools, "school", "schools")}</li> : null}

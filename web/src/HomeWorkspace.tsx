@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import type { CareerHistorySectionKey } from "@core/career-history";
-import { defaultInspectorRoleId, laneKeyOf, workspaceTimeline } from "@core/home-workspace";
+import { defaultInspectorRoleId, laneLabelOf } from "@core/home-workspace";
 import { homeNextSteps, unknownPlaceKey } from "@core/home-next-steps";
 import type { MapSettings } from "@core/map-settings";
 import type { RoleSearchTarget } from "@core/role-search";
@@ -17,6 +17,7 @@ export function HomeWorkspace({
   now,
   settings,
   onStart,
+  onSelectRole,
   onOpenRole,
   onOpenMap,
   onPlaced,
@@ -25,6 +26,9 @@ export function HomeWorkspace({
   now: Date;
   settings: MapSettings | null;
   onStart: (action: CareerHistorySectionKey | "import") => void;
+  /** Opens a role in Career History, as any pick of a role does. */
+  onSelectRole: (id: string) => void;
+  /** Opens a role in Career History at a section. Used by the panel and the header. */
   onOpenRole: (id: string, target?: RoleSearchTarget) => void;
   onOpenMap: () => void;
   /** After the place lookup, with the ids of the roles whose written place wasn't found. */
@@ -35,13 +39,7 @@ export function HomeWorkspace({
   const [unknownPlaces, setUnknownPlaces] = useState<string[]>([]);
   const selected = roles.find((role) => role.id === picked) ?? roles.find((role) => role.id === defaultInspectorRoleId(roles)) ?? null;
   const steps = useMemo(() => homeNextSteps(roles, unknownPlaces), [roles, unknownPlaces]);
-  const laneLabel = useMemo(() => {
-    if (!selected) return "";
-    const { allLanes } = workspaceTimeline(roles, { now, range: "all" });
-    const lane = allLanes.find((item) => item.key === laneKeyOf(selected));
-    // A role without dates has no lane drawn; it still names its group.
-    return lane?.label ?? (selected.careerGroup.trim() || (selected.kind === "school" ? "School" : "Work"));
-  }, [roles, now, selected]);
+  const laneLabel = useMemo(() => (selected ? laneLabelOf(roles, selected) : ""), [roles, selected]);
 
   return (
     <div className="home-workspace">
@@ -52,7 +50,7 @@ export function HomeWorkspace({
           <WorkspaceTimeline roles={roles} now={now} selectedId={selected?.id ?? null} onSelect={setPicked} />
           <WorkspaceSteps
             steps={steps}
-            onSelect={(id) => onOpenRole(id)}
+            onSelect={onSelectRole}
             onPlaced={(unknown) => {
               setUnknownPlaces(roles.filter((role) => unknown.includes(role.id)).map(unknownPlaceKey));
               onPlaced(unknown);

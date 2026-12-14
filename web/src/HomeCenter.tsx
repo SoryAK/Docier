@@ -8,12 +8,10 @@ import { SegmentedControl, SegmentedControlItem } from "@astryxdesign/core/Segme
 import { Selector } from "@astryxdesign/core/Selector";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { MagnifyingGlassIcon } from "@heroicons/react/24/outline";
-import { formatHistoryPeriod, presentCareerHistoryStats, type CareerHistorySectionKey } from "@core/career-history";
+import { formatHistoryPeriod, type CareerHistorySectionKey } from "@core/career-history";
 import { careerMonth } from "@core/career-timeline";
 import type { MapSettings } from "@core/map-settings";
 import { roleHasMapPlace } from "@core/home-workspace";
-import { homeNextSteps, type HomeNextStep } from "@core/home-next-steps";
-
 import type { WorkMapRole } from "@core/work-map";
 import { ArrowLeft, BriefcaseBusiness, FileText, GraduationCap, type LucideIcon } from "lucide-react";
 import { CareerMap } from "./CareerMap";
@@ -78,6 +76,10 @@ export function HomeCenter({
   const [popoutAchievement, setPopoutAchievement] = useState<string | null>(null);
   // A request is for the role it came with: another role starts fresh.
   useEffect(() => setRoleFocus(null), [focusRoleId]);
+  // Leaving the role drops its request too, so opening the role again doesn't replay it.
+  useEffect(() => {
+    if (!roleView) setRoleFocus(null);
+  }, [roleView]);
   useEffect(() => {
     if (roleRequest) setRoleFocus(roleRequest);
   }, [roleRequest]);
@@ -219,6 +221,7 @@ export function HomeCenter({
                 now={now}
                 settings={settings}
                 onStart={(action) => onStart?.(action)}
+                onSelectRole={onSelectRole}
                 onOpenRole={(id, target) => onOpenRole?.(id, target)}
                 onOpenMap={() => chooseStage("map")}
                 onPlaced={() => onRoleSaved?.()}
@@ -535,10 +538,7 @@ function monthIndex(value: string): number | null {
 
 type StoryFeed = {
   jobs: number;
-  roles: number;
-  tenure: string;
   highlights: StoryHighlight[];
-  missing: HomeNextStep[];
 };
 
 type StoryHighlight = {
@@ -548,14 +548,11 @@ type StoryHighlight = {
   text: string;
 };
 
-export function storyFeed(roles: WorkMapRole[], unknownPlaces: string[] = []): StoryFeed {
-  const stats = presentCareerHistoryStats(roles);
+/** The career page preview's job count and highlights. */
+export function storyFeed(roles: WorkMapRole[]): StoryFeed {
   return {
     jobs: roles.filter((role) => role.kind === "job").length,
-    roles: roles.length,
-    tenure: stats.tenure || "—",
     highlights: storyHighlights(roles),
-    missing: homeNextSteps(roles, unknownPlaces),
   };
 }
 

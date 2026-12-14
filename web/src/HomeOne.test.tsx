@@ -42,7 +42,6 @@ describe("Home with one job", () => {
     const missing = await screen.findByRole("region", { name: "Next steps" });
     expect(await within(missing).findByRole("button", { name: "Add skills to Penn Medicine" })).toBeTruthy();
     expect(within(missing).queryByText(/1 role/)).toBeNull();
-    expect(missing.querySelector(".home-story-gap-box")).toBeNull();
   });
 
   it("puts three next steps under the timeline, most useful first, with the rest a click away", async () => {

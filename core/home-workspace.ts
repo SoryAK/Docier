@@ -65,11 +65,25 @@ function monthIndex(value: string): number | null {
   return year! * 12 + (month1! - 1);
 }
 
-/** The timeline lane a role sits in: its group, else Work or School. */
+/**
+ * The timeline lane a role sits in: its group, else Work or School.
+ * Groups have their own keys, so a group named "Work" or "School" is never the built-in lane.
+ */
 export function laneKeyOf(role: Pick<WorkMapRole, "careerGroup" | "kind">): string {
   const group = careerGroupKey(role.careerGroup);
-  if (group) return group;
+  if (group) return `group:${group}`;
   return role.kind === "school" ? "school" : "work";
+}
+
+/** The name of a role's lane: its group as spelled on the group's latest role, else Work or School. Undated roles too. */
+export function laneLabelOf(roles: WorkMapRole[], role: Pick<WorkMapRole, "careerGroup" | "kind">): string {
+  const group = careerGroupKey(role.careerGroup);
+  if (!group) return role.kind === "school" ? "School" : "Work";
+  const dated = roles.filter((other) => monthIndex(other.startDate) !== null);
+  const spelling =
+    careerGroupsInUse(dated).find((item) => careerGroupKey(item) === group) ??
+    careerGroupsInUse(roles).find((item) => careerGroupKey(item) === group);
+  return spelling ?? role.careerGroup.trim().replace(/\s+/g, " ");
 }
 
 /** One lane per career group, then Work, then School, with each role as a bar packed into rows. */
@@ -107,7 +121,7 @@ export function workspaceTimeline(
   }
 
   const spellings = new Map(
-    careerGroupsInUse(dated.map((item) => item.role)).map((spelling) => [careerGroupKey(spelling), spelling]),
+    careerGroupsInUse(dated.map((item) => item.role)).map((spelling) => [laneKeyOf({ careerGroup: spelling, kind: "job" }), spelling]),
   );
   const groupKeys = [...new Set(dated.map((item) => item.key))].filter((key) => spellings.has(key));
   const lastEnd = (key: string) => Math.max(...dated.filter((item) => item.key === key).map((item) => item.bar.end));

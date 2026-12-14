@@ -96,11 +96,14 @@ function kindName(kind: ScheduleKind): string {
 /** The month, and what is coming up, from shifts, interviews, offer decisions and dated tasks. */
 export function ScheduleCard({
   today,
+  refreshKey = 0,
   canAddApplicationItems,
   onOpenOpportunities,
   onSetUpShifts,
 }: {
   today: Date;
+  /** A change reloads the schedule; while a form is open the reload waits for it to close. */
+  refreshKey?: number;
   canAddApplicationItems: boolean;
   onOpenOpportunities: () => void;
   /** Opens a role's named shifts in its settings, from the shift form. */
@@ -175,6 +178,21 @@ export function ScheduleCard({
       live.current = false;
     };
   }, [reload]);
+
+  const seenKey = useRef(refreshKey);
+  const [stale, setStale] = useState(false);
+  useEffect(() => {
+    if (refreshKey === seenKey.current) return;
+    seenKey.current = refreshKey;
+    setStale(true);
+  }, [refreshKey]);
+  // Several changes while a form is open make one reload, after it closes.
+  const formOpen = form !== null;
+  useEffect(() => {
+    if (!stale || formOpen) return;
+    setStale(false);
+    void reload();
+  }, [stale, formOpen, reload]);
 
   const [filter, setFilter] = useState<ScheduleFilter>(readFilter);
   const allItems = useMemo(() => (feed ? scheduleItems(feed) : []), [feed]);

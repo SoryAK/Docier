@@ -1,9 +1,13 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import type { CareerFile } from "@core/career-file";
+import { localDay } from "@core/home-schedule";
+import { Home } from "./Home";
 import { ScheduleCard } from "./ScheduleCard";
 import { send } from "./test/career-page";
 import { stubBrowser, useRealApp } from "./test/app-fetch";
+import { fakeCanvas } from "./test/canvas";
 
 let server: ReturnType<typeof useRealApp>;
 beforeEach(() => {
@@ -485,5 +489,29 @@ describe("Removing the last shift of a repeat", () => {
     await user.click(within(alert).getByRole("button", { name: "Remove" }));
     await waitFor(() => expect(nightRows(region).length).toBe(2));
     expect((await stored()).map((s) => s.day)).toEqual(["2026-12-15", "2026-12-22"]);
+  });
+});
+
+describe("Schedule card when the window comes back", () => {
+  it("keeps an open shift form when the window comes back, and reloads after", async () => {
+    await seedRole();
+    const canvas = fakeCanvas();
+    await send("PUT", "/api/profile", { fullName: "Avery Tester" });
+    const me = (await (await fetch("/api/me")).json()) as { profile: Parameters<typeof Home>[0]["profile"] };
+    const career = (await (await fetch("/api/history")).json()) as CareerFile;
+    render(<Home profile={me.profile} career={career} careerError={null} onProfileSaved={() => {}} />);
+    const region = await screen.findByRole("region", { name: "Schedule" });
+    const { user, dialog } = await openNewShift(region);
+    setValue(dialog, "Note", "Bring badge");
+    const plan = (await (await send("POST", "/api/plans", { title: "Search", outcome: "", horizon: "90 days" })).json()) as { plan: { id: string } };
+    await send("POST", `/api/plans/${plan.plan.id}/tasks`, { title: "Call the recruiter", dueOn: localDay(new Date()) });
+    window.dispatchEvent(new Event("focus"));
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    expect(valueOf(dialog, "Note")).toBe("Bring badge");
+    expect(within(region).queryByText("Call the recruiter")).toBeNull();
+    await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    await within(region).findByText("Call the recruiter");
+    canvas.restore();
   });
 });

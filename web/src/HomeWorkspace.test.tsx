@@ -221,4 +221,14 @@ describe("Home as a workspace", () => {
     const schedule = await screen.findByRole("region", { name: "Schedule" });
     expect(schedule.compareDocumentPosition(role) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
+
+  it("shows a role added elsewhere when the window comes back", async () => {
+    await twoJobs();
+    await showHome();
+    await screen.findByRole("banner", { name: "Home" });
+    await send("POST", "/api/work-map/roles", { kind: "job", title: "Travel Nurse", organization: "Cooper", startDate: "2010-01", endDate: "2011-01" });
+    document.dispatchEvent(new Event("visibilitychange"));
+    const timeline = await screen.findByRole("region", { name: "Career timeline" });
+    await within(timeline).findByRole("button", { name: /^Travel Nurse/ });
+  });
 });

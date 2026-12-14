@@ -37,6 +37,7 @@ function writeFolded(folded: boolean) {
 export function HomeWorkspace({
   roles,
   now,
+  refreshKey,
   settings,
   onStart,
   onSelectRole,
@@ -46,6 +47,8 @@ export function HomeWorkspace({
 }: {
   roles: WorkMapRole[];
   now: Date;
+  /** Changes when Home comes back into view; the schedule reloads. */
+  refreshKey?: number;
   settings: MapSettings | null;
   onStart: (action: CareerHistorySectionKey | "import") => void;
   /** Opens a role in Career History, as any pick of a role does. */
@@ -91,6 +94,7 @@ export function HomeWorkspace({
         <div className="home-ws-side">
           <ScheduleCard
             today={now}
+            refreshKey={refreshKey}
             canAddApplicationItems={!isHiddenArea("opportunities")}
             onOpenOpportunities={() => {
               window.location.hash = "#opportunities";

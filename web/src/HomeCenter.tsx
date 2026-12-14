@@ -67,6 +67,8 @@ export function HomeCenter({
   // The roles have loaded once, so an empty story is really empty.
   const [loaded, setLoaded] = useState(false);
   const [now, setNow] = useState(() => new Date());
+  // Bumps when Home comes back into view, so what changed elsewhere shows up.
+  const [fresh, setFresh] = useState(0);
   const [recentLens, setRecentLens] = useState<RecentLens>("recent");
   const [recentQuery, setRecentQuery] = useState("");
   const [recentFilter, setRecentFilter] = useState<RecentFilter>("all");
@@ -128,6 +130,48 @@ export function HomeCenter({
       controller.abort();
     };
   }, [revision]);
+
+  useEffect(() => {
+    if (fresh === 0) return;
+    const controller = new AbortController();
+    let cancelled = false;
+    setNow(new Date());
+    void fetch("/api/work-map", { signal: controller.signal })
+      .then(async (response) => {
+        if (cancelled || !response.ok) return;
+        const body = (await response.json()) as { roles?: WorkMapRole[] };
+        if (cancelled) return;
+        setRoles(body.roles ?? []);
+      })
+      .catch(() => {
+        // A failed refresh keeps what Home already shows.
+      });
+    return () => {
+      cancelled = true;
+      controller.abort();
+    };
+  }, [fresh]);
+
+  useEffect(() => {
+    const bump = () => setFresh((count) => count + 1);
+    const onVisible = () => {
+      if (document.visibilityState === "visible") bump();
+    };
+    document.addEventListener("visibilitychange", onVisible);
+    window.addEventListener("focus", bump);
+    return () => {
+      document.removeEventListener("visibilitychange", onVisible);
+      window.removeEventListener("focus", bump);
+    };
+  }, []);
+
+  // Home's workspace comes back into view: a tool page closes, or a role closes.
+  const wasAway = useRef(false);
+  useEffect(() => {
+    const away = Boolean(pageContent) || roleView;
+    if (wasAway.current && !away) setFresh((count) => count + 1);
+    wasAway.current = away;
+  }, [pageContent, roleView]);
 
   const focus = roles.find((role) => role.id === focusRoleId) ?? null;
   const showRole = roleView && Boolean(focus) && !pageContent;
@@ -219,6 +263,7 @@ export function HomeCenter({
               <HomeWorkspace
                 roles={roles}
                 now={now}
+                refreshKey={fresh}
                 settings={settings}
                 onStart={(action) => onStart?.(action)}
                 onSelectRole={onSelectRole}

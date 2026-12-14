@@ -1,0 +1,184 @@
+import { describe, expect, it } from "vitest";
+import {
+  comingUp,
+  interviewKindLabel,
+  itemsOn,
+  localDay,
+  monthGrid,
+  readScheduleDate,
+  scheduleItems,
+  type ScheduleFeed,
+} from "./home-schedule";
+
+function feed(over: Partial<ScheduleFeed> = {}): ScheduleFeed {
+  return {
+    opportunities: [
+      { id: "o1", title: "Clinical Nurse Manager", organization: "Jefferson Health" },
+      { id: "o2", title: "Charge Nurse, nights", organization: "Mercy Hospital" },
+    ],
+    applications: [
+      { id: "a1", opportunity_id: "o1", stage: "interviewing" },
+      { id: "a2", opportunity_id: "o2", stage: "offer" },
+    ],
+    interviews: [],
+    offers: [],
+    plans: [],
+    ...over,
+  };
+}
+
+function task(id: string, due_on: string | null, status = "todo", title = id) {
+  return { id, plan_id: "p1", title, due_on, status };
+}
+
+function plan(tasks: ReturnType<typeof task>[], status = "active") {
+  return { id: "p1", title: "Job search plan", status, tasks };
+}
+
+function interview(id: string, scheduled_at: string, kind = "interview") {
+  return { id, application_id: "a1", kind, scheduled_at, notes: "" };
+}
+
+describe("readScheduleDate", () => {
+  it("reads plain dates and times", () => {
+    expect(readScheduleDate("2026-12-15")).toEqual({ day: "2026-12-15", time: null });
+    expect(readScheduleDate("2026-12-15T10:00")).toEqual({ day: "2026-12-15", time: "10:00" });
+    expect(readScheduleDate("2026-12-15 10:00:30")?.time).toBe("10:00");
+  });
+
+  it("converts a zoned time to the local day", () => {
+    const v = "2026-12-15T23:30:00Z";
+    const d = new Date(v);
+    const hh = String(d.getHours()).padStart(2, "0");
+    const mm = String(d.getMinutes()).padStart(2, "0");
+    expect(readScheduleDate(v)).toEqual({ day: localDay(d), time: `${hh}:${mm}` });
+    const off = readScheduleDate("2026-12-15T23:30:00+0200");
+    const o = new Date("2026-12-15T23:30:00+02:00");
+    expect(off?.day).toBe(localDay(o));
+  });
+
+  it("skips impossible dates", () => {
+    for (const v of ["2026-02-30", "2026-13-01", "2026-12-15T25:00", "next Tuesday", "", null]) {
+      expect(readScheduleDate(v)).toBeNull();
+    }
+  });
+});
+
+describe("scheduleItems", () => {
+  it("makes items from interviews, offers and tasks", () => {
+    const items = scheduleItems(
+      feed({
+        interviews: [interview("i1", "2026-12-15T10:00", "panel"), { ...interview("i2", "2026-12-16T10:00"), kind: "interview" }],
+        offers: [{ id: "f1", application_id: "a2", summary: "Charge Nurse, nights", decision_due_at: "2026-12-17" }],
+        plans: [plan([task("t1", "2026-12-18", "todo", "Send thank-you notes")])],
+      }),
+    );
+    const byId = (id: string) => items.find((i) => i.id === id)!;
+    expect(byId("i1").title).toBe("Interview · Jefferson Health");
+    expect(byId("i1").detail).toBe("Clinical Nurse Manager · Panel");
+    expect(byId("i2").detail).toBe("Clinical Nurse Manager");
+    expect(byId("f1").title).toBe("Offer decision · Mercy Hospital");
+    expect(byId("f1").detail).toBe("Charge Nurse, nights");
+    expect(byId("f1").open).toBe(true);
+    expect(byId("t1").title).toBe("Send thank-you notes");
+    expect(byId("t1").detail).toBe("Task · Job search plan");
+    expect(byId("t1").parentId).toBe("p1");
+  });
+
+  it("leaves out undated items and completed plans", () => {
+    const items = scheduleItems(
+      feed({
+        offers: [{ id: "f1", application_id: "a2", summary: "x", decision_due_at: null }],
+        plans: [
+          plan([task("t1", null)]),
+          { id: "p2", title: "Old", status: "completed", tasks: [task("t2", "2026-12-20")] },
+        ],
+      }),
+    );
+    expect(items).toEqual([]);
+  });
+
+  it("orders a day untimed first, then by time", () => {
+    const items = scheduleItems(
+      feed({
+        interviews: [interview("i14", "2026-12-15T14:00"), interview("i09", "2026-12-15T09:00")],
+        plans: [plan([task("t1", "2026-12-15")])],
+      }),
+    );
+    expect(items.map((i) => i.id)).toEqual(["t1", "i09", "i14"]);
+  });
+
+  it("does not throw when the application is missing", () => {
+    const items = scheduleItems(feed({ interviews: [{ ...interview("i1", "2026-12-15T10:00"), application_id: "zz" }] }));
+    expect(items).toHaveLength(1);
+  });
+});
+
+describe("comingUp", () => {
+  it("puts late tasks and open offers in overdue", () => {
+    const items = scheduleItems(
+      feed({
+        interviews: [interview("i1", "2026-12-11T10:00")],
+        applications: [
+          { id: "a1", opportunity_id: "o1", stage: "interviewing" },
+          { id: "a2", opportunity_id: "o2", stage: "offer" },
+          { id: "a3", opportunity_id: "o2", stage: "declined" },
+        ],
+        offers: [
+          { id: "f1", application_id: "a2", summary: "", decision_due_at: "2026-12-09" },
+          { id: "f2", application_id: "a3", summary: "", decision_due_at: "2026-12-08" },
+        ],
+        plans: [plan([task("t1", "2026-12-10"), task("t2", "2026-12-12", "done")])],
+      }),
+    );
+    const up = comingUp(items, "2026-12-14");
+    expect(up.overdue.map((i) => i.id)).toEqual(["f1", "t1"]);
+    expect(up.days).toEqual([]);
+  });
+
+  it("groups what's coming by day", () => {
+    const items = scheduleItems(
+      feed({
+        plans: [
+          plan([
+            task("t1", "2026-12-14"),
+            task("t2", "2026-12-15"),
+            task("t3", "2026-12-15"),
+            task("t4", "2026-12-16", "done"),
+          ]),
+        ],
+      }),
+    );
+    const up = comingUp(items, "2026-12-14");
+    expect(up.days.map((d) => [d.day, d.items.map((i) => i.id)])).toEqual([
+      ["2026-12-14", ["t1"]],
+      ["2026-12-15", ["t2", "t3"]],
+    ]);
+  });
+});
+
+describe("monthGrid", () => {
+  it("lays out December 2026", () => {
+    const items = scheduleItems(
+      feed({
+        interviews: [interview("i1", "2026-12-20T10:00")],
+        plans: [plan([task("t1", "2026-12-20")])],
+      }),
+    );
+    const grid = monthGrid(2026, 11, items, "2026-12-14");
+    expect(grid).toHaveLength(35);
+    expect(grid[0]).toMatchObject({ day: "2026-11-29", inMonth: false });
+    expect(grid[2].day).toBe("2026-12-01");
+    expect(grid[34].day).toBe("2027-01-02");
+    expect(grid.filter((c) => c.isToday).map((c) => c.day)).toEqual(["2026-12-14"]);
+    expect(grid.find((c) => c.day === "2026-12-20")!.kinds).toEqual(["interview", "task"]);
+    expect(itemsOn(items, "2026-12-20")).toHaveLength(2);
+  });
+});
+
+describe("interviewKindLabel", () => {
+  it("labels presets and keeps other text", () => {
+    expect(interviewKindLabel("phone-screen")).toBe("Phone screen");
+    expect(interviewKindLabel("Coffee chat")).toBe("Coffee chat");
+  });
+});

@@ -1,0 +1,197 @@
+/** Schedule items for Home: interviews, offer decisions and dated tasks. */
+
+export type ScheduleKind = "interview" | "offer" | "task";
+
+export type ScheduleFeed = {
+  opportunities: Array<{ id: string; title: string; organization: string }>;
+  applications: Array<{ id: string; opportunity_id: string; stage: string }>;
+  interviews: Array<{ id: string; application_id: string; kind: string; scheduled_at: string; notes: string }>;
+  offers: Array<{ id: string; application_id: string; summary: string; decision_due_at: string | null }>;
+  plans: Array<{
+    id: string;
+    title: string;
+    status: string;
+    tasks: Array<{ id: string; plan_id: string; title: string; due_on: string | null; status: string }>;
+  }>;
+};
+
+export type ScheduleItem = {
+  kind: ScheduleKind;
+  id: string;
+  parentId: string;
+  day: string;
+  time: string | null;
+  title: string;
+  detail: string;
+  done: boolean;
+  open: boolean;
+};
+
+export const INTERVIEW_KINDS: ReadonlyArray<{ value: string; label: string }> = [
+  { value: "phone-screen", label: "Phone screen" },
+  { value: "interview", label: "Interview" },
+  { value: "panel", label: "Panel" },
+  { value: "final", label: "Final" },
+];
+
+const KIND_ORDER: ScheduleKind[] = ["interview", "offer", "task"];
+const DECIDED_STAGES = new Set(["accepted", "declined", "withdrawn", "rejected"]);
+
+const pad = (n: number) => String(n).padStart(2, "0");
+
+export function localDay(date: Date): string {
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+}
+
+function validDay(y: number, m: number, d: number): boolean {
+  if (m < 1 || m > 12 || d < 1) return false;
+  return d <= new Date(y, m, 0).getDate();
+}
+
+const DATE_RE = /^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2})(?::(\d{2})(?:\.\d+)?)?(Z|[+-]\d{2}:?\d{2})?)?$/;
+
+export function readScheduleDate(value: string | null | undefined): { day: string; time: string | null } | null {
+  if (!value) return null;
+  const m = DATE_RE.exec(value.trim());
+  if (!m) return null;
+  const [, ys, ms, ds, hs, mins, secs, zone] = m;
+  const y = Number(ys);
+  const mo = Number(ms);
+  const d = Number(ds);
+  if (!validDay(y, mo, d)) return null;
+  if (hs === undefined) return { day: `${ys}-${ms}-${ds}`, time: null };
+  const h = Number(hs);
+  const mi = Number(mins);
+  if (h > 23 || mi > 59 || (secs !== undefined && Number(secs) > 59)) return null;
+  if (!zone) return { day: `${ys}-${ms}-${ds}`, time: `${hs}:${mins}` };
+  let z = zone;
+  if (z !== "Z" && !z.includes(":")) z = `${z.slice(0, 3)}:${z.slice(3)}`;
+  const date = new Date(`${ys}-${ms}-${ds}T${hs}:${mins}:${secs ?? "00"}${z}`);
+  if (Number.isNaN(date.getTime())) return null;
+  return { day: localDay(date), time: `${pad(date.getHours())}:${pad(date.getMinutes())}` };
+}
+
+export function interviewKindLabel(kind: string): string {
+  return INTERVIEW_KINDS.find((k) => k.value === kind)?.label ?? kind;
+}
+
+function byOrder(a: ScheduleItem, b: ScheduleItem): number {
+  if (a.day !== b.day) return a.day < b.day ? -1 : 1;
+  if ((a.time === null) !== (b.time === null)) return a.time === null ? -1 : 1;
+  if (a.time !== b.time && a.time !== null && b.time !== null) return a.time < b.time ? -1 : 1;
+  return a.title < b.title ? -1 : a.title > b.title ? 1 : 0;
+}
+
+export function scheduleItems(feed: ScheduleFeed): ScheduleItem[] {
+  const opps = new Map(feed.opportunities.map((o) => [o.id, o]));
+  const apps = new Map(feed.applications.map((a) => [a.id, a]));
+  const oppOf = (applicationId: string) => {
+    const app = apps.get(applicationId);
+    return { app, opp: app ? opps.get(app.opportunity_id) : undefined };
+  };
+  const items: ScheduleItem[] = [];
+
+  for (const iv of feed.interviews) {
+    const when = readScheduleDate(iv.scheduled_at);
+    if (!when) continue;
+    const { opp } = oppOf(iv.application_id);
+    const label = iv.kind === "interview" ? "" : ` · ${interviewKindLabel(iv.kind)}`;
+    items.push({
+      kind: "interview",
+      id: iv.id,
+      parentId: iv.application_id,
+      day: when.day,
+      time: when.time,
+      title: `Interview · ${opp?.organization ?? ""}`,
+      detail: `${opp?.title ?? ""}${label}`,
+      done: false,
+      open: true,
+    });
+  }
+
+  for (const offer of feed.offers) {
+    const when = readScheduleDate(offer.decision_due_at);
+    if (!when) continue;
+    const { app, opp } = oppOf(offer.application_id);
+    items.push({
+      kind: "offer",
+      id: offer.id,
+      parentId: offer.application_id,
+      day: when.day,
+      time: null,
+      title: `Offer decision · ${opp?.organization ?? ""}`,
+      detail: offer.summary,
+      done: false,
+      open: !(app && DECIDED_STAGES.has(app.stage)),
+    });
+  }
+
+  for (const plan of feed.plans) {
+    if (plan.status === "completed") continue;
+    for (const t of plan.tasks) {
+      const when = readScheduleDate(t.due_on);
+      if (!when) continue;
+      items.push({
+        kind: "task",
+        id: t.id,
+        parentId: plan.id,
+        day: when.day,
+        time: null,
+        title: t.title,
+        detail: `Task · ${plan.title}`,
+        done: t.status === "done",
+        open: true,
+      });
+    }
+  }
+
+  return items.sort(byOrder);
+}
+
+export function comingUp(
+  items: ScheduleItem[],
+  today: string,
+): { overdue: ScheduleItem[]; days: Array<{ day: string; items: ScheduleItem[] }> } {
+  const overdue = items
+    .filter((i) => i.day < today && ((i.kind === "task" && !i.done) || (i.kind === "offer" && i.open)))
+    .sort(byOrder);
+  const days: Array<{ day: string; items: ScheduleItem[] }> = [];
+  for (const item of [...items].sort(byOrder)) {
+    if (item.day < today) continue;
+    if (item.kind === "task" && item.done) continue;
+    if (item.kind === "offer" && !item.open) continue;
+    const last = days[days.length - 1];
+    if (last && last.day === item.day) last.items.push(item);
+    else days.push({ day: item.day, items: [item] });
+  }
+  return { overdue, days };
+}
+
+export function itemsOn(items: ScheduleItem[], day: string): ScheduleItem[] {
+  return items.filter((i) => i.day === day);
+}
+
+export function monthGrid(
+  year: number,
+  month: number,
+  items: ScheduleItem[],
+  today: string,
+): Array<{ day: string; inMonth: boolean; isToday: boolean; kinds: ScheduleKind[] }> {
+  const first = new Date(year, month, 1);
+  const start = new Date(year, month, 1 - first.getDay());
+  const last = new Date(year, month + 1, 0);
+  const weeks = Math.ceil((first.getDay() + last.getDate()) / 7);
+  const cells = [];
+  for (let n = 0; n < weeks * 7; n++) {
+    const date = new Date(start.getFullYear(), start.getMonth(), start.getDate() + n);
+    const day = localDay(date);
+    const present = new Set(itemsOn(items, day).map((i) => i.kind));
+    cells.push({
+      day,
+      inMonth: date.getMonth() === month && date.getFullYear() === year,
+      isToday: day === today,
+      kinds: KIND_ORDER.filter((k) => present.has(k)),
+    });
+  }
+  return cells;
+}

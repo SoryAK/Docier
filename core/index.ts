@@ -652,3 +652,12 @@ export {
   type RolePerson,
 } from "./role-people";
 export * from "./backup-password";
+export {
+  isOvernight,
+  prepareRepeat,
+  prepareShift,
+  shiftTimes,
+  weeklyDays,
+  type PreparedShift,
+  type ShiftError,
+} from "./role-shifts";

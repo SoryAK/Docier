@@ -12,6 +12,7 @@ import {
   prepareOffer,
   prepareOpportunity,
   preparePlan,
+  prepareTask,
   transitionApplication,
   type Application,
   type ApplicationStage,
@@ -618,6 +619,86 @@ export function removePlan(db: DatabaseSync, occupantId: string, planId: string)
     db.exec("ROLLBACK");
     throw error;
   }
+}
+
+type TaskRow = { id: string; plan_id: string; title: string; due_on: string | null; status: string };
+
+function mapTask(row: TaskRow) {
+  return {
+    id: row.id,
+    planId: row.plan_id,
+    title: row.title,
+    dueOn: row.due_on,
+    status: row.status,
+  };
+}
+
+/** Adds one task to a plan the occupant owns, leaving the plan's other tasks alone. */
+export function createTask(
+  db: DatabaseSync,
+  occupantId: string,
+  planId: string,
+  input: JsonObject,
+) {
+  const plan = db
+    .prepare("SELECT id FROM career_plans WHERE id = ? AND occupant_id = ?")
+    .get(planId, occupantId);
+  if (!plan) throw new CareerManagementStoreError("not-found");
+  const prepared = prepareTask(input);
+  if (!prepared.ok) throw new CareerManagementStoreError(prepared.error);
+  const id = randomUUID();
+  db.prepare(
+    `INSERT INTO career_tasks (id, plan_id, title, due_on, status)
+     VALUES (?, ?, ?, ?, ?)`,
+  ).run(id, planId, prepared.value.title, prepared.value.dueOn, prepared.value.status);
+  return { id, planId, ...prepared.value };
+}
+
+function ownedTask(db: DatabaseSync, occupantId: string, taskId: string): TaskRow {
+  const row = db
+    .prepare(
+      `SELECT t.id, t.plan_id, t.title, t.due_on, t.status
+         FROM career_tasks t
+         JOIN career_plans p ON p.id = t.plan_id
+        WHERE t.id = ? AND p.occupant_id = ?`,
+    )
+    .get(taskId, occupantId) as TaskRow | undefined;
+  if (!row) throw new CareerManagementStoreError("not-found");
+  return row;
+}
+
+/** Changes one task. A field left out keeps its value; the plan's other tasks are untouched. */
+export function updateTask(
+  db: DatabaseSync,
+  occupantId: string,
+  taskId: string,
+  input: JsonObject,
+) {
+  const current = ownedTask(db, occupantId, taskId);
+  const prepared = prepareTask({
+    title: "title" in input ? input.title : current.title,
+    dueOn: "dueOn" in input ? input.dueOn : current.due_on,
+    status: "status" in input ? input.status : current.status,
+  });
+  if (!prepared.ok) throw new CareerManagementStoreError(prepared.error);
+  db.prepare("UPDATE career_tasks SET title = ?, due_on = ?, status = ? WHERE id = ?").run(
+    prepared.value.title,
+    prepared.value.dueOn,
+    prepared.value.status,
+    taskId,
+  );
+  return mapTask({
+    ...current,
+    title: prepared.value.title,
+    due_on: prepared.value.dueOn,
+    status: prepared.value.status,
+  });
+}
+
+/** Removes one task from its plan. */
+export function removeTask(db: DatabaseSync, occupantId: string, taskId: string) {
+  ownedTask(db, occupantId, taskId);
+  db.prepare("DELETE FROM career_tasks WHERE id = ?").run(taskId);
 }
 
 function insertPlanTasks(

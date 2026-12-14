@@ -108,6 +108,42 @@ describe("Task form on the Schedule card", () => {
     expect(task?.status).toBe("done");
   });
 
+  it("retries into the plan it already made", async () => {
+    render(card());
+    const region = await screen.findByRole("region", { name: "Schedule" });
+    await within(region).findByText("Nothing scheduled. Add a task with a due date.");
+    const user = userEvent.setup();
+    await user.click(within(region).getByRole("button", { name: "Add to schedule" }));
+    const dialog = await screen.findByRole("dialog");
+    await user.type(within(dialog).getByLabelText("Plan title"), "Job search");
+    await user.type(within(dialog).getByLabelText(/^Title/), "Call Mercy HR");
+    server.failWhen((method, path) => method === "POST" && /\/api\/plans\/[^/]+\/tasks$/.test(path));
+    await user.click(within(dialog).getByRole("button", { name: "Save" }));
+    await within(dialog).findByText("Could not save that task.");
+    server.failWhen(null);
+    await user.click(within(dialog).getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    const all = await plans();
+    expect(all.length).toBe(1);
+    expect(all[0]!.tasks.map((t) => t.title)).toEqual(["Call Mercy HR"]);
+  });
+
+  it("saves once when Save is pressed twice", async () => {
+    await seedPlan();
+    render(card());
+    const region = await screen.findByRole("region", { name: "Schedule" });
+    await within(region).findByText("Follow up with Jefferson");
+    const user = userEvent.setup();
+    await user.click(within(region).getByRole("button", { name: "Add to schedule" }));
+    const dialog = await screen.findByRole("dialog");
+    await user.type(within(dialog).getByLabelText(/^Title/), "Call Mercy HR");
+    const save = within(dialog).getByRole("button", { name: "Save" });
+    await user.dblClick(save);
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    const made = (await plans())[0]!.tasks.filter((t) => t.title === "Call Mercy HR");
+    expect(made.length).toBe(1);
+  });
+
   it("removes a task", async () => {
     await seedPlan();
     render(card());

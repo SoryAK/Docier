@@ -1,0 +1,242 @@
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { ScheduleCard } from "./ScheduleCard";
+import { send } from "./test/career-page";
+import { stubBrowser, useRealApp } from "./test/app-fetch";
+
+let server: ReturnType<typeof useRealApp>;
+beforeEach(() => {
+  stubBrowser();
+  server = useRealApp();
+});
+afterEach(() => {
+  cleanup();
+  server.close();
+});
+
+const TODAY = new Date(2026, 11, 14);
+const NAMED = [
+  { name: "Night", start: "19:00", end: "07:00" },
+  { name: "Day", start: "07:00", end: "19:00" },
+];
+
+type StoredShift = { id: string; day: string; start: string; end: string; name: string; series_id: string | null };
+
+async function seedRole(isCurrent = true): Promise<string> {
+  const added = await send("POST", "/api/work-map/roles", {
+    kind: "job",
+    title: "Nurse",
+    organization: "Penn Medicine",
+    startDate: "2022-03-01",
+    isCurrent,
+  });
+  const role = ((await added.json()) as { role: { id: string } }).role.id;
+  await send("PUT", `/api/work-map/roles/${role}/work-setup`, { shifts: NAMED });
+  return role;
+}
+
+async function addShifts(role: string, body: Record<string, unknown>) {
+  await send("POST", `/api/roles/${role}/shifts`, { start: "19:00", end: "07:00", name: "Night", note: "", ...body });
+}
+
+async function stored(): Promise<StoredShift[]> {
+  return ((await (await send("GET", "/api/shifts")).json()) as { shifts: StoredShift[] }).shifts;
+}
+
+async function showCard() {
+  render(<ScheduleCard today={TODAY} canAddApplicationItems={false} onOpenOpportunities={() => {}} />);
+  const region = await screen.findByRole("region", { name: "Schedule" });
+  await within(region).findByRole("heading", { name: "Schedule" });
+  return region;
+}
+
+async function openNewShift(region: HTMLElement) {
+  const user = userEvent.setup();
+  await waitFor(() => expect(within(region).queryByText(/^Nothing scheduled|Coming up/)).toBeTruthy());
+  await user.click(within(region).getByRole("button", { name: "Add to schedule" }));
+  await user.click(within(region).getByRole("button", { name: "Shift" }));
+  const dialog = await screen.findByRole("dialog");
+  return { user, dialog };
+}
+
+async function choose(user: ReturnType<typeof userEvent.setup>, dialog: HTMLElement, field: string, option: string) {
+  await user.click(within(dialog).getByRole("combobox", { name: field }));
+  await user.click(await screen.findByRole("option", { name: option }));
+}
+
+function setValue(dialog: HTMLElement, label: string, value: string) {
+  fireEvent.change(within(dialog).getByLabelText(label), { target: { value } });
+}
+
+function valueOf(dialog: HTMLElement, label: string): string {
+  return (within(dialog).getByLabelText(label) as HTMLInputElement).value;
+}
+
+const nightRows = (region: HTMLElement) => within(region).queryAllByRole("button", { name: /^Night, Penn Medicine, / });
+
+describe("Shift form on the Schedule card", () => {
+  it("adds a shift from a named shift", async () => {
+    await seedRole();
+    const region = await showCard();
+    const { user, dialog } = await openNewShift(region);
+    expect(within(dialog).getByText("New shift")).toBeTruthy();
+    expect(within(dialog).getByRole("combobox", { name: "Role" }).textContent).toContain("Nurse · Penn Medicine");
+    await choose(user, dialog, "Shift", "Night · 19:00–07:00");
+    expect(valueOf(dialog, "Start")).toBe("19:00");
+    expect(valueOf(dialog, "End")).toBe("07:00");
+    expect(within(dialog).getByText("Ends the next day")).toBeTruthy();
+    setValue(dialog, "Date", "2026-12-15");
+    await user.click(within(dialog).getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    const row = await within(region).findByRole("button", { name: "Night, Penn Medicine, 19:00–07:00" });
+    expect(row.textContent).toContain("19:00–07:00");
+    expect(row.textContent).toContain("Night");
+  });
+
+  it("repeats weekly", async () => {
+    await seedRole();
+    const region = await showCard();
+    const { user, dialog } = await openNewShift(region);
+    await choose(user, dialog, "Shift", "Night · 19:00–07:00");
+    setValue(dialog, "Date", "2026-12-15");
+    setValue(dialog, "Repeat weekly until", "2026-12-29");
+    expect(within(dialog).getByText("Adds 3 shifts")).toBeTruthy();
+    await user.click(within(dialog).getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    await waitFor(() => expect(nightRows(region).length).toBe(3));
+    expect((await stored()).map((s) => s.day)).toEqual(["2026-12-15", "2026-12-22", "2026-12-29"]);
+  });
+
+  it("custom times ask for a name", async () => {
+    await seedRole();
+    const region = await showCard();
+    const { user, dialog } = await openNewShift(region);
+    await choose(user, dialog, "Shift", "Night · 19:00–07:00");
+    expect(within(dialog).queryByLabelText("Name")).toBeNull();
+    await choose(user, dialog, "Shift", "Custom times");
+    const name = within(dialog).getByLabelText("Name");
+    await user.clear(name);
+    await user.type(name, "On call");
+    setValue(dialog, "Date", "2026-12-16");
+    setValue(dialog, "Start", "08:00");
+    setValue(dialog, "End", "12:00");
+    expect(within(dialog).queryByText("Ends the next day")).toBeNull();
+    await user.click(within(dialog).getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    await within(region).findByRole("button", { name: "On call, Penn Medicine, 08:00–12:00" });
+  });
+
+  it("refuses equal times", async () => {
+    await seedRole();
+    const region = await showCard();
+    const { user, dialog } = await openNewShift(region);
+    setValue(dialog, "Date", "2026-12-16");
+    setValue(dialog, "Start", "07:00");
+    setValue(dialog, "End", "07:00");
+    await user.click(within(dialog).getByRole("button", { name: "Save" }));
+    await within(dialog).findByText("Choose a start and an end time that differ.");
+    expect(within(dialog).getByRole("alert")).toBeTruthy();
+    expect((await stored()).length).toBe(0);
+  });
+
+  it("changes a shift with the fields it was added with", async () => {
+    const role = await seedRole();
+    await addShifts(role, { day: "2026-12-15", note: "Charge" });
+    const region = await showCard();
+    const user = userEvent.setup();
+    await user.click(await within(region).findByRole("button", { name: "Night, Penn Medicine, 19:00–07:00" }));
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).getByText("Change shift")).toBeTruthy();
+    expect(within(dialog).getByRole("combobox", { name: "Role" }).textContent).toContain("Nurse · Penn Medicine");
+    expect(within(dialog).getByRole("combobox", { name: "Shift" }).textContent).toContain("Night · 19:00–07:00");
+    expect(valueOf(dialog, "Date")).toBe("2026-12-15");
+    expect(valueOf(dialog, "Start")).toBe("19:00");
+    expect(valueOf(dialog, "End")).toBe("07:00");
+    expect(valueOf(dialog, "Note")).toBe("Charge");
+    expect(within(dialog).queryByLabelText("Repeat weekly until")).toBeNull();
+    setValue(dialog, "End", "08:00");
+    await user.click(within(dialog).getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    await within(region).findByRole("button", { name: "Night, Penn Medicine, 19:00–08:00" });
+  });
+
+  it("opens on Custom times when the named shift has changed", async () => {
+    const role = await seedRole();
+    await addShifts(role, { day: "2026-12-15" });
+    await send("PUT", `/api/work-map/roles/${role}/work-setup`, { shifts: [{ name: "Nights", start: "19:00", end: "07:00" }] });
+    const region = await showCard();
+    const user = userEvent.setup();
+    await user.click(await within(region).findByRole("button", { name: "Night, Penn Medicine, 19:00–07:00" }));
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).getByRole("combobox", { name: "Shift" }).textContent).toContain("Custom times");
+    expect(valueOf(dialog, "Name")).toBe("Night");
+    await user.click(within(dialog).getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect((await stored()).map((s) => s.name)).toEqual(["Night"]);
+  });
+
+  it("removes one shift or the later ones", async () => {
+    const role = await seedRole();
+    await addShifts(role, { day: "2026-12-15", repeatUntil: "2026-12-29" });
+    const region = await showCard();
+    const user = userEvent.setup();
+    await waitFor(() => expect(nightRows(region).length).toBe(3));
+    await user.click(nightRows(region)[1]!);
+    let dialog = await screen.findByRole("dialog");
+    await user.click(within(dialog).getByRole("button", { name: "Remove" }));
+    let alert = await screen.findByRole("alertdialog");
+    expect(within(alert).getByText("Remove the Night shift on Tue 22 Dec?")).toBeTruthy();
+    await user.click(within(alert).getByRole("button", { name: "Just this shift" }));
+    await waitFor(() => expect(nightRows(region).length).toBe(2));
+    expect((await stored()).map((s) => s.day)).toEqual(["2026-12-15", "2026-12-29"]);
+
+    await addShifts(role, { day: "2026-12-16", repeatUntil: "2026-12-30", name: "Day", start: "07:00", end: "19:00" });
+    await addShifts(role, { day: "2026-12-17", name: "", start: "08:00", end: "12:00" });
+    cleanup();
+    const again = await showCard();
+    const dayRows = () => within(again).queryAllByRole("button", { name: /^Day, Penn Medicine, / });
+    await waitFor(() => expect(dayRows().length).toBeGreaterThan(0));
+    await user.click(dayRows()[0]!);
+    dialog = await screen.findByRole("dialog");
+    await user.click(within(dialog).getByRole("button", { name: "Remove" }));
+    alert = await screen.findByRole("alertdialog");
+    expect(within(alert).getByText("Remove the Day shift on Wed 16 Dec?")).toBeTruthy();
+    await user.click(within(alert).getByRole("button", { name: "This and the later ones" }));
+    await waitFor(() => expect(dayRows().length).toBe(0));
+    const left = await stored();
+    expect(left.filter((s) => s.name === "Day").length).toBe(0);
+    expect(left.filter((s) => s.name === "Night").length).toBe(2);
+
+    await user.click(await within(again).findByRole("button", { name: "Shift, Penn Medicine, 08:00–12:00" }));
+    dialog = await screen.findByRole("dialog");
+    await user.click(within(dialog).getByRole("button", { name: "Remove" }));
+    alert = await screen.findByRole("alertdialog");
+    expect(within(alert).getByText("Remove this shift?")).toBeTruthy();
+    await user.click(within(alert).getByRole("button", { name: "Remove" }));
+    await waitFor(() => expect(within(again).queryByRole("button", { name: "Shift, Penn Medicine, 08:00–12:00" })).toBeNull());
+    expect((await stored()).length).toBe(2);
+  });
+
+  it("no current role", async () => {
+    await seedRole(false);
+    const region = await showCard();
+    const { dialog } = await openNewShift(region);
+    expect(within(dialog).getByText("Shifts belong to a role you're in now. Mark a role as current to add shifts.")).toBeTruthy();
+    expect(within(dialog).getAllByRole("button", { name: "Close" }).length).toBeGreaterThan(0);
+    expect(within(dialog).queryByRole("button", { name: "Cancel" })).toBeNull();
+    expect(within(dialog).queryByRole("button", { name: "Save" })).toBeNull();
+  });
+
+  it("saves once when Save is pressed twice", async () => {
+    await seedRole();
+    const region = await showCard();
+    const { user, dialog } = await openNewShift(region);
+    await choose(user, dialog, "Shift", "Night · 19:00–07:00");
+    setValue(dialog, "Date", "2026-12-15");
+    await user.dblClick(within(dialog).getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    await within(region).findByRole("button", { name: "Night, Penn Medicine, 19:00–07:00" });
+    expect((await stored()).length).toBe(1);
+  });
+});

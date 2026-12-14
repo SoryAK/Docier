@@ -372,6 +372,10 @@
   outline-offset: 2px;
 }
 
+:root {
+  --home-ws-side: 330px;
+}
+
 /* Home as a workspace: raised white sections on the tinted work area. */
 .home-workspace {
   container-type: inline-size;
@@ -392,7 +396,7 @@
 
 .home-ws-body {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 330px;
+  grid-template-columns: minmax(0, 1fr) var(--home-ws-side);
   gap: 0.75rem;
   align-items: start;
 }

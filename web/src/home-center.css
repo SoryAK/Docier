@@ -548,12 +548,13 @@
 .home-center-ghost-art {
   display: grid;
   height: 8rem;
-  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr) minmax(0, 2fr);
   gap: 0.75rem;
 }
 
 .home-center-ghost-timeline,
-.home-center-ghost-map {
+.home-center-ghost-map,
+.home-center-ghost-schedule {
   position: relative;
   border: 1px dashed #dcdce0;
   border-radius: 8px;
@@ -610,6 +611,25 @@
 
 .home-center-ghost-map i:nth-child(1) { top: 35%; left: 30%; }
 .home-center-ghost-map i:nth-child(2) { top: 55%; left: 62%; }
+
+.home-center-ghost-schedule {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+  padding: 1rem;
+}
+
+.home-center-ghost-schedule span {
+  display: block;
+  height: 0.6rem;
+  border-radius: 999px;
+  background: #ececef;
+}
+
+.home-center-ghost-schedule span:nth-child(2) {
+  width: 60%;
+  background: #9a7412;
+}
 
 .home-center-ghost figcaption {
   color: #6b6b70;

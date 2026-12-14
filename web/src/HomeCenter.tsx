@@ -281,8 +281,8 @@ export function HomeCenter({
                     <div className="home-center-start-lead" data-tour="start">
                     <h2 id="home-center-start-title">Start your story</h2>
                     <p>
-                      Add the jobs and schools you&apos;ve had. Each one becomes part of your story and your map, and
-                      you can add detail as you go.
+                      Add the jobs and schools you&apos;ve had. Each one becomes part of your story, your map and, for
+                      the job you&apos;re in now, your schedule.
                     </p>
                     <div className="home-center-start-actions">
                       {/* On Career History the empty list holds these, so they show once. */}
@@ -751,8 +751,12 @@ function StartPreview() {
           <i />
           <i />
         </div>
+        <div className="home-center-ghost-schedule">
+          <span />
+          <span />
+        </div>
       </div>
-      <figcaption>Your timeline and map fill in here as you add jobs.</figcaption>
+      <figcaption>Your timeline, map and schedule fill in here as you add jobs.</figcaption>
     </figure>
   );
 }

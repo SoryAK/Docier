@@ -447,6 +447,7 @@ function pendingFactRole(
     title: String(stored.title),
     organization: String(stored.company),
     locationLabel: String(stored.location),
+    careerGroup: "",
     startDate: String(stored.start_date),
     endDate: String(stored.end_date),
     isCurrent: Number(stored.is_current) === 1,

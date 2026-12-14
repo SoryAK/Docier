@@ -42,7 +42,7 @@ export function readRoleFields(db: DatabaseSync, occupantId: string, roleId: str
   const row = db
     .prepare(
       `SELECT kind, title, company, location, start_date, end_date, is_current,
-              description, degree, field, achievements_json
+              description, degree, field, achievements_json, career_group
        FROM work_history WHERE id = ? AND occupant_id = ?`,
     )
     .get(roleId, occupantId) as Record<string, unknown> | undefined;
@@ -52,6 +52,7 @@ export function readRoleFields(db: DatabaseSync, occupantId: string, roleId: str
     title: String(row.title),
     organization: String(row.company),
     locationLabel: String(row.location),
+    careerGroup: String(row.career_group ?? ""),
     startDate: String(row.start_date),
     endDate: String(row.end_date),
     isCurrent: Boolean(row.is_current),

@@ -4,6 +4,7 @@ import { forgetToolRoleLinks, listTools } from "./personal-tools";
 import { careerPageTools, publishesProfilePhoto } from "../core/career-page";
 import { prepareRoleLinks, type RoleLinkKind } from "../core/role-links";
 import { prepareRoleGlance } from "../core/role-glance";
+import { prepareCareerGroup } from "../core/career-groups";
 import {
   logRoleEvent,
   markUndone,
@@ -103,7 +104,7 @@ export function readWorkMap(db: DatabaseSync, occupantId: string) {
   const records = db
     .prepare(
       `SELECT id, kind, title, company, location, start_date, end_date,
-              is_current, description, achievements_json
+              is_current, description, achievements_json, career_group
        FROM work_history WHERE occupant_id = ? ORDER BY created_at, rowid`,
     )
     .all(occupantId) as JsonObject[];
@@ -139,10 +140,12 @@ export async function updateWorkMapRole(
   const existing = db
     .prepare(
       `SELECT kind, title, company, location, start_date, end_date, is_current,
-              description, achievements_json
+              description, achievements_json, career_group
        FROM work_history WHERE id = ? AND occupant_id = ?`,
     )
     .get(roleId, occupantId) as JsonObject;
+  const careerGroup = "careerGroup" in input ? prepareCareerGroup(input.careerGroup) : { ok: true as const, value: String(existing.career_group ?? "") };
+  if (!careerGroup.ok) throw new WorkMapStoreError(careerGroup.error);
   const achievementLines = stringArray(input.achievements);
   const previousAchievements = readRoleAchievements(
     existing.achievements_json,
@@ -166,7 +169,7 @@ export async function updateWorkMapRole(
   db.prepare(
     `UPDATE work_history SET kind = ?, title = ?, company = ?, location = ?,
        start_date = ?, end_date = ?, is_current = ?, description = ?,
-       achievements_json = ? WHERE id = ? AND occupant_id = ?`,
+       achievements_json = ?, career_group = ? WHERE id = ? AND occupant_id = ?`,
   ).run(
     nextKind.value.kind,
     text(input.title) || String(existing.title),
@@ -181,6 +184,7 @@ export async function updateWorkMapRole(
     achievementLines.length
       ? JSON.stringify(achievements)
       : String(existing.achievements_json),
+    careerGroup.value,
     roleId,
     occupantId,
   );
@@ -194,7 +198,7 @@ async function syncRoleFacts(db: DatabaseSync, occupantId: string, roleId: strin
   const updated = db
     .prepare(
       `SELECT id, kind, title, company, location, start_date, end_date,
-              is_current, description, achievements_json
+              is_current, description, achievements_json, career_group
        FROM work_history WHERE id = ? AND occupant_id = ?`,
     )
     .get(roleId, occupantId) as JsonObject;
@@ -252,7 +256,7 @@ export async function undoRoleEdit(
     db.prepare(
       `UPDATE work_history SET kind = ?, title = ?, company = ?, location = ?,
          start_date = ?, end_date = ?, is_current = ?, description = ?,
-         degree = ?, field = ?, achievements_json = ? WHERE id = ? AND occupant_id = ?`,
+         degree = ?, field = ?, achievements_json = ?, career_group = ? WHERE id = ? AND occupant_id = ?`,
     ).run(
       next.kind,
       next.title,
@@ -265,6 +269,7 @@ export async function undoRoleEdit(
       next.degree,
       next.field,
       JSON.stringify(next.achievements),
+      next.careerGroup ?? "",
       roleId,
       occupantId,
     );
@@ -291,8 +296,8 @@ export async function createWorkMapRole(
   db.prepare(
     `INSERT INTO work_history
       (id, occupant_id, kind, title, company, location, start_date, end_date,
-       is_current, description, achievements_json, degree, field, created_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+       is_current, description, achievements_json, degree, field, career_group, created_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
   ).run(
     id,
     occupantId,
@@ -307,12 +312,13 @@ export async function createWorkMapRole(
     JSON.stringify(achievements),
     "",
     "",
+    prepared.value.careerGroup,
     now,
   );
   const created = db
     .prepare(
       `SELECT id, kind, title, company, location, start_date, end_date,
-              is_current, description, achievements_json
+              is_current, description, achievements_json, career_group
        FROM work_history WHERE id = ? AND occupant_id = ?`,
     )
     .get(id, occupantId) as JsonObject;
@@ -1137,7 +1143,7 @@ function readRole(db: DatabaseSync, occupantId: string, roleId: string): WorkMap
   const row = db
     .prepare(
       `SELECT id, kind, title, company, location, start_date, end_date,
-              is_current, description, achievements_json
+              is_current, description, achievements_json, career_group
        FROM work_history WHERE id = ? AND occupant_id = ?`,
     )
     .get(roleId, occupantId) as JsonObject | undefined;
@@ -1491,6 +1497,7 @@ function mapRole(
     title: String(row.title),
     organization: String(row.company),
     locationLabel: String(row.location),
+    careerGroup: String(row.career_group ?? ""),
     startDate: String(row.start_date),
     endDate: String(row.end_date),
     isCurrent: Number(row.is_current) === 1,

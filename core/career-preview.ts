@@ -83,6 +83,7 @@ export function previewRoles(snapshot: PreviewSnapshot): WorkMapRole[] {
     title: role.title,
     organization: role.organization,
     locationLabel: role.place || role.locations[0]?.label || role.locations[0]?.address || "",
+    careerGroup: "",
     ...previewDates(role),
     description: role.description,
     achievements: role.achievements,

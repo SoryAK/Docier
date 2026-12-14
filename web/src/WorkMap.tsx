@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type
 import { ResumeImport } from "./ResumeImport";
 import { CareerHistoryAddMenu, createCareerHistoryRole } from "./CareerHistoryAddMenu";
 import type { CareerFile } from "@core/career-file";
+import { careerGroupKey } from "@core/career-groups";
 import {
   CAREER_HISTORY_SECTIONS,
   classifyCareerHistorySection,
@@ -594,6 +595,8 @@ export function WorkMap({
     const review = identicalRoleReviews([...others, candidate]).find((item) => item.id === role.id);
     if (!review) return false;
     if (savedKey === careerHistoryIdentityKey(candidate)) {
+      // Nothing that makes it a duplicate changed. A new group alone is saved; it plays no part in matching.
+      if (careerGroupKey(draft.careerGroup) !== careerGroupKey(role.careerGroup)) return false;
       setReviewFocus(role.id);
       setReviewNotice(null);
       setReviewOpen(true);
@@ -699,7 +702,8 @@ export function WorkMap({
     await removeRoles(roleIds);
   }
 
-  async function mergeReviewed(request: MergeRequest) {
+  /** Saves the merge; false when a save failed, so the review keeps the choices for another try. */
+  async function mergeReviewed(request: MergeRequest): Promise<boolean> {
     let keeperId = request.keeperRoleId;
     if (request.keeperPatch && keeperId) {
       const saved = await fetch(`/api/work-map/roles/${keeperId}`, {
@@ -709,7 +713,7 @@ export function WorkMap({
       });
       if (!saved.ok) {
         setReviewNotice("Could not keep the values you chose.");
-        return;
+        return false;
       }
     }
     if (request.keeperDraft) {
@@ -723,7 +727,7 @@ export function WorkMap({
         });
         if (!created.ok) {
           setReviewNotice("Could not keep that copy.");
-          return;
+          return false;
         }
         const body = (await created.json()) as { role: { id: string } };
         roleId = body.role.id;
@@ -735,7 +739,7 @@ export function WorkMap({
       });
       if (!saved.ok) {
         setReviewNotice("Could not keep that copy.");
-        return;
+        return false;
       }
       keeperId = roleId;
       setReviewDrafts((current) => current.filter((item) => item.localId !== draft.localId));
@@ -760,6 +764,7 @@ export function WorkMap({
     );
     if (keeperId) setReviewFocus(keeperId);
     await load();
+    return true;
   }
 
   if (!data) {

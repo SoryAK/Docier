@@ -10,6 +10,9 @@ import {
 } from "@core/resume-compare";
 import { ONBOARDING_NO_PLACE, type OnboardingCheckItem } from "@core/onboarding-review";
 import { EMPTY_WORK_MAP_DETAILS, type WorkMapRole } from "@core/work-map";
+import { mergedCareerGroup } from "@core/career-groups";
+import { GroupInput } from "./GroupInput";
+import { useCareerGroups } from "./use-career-groups";
 import { CompareColumn, identityChoices, lineTakes, resumeMatchCopy } from "./OnboardingCompare";
 import "./onboarding.css";
 
@@ -21,6 +24,7 @@ export type ReviewDraft = {
   title: string;
   organization: string;
   locationLabel: string;
+  careerGroup: string;
   startDate: string;
   endDate: string;
   isCurrent: boolean;
@@ -33,7 +37,8 @@ type ReviewFields = Omit<ReviewDraft, "localId" | "sourceRoleId" | "matchesId">;
 export type MergeRequest = {
   keeperRoleId: string | null;
   keeperDraft: ReviewDraft | null;
-  keeperPatch: ReviewFields | null;
+  /** Fields to change on the kept role; the rest stay as they are. */
+  keeperPatch: Partial<ReviewFields> | null;
   dropRoleIds: string[];
   dropDraftIds: string[];
 };
@@ -123,7 +128,8 @@ export function DuplicateReview({
   onDiscardDraft: (localId: string) => void;
   onCommitDraft: (draft: ReviewDraft) => void;
   onBulkDelete: (roleIds: string[], draftIds: string[]) => Promise<void> | void;
-  onMerge: (request: MergeRequest) => Promise<void> | void;
+  /** False when a save failed: the choices stay so the occupant can try again. */
+  onMerge: (request: MergeRequest) => Promise<boolean | void> | boolean | void;
 }) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const [pickedKey, setPickedKey] = useState<string | null>(null);
@@ -425,9 +431,27 @@ export function DuplicateReview({
     const dropDraftIds = candidates
       .filter((candidate) => candidate.value.startsWith("draft:") && candidate.value !== keeperValue)
       .map((candidate) => candidate.value.slice("draft:".length));
+    // The merged role keeps a group if any of the copies had one.
+    const groupOf = (value: string) =>
+      value.startsWith("draft:")
+        ? drafts.find((draft) => `draft:${draft.localId}` === value)?.careerGroup ?? ""
+        : roles.find((role) => `role:${role.id}` === value)?.careerGroup ?? "";
+    const keptGroup = groupOf(keeperValue);
+    const group = mergedCareerGroup(
+      keptGroup,
+      ...candidates.filter((candidate) => candidate.value !== keeperValue).map((candidate) => groupOf(candidate.value)),
+    );
+    const changed = group !== keptGroup;
     setBusy(true);
     try {
-      await onMerge({ keeperRoleId, keeperDraft, keeperPatch: null, dropRoleIds, dropDraftIds });
+      const merged = await onMerge({
+        keeperRoleId,
+        keeperDraft: keeperDraft && changed ? { ...keeperDraft, careerGroup: group } : keeperDraft,
+        keeperPatch: keeperRoleId && changed ? { careerGroup: group } : null,
+        dropRoleIds,
+        dropDraftIds,
+      });
+      if (merged === false) return;
       setChecked(new Set());
       setMergeRows(null);
       setKeeperValue(null);
@@ -454,8 +478,10 @@ export function DuplicateReview({
       ...choices.filter((choice) => stayPicks[choice.key] === "incoming").flatMap((choice) => choice.takes),
     ];
     const next = applySameRole(held, comparison.incoming, 0, takes);
+    const copyGroup = picked.draft?.careerGroup ?? roles.find((role) => role.id === picked.copyId)?.careerGroup ?? "";
     const keeperPatch: ReviewFields = {
       kind: keptRole.kind,
+      careerGroup: mergedCareerGroup(keptRole.careerGroup, copyGroup),
       title: next.item.title,
       organization: next.item.org,
       locationLabel: next.item.place === ONBOARDING_NO_PLACE ? "" : next.item.place,
@@ -467,13 +493,14 @@ export function DuplicateReview({
     };
     setBusy(true);
     try {
-      await onMerge({
+      const merged = await onMerge({
         keeperRoleId: keptRole.id,
         keeperDraft: null,
         keeperPatch,
         dropRoleIds: picked.draft || picked.copyId === keptRole.id ? [] : [picked.copyId],
         dropDraftIds: picked.draft ? [picked.draft.localId] : [],
       });
+      if (merged === false) return;
       setChecked((current) => {
         const nextChecked = new Set(current);
         nextChecked.delete(picked.key);
@@ -1185,6 +1212,7 @@ function DraftFields({
   draft: ReviewDraft;
   onChangeDraft: (localId: string, patch: Partial<ReviewFields>) => void;
 }) {
+  const careerGroups = useCareerGroups();
   return (
     <>
       <label>
@@ -1208,6 +1236,7 @@ function DraftFields({
           onChange={(event) => onChangeDraft(draft.localId, { locationLabel: event.target.value })}
         />
       </label>
+      <GroupInput value={draft.careerGroup} groups={careerGroups} onChange={(careerGroup) => onChangeDraft(draft.localId, { careerGroup })} />
       <div className="role-form-pair">
         <label>
           Start
@@ -1671,6 +1700,7 @@ function draftRole(draft: ReviewDraft): Pick<
   | "title"
   | "organization"
   | "locationLabel"
+  | "careerGroup"
   | "startDate"
   | "endDate"
   | "isCurrent"
@@ -1683,6 +1713,7 @@ function draftRole(draft: ReviewDraft): Pick<
     title: draft.title,
     organization: draft.organization,
     locationLabel: draft.locationLabel,
+    careerGroup: draft.careerGroup,
     startDate: draft.startDate,
     endDate: draft.endDate,
     isCurrent: draft.isCurrent,

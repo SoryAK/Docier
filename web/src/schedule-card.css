@@ -100,7 +100,7 @@
 }
 
 .sched-day-cell.is-outside {
-  color: #a3a3aa;
+  color: #6f6f78;
 }
 
 .sched-day-cell.is-today .sched-num {
@@ -246,6 +246,17 @@
 
 .sched-field small {
   color: #6b6b72;
+}
+
+.sched-fixed {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  margin: 0;
+}
+
+.sched-fixed dd {
+  margin: 0;
 }
 
 .sched-add-wrap {

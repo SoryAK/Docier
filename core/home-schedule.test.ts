@@ -1,4 +1,7 @@
 import { describe, expect, it } from "vitest";
+
+// Runs in a zone that is never UTC, so a zoned time must be converted to show.
+process.env.TZ = "America/New_York";
 import {
   comingUp,
   interviewKindLabel,
@@ -47,14 +50,11 @@ describe("readScheduleDate", () => {
   });
 
   it("converts a zoned time to the local day", () => {
-    const v = "2026-12-15T23:30:00Z";
-    const d = new Date(v);
-    const hh = String(d.getHours()).padStart(2, "0");
-    const mm = String(d.getMinutes()).padStart(2, "0");
-    expect(readScheduleDate(v)).toEqual({ day: localDay(d), time: `${hh}:${mm}` });
-    const off = readScheduleDate("2026-12-15T23:30:00+0200");
-    const o = new Date("2026-12-15T23:30:00+02:00");
-    expect(off?.day).toBe(localDay(o));
+    expect(new Date(2026, 11, 15, 12).getTimezoneOffset()).toBe(300);
+    expect(readScheduleDate("2026-12-16T03:30:00Z")).toEqual({ day: "2026-12-15", time: "22:30" });
+    expect(readScheduleDate("2026-12-15T23:30:00+0200")).toEqual({ day: "2026-12-15", time: "16:30" });
+    expect(readScheduleDate("2026-12-15T20:00:00-08:00")).toEqual({ day: "2026-12-15", time: "23:00" });
+    expect(readScheduleDate("2026-12-15T09:00:00+05:30")).toEqual({ day: "2026-12-14", time: "22:30" });
   });
 
   it("skips impossible dates", () => {
@@ -77,6 +77,10 @@ describe("scheduleItems", () => {
     expect(byId("i1").title).toBe("Interview · Jefferson Health");
     expect(byId("i1").detail).toBe("Clinical Nurse Manager · Panel");
     expect(byId("i2").detail).toBe("Clinical Nurse Manager");
+    const blank = scheduleItems(feed({ interviews: [interview("i3", "2026-12-16T11:00", " ")] }));
+    expect(blank[0]!.detail).toBe("Clinical Nurse Manager");
+    expect(interviewKindLabel("")).toBe("Interview");
+    expect(interviewKindLabel("  ")).toBe("Interview");
     expect(byId("f1").title).toBe("Offer decision · Mercy Hospital");
     expect(byId("f1").detail).toBe("Charge Nurse, nights");
     expect(byId("f1").open).toBe(true);

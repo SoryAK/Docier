@@ -289,3 +289,41 @@ describe("Interview and offer forms on the Schedule card", () => {
     expect(document.activeElement).toBe(add);
   });
 });
+
+describe("Fixed rows and stored dates in the schedule forms", () => {
+  it("fills the due date with the local day of a stored time", async () => {
+    await seedPlan();
+    const plan = (await (await send("GET", "/api/career-management")).json()) as { plans: Array<{ tasks: Array<{ id: string; title: string }> }> };
+    const task = plan.plans[0]!.tasks.find((t) => t.title === "Send thank-you notes")!;
+    server.db.prepare("UPDATE career_tasks SET due_on = ? WHERE id = ?").run("2026-12-15T12:00:00Z", task.id);
+    render(card());
+    const region = await screen.findByRole("region", { name: "Schedule" });
+    const user = userEvent.setup();
+    await user.click(await within(region).findByRole("button", { name: /^Send thank-you notes/ }));
+    const dialog = await screen.findByRole("dialog");
+    expect((within(dialog).getByLabelText("Due date") as HTMLInputElement).value).toBe("2026-12-15");
+  });
+
+  it("reads the fixed plan as a term and its definition", async () => {
+    await seedPlan();
+    render(card());
+    const region = await screen.findByRole("region", { name: "Schedule" });
+    const user = userEvent.setup();
+    await user.click(await within(region).findByRole("button", { name: /^Follow up with Jefferson/ }));
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).getByRole("term").textContent).toBe("Plan");
+    expect(within(dialog).getByRole("definition").textContent).toBe("Job search plan");
+  });
+
+  it("reads the fixed application as a term and its definition", async () => {
+    const applicationId = await seedApplication();
+    await send("POST", `/api/applications/${applicationId}/interviews`, { kind: "panel", scheduledAt: "2026-12-15T10:00", notes: "" });
+    render(appCard());
+    const region = await screen.findByRole("region", { name: "Schedule" });
+    const user = userEvent.setup();
+    await user.click(await within(region).findByRole("button", { name: /^Interview · Jefferson Health/ }));
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).getByRole("term").textContent).toBe("Application");
+    expect(within(dialog).getByRole("definition").textContent).toMatch(/Jefferson Health/);
+  });
+});

@@ -109,3 +109,35 @@ describe("ScheduleCard", () => {
     await screen.findByText("Nothing scheduled. Add an interview, an offer decision or a task.");
   });
 });
+
+describe("ScheduleCard day grid tab stop", () => {
+  const dayButton = (region: HTMLElement, name: string) => within(region).getByRole("button", { name: new RegExp(`^${name}`) });
+
+  it("follows focus when arrow keys move it", async () => {
+    await seedPlan();
+    const region = await showCard();
+    const user = userEvent.setup();
+    const today = dayButton(region, "Monday, December 14");
+    expect(today.getAttribute("tabindex")).toBe("0");
+    today.focus();
+    await user.keyboard("{ArrowRight}");
+    const next = dayButton(region, "Tuesday, December 15");
+    await waitFor(() => expect(document.activeElement).toBe(next));
+    expect(next.getAttribute("tabindex")).toBe("0");
+    expect(dayButton(region, "Monday, December 14").getAttribute("tabindex")).toBe("-1");
+  });
+
+  it("moves to the picked day, and resets when the month changes", async () => {
+    await seedPlan();
+    const region = await showCard();
+    const user = userEvent.setup();
+    await user.click(dayButton(region, "Friday, December 18"));
+    expect(dayButton(region, "Friday, December 18").getAttribute("tabindex")).toBe("0");
+    expect(dayButton(region, "Monday, December 14").getAttribute("tabindex")).toBe("-1");
+    await user.click(within(region).getByRole("button", { name: "Next month" }));
+    const days = within(region).getAllByRole("button", { name: /, 2027|, January \d+/ });
+    const stops = days.filter((b) => b.getAttribute("tabindex") === "0");
+    expect(stops.length).toBe(1);
+    expect(stops[0]!.getAttribute("aria-label")).toMatch(/^Friday, January 1/);
+  });
+});

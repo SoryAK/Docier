@@ -61,6 +61,7 @@ export function ScheduleCard({
   const [picked, setPicked] = useState<string | null>(null);
   const [all, setAll] = useState(false);
   const [focusDay, setFocusDay] = useState<string | null>(null);
+  const [stop, setStop] = useState<string | null>(null);
   const cells = useRef(new Map<string, HTMLButtonElement>());
   const live = useRef(true);
   const latest = useRef(0);
@@ -128,11 +129,12 @@ export function ScheduleCard({
   function step(by: number) {
     const date = new Date(view.year, view.month + by, 1);
     setView({ year: date.getFullYear(), month: date.getMonth() });
+    setStop(null);
   }
 
   const inGrid = (day: string) => grid.some((cell) => cell.day === day);
   const firstOfMonth = grid.find((cell) => cell.inMonth)?.day ?? grid[0]?.day ?? null;
-  const tabStop = picked && inGrid(picked) ? picked : inGrid(todayDay) ? todayDay : firstOfMonth;
+  const tabStop = stop && inGrid(stop) ? stop : picked && inGrid(picked) ? picked : inGrid(todayDay) ? todayDay : firstOfMonth;
 
   function move(day: string, event: KeyboardEvent<HTMLButtonElement>) {
     const by = event.key === "ArrowLeft" ? -1 : event.key === "ArrowRight" ? 1 : event.key === "ArrowUp" ? -7 : event.key === "ArrowDown" ? 7 : 0;
@@ -143,6 +145,7 @@ export function ScheduleCard({
       const date = parseDay(target);
       setView({ year: date.getFullYear(), month: date.getMonth() });
     }
+    setStop(target);
     setFocusDay(target);
   }
 
@@ -318,7 +321,10 @@ export function ScheduleCard({
                     aria-pressed={cell.day === picked}
                     aria-current={cell.isToday ? "date" : undefined}
                     tabIndex={cell.day === tabStop ? 0 : -1}
-                    onClick={() => setPicked(cell.day === picked ? null : cell.day)}
+                    onClick={() => {
+                      setPicked(cell.day === picked ? null : cell.day);
+                      setStop(cell.day);
+                    }}
                     onKeyDown={(event) => move(cell.day, event)}
                   >
                     <span className="sched-num" aria-hidden="true">

@@ -644,7 +644,7 @@ export function createTask(
     .prepare("SELECT id FROM career_plans WHERE id = ? AND occupant_id = ?")
     .get(planId, occupantId);
   if (!plan) throw new CareerManagementStoreError("not-found");
-  const prepared = prepareTask(input);
+  const prepared = prepareTask({ ...input, status: "todo" });
   if (!prepared.ok) throw new CareerManagementStoreError(prepared.error);
   const id = randomUUID();
   db.prepare(

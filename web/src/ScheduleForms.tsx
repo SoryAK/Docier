@@ -195,7 +195,7 @@ export function TaskForm({
   useEffect(() => {
     if (!isOpen) return;
     setTitle(found?.task.title ?? "");
-    setDueOn(found?.task.due_on ?? "");
+    setDueOn(readScheduleDate(found?.task.due_on)?.day ?? "");
     setDone(found?.task.status === "done");
     setPlan(choices[0]?.id ?? NEW_PLAN);
     setPlanTitle("");
@@ -275,10 +275,10 @@ export function TaskForm({
           <small id="task-due-note">A task without a due date won't appear on the schedule.</small>
         </div>
         {fixedPlan || createdPlan ? (
-          <VStack gap={1}>
-            <span>Plan</span>
-            <span>{fixedPlan?.title ?? createdPlan?.title}</span>
-          </VStack>
+          <dl className="sched-fixed">
+            <dt>Plan</dt>
+            <dd>{fixedPlan?.title ?? createdPlan?.title}</dd>
+          </dl>
         ) : (
           <>
             <Selector label="Plan" value={plan} onChange={setPlan} options={planOptions} />
@@ -356,10 +356,10 @@ function ApplicationField({
 }) {
   if (fixed) {
     return (
-      <VStack gap={1}>
-        <span>Application</span>
-        <span>{fixed.label}</span>
-      </VStack>
+      <dl className="sched-fixed">
+        <dt>Application</dt>
+        <dd>{fixed.label}</dd>
+      </dl>
     );
   }
   return <Selector label="Application" value={value} onChange={onChange} options={choices.map((item) => ({ value: item.id, label: item.label }))} />;

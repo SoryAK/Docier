@@ -701,6 +701,7 @@ export function ShiftForm({
   isOpen,
   onClose,
   onSaved,
+  onSetUpShifts,
 }: {
   feed: ScheduleFeed;
   roles: ShiftRole[];
@@ -708,6 +709,8 @@ export function ShiftForm({
   isOpen: boolean;
   onClose: () => void;
   onSaved: () => void;
+  /** Opens a role's named shifts in its settings. Without it, the form doesn't offer to. */
+  onSetUpShifts?: (roleId: string) => void;
 }) {
   const found = editing ? (feed.shifts?.find((item) => item.id === editing.shiftId) ?? null) : null;
   const current = roles.filter((role) => role.current);
@@ -845,6 +848,21 @@ export function ShiftForm({
           <FormError message={message} />
           <Selector label="Role" placeholder="Choose a role" value={role} onChange={pickRole} options={roleChoices} />
           <Selector label="Shift" value={named} onChange={pickShift} options={shiftOptions} />
+          {role && namedShifts.length === 0 && onSetUpShifts ? (
+            <p className="sched-note">
+              This role has no named shifts yet.{" "}
+              <button
+                type="button"
+                className="sched-link"
+                onClick={() => {
+                  onClose();
+                  onSetUpShifts(role);
+                }}
+              >
+                Set up shifts for this role
+              </button>
+            </p>
+          ) : null}
           {named === CUSTOM_TIMES ? <TextInput label="Name" value={name} onChange={setName} /> : null}
           <div className="sched-field">
             <label htmlFor="shift-day">Date</label>

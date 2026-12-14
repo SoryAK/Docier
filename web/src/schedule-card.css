@@ -15,6 +15,7 @@
 
 .sched-add,
 .sched-link,
+.sched-fold,
 .sched-nav {
   display: inline-flex;
   align-items: center;
@@ -41,6 +42,7 @@
 
 .sched-add:focus-visible,
 .sched-link:focus-visible,
+.sched-fold:focus-visible,
 .sched-nav:focus-visible,
 .sched-day-cell:focus-visible,
 .sched-item:focus-visible {
@@ -305,4 +307,39 @@
 .sched-add-menu button:focus-visible {
   outline: 2px solid #0d345e;
   outline-offset: 1px;
+}
+
+/* Coming up's heading folds the list away. */
+.sched-fold {
+  padding: 0;
+  color: inherit;
+  font-weight: inherit;
+  border-radius: 4px;
+}
+
+.sched-fold-icon {
+  flex: none;
+  transition: transform 120ms ease;
+}
+
+.sched-fold-icon.is-folded {
+  transform: rotate(-90deg);
+}
+
+.sched-fold-count {
+  color: #5a6472;
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+}
+
+.sched-fold-overdue {
+  color: #b4532a;
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sched-fold-icon {
+    transition: none;
+  }
 }

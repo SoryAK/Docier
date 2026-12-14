@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from "react";
-import { ChevronLeft, ChevronRight, Plus } from "lucide-react";
+import { ChevronDown, ChevronLeft, ChevronRight, Plus } from "lucide-react";
 import {
   comingUp,
   itemsOn,
@@ -16,6 +16,26 @@ import "./schedule-card.css";
 
 /** How many items Coming up shows before "Show all". */
 const FIRST_ITEMS = 4;
+
+/** Whether Coming up is folded, kept on this computer. */
+const FOLDED_KEY = "docier:schedule-coming-up-folded";
+
+function readFolded(): boolean {
+  try {
+    return window.localStorage.getItem(FOLDED_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
+
+function writeFolded(folded: boolean) {
+  try {
+    if (folded) window.localStorage.setItem(FOLDED_KEY, "1");
+    else window.localStorage.removeItem(FOLDED_KEY);
+  } catch {
+    // Storage can be unavailable; the fold then lasts only while Home is open.
+  }
+}
 
 const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 const WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
@@ -50,10 +70,13 @@ export function ScheduleCard({
   today,
   canAddApplicationItems,
   onOpenOpportunities,
+  onSetUpShifts,
 }: {
   today: Date;
   canAddApplicationItems: boolean;
   onOpenOpportunities: () => void;
+  /** Opens a role's named shifts in its settings, from the shift form. */
+  onSetUpShifts?: (roleId: string) => void;
 }) {
   const todayDay = localDay(today);
   const [feed, setFeed] = useState<ScheduleFeed | null>(null);
@@ -62,6 +85,14 @@ export function ScheduleCard({
   const [view, setView] = useState({ year: today.getFullYear(), month: today.getMonth() });
   const [picked, setPicked] = useState<string | null>(null);
   const [all, setAll] = useState(false);
+  const [folded, setFolded] = useState(readFolded);
+  const listId = useId();
+
+  function toggleFolded() {
+    const next = !folded;
+    setFolded(next);
+    writeFolded(next);
+  }
   const [focusDay, setFocusDay] = useState<string | null>(null);
   const [stop, setStop] = useState<string | null>(null);
   const cells = useRef(new Map<string, HTMLButtonElement>());
@@ -206,6 +237,33 @@ export function ScheduleCard({
         </>
       );
     }
+    const overdueCount = upcoming.overdue.length;
+    const foldedLabel = `Coming up · ${total}${overdueCount > 0 ? ` · ${overdueCount} overdue` : ""}`;
+    const head = (
+      <div className="sched-list-head">
+        <h3 className="sched-heading">
+          <button
+            type="button"
+            className="sched-fold"
+            aria-expanded={!folded}
+            aria-controls={folded ? undefined : listId}
+            aria-label={folded ? foldedLabel : "Coming up"}
+            onClick={toggleFolded}
+          >
+            <ChevronDown size={14} aria-hidden="true" className={folded ? "sched-fold-icon is-folded" : "sched-fold-icon"} />
+            Coming up
+            {folded ? <span className="sched-fold-count">{` · ${total}`}</span> : null}
+            {folded && overdueCount > 0 ? <span className="sched-fold-overdue">{` · ${overdueCount} overdue`}</span> : null}
+          </button>
+        </h3>
+        {!folded && total > FIRST_ITEMS ? (
+          <button type="button" className="sched-link" onClick={() => setAll(!all)}>
+            {all ? "Show fewer" : `Show all ${total}`}
+          </button>
+        ) : null}
+      </div>
+    );
+    if (folded) return head;
     let room = all ? Infinity : FIRST_ITEMS;
     const take = (list: ScheduleItem[]) => {
       const part = list.slice(0, room);
@@ -216,14 +274,8 @@ export function ScheduleCard({
     const days = upcoming.days.map((d) => ({ day: d.day, items: take(d.items) })).filter((d) => d.items.length > 0);
     return (
       <>
-        <div className="sched-list-head">
-          <h3 className="sched-heading">Coming up</h3>
-          {total > FIRST_ITEMS ? (
-            <button type="button" className="sched-link" onClick={() => setAll(!all)}>
-              {all ? "Show fewer" : `Show all ${total}`}
-            </button>
-          ) : null}
-        </div>
+        {head}
+        <div id={listId}>
         {overdue.length > 0 ? (
           <>
             <h4 className="sched-day is-overdue">Overdue</h4>
@@ -236,6 +288,7 @@ export function ScheduleCard({
             <ul className="sched-items">{d.items.map(row)}</ul>
           </div>
         ))}
+        </div>
       </>
     );
   }
@@ -357,6 +410,7 @@ export function ScheduleCard({
             isOpen={form?.kind === "shift"}
             onClose={() => setForm(null)}
             onSaved={() => void reload()}
+            onSetUpShifts={onSetUpShifts}
           />
           <TaskForm
             feed={feed}

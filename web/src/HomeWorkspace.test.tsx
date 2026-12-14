@@ -153,6 +153,21 @@ describe("Home as a workspace", () => {
     expect(screen.queryByRole("dialog")).toBeNull();
   }, 15_000);
 
+  it("opens a role's Shifts settings from the shift form", async () => {
+    await twoJobs();
+    await showHome();
+    const user = userEvent.setup();
+    const schedule = await screen.findByRole("region", { name: "Schedule" });
+    await within(schedule).findByText(/^Nothing scheduled/);
+    await user.click(within(schedule).getByRole("button", { name: "Add to schedule" }));
+    await user.click(within(schedule).getByRole("button", { name: "Shift" }));
+    const form = await screen.findByRole("dialog", { name: "New shift" });
+    await user.click(within(form).getByRole("button", { name: "Set up shifts for this role" }));
+    await waitFor(() => expect(window.location.hash).toMatch(/^#\/history\//));
+    const settings = await screen.findByRole("dialog");
+    expect(within(settings).getByRole("button", { name: "Add a shift" })).toBeTruthy();
+  }, 15_000);
+
   it("puts the schedule above the role", async () => {
     await twoJobs();
     await showHome();

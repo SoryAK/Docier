@@ -262,3 +262,52 @@ describe("Shift form on the Schedule card", () => {
     expect((await stored()).length).toBe(1);
   });
 });
+
+describe("Setting up a role's shifts from the shift form", () => {
+  async function seedBareRole(): Promise<string> {
+    const added = await send("POST", "/api/work-map/roles", {
+      kind: "job",
+      title: "Nurse",
+      organization: "Penn Medicine",
+      startDate: "2022-03-01",
+      isCurrent: true,
+    });
+    return ((await added.json()) as { role: { id: string } }).role.id;
+  }
+
+  it("offers to set up shifts when the role has none, and opens them", async () => {
+    const role = await seedBareRole();
+    const opened: string[] = [];
+    render(
+      <ScheduleCard
+        today={TODAY}
+        canAddApplicationItems={false}
+        onOpenOpportunities={() => {}}
+        onSetUpShifts={(id) => opened.push(id)}
+      />,
+    );
+    const region = await screen.findByRole("region", { name: "Schedule" });
+    const { user, dialog } = await openNewShift(region);
+    expect(within(dialog).getByText("This role has no named shifts yet.")).toBeTruthy();
+    await user.click(within(dialog).getByRole("button", { name: "Set up shifts for this role" }));
+    expect(opened).toEqual([role]);
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  });
+
+  it("doesn't offer it when the role has named shifts", async () => {
+    await seedRole();
+    render(
+      <ScheduleCard today={TODAY} canAddApplicationItems={false} onOpenOpportunities={() => {}} onSetUpShifts={() => {}} />,
+    );
+    const region = await screen.findByRole("region", { name: "Schedule" });
+    const { dialog } = await openNewShift(region);
+    expect(within(dialog).queryByRole("button", { name: "Set up shifts for this role" })).toBeNull();
+  });
+
+  it("doesn't offer it where it couldn't open the role", async () => {
+    await seedBareRole();
+    const region = await showCard();
+    const { dialog } = await openNewShift(region);
+    expect(within(dialog).queryByRole("button", { name: "Set up shifts for this role" })).toBeNull();
+  });
+});

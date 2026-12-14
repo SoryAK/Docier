@@ -1,6 +1,6 @@
-/** Schedule items for Home: interviews, offer decisions and dated tasks. */
+/** Schedule items for Home: shifts, interviews, offer decisions and dated tasks. */
 
-export type ScheduleKind = "interview" | "offer" | "task";
+export type ScheduleKind = "shift" | "interview" | "offer" | "task";
 
 export type ScheduleFeed = {
   opportunities: Array<{ id: string; title: string; organization: string }>;
@@ -13,6 +13,20 @@ export type ScheduleFeed = {
     status: string;
     tasks: Array<{ id: string; plan_id: string; title: string; due_on: string | null; status: string }>;
   }>;
+  shifts?: Array<{
+    id: string;
+    role_id: string;
+    day: string;
+    start: string;
+    end: string;
+    name: string;
+    note: string;
+    series_id: string | null;
+    role_title: string;
+    organization: string;
+    role_current: boolean;
+    series_size: number;
+  }>;
 };
 
 export type ScheduleItem = {
@@ -21,6 +35,8 @@ export type ScheduleItem = {
   parentId: string;
   day: string;
   time: string | null;
+  /** A shift's end time; null for other kinds. */
+  until: string | null;
   title: string;
   detail: string;
   done: boolean;
@@ -34,7 +50,7 @@ export const INTERVIEW_KINDS: ReadonlyArray<{ value: string; label: string }> = 
   { value: "final", label: "Final" },
 ];
 
-const KIND_ORDER: ScheduleKind[] = ["interview", "offer", "task"];
+const KIND_ORDER: ScheduleKind[] = ["shift", "interview", "offer", "task"];
 const DECIDED_STAGES = new Set(["accepted", "declined", "withdrawn", "rejected"]);
 
 const pad = (n: number) => String(n).padStart(2, "0");
@@ -103,6 +119,7 @@ export function scheduleItems(feed: ScheduleFeed): ScheduleItem[] {
       parentId: iv.application_id,
       day: when.day,
       time: when.time,
+      until: null,
       title: `Interview · ${opp?.organization ?? ""}`,
       detail: `${opp?.title ?? ""}${label}`,
       done: false,
@@ -120,6 +137,7 @@ export function scheduleItems(feed: ScheduleFeed): ScheduleItem[] {
       parentId: offer.application_id,
       day: when.day,
       time: null,
+      until: null,
       title: `Offer decision · ${opp?.organization ?? ""}`,
       detail: offer.summary,
       done: false,
@@ -138,12 +156,31 @@ export function scheduleItems(feed: ScheduleFeed): ScheduleItem[] {
         parentId: plan.id,
         day: when.day,
         time: null,
+        until: null,
         title: t.title,
         detail: `Task · ${plan.title}`,
         done: t.status === "done",
         open: true,
       });
     }
+  }
+
+  for (const sh of feed.shifts ?? []) {
+    if (!sh.role_current) continue;
+    const when = readScheduleDate(sh.day);
+    if (!when || when.time !== null) continue;
+    items.push({
+      kind: "shift",
+      id: sh.id,
+      parentId: sh.role_id,
+      day: when.day,
+      time: sh.start,
+      until: sh.end,
+      title: sh.name.trim() || "Shift",
+      detail: sh.organization.trim() || sh.role_title,
+      done: false,
+      open: false,
+    });
   }
 
   return items.sort(byOrder);

@@ -1,15 +1,17 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { AlertDialog } from "@astryxdesign/core/AlertDialog";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { CheckboxInput } from "@astryxdesign/core/CheckboxInput";
 import { Dialog, DialogHeader } from "@astryxdesign/core/Dialog";
 import { HStack } from "@astryxdesign/core/HStack";
+import { Heading, Text } from "@astryxdesign/core/Text";
 import { Layout, LayoutContent, LayoutFooter } from "@astryxdesign/core/Layout";
 import { Selector } from "@astryxdesign/core/Selector";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { VStack } from "@astryxdesign/core/VStack";
 import { INTERVIEW_KINDS, readScheduleDate, type ScheduleFeed } from "@core/home-schedule";
+import { isOvernight, prepareRepeat, shiftTimes } from "@core/role-shifts";
 
 const NEW_PLAN = "__new-plan__";
 
@@ -18,18 +20,24 @@ export function FormError({ message }: { message: string | null }) {
   return message ? <Banner status="error" title={message} container="section" collapsible={false} role="alert" /> : null;
 }
 
-/** The Remove confirmation every schedule form uses. */
+/** A way to remove, when Remove offers more than one. */
+type RemoveChoice = { label: string; onChoose: () => void };
+
+/** The Remove confirmation every schedule form uses. With `choices`, it asks which to remove instead. */
 export function RemoveConfirm({
   title,
   isOpen,
   onClose,
   onRemove,
+  choices,
 }: {
   title: string;
   isOpen: boolean;
   onClose: () => void;
   onRemove: () => void;
+  choices?: RemoveChoice[];
 }) {
+  if (choices) return <RemoveChoices title={title} isOpen={isOpen} onClose={onClose} choices={choices} />;
   return (
     <AlertDialog
       isOpen={isOpen}
@@ -44,6 +52,47 @@ export function RemoveConfirm({
   );
 }
 
+/** The Remove question with a button for each way to remove, beside Cancel. */
+function RemoveChoices({ title, isOpen, onClose, choices }: { title: string; isOpen: boolean; onClose: () => void; choices: RemoveChoice[] }) {
+  const titleId = useId();
+  const descriptionId = useId();
+  return (
+    <Dialog
+      isOpen={isOpen}
+      onOpenChange={(next) => {
+        if (!next) onClose();
+      }}
+      width={400}
+      purpose="form"
+      role="alertdialog"
+      aria-labelledby={titleId}
+      aria-describedby={descriptionId}
+    >
+      <Layout
+        content={
+          <LayoutContent>
+            <Heading level={2} id={titleId}>
+              {title}
+            </Heading>
+            <Text type="body" color="secondary" id={descriptionId}>
+              This cannot be undone.
+            </Text>
+          </LayoutContent>
+        }
+        footer={
+          <LayoutFooter>
+            <HStack gap={2} vAlign="center">
+              <Button label="Cancel" variant="ghost" onClick={onClose} data-autofocus />
+              {choices.map((choice) => (
+                <Button key={choice.label} label={choice.label} variant="destructive" onClick={choice.onChoose} />
+              ))}
+            </HStack>
+          </LayoutFooter>
+        }
+      />
+    </Dialog>
+  );
+}
 
 /** The guard every schedule form shares: one save or removal at a time. It stays held after a success, until the form opens again. */
 function useSaveGuard() {
@@ -71,7 +120,9 @@ function FormDialog({
   onClose,
   saving,
   canSave = true,
+  closeLabel = "Cancel",
   removeTitle,
+  removeChoices,
   removing,
   onRemoving,
   onRemove,
@@ -84,8 +135,11 @@ function FormDialog({
   onClose: () => void;
   saving: boolean;
   canSave?: boolean;
+  closeLabel?: string;
   /** Set when changing a stored record: the question Remove asks. */
   removeTitle?: string;
+  /** Set when Remove offers more than one way to remove. */
+  removeChoices?: RemoveChoice[];
   removing: boolean;
   onRemoving: (next: boolean) => void;
   onRemove: () => void;
@@ -110,14 +164,14 @@ function FormDialog({
             <LayoutFooter>
               <HStack gap={2} vAlign="center">
                 {removeTitle !== undefined ? <Button label="Remove" variant="secondary" isDisabled={saving} onClick={() => onRemoving(true)} /> : null}
-                <Button label="Cancel" variant="secondary" isDisabled={saving} onClick={onClose} />
+                <Button label={closeLabel} variant="secondary" isDisabled={saving} onClick={onClose} />
                 {canSave ? <Button label="Save" variant="primary" isDisabled={saving} onClick={onSave} /> : null}
               </HStack>
             </LayoutFooter>
           }
         />
       </Dialog>
-      <RemoveConfirm title={removeTitle ?? ""} isOpen={removing} onClose={() => onRemoving(false)} onRemove={onRemove} />
+      <RemoveConfirm title={removeTitle ?? ""} isOpen={removing} onClose={() => onRemoving(false)} onRemove={onRemove} choices={removeChoices} />
     </>
   );
 }
@@ -126,15 +180,15 @@ function FormDialog({
 async function attempt(
   guard: ReturnType<typeof useSaveGuard>,
   fail: (text: string) => void,
-  failure: string,
+  failure: string | ((error: unknown) => string),
   run: () => Promise<void>,
   done: () => void,
 ) {
   guard.start();
   try {
     await run();
-  } catch {
-    fail(failure);
+  } catch (error) {
+    fail(typeof failure === "string" ? failure : failure(error));
     guard.release();
     return;
   }
@@ -157,8 +211,20 @@ async function send(url: string, method: string, body?: unknown): Promise<Respon
     headers: body === undefined ? undefined : { "content-type": "application/json" },
     body: body === undefined ? undefined : JSON.stringify(body),
   });
-  if (!response.ok) throw new Error(`${method} ${url} failed`);
+  if (!response.ok) {
+    const body = (await response.json().catch(() => null)) as { error?: unknown } | null;
+    throw new RequestError(`${method} ${url} failed`, typeof body?.error === "string" ? body.error : null);
+  }
   return response;
+}
+
+/** A refused request, with the error code the server gave. */
+class RequestError extends Error {
+  readonly code: string | null;
+  constructor(message: string, code: string | null) {
+    super(message);
+    this.code = code;
+  }
 }
 
 /** Adds a task, or changes one. The same fields do both. */
@@ -603,8 +669,39 @@ export type ShiftRole = {
   namedShifts: Array<{ id: string; name: string; start: string; end: string }>;
 };
 
-/** Adds a shift, or changes one. Filled in by the next task. */
-export function ShiftForm(_props: {
+const CUSTOM_TIMES = "__custom__";
+const SHIFT_ERRORS: Record<string, string> = {
+  "shift-day-invalid": "Choose a date.",
+  "shift-time-invalid": "Choose a start and an end time that differ.",
+  "shift-repeat-invalid": "Repeat up to a year after the first shift.",
+};
+const SHORT_WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+const SHORT_MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+function shiftError(failure: string) {
+  return (error: unknown) => (error instanceof RequestError && error.code ? SHIFT_ERRORS[error.code] : undefined) ?? failure;
+}
+
+/** "Tue 22 Dec", read from the day itself, with no time zone in between. */
+function shiftDayName(day: string): string {
+  const [y, m, d] = day.split("-").map(Number) as [number, number, number];
+  const date = new Date(y, m - 1, d);
+  return `${SHORT_WEEKDAYS[date.getDay()]} ${date.getDate()} ${SHORT_MONTHS[date.getMonth()]}`;
+}
+
+function roleLabel(title: string, organization: string): string {
+  return organization ? `${title} · ${organization}` : title;
+}
+
+/** Adds a shift, or changes one. The same fields do both; a weekly repeat only when adding. */
+export function ShiftForm({
+  feed,
+  roles,
+  editing,
+  isOpen,
+  onClose,
+  onSaved,
+}: {
   feed: ScheduleFeed;
   roles: ShiftRole[];
   editing: { shiftId: string } | null;
@@ -612,5 +709,166 @@ export function ShiftForm(_props: {
   onClose: () => void;
   onSaved: () => void;
 }) {
-  return null;
+  const found = editing ? (feed.shifts?.find((item) => item.id === editing.shiftId) ?? null) : null;
+  const current = roles.filter((role) => role.current);
+  const roleChoices = current.map((role) => ({ value: role.id, label: roleLabel(role.title, role.organization) }));
+  if (found && !roleChoices.some((choice) => choice.value === found.role_id)) {
+    const stored = roles.find((role) => role.id === found.role_id);
+    roleChoices.push({ value: found.role_id, label: roleLabel(stored?.title ?? found.role_title, stored?.organization ?? found.organization) });
+  }
+  const noRoles = !found && current.length === 0;
+
+  const [role, setRole] = useState("");
+  const [named, setNamed] = useState(CUSTOM_TIMES);
+  const [name, setName] = useState("");
+  const [day, setDay] = useState("");
+  const [start, setStart] = useState("");
+  const [end, setEnd] = useState("");
+  const [note, setNote] = useState("");
+  const [repeatUntil, setRepeatUntil] = useState("");
+  const [message, setMessage] = useState<string | null>(null);
+  const [removing, setRemoving] = useState(false);
+  const guard = useSaveGuard();
+
+  const namedShifts = roles.find((item) => item.id === role)?.namedShifts ?? [];
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const roleId = found?.role_id ?? (current.length === 1 ? current[0]!.id : "");
+    const match = found
+      ? roles
+          .find((item) => item.id === found.role_id)
+          ?.namedShifts.find((item) => item.name === found.name && item.start === found.start && item.end === found.end)
+      : undefined;
+    setRole(roleId);
+    setNamed(match?.id ?? CUSTOM_TIMES);
+    setName(found?.name ?? "");
+    setDay(found?.day ?? "");
+    setStart(found?.start ?? "");
+    setEnd(found?.end ?? "");
+    setNote(found?.note ?? "");
+    setRepeatUntil("");
+    setMessage(null);
+    setRemoving(false);
+    guard.release();
+    // Reset when the form opens, or opens on another shift.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isOpen, editing?.shiftId]);
+
+  function pickRole(next: string) {
+    setRole(next);
+    setNamed(CUSTOM_TIMES);
+  }
+
+  function pickShift(next: string) {
+    setNamed(next);
+    const picked = namedShifts.find((item) => item.id === next);
+    if (!picked) return;
+    setStart(picked.start);
+    setEnd(picked.end);
+    setName(picked.name);
+  }
+
+  async function save() {
+    if (guard.busy.current) return;
+    if (!role) {
+      setMessage("Choose a role.");
+      return;
+    }
+    const body = { day, start, end, name: name.trim(), note };
+    await attempt(
+      guard,
+      setMessage,
+      shiftError("Could not save that shift."),
+      () =>
+        (found
+          ? send(`/api/shifts/${found.id}`, "PUT", { roleId: role, ...body })
+          : send(`/api/roles/${role}/shifts`, "POST", repeatUntil ? { ...body, repeatUntil } : body)
+        ).then(() => undefined),
+      () => {
+        onClose();
+        onSaved();
+      },
+    );
+  }
+
+  async function remove(scope: "one" | "following") {
+    if (!found || guard.busy.current) return;
+    setRemoving(false);
+    await attempt(guard, setMessage, "Could not remove that shift.", () => send(`/api/shifts/${found.id}?scope=${scope}`, "DELETE").then(() => undefined), () => {
+      onClose();
+      onSaved();
+    });
+  }
+
+  const inSeries = found !== null && found.series_size > 1;
+  const removeTitle = !found
+    ? undefined
+    : inSeries
+      ? `Remove ${found.name ? `the ${found.name} shift` : "the shift"} on ${shiftDayName(found.day)}?`
+      : "Remove this shift?";
+  const repeat = !found && repeatUntil && day ? prepareRepeat(day, repeatUntil) : null;
+  const adds = repeat?.ok ? repeat.days.length : 0;
+  const overnight = Boolean(start && end) && isOvernight(start, end);
+  const shiftOptions = [
+    ...namedShifts.map((item) => ({ value: item.id, label: `${item.name} · ${shiftTimes(item.start, item.end)}` })),
+    { value: CUSTOM_TIMES, label: "Custom times" },
+  ];
+
+  return (
+    <FormDialog
+      title={found ? "Change shift" : "New shift"}
+      label="Shift"
+      isOpen={isOpen}
+      onClose={onClose}
+      saving={guard.saving}
+      canSave={!noRoles}
+      closeLabel={noRoles ? "Close" : "Cancel"}
+      removeTitle={removeTitle}
+      removeChoices={
+        inSeries
+          ? [
+              { label: "Just this shift", onChoose: () => void remove("one") },
+              { label: "This and the later ones", onChoose: () => void remove("following") },
+            ]
+          : undefined
+      }
+      removing={removing}
+      onRemoving={setRemoving}
+      onRemove={() => void remove("one")}
+      onSave={() => void save()}
+    >
+      {noRoles ? (
+        <p>Shifts belong to a role you're in now. Mark a role as current to add shifts.</p>
+      ) : (
+        <VStack gap={3}>
+          <FormError message={message} />
+          <Selector label="Role" placeholder="Choose a role" value={role} onChange={pickRole} options={roleChoices} />
+          <Selector label="Shift" value={named} onChange={pickShift} options={shiftOptions} />
+          {named === CUSTOM_TIMES ? <TextInput label="Name" value={name} onChange={setName} /> : null}
+          <div className="sched-field">
+            <label htmlFor="shift-day">Date</label>
+            <input id="shift-day" type="date" required value={day} onChange={(event) => setDay(event.target.value)} />
+          </div>
+          <div className="sched-field">
+            <label htmlFor="shift-start">Start</label>
+            <input id="shift-start" type="time" required value={start} onChange={(event) => setStart(event.target.value)} />
+          </div>
+          <div className="sched-field">
+            <label htmlFor="shift-end">End</label>
+            <input id="shift-end" type="time" required value={end} aria-describedby={overnight ? "shift-end-note" : undefined} onChange={(event) => setEnd(event.target.value)} />
+            {overnight ? <small id="shift-end-note">Ends the next day</small> : null}
+          </div>
+          <TextInput label="Note" value={note} onChange={setNote} />
+          {found ? null : (
+            <div className="sched-field">
+              <label htmlFor="shift-repeat">Repeat weekly until</label>
+              <input id="shift-repeat" type="date" value={repeatUntil} aria-describedby={adds > 1 ? "shift-repeat-note" : undefined} onChange={(event) => setRepeatUntil(event.target.value)} />
+              {adds > 1 ? <small id="shift-repeat-note">{`Adds ${adds} shifts`}</small> : null}
+            </div>
+          )}
+        </VStack>
+      )}
+    </FormDialog>
+  );
 }

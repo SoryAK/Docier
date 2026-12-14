@@ -29,6 +29,16 @@ function laneInk(color: string): string {
   return withWhite >= withNavy ? "#fff" : NAVY;
 }
 
+/** A school's dashed edge on its white fill: the lane colour, darkened until it shows (3:1) on white. */
+function laneEdge(color: string): string {
+  const channels = [1, 3, 5].map((at) => parseInt(color.slice(at, at + 2), 16));
+  for (let keep = 1; keep > 0; keep -= 0.05) {
+    const hex = `#${channels.map((value) => Math.round(value * keep).toString(16).padStart(2, "0")).join("")}`;
+    if (1.05 / (luminance(hex) + 0.05) >= 3) return hex;
+  }
+  return NAVY;
+}
+
 export function WorkspaceTimeline({
   roles,
   now,
@@ -149,7 +159,9 @@ export function WorkspaceTimeline({
                           width: `max(0.5rem, ${((item.end - item.start + 1) / width) * 100}%)`,
                           top: `${rowIndex * 22 + 2}px`,
                           ["--lane-color" as string]: lane.color,
-                          ["--lane-ink" as string]: laneInk(lane.color),
+                          // A school is drawn on white, so its label is navy and its edge carries the lane.
+                          ["--lane-ink" as string]: item.school ? NAVY : laneInk(lane.color),
+                          ...(item.school ? { ["--lane-edge" as string]: laneEdge(lane.color) } : {}),
                         }}
                         title={about}
                         aria-label={about}

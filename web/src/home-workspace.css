@@ -79,6 +79,8 @@
 
 .home-ws-plot {
   position: relative;
+  /* Room above the lanes for the Now label. */
+  padding-top: 0.9rem;
   padding-bottom: 1.25rem;
 }
 
@@ -140,10 +142,11 @@
   pointer-events: none;
 }
 
+/* A school is white with a dashed edge in its lane's colour (darkened on light lanes), and a navy label. */
 .home-ws-bar.is-school {
   background: #fff;
-  color: var(--lane-color, #0d345e);
-  outline: 1.5px dashed var(--lane-color, #0d345e);
+  color: var(--lane-ink, #0d345e);
+  outline: 1.5px dashed var(--lane-edge, var(--lane-color, #0d345e));
   outline-offset: -1.5px;
 }
 
@@ -172,10 +175,13 @@
   border-left: 2px dashed #d97706;
 }
 
+/* The label sits above the lanes, left of the line: the line is usually at the plot's right edge. */
 .home-ws-now span {
   position: absolute;
   top: -0.1rem;
-  left: 0.25rem;
+  right: 0.3rem;
+  line-height: 1;
+  white-space: nowrap;
   color: #d97706;
   font-size: 11px;
   font-weight: 600;

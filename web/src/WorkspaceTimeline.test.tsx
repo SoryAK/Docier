@@ -102,4 +102,30 @@ describe("WorkspaceTimeline", () => {
     expect(bar(/Engineer · Acme/)!.style.getPropertyValue("--lane-ink")).toBe("#fff");
     expect(bar(/Carer · Oak Court/)!.style.getPropertyValue("--lane-ink")).toBe("#0d345e");
   });
+
+  it("keeps a school's label and dashed edge readable on its white fill, on any lane", () => {
+    const roles = [
+      ...grouped,
+      role({ id: "course", kind: "school", title: "Care Certificate", organization: "Elm College", careerGroup: "Care", startDate: "2013-01-01", endDate: "2014-01-01" }),
+      role({ id: "uni", kind: "school", title: "BSc", organization: "Acme University", startDate: "2006-01-01", endDate: "2009-01-01" }),
+      role({ id: "bootcamp", kind: "school", title: "Bootcamp", organization: "Code School", careerGroup: "Tech", startDate: "2022-01-01", endDate: "2022-06-01" }),
+    ];
+    render(<WorkspaceTimeline roles={roles} now={now} selectedId={null} onSelect={() => {}} />);
+    const contrastWithWhite = (hex: string) => {
+      const channels = [1, 3, 5].map((at) => {
+        const value = parseInt(hex.slice(at, at + 2), 16) / 255;
+        return value <= 0.03928 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
+      });
+      return 1.05 / (0.2126 * channels[0]! + 0.7152 * channels[1]! + 0.0722 * channels[2]! + 0.05);
+    };
+    for (const name of [/Care Certificate/, /BSc · Acme University/, /Bootcamp · Code School/]) {
+      const school = bar(name)!;
+      // The fill is white, so the label is navy, whatever the lane's colour.
+      expect(school.style.getPropertyValue("--lane-ink")).toBe("#0d345e");
+      // The dashed edge is the lane's colour, darkened on light lanes until it shows on white.
+      expect(contrastWithWhite(school.style.getPropertyValue("--lane-edge"))).toBeGreaterThanOrEqual(3);
+    }
+    // The School lane's own colour already shows on white, so it is kept.
+    expect(bar(/BSc · Acme University/)!.style.getPropertyValue("--lane-edge")).toBe("#a78b71");
+  });
 });

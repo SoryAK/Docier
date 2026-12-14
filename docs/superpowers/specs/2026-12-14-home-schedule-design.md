@@ -41,11 +41,22 @@ Docier already stores dated things for a job search: interviews, offer decision 
 
 ## Approaches
 
-1. **Add, change and remove from the card** *(chosen)*. "＋ Add" offers Interview, Offer decision and Task. Clicking an item opens the same form, filled in, with Save and Remove. Opportunities shows the same items and opens the same forms. Everything works from Home, including when Opportunities is hidden from the sidebar.
+1. **Add, change and remove from the card** *(chosen)*. "＋ Add" offers Interview, Offer decision and Task. Clicking an item opens the same form, filled in, with Save and Remove. Opportunities shows the same items and opens the same forms. Everything works from Home.
 2. The card only shows dates, and adding and changing happen on Opportunities. A simpler card, but adding anything means leaving Home, and it still needs the same forms built on Opportunities.
 3. Like 1 but without offers. One fewer form, but offer deadlines are some of the dates that matter most.
 
 ## The design
+
+### This release: tasks now (occupant's choice)
+
+Opportunities is one of the areas left out of the January release (`core/release-areas.ts`): it's out of the sidebar, and a link to it opens Home. Interviews and offers belong to an application, and applications start only on Opportunities. So while `isHiddenArea("opportunities")` is true:
+
+- "＋ Add" on the card opens the Task form directly, with no menu.
+- The empty card reads "Nothing scheduled. Add a task with a due date."
+- Interviews and offers already stored (by a restore, say) still show on the card. Clicking one opens its form, where it can be changed or removed (builder's call, so nothing on the card is read-only).
+- The interview and offer forms, the "＋ Add" menu, and the Opportunities page changes are all built and tested now. They come on by themselves when Opportunities is taken off the hidden list. The card decides with one flag, derived from `isHiddenArea("opportunities")`, so tests can turn it on.
+
+Everything below describes the full design, as it is once Opportunities is back.
 
 ### Layout
 
@@ -101,7 +112,7 @@ Each opens as a dialog. Adding opens it empty; clicking an item opens it filled 
   - Due date: optional. The form notes that a task without a date won't appear on the schedule.
   - Plan: a picker of plans that aren't completed. Its last option is "New plan…", which shows a plan title field. Saving creates that plan (with the default horizon, as Opportunities does) and then the task.
   - Done: a checkbox, shown only when changing a task. It sets the status to `done`, or back to `todo`.
-- **With no applications:** the Interview and Offer forms show "Start an application on Opportunities first" with a link that opens Opportunities, instead of the picker. If Opportunities is hidden from the sidebar, the link still opens it.
+- **With no applications:** the Interview and Offer forms show "Start an application on Opportunities first" with a link that opens Opportunities, instead of the picker.
 - **Removing:** confirms with the item's title ("Remove the interview with Jefferson Health?"), using the same confirm pattern as the rest of Home.
 - **After saving or removing:** the card and Opportunities reload `GET /api/career-management`.
 

@@ -419,3 +419,44 @@ describe("Overlapping shifts on the Schedule card", () => {
     expect(within(region).queryByText(/^Overlaps/)).toBeNull();
   });
 });
+
+describe("The shift form warns about overlapping shifts", () => {
+  it("says what a new shift would overlap, and still saves it", async () => {
+    const role = await seedRole();
+    await addShifts(role, { day: "2026-12-15" });
+    const region = await showCard();
+    const { user, dialog } = await openNewShift(region);
+    await choose(user, dialog, "Shift", "Day · 07:00–19:00");
+    setValue(dialog, "Date", "2026-12-16");
+    expect(within(dialog).queryByText(/^Overlaps/)).toBeNull();
+    setValue(dialog, "Start", "06:00");
+    expect(within(dialog).getByText("Overlaps Night · Penn Medicine on Tue 15 Dec, 06:00–07:00")).toBeTruthy();
+    await user.click(within(dialog).getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect((await stored()).map((s) => s.day)).toEqual(["2026-12-15", "2026-12-16"]);
+  });
+
+  it("checks every week a new shift repeats", async () => {
+    const role = await seedRole();
+    await addShifts(role, { day: "2026-12-22", start: "07:00", end: "19:00", name: "Day" });
+    const region = await showCard();
+    const { user, dialog } = await openNewShift(region);
+    await choose(user, dialog, "Shift", "Night · 19:00–07:00");
+    setValue(dialog, "Date", "2026-12-15");
+    setValue(dialog, "Start", "18:00");
+    expect(within(dialog).queryByText(/^Overlaps/)).toBeNull();
+    setValue(dialog, "Repeat weekly until", "2026-12-29");
+    expect(within(dialog).getByText("Overlaps Day · Penn Medicine on Tue 22 Dec, 18:00–19:00")).toBeTruthy();
+  });
+
+  it("doesn't warn a changed shift about itself", async () => {
+    const role = await seedRole();
+    await addShifts(role, { day: "2026-12-15" });
+    const region = await showCard();
+    const user = userEvent.setup();
+    await user.click(await within(region).findByRole("button", { name: "Night, Penn Medicine, 19:00–07:00" }));
+    const dialog = await screen.findByRole("dialog", { name: "Change shift" });
+    setValue(dialog, "Start", "18:00");
+    expect(within(dialog).queryByText(/^Overlaps/)).toBeNull();
+  });
+});

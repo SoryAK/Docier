@@ -383,3 +383,15 @@
   color: #b4532a;
   font-size: 12px;
 }
+
+/* The shift form's warning: what the shift would overlap. It still saves. */
+.sched-clash-warn {
+  margin: 0;
+  padding: 0.4rem 0.6rem;
+  list-style: none;
+  border-left: 3px solid #b4532a;
+  border-radius: 4px;
+  background: #fbf1ec;
+  color: #8a3a1a;
+  font-size: 13px;
+}

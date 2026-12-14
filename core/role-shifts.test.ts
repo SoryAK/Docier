@@ -10,7 +10,7 @@ describe("shifts", () => {
       .toEqual({ ok: true, value: { day: "2026-12-15", start: "19:00", end: "07:00", name: "Night shift", note: "Ward 4" } });
   });
   it("refuses a day that isn't on the calendar", () => {
-    for (const day of ["", "2026-02-30", "2026-13-01", "15/12/2026", null])
+    for (const day of ["", "2026-02-30", "2026-13-01", "15/12/2026", "0026-12-15", null])
       expect(prepareShift({ day, start: "07:00", end: "19:00" })).toEqual({ ok: false, error: "shift-day-invalid" });
   });
   it("refuses bad or equal times", () => {
@@ -33,6 +33,8 @@ describe("shifts", () => {
     expect(prepareRepeat("2026-12-15", "2027-12-15")).toEqual({ ok: false, error: "shift-repeat-invalid" });
     expect(prepareRepeat("2026-12-15", "2026-12-14")).toEqual({ ok: false, error: "shift-repeat-invalid" });
     expect(prepareRepeat("2026-12-15", "2026-02-30")).toEqual({ ok: false, error: "shift-repeat-invalid" });
+    expect(prepareRepeat("0026-12-15", "0027-01-05")).toEqual({ ok: false, error: "shift-repeat-invalid" });
+    expect(prepareRepeat("2026-12-15", "0027-01-05")).toEqual({ ok: false, error: "shift-repeat-invalid" });
   });
   it("writes times and knows an overnight shift", () => {
     expect(shiftTimes("19:00", "07:00")).toBe("19:00–07:00");

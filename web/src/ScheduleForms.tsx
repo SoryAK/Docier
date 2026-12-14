@@ -863,8 +863,8 @@ export function ShiftForm({
           {found ? null : (
             <div className="sched-field">
               <label htmlFor="shift-repeat">Repeat weekly until</label>
-              <input id="shift-repeat" type="date" value={repeatUntil} aria-describedby={adds > 1 ? "shift-repeat-note" : undefined} onChange={(event) => setRepeatUntil(event.target.value)} />
-              {adds > 1 ? <small id="shift-repeat-note">{`Adds ${adds} shifts`}</small> : null}
+              <input id="shift-repeat" type="date" value={repeatUntil} aria-describedby={adds > 0 ? "shift-repeat-note" : undefined} onChange={(event) => setRepeatUntil(event.target.value)} />
+              {adds > 0 ? <small id="shift-repeat-note">{`Adds ${adds} ${adds === 1 ? "shift" : "shifts"}`}</small> : null}
             </div>
           )}
         </VStack>

@@ -142,6 +142,7 @@ export function addShifts(db: DatabaseSync, occupantId: string, roleId: string, 
   if (!prepared.ok) throw new CareerManagementStoreError(prepared.error);
   const repeat = prepareRepeat(prepared.value.day, input.repeatUntil);
   if (!repeat.ok) throw new CareerManagementStoreError(repeat.error);
+  if (repeat.days.length === 0) throw new CareerManagementStoreError("shift-repeat-invalid");
   const seriesId = repeat.days.length > 1 ? randomUUID() : null;
   const now = new Date().toISOString();
   const ids: string[] = [];

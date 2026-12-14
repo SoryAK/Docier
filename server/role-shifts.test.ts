@@ -123,6 +123,21 @@ describe("work shifts", () => {
     expect(left.map((s) => s.id)).toEqual([middle.id]);
   });
 
+  it("moving a shift onto a role that isn't current keeps it and lists that role", async () => {
+    const { send, id, addRole, shift, list } = await setup();
+    const past = await addRole("Intern", "Acme", false);
+    await send("POST", `/api/roles/${id}/shifts`, shift());
+    const [one] = (await list()).shifts;
+    const moved = await send("PUT", `/api/shifts/${one.id}`, {
+      roleId: past, day: one.day, start: one.start, end: one.end, name: one.name, note: one.note,
+    });
+    expect(moved.status).toBe(200);
+    expect(moved.body.shift.role_id).toBe(past);
+    const after = await list();
+    expect(after.shifts[0].role_id).toBe(past);
+    expect(after.roles.map((r) => r.id)).toContain(past);
+  });
+
   it("removes this and the later ones from the middle", async () => {
     const { send, id, shift, list } = await setup();
     await send("POST", `/api/roles/${id}/shifts`, shift({ repeatUntil: "2026-12-29" }));
@@ -158,6 +173,11 @@ describe("work shifts", () => {
       status: 400,
       body: { error: "shift-repeat-invalid" },
     });
+    expect(await send("POST", `/api/roles/${id}/shifts`, shift({ day: "0026-12-15", repeatUntil: "0027-01-05" }))).toEqual({
+      status: 400,
+      body: { error: "shift-day-invalid" },
+    });
+    expect((await list()).shifts).toHaveLength(0);
     expect(await send("POST", `/api/roles/nope/shifts`, shift())).toEqual({ status: 404, body: { error: "not-found" } });
     const past = await addRole("Intern", "Acme", false);
     expect(await send("POST", `/api/roles/${past}/shifts`, shift())).toEqual({

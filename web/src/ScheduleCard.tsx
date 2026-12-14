@@ -2,10 +2,12 @@ import { useCallback, useEffect, useId, useMemo, useRef, useState, type Keyboard
 import { ChevronDown, ChevronLeft, ChevronRight, Plus } from "lucide-react";
 import {
   comingUp,
+  hoursLabel,
   itemsOn,
   localDay,
   monthGrid,
   scheduleItems,
+  weekHours,
   type ScheduleFeed,
   type ScheduleItem,
   type ScheduleKind,
@@ -149,6 +151,7 @@ export function ScheduleCard({
   }, [reload]);
 
   const items = useMemo(() => (feed ? scheduleItems(feed) : []), [feed]);
+  const weekMinutes = useMemo(() => (feed ? weekHours(feed, todayDay) : 0), [feed, todayDay]);
   const grid = useMemo(() => monthGrid(view.year, view.month, items, todayDay), [view, items, todayDay]);
   const upcoming = useMemo(() => comingUp(items, todayDay), [items, todayDay]);
 
@@ -299,7 +302,10 @@ export function ScheduleCard({
   return (
     <section className="home-ws-card sched" aria-label="Schedule">
       <header className="sched-head">
-        <h2 className="home-ws-title">Schedule</h2>
+        <div className="sched-title">
+          <h2 className="home-ws-title">Schedule</h2>
+          {weekMinutes > 0 ? <span className="sched-week-hours">{`${hoursLabel(weekMinutes)} this week`}</span> : null}
+        </div>
         <div
           className="sched-add-wrap"
           ref={wrapRef}

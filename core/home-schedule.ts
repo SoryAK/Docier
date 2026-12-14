@@ -233,3 +233,34 @@ export function monthGrid(
   }
   return cells;
 }
+
+function minutesOf(time: string): number {
+  const [h, m] = time.split(":").map(Number);
+  return h * 60 + m;
+}
+
+/**
+ * Minutes of work in the week holding `today`, Sunday to Saturday as the month
+ * grid runs. A shift counts in full in the week it starts, overnight ones too;
+ * shifts of roles you're no longer in don't count.
+ */
+export function weekHours(feed: ScheduleFeed, today: string): number {
+  const [y, m, d] = today.split("-").map(Number);
+  const date = new Date(y, m - 1, d);
+  const first = localDay(new Date(y, m - 1, d - date.getDay()));
+  const last = localDay(new Date(y, m - 1, d - date.getDay() + 6));
+  let total = 0;
+  for (const sh of feed.shifts ?? []) {
+    if (!sh.role_current || sh.day < first || sh.day > last) continue;
+    const length = minutesOf(sh.end) - minutesOf(sh.start);
+    total += length > 0 ? length : length + 24 * 60;
+  }
+  return total;
+}
+
+/** "36 h", or "37 h 30 m" when there are minutes over. */
+export function hoursLabel(minutes: number): string {
+  const h = Math.floor(minutes / 60);
+  const rest = minutes % 60;
+  return rest === 0 ? `${h} h` : `${h} h ${rest} m`;
+}

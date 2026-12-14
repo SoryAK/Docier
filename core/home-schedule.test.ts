@@ -10,6 +10,8 @@ import {
   monthGrid,
   readScheduleDate,
   scheduleItems,
+  weekHours,
+  hoursLabel,
   type ScheduleFeed,
 } from "./home-schedule";
 
@@ -262,5 +264,47 @@ describe("shifts on the schedule", () => {
   it("marks shift days on the grid first", () => {
     const items = scheduleItems(feed({ plans: [plan([task("t1", "2026-12-20")])], shifts: [shift("s1", "2026-12-20")] }));
     expect(monthGrid(2026, 11, items, "2026-12-14").find((c) => c.day === "2026-12-20")!.kinds).toEqual(["shift", "task"]);
+  });
+});
+
+describe("weekHours", () => {
+  // Monday, December 14, 2026: the week runs Sunday the 13th to Saturday the 19th.
+  const TODAY = "2026-12-14";
+
+  it("adds up the week's shifts, overnight ones in full", () => {
+    const shifts = [
+      shift("s1", "2026-12-13", { start: "07:00", end: "19:00" }),
+      shift("s2", "2026-12-15", { start: "19:00", end: "07:00" }),
+      shift("s3", "2026-12-19", { start: "09:00", end: "13:30" }),
+    ];
+    expect(weekHours(feed({ shifts }), TODAY)).toBe((12 + 12 + 4.5) * 60);
+  });
+
+  it("leaves out other weeks and roles you're no longer in", () => {
+    const shifts = [
+      shift("s1", "2026-12-12", { start: "07:00", end: "19:00" }),
+      shift("s2", "2026-12-20", { start: "07:00", end: "19:00" }),
+      shift("s3", "2026-12-16", { start: "07:00", end: "19:00", role_current: false }),
+    ];
+    expect(weekHours(feed({ shifts }), TODAY)).toBe(0);
+  });
+
+  it("counts a shift by the day it starts", () => {
+    // Saturday night into Sunday counts in the week it starts.
+    const shifts = [shift("s1", "2026-12-19", { start: "19:00", end: "07:00" })];
+    expect(weekHours(feed({ shifts }), TODAY)).toBe(12 * 60);
+    expect(weekHours(feed({ shifts }), "2026-12-20")).toBe(0);
+  });
+
+  it("has nothing to add without shifts", () => {
+    expect(weekHours(feed(), TODAY)).toBe(0);
+  });
+});
+
+describe("hoursLabel", () => {
+  it("says whole hours, and minutes when there are some", () => {
+    expect(hoursLabel(36 * 60)).toBe("36 h");
+    expect(hoursLabel(37 * 60 + 30)).toBe("37 h 30 m");
+    expect(hoursLabel(45)).toBe("0 h 45 m");
   });
 });

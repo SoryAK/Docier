@@ -86,8 +86,8 @@ it("falls back to the last role ended when none is current", () => {
 it("puts each group in its own lane, newest activity first, then Work, then School", () => {
   const t = workspaceTimeline([
     role({ id: "care", careerGroup: "Care", startDate: "2014-01-01", endDate: "2017-01-01" }),
-    role({ id: "tech", careerGroup: "technical", startDate: "2021-05-01", isCurrent: true }),
-    role({ id: "tech2", careerGroup: "Technical", startDate: "2019-01-01", endDate: "2021-01-01" }),
+    role({ id: "tech", careerGroup: "Technical", startDate: "2021-05-01", isCurrent: true }),
+    role({ id: "tech2", careerGroup: "technical", startDate: "2019-01-01", endDate: "2021-01-01" }),
     role({ id: "free", startDate: "2012-01-01", endDate: "2013-01-01" }),
     role({ id: "uni", kind: "school", startDate: "2010-09-01", endDate: "2012-06-01" }),
   ], { now, range: "all" });

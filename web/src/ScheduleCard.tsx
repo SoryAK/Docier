@@ -10,6 +10,7 @@ import {
   type ScheduleItem,
   type ScheduleKind,
 } from "@core/home-schedule";
+import { TaskForm } from "./ScheduleForms";
 import "./schedule-card.css";
 
 /** How many items Coming up shows before "Show all". */
@@ -63,19 +64,22 @@ export function ScheduleCard({
   const [focusDay, setFocusDay] = useState<string | null>(null);
   const cells = useRef(new Map<string, HTMLButtonElement>());
   const live = useRef(true);
+  const latest = useRef(0);
+  const [form, setForm] = useState<{ taskId: string | null } | null>(null);
 
   /** Loads the schedule again. Forms call it after a change. */
   const reload = useCallback(async () => {
+    const request = ++latest.current;
     try {
       const response = await fetch("/api/career-management");
       if (!response.ok) throw new Error("load failed");
       const body = (await response.json()) as ScheduleFeed;
-      if (live.current) {
+      if (live.current && request === latest.current) {
         setFeed(body);
         setFailed(false);
       }
     } catch {
-      if (live.current) setFailed(true);
+      if (live.current && request === latest.current) setFailed(true);
     }
   }, []);
 
@@ -133,6 +137,7 @@ export function ScheduleCard({
           type="button"
           className={`sched-item${item.done ? " is-done" : ""}`}
           aria-label={`${item.title}, ${item.detail}, ${item.time ?? "due"}`}
+          onClick={item.kind === "task" ? () => setForm({ taskId: item.id }) : undefined}
         >
           <span className="sched-time">{time}</span>
           <span className={`sched-mark is-${item.kind}`} title={kindName(item.kind)} aria-hidden="true" />
@@ -213,7 +218,7 @@ export function ScheduleCard({
     <section className="home-ws-card sched" aria-label="Schedule">
       <header className="sched-head">
         <h2 className="home-ws-title">Schedule</h2>
-        <button type="button" className="sched-add" aria-label="Add to schedule">
+        <button type="button" className="sched-add" aria-label="Add to schedule" onClick={() => setForm({ taskId: null })}>
           <Plus size={14} aria-hidden="true" /> Add
         </button>
       </header>
@@ -277,6 +282,15 @@ export function ScheduleCard({
         ))}
       </div>
       <div className="sched-list">{list()}</div>
+      {feed ? (
+        <TaskForm
+          feed={feed}
+          editing={form?.taskId ? { taskId: form.taskId } : null}
+          isOpen={form !== null}
+          onClose={() => setForm(null)}
+          onSaved={() => void reload()}
+        />
+      ) : null}
     </section>
   );
 }

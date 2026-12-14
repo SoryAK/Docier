@@ -237,3 +237,13 @@
   margin: 0.25rem 0;
   color: #6b6b72;
 }
+
+.sched-field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+.sched-field small {
+  color: #6b6b72;
+}

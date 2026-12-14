@@ -70,7 +70,8 @@ describe("Back up Docier", () => {
 
     // Restoring the protected file elsewhere asks for its password.
     server.db.exec("DELETE FROM work_history");
-    render(<RestoreBackup onClose={() => {}} onRestored={() => {}} />);
+    const onRestored = vi.fn();
+    render(<RestoreBackup onClose={() => {}} onRestored={onRestored} />);
     const picker = document.querySelector<HTMLInputElement>('input[type=file][accept*="zip"]')!;
     expect(picker.accept.split(",")).toContain(".docier");
     await user.upload(picker, new File([backup], "docier-backup.docier"));
@@ -84,7 +85,7 @@ describe("Back up Docier", () => {
     await user.clear(field("Backup password"));
     await user.type(field("Backup password"), PASSWORD);
     await user.click(restore());
-    expect(await screen.findByText(/Your backup is back/)).toBeTruthy();
+    await waitFor(() => expect(onRestored).toHaveBeenCalledOnce());
     expect(server.db.prepare("SELECT company FROM work_history").all()).toEqual([{ company: "Giants Direct" }]);
     // Typing every field and two deliberately slow password checks take a few seconds.
   }, 20_000);

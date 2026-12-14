@@ -1,4 +1,4 @@
-import { cleanup, render, screen, within } from "@testing-library/react";
+import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Onboarding } from "./Onboarding";
@@ -123,11 +123,9 @@ describe("restoring a backup instead of first run", () => {
       new File([backup], "docier-backup.zip", { type: "application/zip" }),
     );
     await user.click(screen.getByRole("button", { name: "Restore", hidden: true }));
-    // Docier is already open, so the last step only says the backup is back and takes you Home.
-    expect(await screen.findByText("Your backup is back, with your career, profile and files.")).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "Open Docier", hidden: true })).toBeNull();
-    await user.click(await screen.findByRole("button", { name: "Go to Home", hidden: true }));
-    expect(onRestored).toHaveBeenCalledOnce();
+    // Docier is already open, so it goes straight on to Home; a notice there says the backup is back.
+    await waitFor(() => expect(onRestored).toHaveBeenCalledOnce());
+    expect(screen.queryByRole("button", { name: "Go to Home", hidden: true })).toBeNull();
 
     const after = (await (await fetch("/api/me")).json()) as { profile: { fullName: string; onboardingCompletedAt: string | null } };
     expect(after.profile.fullName).toBe("Avery Lee");

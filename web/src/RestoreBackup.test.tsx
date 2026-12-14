@@ -2,6 +2,7 @@ import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { RestoreBackup } from "./RestoreBackup";
+import { takeRestoredNotice } from "./restored-notice";
 import { stubBrowser, useRealApp } from "./test/app-fetch";
 
 let server: ReturnType<typeof useRealApp>;
@@ -28,7 +29,7 @@ const choose = (user: ReturnType<typeof userEvent.setup>, file: File) =>
 const restoreButton = () => screen.getByRole<HTMLButtonElement>("button", { name: "Restore", hidden: true });
 
 describe("Restore backup", () => {
-  it("puts a deleted job back, keeps a newer one, and reloads only when asked", async () => {
+  it("puts a deleted job back, keeps a newer one, and goes straight on, leaving a notice for after", async () => {
     await server.addRole("Giants Direct");
     const backup = await (await fetch("/api/portability/export")).arrayBuffer();
     server.db.exec("DELETE FROM work_history");
@@ -39,11 +40,13 @@ describe("Restore backup", () => {
     expect(server.requests.some((request) => request.path.endsWith("/restore"))).toBe(false);
     await user.click(restoreButton());
 
-    const reload = await screen.findByRole("button", { name: "Reload Docier", hidden: true });
+    // Nothing to click: the restore hands back to Docier, which shows a notice once it's back.
+    await waitFor(() => expect(onRestored).toHaveBeenCalledOnce());
     expect(jobs()).toEqual(["Giants Direct", "Newer job"]);
-    expect(onRestored).not.toHaveBeenCalled();
-    await user.click(reload);
-    expect(onRestored).toHaveBeenCalledOnce();
+    expect(screen.queryByRole("button", { name: "Reload Docier", hidden: true })).toBeNull();
+    expect(screen.queryByText("Backup restored")).toBeNull();
+    expect(takeRestoredNotice()).toBe(true);
+    expect(takeRestoredNotice()).toBe(false);
   });
 
   it("says when the file isn't a backup, and changes nothing", async () => {

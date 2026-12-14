@@ -5,6 +5,7 @@ import { readReviewOnboarding } from "./dev-routes";
 import { Home } from "./Home";
 import { readEvidenceRole, writeEvidenceRole } from "./onboarding-evidence";
 import { Onboarding } from "./Onboarding";
+import { RestoredNotice } from "./restored-notice";
 import { BootBar } from "./WindowBar";
 import type { OnboardingProfileValue } from "./OnboardingProfile";
 
@@ -88,36 +89,43 @@ export function App() {
 
   if (needsOnboarding(me.profile) || reviewOnboarding) {
     return (
-      <Onboarding
-        initialProfile={me.profile}
-        onFinished={(next, exit) => {
-          const focus = exit.page === "history" ? (exit.focusJobId ?? null) : null;
-          writeEvidenceRole(focus);
-          setMe(next);
-          setReviewOnboarding(false);
-          setFocusJobId(focus);
-          window.location.hash = exit.page === "history" ? "#/history" : "#/";
-          setCareerReady(false);
-          void loadCareer();
-        }}
-      />
+      <>
+        {/* Wherever a restore lands, first run or Home, it says the backup is back. */}
+        <RestoredNotice />
+        <Onboarding
+          initialProfile={me.profile}
+          onFinished={(next, exit) => {
+            const focus = exit.page === "history" ? (exit.focusJobId ?? null) : null;
+            writeEvidenceRole(focus);
+            setMe(next);
+            setReviewOnboarding(false);
+            setFocusJobId(focus);
+            window.location.hash = exit.page === "history" ? "#/history" : "#/";
+            setCareerReady(false);
+            void loadCareer();
+          }}
+        />
+      </>
     );
   }
 
   return (
-    <Home
-      initialFocusJobId={focusJobId}
-      initialFocusTab={focusJobId ? "evidence" : undefined}
-      profile={me.profile}
-      career={career}
-      careerReady={careerReady}
-      careerError={careerError}
-      onProfileSaved={(profile) =>
-        setMe({
-          ...me,
-          profile: { ...me.profile, ...profile },
-        })
-      }
-    />
+    <>
+      <RestoredNotice />
+      <Home
+        initialFocusJobId={focusJobId}
+        initialFocusTab={focusJobId ? "evidence" : undefined}
+        profile={me.profile}
+        career={career}
+        careerReady={careerReady}
+        careerError={careerError}
+        onProfileSaved={(profile) =>
+          setMe({
+            ...me,
+            profile: { ...me.profile, ...profile },
+          })
+        }
+      />
+    </>
   );
 }

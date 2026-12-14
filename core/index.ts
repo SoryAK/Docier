@@ -295,6 +295,7 @@ export {
   prepareOffer,
   prepareOpportunity,
   preparePlan,
+  prepareTask,
   transitionApplication,
   type Application,
   type ApplicationStage,
@@ -307,6 +308,7 @@ export {
   type Opportunity,
   type OpportunityKind,
   type PreparedPlan,
+  type PreparedTask,
 } from "./career-management";
 export {
   judgeListingFit,

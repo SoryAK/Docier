@@ -208,6 +208,7 @@ import {
   createOffer,
   createOpportunity,
   createPlan,
+  createTask,
   cancelExternalAction,
   removeInterview,
   removeOffer,
@@ -216,6 +217,8 @@ import {
   updateOpportunity,
   removePlan,
   updatePlan,
+  updateTask,
+  removeTask,
   promoteOpportunityToNetwork,
   proposeExternalAction,
   readCareerManagement,
@@ -3093,6 +3096,46 @@ export function createApp(db: DatabaseSync, options: AppOptions = {}): Hono {
         return c.json({ error: error.code }, 404);
       }
       throw error;
+    }
+  });
+
+  app.post("/api/plans/:id/tasks", async (c) => {
+    const occupant = ensureOccupant(db);
+    try {
+      const task = createTask(
+        db,
+        occupant.id,
+        c.req.param("id"),
+        (await c.req.json()) as Record<string, unknown>,
+      );
+      return c.json({ task }, 201);
+    } catch (error) {
+      return careerError(c, error);
+    }
+  });
+
+  app.put("/api/tasks/:id", async (c) => {
+    const occupant = ensureOccupant(db);
+    try {
+      const task = updateTask(
+        db,
+        occupant.id,
+        c.req.param("id"),
+        (await c.req.json()) as Record<string, unknown>,
+      );
+      return c.json({ task });
+    } catch (error) {
+      return careerError(c, error);
+    }
+  });
+
+  app.delete("/api/tasks/:id", (c) => {
+    const occupant = ensureOccupant(db);
+    try {
+      removeTask(db, occupant.id, c.req.param("id"));
+      return c.json({ ok: true });
+    } catch (error) {
+      return careerError(c, error);
     }
   });
 

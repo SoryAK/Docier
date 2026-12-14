@@ -118,6 +118,18 @@ describe("tasks are added, changed and removed one at a time", () => {
     expect(blank.ok && blank.value.dueOn).toBeNull();
   });
 
+  it("starts a new task as todo whatever status is sent", async () => {
+    const { db, app, json, makePlan } = setup();
+    try {
+      const plan = await makePlan([]);
+      const res = await app.request(`/api/plans/${plan.id}/tasks`, json("POST", { title: "Call", status: "done" }));
+      expect(res.status).toBe(201);
+      expect(((await res.json()) as { task: { status: string } }).task.status).toBe("todo");
+    } finally {
+      db.close();
+    }
+  });
+
   it("adds one task to a plan", async () => {
     const { db, app, json, plans, makePlan } = setup();
     try {

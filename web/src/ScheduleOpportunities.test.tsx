@@ -75,3 +75,24 @@ describe("Opportunities page schedule forms", () => {
     expect(screen.queryByRole("button", { name: "Add offer" })).toBeNull();
   });
 });
+
+describe("Add task on completed plans", () => {
+  it("is not offered on a completed plan", async () => {
+    await send("POST", "/api/plans", { title: "Job search plan", horizon: "90 days" });
+    await send("POST", "/api/plans", { title: "Old plan", horizon: "30 days" });
+    server.db.prepare("UPDATE career_plans SET status = 'completed' WHERE title = ?").run("Old plan");
+    render(<CareerWorkspace page="opportunities" />);
+    await screen.findByText(/Old plan · 30 days/);
+    expect(screen.getAllByRole("button", { name: "Add task" }).length).toBe(1);
+  });
+});
+
+describe("Blank interview kind", () => {
+  it("reads Interview in the list", async () => {
+    const applicationId = await seedApplication();
+    await send("POST", `/api/applications/${applicationId}/interviews`, { kind: "panel", scheduledAt: "2026-12-15T10:00", notes: "" });
+    server.db.prepare("UPDATE interviews SET kind = ''").run();
+    render(<CareerWorkspace page="opportunities" />);
+    await screen.findByRole("button", { name: /^Interview · 2026-12-15/ });
+  });
+});

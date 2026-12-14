@@ -839,12 +839,14 @@ function OpportunitiesPage() {
                     {`${task.title} · ${dateLabel(task.due_on)}`}
                   </button>
                 ))}
-                <button
-                  type="button"
-                  onClick={() => setScheduleForm({ kind: "task", id: null, parentId: plan.id })}
-                >
-                  Add task
-                </button>
+                {plan.status !== "completed" ? (
+                  <button
+                    type="button"
+                    onClick={() => setScheduleForm({ kind: "task", id: null, parentId: plan.id })}
+                  >
+                    Add task
+                  </button>
+                ) : null}
               </div>
             ))}
           </form>

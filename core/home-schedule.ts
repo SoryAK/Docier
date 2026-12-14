@@ -72,6 +72,7 @@ export function readScheduleDate(value: string | null | undefined): { day: strin
 }
 
 export function interviewKindLabel(kind: string): string {
+  if (!kind.trim()) return "Interview";
   return INTERVIEW_KINDS.find((k) => k.value === kind)?.label ?? kind;
 }
 
@@ -95,7 +96,7 @@ export function scheduleItems(feed: ScheduleFeed): ScheduleItem[] {
     const when = readScheduleDate(iv.scheduled_at);
     if (!when) continue;
     const { opp } = oppOf(iv.application_id);
-    const label = iv.kind === "interview" ? "" : ` · ${interviewKindLabel(iv.kind)}`;
+    const label = !iv.kind.trim() || iv.kind === "interview" ? "" : ` · ${interviewKindLabel(iv.kind)}`;
     items.push({
       kind: "interview",
       id: iv.id,

@@ -45,6 +45,7 @@ export function HomeWorkspace({
 
   return (
     <div className="home-workspace">
+      <h1 className="sr-only">Home</h1>
       <WorkspaceHeader roles={roles} now={now} onStart={onStart} onOpenRole={(id) => onOpenRole(id)} />
       <div className="home-ws-body">
         <div className="home-ws-main">

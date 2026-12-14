@@ -80,8 +80,34 @@ describe("Home as a workspace", () => {
     const header = await screen.findByRole("region", { name: "Current role" });
     const user = userEvent.setup();
     await user.click(within(header).getByRole("button", { name: "Add role" }));
-    await user.click(within(header).getByRole("menuitem", { name: "School" }));
+    await user.click(within(header).getByRole("button", { name: "School" }));
     // The school form is titled with its section, Education.
     expect(await screen.findByRole("dialog", { name: "New education" })).toBeTruthy();
+  });
+
+  it("keeps a page title for screen readers", async () => {
+    await twoJobs();
+    await showHome();
+    await screen.findByRole("region", { name: "Current role" });
+    expect(screen.getByRole("heading", { level: 1, name: "Home" })).toBeTruthy();
+  });
+
+  it("keeps the status note in place before it has anything to say", async () => {
+    await twoJobs();
+    await showHome();
+    const steps = await screen.findByRole("region", { name: "Next steps" });
+    expect(within(steps).getByRole("status")).toBeTruthy();
+  });
+
+  it("closes the Add role list when focus leaves it", async () => {
+    await twoJobs();
+    await showHome();
+    const header = await screen.findByRole("region", { name: "Current role" });
+    const user = userEvent.setup();
+    await user.click(within(header).getByRole("button", { name: "Add role" }));
+    expect(within(header).getByRole("button", { name: "Internship" })).toBeTruthy();
+    // Tab through Job, Internship and School, and on out of the list.
+    for (let step = 0; step < 4; step += 1) await user.tab();
+    await waitFor(() => expect(within(header).queryByRole("button", { name: "Internship" })).toBeNull());
   });
 });

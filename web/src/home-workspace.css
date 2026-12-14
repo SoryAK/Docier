@@ -607,6 +607,7 @@
   font-size: 12px;
 }
 
+/* Stays rendered while empty, so the live region is there before its note arrives. */
 .home-ws-steps-note:empty {
-  display: none;
+  padding: 0;
 }

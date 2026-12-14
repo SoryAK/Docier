@@ -82,12 +82,18 @@ export function WorkspaceHeader({
         <button type="button" className="home-ws-button" onClick={() => onStart("import")}>
           <FileText size={14} aria-hidden="true" /> Import resume
         </button>
-        <div className="home-ws-add" ref={wrapRef}>
+        <div
+          className="home-ws-add"
+          ref={wrapRef}
+          onBlur={(event) => {
+            // Focus left the button and its list: the list closes.
+            if (!wrapRef.current?.contains(event.relatedTarget as Node | null)) setOpen(false);
+          }}
+        >
           <button
             ref={triggerRef}
             type="button"
             className="home-ws-button is-primary"
-            aria-haspopup="menu"
             aria-expanded={open}
             aria-controls={open ? menuId : undefined}
             onClick={() => setOpen(!open)}
@@ -95,12 +101,12 @@ export function WorkspaceHeader({
             <Plus size={14} aria-hidden="true" /> Add role <ChevronDown size={13} aria-hidden="true" />
           </button>
           {open ? (
-            <div className="home-ws-add-menu" role="menu" id={menuId} aria-label="Add role">
+            // Pressing a choice doesn't move focus first, so the list stays open for the click.
+            <div className="home-ws-add-menu" id={menuId} onMouseDown={(event) => event.preventDefault()}>
               {ADD_KINDS.map((item) => (
                 <button
                   key={item.kind}
                   type="button"
-                  role="menuitem"
                   onClick={() => {
                     setOpen(false);
                     onStart(item.kind);

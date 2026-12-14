@@ -724,6 +724,24 @@ export function openDatabase(path: string): DatabaseSync {
       UNIQUE (occupant_id, role_id, contact_id)
     )
   `);
+  // Work shifts: a day and wall-clock times on a role. A repeat shares a series_id.
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS role_shifts (
+      id TEXT PRIMARY KEY,
+      occupant_id TEXT NOT NULL REFERENCES occupants(id),
+      role_id TEXT NOT NULL,
+      day TEXT NOT NULL,
+      start_time TEXT NOT NULL,
+      end_time TEXT NOT NULL,
+      name TEXT NOT NULL DEFAULT '',
+      note TEXT NOT NULL DEFAULT '',
+      series_id TEXT,
+      created_at TEXT NOT NULL
+    )
+  `);
+  db.exec(
+    "CREATE INDEX IF NOT EXISTS role_shifts_by_day ON role_shifts(occupant_id, day)",
+  );
   // Documents kept with a role: a file in Documents linked to a role. One file
   // can sit on several roles; taking it off a role keeps it in Documents.
   db.exec(`

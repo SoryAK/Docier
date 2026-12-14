@@ -231,4 +231,18 @@ describe("Home as a workspace", () => {
     const timeline = await screen.findByRole("region", { name: "Career timeline" });
     await within(timeline).findByRole("button", { name: /^Travel Nurse/ });
   });
+
+  it("shows a role added elsewhere when you come back from a tool page", async () => {
+    await twoJobs();
+    await showHome();
+    await screen.findByRole("banner", { name: "Home" });
+    const user = userEvent.setup();
+    const nav = screen.getByRole("navigation", { name: "Main" });
+    await user.click(within(nav).getByRole("button", { name: /My Tools/ }));
+    await waitFor(() => expect(screen.queryByRole("banner", { name: "Home" })).toBeNull());
+    await send("POST", "/api/work-map/roles", { kind: "job", title: "Travel Nurse", organization: "Cooper", startDate: "2010-01", endDate: "2011-01" });
+    await user.click(within(nav).getByRole("button", { name: /^Home/ }));
+    const timeline = await screen.findByRole("region", { name: "Career timeline" });
+    await within(timeline).findByRole("button", { name: /^Travel Nurse/ });
+  });
 });

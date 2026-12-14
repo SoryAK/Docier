@@ -132,7 +132,8 @@ export function HomeCenter({
   }, [revision]);
 
   useEffect(() => {
-    if (fresh === 0) return;
+    // Until the first load lands, that load is the fresh one, and an older response must not overwrite a newer.
+    if (fresh === 0 || !loaded) return;
     const controller = new AbortController();
     let cancelled = false;
     setNow(new Date());
@@ -150,7 +151,7 @@ export function HomeCenter({
       cancelled = true;
       controller.abort();
     };
-  }, [fresh]);
+  }, [fresh, loaded]);
 
   useEffect(() => {
     const bump = () => setFresh((count) => count + 1);

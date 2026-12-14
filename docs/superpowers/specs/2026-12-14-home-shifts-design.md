@@ -102,18 +102,21 @@ The display time reads `start–end`, e.g. "19:00–07:00".
 
 Shifts are never in Overdue. A past shift is simply in the past.
 
-In Coming up and on a picked day, items on the same day are ordered by time, so a 07:00 shift comes before a 10:00 interview. Items with no time come after those with one, as today.
+In Coming up and on a picked day, items on the same day keep today's order: items with no time (tasks, offer decisions) first, then timed items by time. A 07:00 shift therefore comes before a 10:00 interview.
 
 ### Routes (`server/app.ts`, storage in `server/role-shifts.ts`)
 
-- **`GET /api/shifts`** returns `{shifts:[…]}` for the occupant, ordered by day, then start time. Each shift carries `role_title`, `organization` and `role_current`.
+- **`GET /api/shifts`** returns `{shifts:[…], roles:[…]}` for the occupant.
+  - `shifts` are ordered by day, then start time. Each carries `id`, `role_id`, `day`, `start`, `end`, `name`, `note`, `series_id`, `role_title`, `organization`, `role_current` and `series_size`, the number of shifts still stored in its series (1 when it has none).
+  - `roles` lists every current role, and every role that has a stored shift. Each role carries `{id, title, organization, current, namedShifts:[{id, name, start, end}]}`, with the named shifts read from the role's work setup.
+  - This one call gives the form everything it needs: the card makes no other fetch for roles.
 - **`POST /api/roles/:id/shifts`** takes `{day, start, end, name, note, repeatUntil?}` and returns 201 `{shifts:[…]}`.
   - It writes one shift, or one per week through `repeatUntil`.
   - Repeated shifts share a new `series_id`.
   - If the role isn't the occupant's, the response is 404.
 - **`PUT /api/shifts/:id`** takes `{roleId, day, start, end, name, note}` and returns `{shift}`.
   - It changes this shift only, and it keeps the shift's `series_id`.
-  - The role can be changed to another of the occupant's roles.
+  - The role can be changed to another of the occupant's roles. Changing the role takes the shift out of its series (`series_id` becomes null), so a series always belongs to one role.
 - **`DELETE /api/shifts/:id?scope=one|following`** returns `{ok:true, removed:N}`.
   - `one` is the default.
   - `following` removes this shift and every shift in the same series whose day is the same or later.
@@ -157,15 +160,28 @@ It uses the shared `FormDialog` and save guard. Its title is "New shift" when ad
 
 **Removing:**
 - A shift with no series uses the shared confirm: "Remove this shift?"
-- A shift in a series asks "Remove the Night shift on Tue 15 Dec?" with two buttons, "Just this shift" and "This and the later ones". Without a name, it reads "the shift".
+- A shift whose series still holds other shifts (`series_size` > 1) asks "Remove the Night shift on Tue 15 Dec?" with two buttons, "Just this shift" and "This and the later ones". Without a name, it reads "the shift".
 
 **No current roles:**
 - The form shows "Shifts belong to a role you're in now. Mark a role as current to add shifts." with only Close.
 - When changing a shift whose role has since ended, the form works as usual.
 
+### Which roles take shifts
+
+- Any role marked current (`is_current = 1`) can take shifts, whatever its kind. A school role can have clinical or placement shifts.
+- An end date alone doesn't make a role not current. The flag decides, as elsewhere on Home.
+- `POST /api/roles/:id/shifts` refuses a role that isn't current with 404 `role-not-current`. A shift can still be moved onto any of the occupant's roles when it is changed, so an ended role's shift can be corrected.
+
+### Shift rows
+
+- A shift item is clickable like the others: `open: false` only affects how decided offers look.
+- `parentId` is the shift's role. The card finds the full shift (role, times, note, series) in the feed by its id when the form opens, as it does for tasks.
+- A shift without a name has the title "Shift"; the role's organization, or its title, stays in the detail.
+- The Date can be in the past, so a shift already worked can be logged. "Adds N shifts" counts every week from Date through the repeat date, past or not.
+
 ## Left to the builder
 
-- How the card combines the two responses into one feed. Keep the ordering guard it already has.
+- How the card combines the two responses into one feed. Keep the latest-request guard it already has in `reload()`, so a slow, older response never overwrites a newer one.
 - The storage module's shape, following `server/career-management.ts`.
 - The exact gold if #9a7412 fails 3:1 against the card's background as a marker. Keep it in the gold family.
 - Test placement: core tests beside `core/role-shifts.ts` and `core/home-schedule.ts`, route tests in `server/`, and form and card tests beside the existing schedule tests.
@@ -179,3 +195,7 @@ It uses the shared `FormDialog` and save guard. Its title is "New shift" when ad
 5. Times are stored as local wall-clock time, with no time zone.
 6. Start equal to End is refused, so a 24-hour shift can't be entered. That's rare, and Custom times with 07:00–06:59 covers it.
 7. Shifts aren't shown or edited anywhere but the Home card in this change.
+8. Any current role can take shifts, school roles included, and the current flag decides which roles those are.
+9. Moving a shift to another role takes it out of its repeat.
+10. The form's roles and named shifts come back with the shifts in one call.
+11. Past dates are allowed, so worked shifts can be logged.

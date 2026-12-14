@@ -14,6 +14,12 @@ export {
   type TimelineLane,
   type TimelineRange,
 } from "./home-workspace";
+export {
+  homeNextSteps,
+  unknownPlaceKey,
+  type HomeNextStep,
+  type HomeNextStepKind,
+} from "./home-next-steps";
 export { CAREER_GROUP_MAX, careerGroupKey, careerGroupsInUse, mergedCareerGroup, prepareCareerGroup } from "./career-groups";
 export {
   isOnboardingProfileComplete,

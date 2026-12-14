@@ -574,7 +574,7 @@ function radians(value: number): number {
   return (value * Math.PI) / 180;
 }
 
-function formatMonthYear(value: string): string {
+export function formatMonthYear(value: string): string {
   const match = value.trim().match(/^(\d{4})-(\d{2})/);
   if (!match) return value.trim();
   const month = Number(match[2]);

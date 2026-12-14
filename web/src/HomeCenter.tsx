@@ -9,11 +9,12 @@ import { Selector } from "@astryxdesign/core/Selector";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { MagnifyingGlassIcon } from "@heroicons/react/24/outline";
 import { formatHistoryPeriod, presentCareerHistoryStats } from "@core/career-history";
-import { careerMonth, rolesToConfirmCurrent } from "@core/career-timeline";
+import { careerMonth } from "@core/career-timeline";
 import type { MapSettings } from "@core/map-settings";
 import { roleHasMapPlace } from "@core/home-workspace";
-import { rolesToPlace } from "@core/role-places";
-import { roleCoverPhoto, type WorkMapRole } from "@core/work-map";
+import { homeNextSteps, unknownPlaceKey, type HomeNextStep } from "@core/home-next-steps";
+
+import type { WorkMapRole } from "@core/work-map";
 import { ArrowLeft, BriefcaseBusiness, FileText, GraduationCap, MapPin, type LucideIcon } from "lucide-react";
 import { CareerMap } from "./CareerMap";
 import type { MapFitMode } from "./map-camera";
@@ -596,19 +597,12 @@ function monthIndex(value: string): number | null {
   return year * 12 + (part - 1);
 }
 
-type StoryGap = {
-  label: string;
-  roleId: string;
-  /** Looks up the roles' written places instead of opening a role. */
-  place?: boolean;
-};
-
 type StoryFeed = {
   jobs: number;
   roles: number;
   tenure: string;
   highlights: StoryHighlight[];
-  missing: StoryGap[];
+  missing: HomeNextStep[];
 };
 
 type StoryHighlight = {
@@ -618,11 +612,6 @@ type StoryHighlight = {
   text: string;
 };
 
-/** A role and the place it was looked up under, so a corrected place is tried again. */
-export function unknownPlaceKey(role: Pick<WorkMapRole, "id" | "locationLabel">): string {
-  return `${role.id}\n${role.locationLabel.trim()}`;
-}
-
 export function storyFeed(roles: WorkMapRole[], unknownPlaces: string[] = []): StoryFeed {
   const stats = presentCareerHistoryStats(roles);
   return {
@@ -630,7 +619,7 @@ export function storyFeed(roles: WorkMapRole[], unknownPlaces: string[] = []): S
     roles: roles.length,
     tenure: stats.tenure || "—",
     highlights: storyHighlights(roles),
-    missing: storyMissing(roles, unknownPlaces),
+    missing: homeNextSteps(roles, unknownPlaces),
   };
 }
 
@@ -654,63 +643,6 @@ function storyHighlights(roles: WorkMapRole[]): StoryHighlight[] {
   });
 }
 
-function roleName(role: WorkMapRole): string {
-  return role.organization || role.title || "this role";
-}
-
-function storyMissing(roles: WorkMapRole[], unknownPlaces: string[]): StoryGap[] {
-  const unsure = rolesToConfirmCurrent(roles).sort((a, b) => a.startDate.localeCompare(b.startDate));
-  const check: StoryGap[] =
-    unsure.length > 0
-      ? [
-          {
-            label: `Check ${unsure.length === 1 ? `${roleName(unsure[0])} is` : `${unsure.length} roles are`} still current`,
-            roleId: unsure[0].id,
-          },
-        ]
-      : [];
-  const newest = roles.slice().sort((a, b) => b.startDate.localeCompare(a.startDate));
-  // A place stays "not found" only while it reads the same; rewriting it offers the lookup again.
-  const placeable = new Set(rolesToPlace(newest).filter((role) => !unknownPlaces.includes(unknownPlaceKey(role))));
-  // Most useful first: what you did, then where (it fills the map), then the detail.
-  const gaps: Array<{ verb: string; end?: string; place?: boolean; lacks: (role: WorkMapRole) => boolean }> = [
-    {
-      verb: "Write what you did for",
-      lacks: (role: WorkMapRole) =>
-        !(
-          role.details.summary.trim() ||
-          role.achievements.find((line) => line.trim())?.trim() ||
-          role.description.trim()
-        ),
-    },
-    {
-      verb: "Put",
-      end: " on the map",
-      // Their places are already written, so one click does it.
-      place: true,
-      lacks: (role: WorkMapRole) => placeable.has(role),
-    },
-    { verb: "Add a workplace to", lacks: (role: WorkMapRole) => !roleHasMapPlace(role) && !placeable.has(role) },
-    { verb: "Add skills to", lacks: (role: WorkMapRole) => role.details.skills.length === 0 },
-    { verb: "Add a photo to", lacks: (role: WorkMapRole) => !roleCoverPhoto(role.media) },
-    { verb: "Add milestones to", lacks: (role: WorkMapRole) => role.details.milestones.length === 0 },
-  ];
-  return [
-    ...check,
-    ...gaps.flatMap((gap) => {
-      const lacking = newest.filter(gap.lacks);
-      if (lacking.length === 0) return [];
-      return [
-        {
-          // One role is named; "1 role" makes the owner work out which.
-          label: `${gap.verb} ${lacking.length === 1 ? roleName(lacking[0]) : `${lacking.length} roles`}${gap.end ?? ""}`,
-          roleId: lacking[0].id,
-          place: gap.place,
-        },
-      ];
-    }),
-  ];
-}
 
 type LiveUpdate = {
   id: string;
@@ -805,7 +737,7 @@ function NextSteps({
   onSelect,
   onPlaced,
 }: {
-  steps: StoryGap[];
+  steps: HomeNextStep[];
   onSelect: (id: string) => void;
   onPlaced: (unknown: string[]) => void;
 }) {

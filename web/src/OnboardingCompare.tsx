@@ -948,7 +948,14 @@ export function AllResumesVerify({
       >
         <Layout
           padding={4}
-          header={<DialogHeader title="Before you continue" hasDivider onOpenChange={() => setContinueWarned(false)} />}
+          header={
+            <DialogHeader
+              title="Before you continue"
+              hasDivider
+              onOpenChange={() => setContinueWarned(false)}
+              style={{ paddingBottom: "0.75rem" }}
+            />
+          }
           content={
             <LayoutContent>
               <Text type="body" display="block">
@@ -957,7 +964,7 @@ export function AllResumesVerify({
             </LayoutContent>
           }
           footer={
-            <LayoutFooter hasDivider>
+            <LayoutFooter hasDivider style={{ paddingTop: "0.75rem" }}>
               <HStack gap={2} justify="between">
                 <Button label="Go back" variant="ghost" onClick={() => setContinueWarned(false)} />
                 <Button

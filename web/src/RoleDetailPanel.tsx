@@ -80,7 +80,7 @@ export function RoleDetailPanel({
   const site = useSiteSurface();
   const [editing, setEditing] = useState(false);
   const [careerGroup, setCareerGroup] = useState(role.careerGroup);
-  const careerGroups = useCareerGroups();
+  const careerGroups = useCareerGroups(editing);
   const [moreOpen, setMoreOpen] = useState(false);
   const [peopleOpen, setPeopleOpen] = useState(false);
   const [galleryOpen, setGalleryOpen] = useState(false);

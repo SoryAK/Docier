@@ -71,6 +71,8 @@ export function GroupInput({
             onChange(event.target.value);
           }}
           onKeyDown={(event) => {
+            // An input method's keys (choosing a character, confirming it) are its own.
+            if (event.nativeEvent.isComposing) return;
             if (event.key === "ArrowDown" || event.key === "ArrowUp") {
               if (!open) {
                 setOpen(true);
@@ -79,8 +81,10 @@ export function GroupInput({
               }
               if (!shown) return;
               event.preventDefault();
-              const step = event.key === "ArrowDown" ? 1 : -1;
-              setActive((current) => (current + step + offered.length) % offered.length);
+              const down = event.key === "ArrowDown";
+              setActive((current) =>
+                current < 0 ? (down ? 0 : offered.length - 1) : (current + (down ? 1 : -1) + offered.length) % offered.length,
+              );
             } else if (event.key === "Enter" && shown && activeIndex >= 0) {
               // Takes the highlighted group instead of submitting the form.
               event.preventDefault();
@@ -114,7 +118,7 @@ export function GroupInput({
       </div>
       {inRow ? null : (
         <p id={`${id}-note`} className="group-input-note">
-          Roles in the same group share a lane on Home.
+          An optional name that gathers related roles, such as Technical or Care.
         </p>
       )}
     </div>

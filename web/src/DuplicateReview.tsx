@@ -128,7 +128,8 @@ export function DuplicateReview({
   onDiscardDraft: (localId: string) => void;
   onCommitDraft: (draft: ReviewDraft) => void;
   onBulkDelete: (roleIds: string[], draftIds: string[]) => Promise<void> | void;
-  onMerge: (request: MergeRequest) => Promise<void> | void;
+  /** False when a save failed: the choices stay so the occupant can try again. */
+  onMerge: (request: MergeRequest) => Promise<boolean | void> | boolean | void;
 }) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const [pickedKey, setPickedKey] = useState<string | null>(null);
@@ -443,13 +444,14 @@ export function DuplicateReview({
     const changed = group !== keptGroup;
     setBusy(true);
     try {
-      await onMerge({
+      const merged = await onMerge({
         keeperRoleId,
         keeperDraft: keeperDraft && changed ? { ...keeperDraft, careerGroup: group } : keeperDraft,
         keeperPatch: keeperRoleId && changed ? { careerGroup: group } : null,
         dropRoleIds,
         dropDraftIds,
       });
+      if (merged === false) return;
       setChecked(new Set());
       setMergeRows(null);
       setKeeperValue(null);
@@ -491,13 +493,14 @@ export function DuplicateReview({
     };
     setBusy(true);
     try {
-      await onMerge({
+      const merged = await onMerge({
         keeperRoleId: keptRole.id,
         keeperDraft: null,
         keeperPatch,
         dropRoleIds: picked.draft || picked.copyId === keptRole.id ? [] : [picked.copyId],
         dropDraftIds: picked.draft ? [picked.draft.localId] : [],
       });
+      if (merged === false) return;
       setChecked((current) => {
         const nextChecked = new Set(current);
         nextChecked.delete(picked.key);

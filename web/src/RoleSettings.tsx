@@ -476,7 +476,7 @@ export function RoleSettings({
           <SettingsRow
             title="Group"
             icon={RectangleGroupIcon}
-            description="Roles in the same group share a lane on Home."
+            description="An optional name that gathers related roles, such as Technical or Care."
             control={<GroupInput inRow value={draft.careerGroup} groups={careerGroups} onChange={(value) => edit({ careerGroup: value })} />}
           />
           <SettingsRow

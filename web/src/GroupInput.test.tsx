@@ -1,4 +1,4 @@
-import { cleanup, render, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { afterEach, describe, expect, it } from "vitest";
@@ -56,6 +56,30 @@ describe("the Group field", () => {
     expect(screen.getByRole("listbox", { name: "Groups you use" })).toBeTruthy();
     await user.keyboard("{Escape}");
     expect(screen.queryByRole("listbox", { name: "Groups you use" })).toBeNull();
+  });
+
+  it("starts from the last suggestion on ArrowUp and the first on ArrowDown", async () => {
+    const user = userEvent.setup();
+    render(<Harness groups={["Care", "Kitchen", "Technical"]} />);
+    const field = screen.getByRole("combobox", { name: "Group" }) as HTMLInputElement;
+    await user.click(field);
+    await user.keyboard("{ArrowUp}");
+    expect(field.getAttribute("aria-activedescendant")).toBe(screen.getByRole("option", { name: "Technical" }).id);
+    await user.keyboard("{Escape}");
+    await user.keyboard("{ArrowDown}{ArrowDown}");
+    expect(field.getAttribute("aria-activedescendant")).toBe(screen.getByRole("option", { name: "Care" }).id);
+  });
+
+  it("leaves keys alone while an input method is composing", async () => {
+    const user = userEvent.setup();
+    render(<Harness groups={["技術"]} start="技" />);
+    const field = screen.getByRole("combobox", { name: "Group" }) as HTMLInputElement;
+    await user.click(field);
+    fireEvent.keyDown(field, { key: "ArrowDown", isComposing: true });
+    expect(field.getAttribute("aria-activedescendant")).toBeNull();
+    fireEvent.keyDown(field, { key: "ArrowDown" });
+    fireEvent.keyDown(field, { key: "Enter", isComposing: true });
+    expect(field.value).toBe("技");
   });
 
   it("stops at 40 characters", () => {

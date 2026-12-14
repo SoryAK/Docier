@@ -22,6 +22,7 @@ import { AchievementPopout } from "./AchievementPopout";
 import { RoleHistoryPanel } from "./RoleHistoryPanel";
 import { RoleView, type RoleFocusRequest } from "./RoleView";
 import { RoleScrollbar } from "./RoleScrollbar";
+import type { RoleSearchTarget } from "@core/role-search";
 import { AssistantPanelHead } from "./AssistantPanel";
 import type { AssistantAction } from "@core/assistant-panel";
 import "./home-center.css";
@@ -30,6 +31,7 @@ export function HomeCenter({
   revision = 0,
   focusRoleId,
   onSelectRole,
+  onOpenRole: _onOpenRole,
   onCloseRole,
   viewRequest = null,
   roleRequest = null,
@@ -42,6 +44,8 @@ export function HomeCenter({
   revision?: number;
   focusRoleId: string | null;
   onSelectRole: (id: string) => void;
+  /** Opens a role in Career History, at a section when given one. Used by the Home workspace panel. */
+  onOpenRole?: (id: string, target?: RoleSearchTarget) => void;
   /** Closes the open role, back to the Career History list. */
   onCloseRole?: () => void;
   /** A first step when the story is empty: add a job or school, or import a resume. */

@@ -389,9 +389,11 @@ export function Home({
     setRoleRequest(
       "tab" in target
         ? { kind: "tab", id: target.tab, nonce }
-        : "achievement" in target
-          ? { kind: "achievement", id: target.achievement, nonce }
-          : { kind: "person", id: target.person, nonce },
+        : "settings" in target
+          ? { kind: "settings", id: target.settings, nonce }
+          : "achievement" in target
+            ? { kind: "achievement", id: target.achievement, nonce }
+            : { kind: "person", id: target.person, nonce },
     );
   }
 
@@ -715,6 +717,7 @@ export function Home({
             pageContent={
               page === "tools" ? <ToolsPage /> : page !== "home" && page !== "history" ? <CareerWorkspace page={page} /> : null
             }
+            onOpenRole={(id, target) => openSearchRole(id, target)}
             onSelectRole={(id) => {
               setEditing(false);
               setFocusJobId(id);

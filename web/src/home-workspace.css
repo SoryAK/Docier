@@ -197,3 +197,132 @@
   font-size: 12px;
   font-variant-numeric: tabular-nums;
 }
+
+.home-ws-inspector {
+  box-sizing: border-box;
+  width: 330px;
+  max-width: 100%;
+  color: #0d345e;
+}
+
+.home-ws-inspector-kicker {
+  margin: 0;
+  color: #6b6b72;
+  font-size: 12px;
+}
+
+.home-ws-inspector-title {
+  margin: 0.2rem 0 0;
+  font-size: 15px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.home-ws-inspector-org {
+  margin: 0.1rem 0 0;
+  color: #2d5e91;
+  overflow-wrap: anywhere;
+}
+
+.home-ws-inspector-facts {
+  display: grid;
+  gap: 0.3rem;
+  margin: 0.75rem 0 0;
+}
+
+.home-ws-inspector-facts div {
+  display: grid;
+  grid-template-columns: 4.5rem minmax(0, 1fr);
+  gap: 0.5rem;
+}
+
+.home-ws-inspector-facts dt {
+  color: #6b6b72;
+}
+
+.home-ws-inspector-facts dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.home-ws-inspector-section {
+  margin-top: 0.85rem;
+  padding-top: 0.75rem;
+  border-top: 1px solid #ead8b4;
+}
+
+.home-ws-inspector-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.home-ws-inspector-head h3 {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.home-ws-inspector-actions {
+  display: inline-flex;
+  gap: 0.6rem;
+}
+
+.home-ws-inspector-list {
+  margin: 0.4rem 0 0;
+  padding-left: 1.1rem;
+}
+
+.home-ws-inspector-note {
+  margin: 0.4rem 0 0;
+  color: #6b6b72;
+}
+
+.home-ws-inspector-map {
+  height: 140px;
+  margin-top: 0.5rem;
+  overflow: hidden;
+  border-radius: 8px;
+}
+
+.home-ws-inspector-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin-top: 0.85rem;
+}
+
+.home-ws-link,
+.home-ws-open,
+.home-ws-icon {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  border: 0;
+  background: none;
+  color: #2d5e91;
+  font: inherit;
+  cursor: pointer;
+}
+
+.home-ws-open {
+  padding: 0.4rem 0.75rem;
+  border-radius: 8px;
+  background: #0d345e;
+  color: #fff;
+}
+
+.home-ws-icon {
+  padding: 0.4rem;
+  border-radius: 8px;
+  border: 1px solid #ead8b4;
+}
+
+.home-ws-link:focus-visible,
+.home-ws-open:focus-visible,
+.home-ws-icon:focus-visible {
+  outline: 2px solid #2d5e91;
+  outline-offset: 2px;
+}

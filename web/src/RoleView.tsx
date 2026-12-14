@@ -35,7 +35,7 @@ const GLANCE_ICON: Record<GlanceKind, LucideIcon> = {
 
 /** A thing picked in the role's History, to show in the role. */
 /** What to show on a role: an achievement, a person, the start, or a tab (`id` is the tab). */
-export type RoleFocusRequest = { kind: "achievement" | "person" | "overview" | "tab"; id: string; nonce: number };
+export type RoleFocusRequest = { kind: "achievement" | "person" | "overview" | "tab" | "settings"; id: string; nonce: number };
 
 /**
  * One role, opened from Career History: its photo as a banner (or a cream band),
@@ -102,10 +102,18 @@ export function RoleView({
     }
   }
 
-  // Something picked in History: show it here. An achievement opens on its own;
-  // a person opens the list of people worked with.
+  // A different role starts on its overview, with nothing left open. This runs
+  // before the focus request below, so a request made with the role still lands.
+  useEffect(() => {
+    setTab("overview");
+    setSettings(null);
+    setOpenAchievement(null);
+  }, [role.id]);
+
   const [openAchievement, setOpenAchievement] = useState<string | null>(null);
   const [peopleRequest, setPeopleRequest] = useState<{ linkId: string; nonce: number } | null>(null);
+  // Something picked in History: show it here. An achievement opens on its own;
+  // a person opens the list of people worked with.
   useEffect(() => {
     if (!focusRequest) return;
     setSettings(null);
@@ -116,6 +124,10 @@ export function RoleView({
     if (focusRequest.kind === "tab") {
       setTab(focusRequest.id as RoleTab);
       setOpenAchievement(null);
+      return;
+    }
+    if (focusRequest.kind === "settings") {
+      setSettings(focusRequest.id as RoleSettingsPanel);
       return;
     }
     if (focusRequest.kind === "person") {
@@ -138,13 +150,6 @@ export function RoleView({
       row.scrollTo({ left: Math.max(0, left - 16), behavior: "smooth" });
     }
   }, [tab]);
-
-  // A different role starts on its overview, with nothing left open.
-  useEffect(() => {
-    setTab("overview");
-    setSettings(null);
-    setOpenAchievement(null);
-  }, [role.id]);
 
   const name = role.organization.trim() || role.title.trim() || "Untitled";
   const subtitle = role.organization.trim() ? role.title.trim() : "";

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 // Runs in a zone that is never UTC, so a zoned time must be converted to show.
-process.env.TZ = "America/New_York";
+// The core-zoned project in vitest.config.ts starts this file in America/New_York.
 import {
   comingUp,
   interviewKindLabel,

@@ -460,3 +460,22 @@ describe("The shift form warns about overlapping shifts", () => {
     expect(within(dialog).queryByText(/^Overlaps/)).toBeNull();
   });
 });
+
+describe("Removing the last shift of a repeat", () => {
+  it("doesn't offer the later ones when there are none", async () => {
+    const role = await seedRole();
+    await addShifts(role, { day: "2026-12-15", repeatUntil: "2026-12-29" });
+    const region = await showCard();
+    const user = userEvent.setup();
+    await waitFor(() => expect(nightRows(region).length).toBe(3));
+    await user.click(nightRows(region)[2]!);
+    const dialog = await screen.findByRole("dialog");
+    await user.click(within(dialog).getByRole("button", { name: "Remove" }));
+    const alert = await screen.findByRole("alertdialog");
+    expect(within(alert).queryByRole("button", { name: "This and the later ones" })).toBeNull();
+    expect(within(alert).queryByRole("button", { name: "Just this shift" })).toBeNull();
+    await user.click(within(alert).getByRole("button", { name: "Remove" }));
+    await waitFor(() => expect(nightRows(region).length).toBe(2));
+    expect((await stored()).map((s) => s.day)).toEqual(["2026-12-15", "2026-12-22"]);
+  });
+});

@@ -14,6 +14,7 @@ import {
   filterSchedule,
   shiftClashes,
   clashesFor,
+  hasLaterInSeries,
   scheduleFilters,
   type ScheduleItem,
   hoursLabel,
@@ -426,5 +427,27 @@ describe("clashesFor", () => {
 
   it("finds nothing for times that only meet", () => {
     expect(clashesFor([night], { days: ["2026-12-16"], start: "07:00", end: "19:00" })).toEqual([]);
+  });
+});
+
+describe("hasLaterInSeries", () => {
+  const shifts = [
+    shift("a", "2026-12-15", { series_id: "s1", series_size: 3 }),
+    shift("b", "2026-12-22", { series_id: "s1", series_size: 3 }),
+    shift("c", "2026-12-29", { series_id: "s1", series_size: 3 }),
+    shift("d", "2026-12-30", { series_id: "s2", series_size: 1 }),
+    shift("e", "2026-12-31"),
+  ];
+
+  it("says whether a shift of a repeat has any after it", () => {
+    expect(hasLaterInSeries(shifts, "a")).toBe(true);
+    expect(hasLaterInSeries(shifts, "b")).toBe(true);
+    expect(hasLaterInSeries(shifts, "c")).toBe(false);
+  });
+
+  it("says no for a shift on its own, or one it doesn't know", () => {
+    expect(hasLaterInSeries(shifts, "d")).toBe(false);
+    expect(hasLaterInSeries(shifts, "e")).toBe(false);
+    expect(hasLaterInSeries(shifts, "zzz")).toBe(false);
   });
 });

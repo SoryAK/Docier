@@ -197,3 +197,50 @@ describe("ScheduleCard day grid tab stop", () => {
     expect(stops[0]!.getAttribute("aria-label")).toMatch(/^Friday, January 1/);
   });
 });
+
+describe("ScheduleCard Coming up fold", () => {
+  beforeEach(() => window.localStorage.removeItem("docier:schedule-coming-up-folded"));
+  afterEach(() => window.localStorage.removeItem("docier:schedule-coming-up-folded"));
+
+  it("folds the list, says how much is in it, and opens again", async () => {
+    await seedPlan();
+    const region = await showCard();
+    const user = userEvent.setup();
+    const toggle = within(region).getByRole("button", { name: "Coming up" });
+    expect(toggle.getAttribute("aria-expanded")).toBe("true");
+    await user.click(toggle);
+    const folded = within(region).getByRole("button", { name: "Coming up · 3 · 1 overdue" });
+    expect(folded.getAttribute("aria-expanded")).toBe("false");
+    expect(within(region).queryByText("Overdue")).toBeNull();
+    expect(within(region).queryByText("Follow up with Jefferson")).toBeNull();
+    await user.click(folded);
+    expect(within(region).getByText("Follow up with Jefferson")).toBeTruthy();
+  });
+
+  it("stays folded the next time Home opens", async () => {
+    await seedPlan();
+    const region = await showCard();
+    await userEvent.setup().click(within(region).getByRole("button", { name: "Coming up" }));
+    cleanup();
+    const again = await showCard();
+    expect(within(again).getByRole("button", { name: "Coming up · 3 · 1 overdue" }).getAttribute("aria-expanded")).toBe("false");
+    expect(within(again).queryByText("Follow up with Jefferson")).toBeNull();
+  });
+
+  it("still shows a picked day while folded", async () => {
+    await seedPlan();
+    const region = await showCard();
+    const user = userEvent.setup();
+    await user.click(within(region).getByRole("button", { name: "Coming up" }));
+    await user.click(within(region).getByRole("button", { name: "Friday, December 18, 1 item" }));
+    expect(within(region).getByText("Send thank-you notes")).toBeTruthy();
+    await user.click(within(region).getByRole("button", { name: "Coming up" }));
+    expect(within(region).getByRole("button", { name: "Coming up · 3 · 1 overdue" }).getAttribute("aria-expanded")).toBe("false");
+  });
+
+  it("has nothing to fold when nothing is scheduled", async () => {
+    render(card(false));
+    await screen.findByText("Nothing scheduled. Add a shift or a task with a due date.");
+    expect(screen.queryByRole("button", { name: /^Coming up/ })).toBeNull();
+  });
+});

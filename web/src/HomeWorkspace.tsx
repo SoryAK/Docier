@@ -66,6 +66,7 @@ export function HomeWorkspace({
             onOpenOpportunities={() => {
               window.location.hash = "#opportunities";
             }}
+            onSetUpShifts={(id) => onOpenRole(id, { settings: "shifts" })}
           />
           {selected ? (
             <RoleInspector

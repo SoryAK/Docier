@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { careerGroupKey, careerGroupsInUse, prepareCareerGroup } from "./career-groups";
+import { careerGroupKey, careerGroupsInUse, mergedCareerGroup, prepareCareerGroup } from "./career-groups";
 
 describe("prepareCareerGroup", () => {
   it("tidies spaces and keeps the spelling", () => {
@@ -36,5 +36,13 @@ describe("careerGroupsInUse", () => {
         { careerGroup: "", startDate: "2020-01-01" },
       ]),
     ).toEqual(["Care", "Technical"]);
+  });
+});
+
+describe("mergedCareerGroup", () => {
+  it("keeps the kept role's group, and takes the copy's only when the kept role has none", () => {
+    expect(mergedCareerGroup("Technical", "Care")).toBe("Technical");
+    expect(mergedCareerGroup("", "Care")).toBe("Care");
+    expect(mergedCareerGroup("  ", "")).toBe("");
   });
 });

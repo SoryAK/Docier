@@ -18,6 +18,8 @@ import {
 } from "@core/work-map";
 import { lookupNote, searchPlaces, type PlaceHit } from "./place-search";
 import { useSiteSurface } from "./SiteWindow";
+import { GroupInput } from "./GroupInput";
+import { useCareerGroups } from "./use-career-groups";
 
 export type DetailTab = "story" | "conditions" | "media" | "evidence" | "places";
 
@@ -63,6 +65,7 @@ export function RoleDetailPanel({
     title: string;
     organization: string;
     locationLabel: string;
+    careerGroup: string;
     startDate: string;
     endDate: string;
     isCurrent: boolean;
@@ -76,6 +79,8 @@ export function RoleDetailPanel({
   const [message, setMessage] = useState("");
   const site = useSiteSurface();
   const [editing, setEditing] = useState(false);
+  const [careerGroup, setCareerGroup] = useState(role.careerGroup);
+  const careerGroups = useCareerGroups();
   const [moreOpen, setMoreOpen] = useState(false);
   const [peopleOpen, setPeopleOpen] = useState(false);
   const [galleryOpen, setGalleryOpen] = useState(false);
@@ -96,6 +101,7 @@ export function RoleDetailPanel({
       title: String(form.get("title") ?? ""),
       organization: String(form.get("organization") ?? ""),
       locationLabel: String(form.get("locationLabel") ?? ""),
+      careerGroup: String(form.get("careerGroup") ?? ""),
       startDate: String(form.get("startDate") ?? ""),
       endDate: String(form.get("endDate") ?? ""),
       isCurrent: form.get("isCurrent") === "on",
@@ -393,7 +399,10 @@ export function RoleDetailPanel({
           quiet
           role={role}
           onChanged={onSaved}
-          onEdit={() => setEditing(true)}
+          onEdit={() => {
+            setCareerGroup(role.careerGroup);
+            setEditing(true);
+          }}
         />
         <div className="job-pills">
           {role.details.website ? (
@@ -664,6 +673,7 @@ export function RoleDetailPanel({
                   defaultValue={storedPlace(role)}
                 />
               </label>
+              <GroupInput name="careerGroup" value={careerGroup} groups={careerGroups} onChange={setCareerGroup} />
               <div className="role-form-pair">
                 <label>
                   Start

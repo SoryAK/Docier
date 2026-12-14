@@ -10,6 +10,9 @@ import {
 } from "@core/resume-compare";
 import { ONBOARDING_NO_PLACE, type OnboardingCheckItem } from "@core/onboarding-review";
 import { EMPTY_WORK_MAP_DETAILS, type WorkMapRole } from "@core/work-map";
+import { mergedCareerGroup } from "@core/career-groups";
+import { GroupInput } from "./GroupInput";
+import { useCareerGroups } from "./use-career-groups";
 import { CompareColumn, identityChoices, lineTakes, resumeMatchCopy } from "./OnboardingCompare";
 import "./onboarding.css";
 
@@ -21,6 +24,7 @@ export type ReviewDraft = {
   title: string;
   organization: string;
   locationLabel: string;
+  careerGroup: string;
   startDate: string;
   endDate: string;
   isCurrent: boolean;
@@ -454,8 +458,10 @@ export function DuplicateReview({
       ...choices.filter((choice) => stayPicks[choice.key] === "incoming").flatMap((choice) => choice.takes),
     ];
     const next = applySameRole(held, comparison.incoming, 0, takes);
+    const copyGroup = picked.draft?.careerGroup ?? roles.find((role) => role.id === picked.copyId)?.careerGroup ?? "";
     const keeperPatch: ReviewFields = {
       kind: keptRole.kind,
+      careerGroup: mergedCareerGroup(keptRole.careerGroup, copyGroup),
       title: next.item.title,
       organization: next.item.org,
       locationLabel: next.item.place === ONBOARDING_NO_PLACE ? "" : next.item.place,
@@ -1185,6 +1191,7 @@ function DraftFields({
   draft: ReviewDraft;
   onChangeDraft: (localId: string, patch: Partial<ReviewFields>) => void;
 }) {
+  const careerGroups = useCareerGroups();
   return (
     <>
       <label>
@@ -1208,6 +1215,7 @@ function DraftFields({
           onChange={(event) => onChangeDraft(draft.localId, { locationLabel: event.target.value })}
         />
       </label>
+      <GroupInput value={draft.careerGroup} groups={careerGroups} onChange={(careerGroup) => onChangeDraft(draft.localId, { careerGroup })} />
       <div className="role-form-pair">
         <label>
           Start
@@ -1653,7 +1661,6 @@ function roleCheckItem(role: WorkMapRole): OnboardingCheckItem {
 function draftCheckItem(draft: ReviewDraft): OnboardingCheckItem {
   return roleCheckItem({
     ...draftRole(draft),
-    careerGroup: "",
     locations: [],
     media: [],
     linkedEvidence: [],
@@ -1672,6 +1679,7 @@ function draftRole(draft: ReviewDraft): Pick<
   | "title"
   | "organization"
   | "locationLabel"
+  | "careerGroup"
   | "startDate"
   | "endDate"
   | "isCurrent"
@@ -1684,6 +1692,7 @@ function draftRole(draft: ReviewDraft): Pick<
     title: draft.title,
     organization: draft.organization,
     locationLabel: draft.locationLabel,
+    careerGroup: draft.careerGroup,
     startDate: draft.startDate,
     endDate: draft.endDate,
     isCurrent: draft.isCurrent,

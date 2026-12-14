@@ -4,7 +4,7 @@ export const PRODUCT = {
   kind: "personal-career-management",
 } as const;
 
-export { CAREER_GROUP_MAX, careerGroupKey, careerGroupsInUse, prepareCareerGroup } from "./career-groups";
+export { CAREER_GROUP_MAX, careerGroupKey, careerGroupsInUse, mergedCareerGroup, prepareCareerGroup } from "./career-groups";
 export {
   isOnboardingProfileComplete,
   needsOnboarding,

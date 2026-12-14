@@ -6,9 +6,9 @@ import { GroupInput } from "./GroupInput";
 
 afterEach(cleanup);
 
-function Harness({ groups, start = "" }: { groups: string[]; start?: string }) {
+function Harness({ groups, start = "", name }: { groups: string[]; start?: string; name?: string }) {
   const [value, setValue] = useState(start);
-  return <GroupInput value={value} groups={groups} onChange={setValue} />;
+  return <GroupInput value={value} groups={groups} onChange={setValue} name={name} />;
 }
 
 const offered = () =>
@@ -46,5 +46,26 @@ describe("the Group field", () => {
   it("stops at 40 characters", () => {
     render(<Harness groups={[]} />);
     expect((screen.getByRole("combobox", { name: "Group" }) as HTMLInputElement).maxLength).toBe(40);
+  });
+});
+
+describe("the Group field in a plain form", () => {
+  it("sends its value under the name it is given", async () => {
+    const user = userEvent.setup();
+    let sent = "";
+    render(
+      <form
+        onSubmit={(event) => {
+          event.preventDefault();
+          sent = (event.currentTarget.elements.namedItem("careerGroup") as HTMLInputElement | null)?.value ?? "";
+        }}
+      >
+        <Harness groups={[]} name="careerGroup" />
+        <button type="submit">Save</button>
+      </form>,
+    );
+    await user.type(screen.getByRole("combobox", { name: "Group" }), "Technical");
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    expect(sent).toBe("Technical");
   });
 });

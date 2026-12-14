@@ -11,11 +11,14 @@ export function GroupInput({
   groups,
   onChange,
   inRow = false,
+  name,
 }: {
   value: string;
   groups: string[];
   onChange: (value: string) => void;
   inRow?: boolean;
+  /** For a plain form read with FormData. */
+  name?: string;
 }) {
   const id = useId();
   const [open, setOpen] = useState(false);
@@ -34,6 +37,7 @@ export function GroupInput({
       <div className="group-input-field">
         <input
           id={id}
+          name={name}
           value={value}
           maxLength={CAREER_GROUP_MAX}
           autoComplete="off"

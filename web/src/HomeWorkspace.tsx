@@ -45,8 +45,7 @@ export function HomeWorkspace({
 
   return (
     <div className="home-workspace">
-      <h1 className="sr-only">Home</h1>
-      <WorkspaceHeader roles={roles} now={now} onStart={onStart} onOpenRole={(id) => onOpenRole(id)} />
+      <WorkspaceHeader roles={roles} now={now} onStart={onStart} />
       <div className="home-ws-body">
         <div className="home-ws-main">
           <WorkspaceTimeline roles={roles} now={now} selectedId={selected?.id ?? null} onSelect={setPicked} />

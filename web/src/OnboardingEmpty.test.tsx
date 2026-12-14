@@ -113,7 +113,7 @@ describe("restoring a backup instead of first run", () => {
     await user.click(await screen.findByRole("button", { name: "Already use Docier? Restore a backup" }));
 
     // A fresh install has nothing to mix with, so the window says what will happen instead.
-    expect(await screen.findByText("Your career, profile and files come back from the backup, and Docier opens to Home.")).toBeTruthy();
+    expect(await screen.findByText("Your career, profile and files come back from the backup, and you go straight to Home.")).toBeTruthy();
     expect(screen.queryByText(/Anything new you've added since the backup stays/)).toBeNull();
     expect(screen.queryByText(/Export a backup of what's here now/)).toBeNull();
 
@@ -123,7 +123,10 @@ describe("restoring a backup instead of first run", () => {
       new File([backup], "docier-backup.zip", { type: "application/zip" }),
     );
     await user.click(screen.getByRole("button", { name: "Restore", hidden: true }));
-    await user.click(await screen.findByRole("button", { name: "Open Docier", hidden: true }));
+    // Docier is already open, so the last step only says the backup is back and takes you Home.
+    expect(await screen.findByText("Your backup is back, with your career, profile and files.")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Open Docier", hidden: true })).toBeNull();
+    await user.click(await screen.findByRole("button", { name: "Go to Home", hidden: true }));
     expect(onRestored).toHaveBeenCalledOnce();
 
     const after = (await (await fetch("/api/me")).json()) as { profile: { fullName: string; onboardingCompletedAt: string | null } };

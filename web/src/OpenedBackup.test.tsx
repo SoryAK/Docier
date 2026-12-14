@@ -69,7 +69,7 @@ describe("opening a .docier file", () => {
     shell.opened = { name: "career.docier", bytes: LOCKED };
     const me = (await (await fetch("/api/me")).json()) as { profile: Parameters<typeof Onboarding>[0]["initialProfile"] };
     render(<Onboarding initialProfile={me.profile} onFinished={() => {}} onRestored={() => {}} />);
-    expect(await screen.findByText("Your career, profile and files come back from the backup, and Docier opens to Home.")).toBeTruthy();
+    expect(await screen.findByText("Your career, profile and files come back from the backup, and you go straight to Home.")).toBeTruthy();
     expect(screen.getByText("career.docier")).toBeTruthy();
     expect(await screen.findByLabelText("Backup password", { selector: "input" })).toBeTruthy();
     expect(shell.taken).toBe(1);

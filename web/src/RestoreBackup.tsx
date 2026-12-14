@@ -118,7 +118,7 @@ export function RestoreBackup({
             {done ? (
               <Text className="restore-backup-body" display="block" role="status">
                 {firstRun
-                  ? "Your backup is back. Docier opens to Home with it."
+                  ? "Your backup is back, with your career, profile and files."
                   : "Your backup is back. Docier needs to reload to show it."}
               </Text>
             ) : (
@@ -151,7 +151,7 @@ export function RestoreBackup({
                 ) : null}
                 {firstRun ? (
                   <Text display="block">
-                    Your career, profile and files come back from the backup, and Docier opens to Home.
+                    Your career, profile and files come back from the backup, and you go straight to Home.
                   </Text>
                 ) : (
                 <>
@@ -184,7 +184,7 @@ export function RestoreBackup({
           <LayoutFooter hasDivider style={{ paddingTop: "0.75rem" }}>
             <HStack justify="end" gap={2}>
               {done ? (
-                <Button label={firstRun ? "Open Docier" : "Reload Docier"} variant="primary" onClick={onRestored} />
+                <Button label={firstRun ? "Go to Home" : "Reload Docier"} variant="primary" onClick={onRestored} />
               ) : (
                 <>
                   <Button

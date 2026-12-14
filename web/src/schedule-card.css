@@ -132,6 +132,11 @@
   border-radius: 50%;
 }
 
+.sched-dot.is-shift,
+.sched-mark.is-shift {
+  background: #9a7412;
+}
+
 .sched-dot.is-interview,
 .sched-mark.is-interview {
   background: #2d5e91;

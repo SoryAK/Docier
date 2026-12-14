@@ -593,3 +593,24 @@ export function OfferForm({
     </FormDialog>
   );
 }
+
+/** A current role a shift can belong to, with its named shifts. */
+export type ShiftRole = {
+  id: string;
+  title: string;
+  organization: string;
+  current: boolean;
+  namedShifts: Array<{ id: string; name: string; start: string; end: string }>;
+};
+
+/** Adds a shift, or changes one. Filled in by the next task. */
+export function ShiftForm(_props: {
+  feed: ScheduleFeed;
+  roles: ShiftRole[];
+  editing: { shiftId: string } | null;
+  isOpen: boolean;
+  onClose: () => void;
+  onSaved: () => void;
+}) {
+  return null;
+}

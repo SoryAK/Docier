@@ -45,4 +45,9 @@ describe("mergedCareerGroup", () => {
     expect(mergedCareerGroup("", "Care")).toBe("Care");
     expect(mergedCareerGroup("  ", "")).toBe("");
   });
+
+  it("takes the first dropped copy that has a group when several are merged into one", () => {
+    expect(mergedCareerGroup("", "", " Care ", "Technical")).toBe("Care");
+    expect(mergedCareerGroup("Technical", "Care", "Other")).toBe("Technical");
+  });
 });

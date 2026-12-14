@@ -31,7 +31,7 @@ export function careerGroupsInUse(roles: Array<{ careerGroup: string; startDate:
   return [...latest.values()].map((item) => item.spelling).sort((a, b) => a.localeCompare(b));
 }
 
-/** The group a merged role keeps: the kept role's, or the copy's when the kept role has none. */
-export function mergedCareerGroup(kept: string, copy: string): string {
-  return careerGroupKey(kept) ? tidy(kept) : tidy(copy);
+/** The group a merged role keeps: the kept role's, or else the first merged-in copy's that has one. */
+export function mergedCareerGroup(kept: string, ...copies: string[]): string {
+  return tidy([kept, ...copies].find((group) => careerGroupKey(group)) ?? "");
 }

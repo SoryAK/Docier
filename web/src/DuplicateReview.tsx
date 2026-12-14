@@ -37,7 +37,8 @@ type ReviewFields = Omit<ReviewDraft, "localId" | "sourceRoleId" | "matchesId">;
 export type MergeRequest = {
   keeperRoleId: string | null;
   keeperDraft: ReviewDraft | null;
-  keeperPatch: ReviewFields | null;
+  /** Fields to change on the kept role; the rest stay as they are. */
+  keeperPatch: Partial<ReviewFields> | null;
   dropRoleIds: string[];
   dropDraftIds: string[];
 };
@@ -429,9 +430,26 @@ export function DuplicateReview({
     const dropDraftIds = candidates
       .filter((candidate) => candidate.value.startsWith("draft:") && candidate.value !== keeperValue)
       .map((candidate) => candidate.value.slice("draft:".length));
+    // The merged role keeps a group if any of the copies had one.
+    const groupOf = (value: string) =>
+      value.startsWith("draft:")
+        ? drafts.find((draft) => `draft:${draft.localId}` === value)?.careerGroup ?? ""
+        : roles.find((role) => `role:${role.id}` === value)?.careerGroup ?? "";
+    const keptGroup = groupOf(keeperValue);
+    const group = mergedCareerGroup(
+      keptGroup,
+      ...candidates.filter((candidate) => candidate.value !== keeperValue).map((candidate) => groupOf(candidate.value)),
+    );
+    const changed = group !== keptGroup;
     setBusy(true);
     try {
-      await onMerge({ keeperRoleId, keeperDraft, keeperPatch: null, dropRoleIds, dropDraftIds });
+      await onMerge({
+        keeperRoleId,
+        keeperDraft: keeperDraft && changed ? { ...keeperDraft, careerGroup: group } : keeperDraft,
+        keeperPatch: keeperRoleId && changed ? { careerGroup: group } : null,
+        dropRoleIds,
+        dropDraftIds,
+      });
       setChecked(new Set());
       setMergeRows(null);
       setKeeperValue(null);

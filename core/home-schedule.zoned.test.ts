@@ -11,6 +11,9 @@ import {
   readScheduleDate,
   scheduleItems,
   weekHours,
+  filterSchedule,
+  scheduleFilters,
+  type ScheduleItem,
   hoursLabel,
   type ScheduleFeed,
 } from "./home-schedule";
@@ -306,5 +309,41 @@ describe("hoursLabel", () => {
     expect(hoursLabel(36 * 60)).toBe("36 h");
     expect(hoursLabel(37 * 60 + 30)).toBe("37 h 30 m");
     expect(hoursLabel(45)).toBe("0 h 45 m");
+  });
+});
+
+describe("filterSchedule", () => {
+  const make = (kind: ScheduleItem["kind"], id: string): ScheduleItem => ({
+    kind,
+    id,
+    parentId: "p",
+    day: "2026-12-15",
+    time: null,
+    until: null,
+    title: id,
+    detail: "",
+    done: false,
+    open: true,
+  });
+  const items = [make("shift", "s"), make("task", "t"), make("interview", "i"), make("offer", "o")];
+
+  it("keeps everything for All", () => {
+    expect(filterSchedule(items, "all").map((i) => i.id)).toEqual(["s", "t", "i", "o"]);
+  });
+
+  it("keeps only shifts for Shifts, and everything else for the rest", () => {
+    expect(filterSchedule(items, "shifts").map((i) => i.id)).toEqual(["s"]);
+    expect(filterSchedule(items, "rest").map((i) => i.id)).toEqual(["t", "i", "o"]);
+  });
+
+  it("offers the filters only when both shifts and something else are scheduled", () => {
+    expect(scheduleFilters(items, false)).toEqual([
+      { value: "all", label: "All" },
+      { value: "shifts", label: "Shifts" },
+      { value: "rest", label: "Tasks" },
+    ]);
+    expect(scheduleFilters(items, true)[2]).toEqual({ value: "rest", label: "Job search" });
+    expect(scheduleFilters([make("shift", "s")], false)).toEqual([]);
+    expect(scheduleFilters([make("task", "t")], false)).toEqual([]);
   });
 });

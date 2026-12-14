@@ -264,3 +264,31 @@ export function hoursLabel(minutes: number): string {
   const rest = minutes % 60;
   return rest === 0 ? `${h} h` : `${h} h ${rest} m`;
 }
+
+/** What the Schedule card shows: everything, only shifts, or everything but shifts. */
+export type ScheduleFilter = "all" | "shifts" | "rest";
+
+export function filterSchedule(items: ScheduleItem[], filter: ScheduleFilter): ScheduleItem[] {
+  if (filter === "shifts") return items.filter((item) => item.kind === "shift");
+  if (filter === "rest") return items.filter((item) => item.kind !== "shift");
+  return items;
+}
+
+/**
+ * The card's filter choices, or none when there's nothing to tell apart: only
+ * shifts, or none at all. Everything but shifts reads "Tasks" while tasks are
+ * all you can schedule, and "Job search" once interviews and offers are back.
+ */
+export function scheduleFilters(
+  items: ScheduleItem[],
+  canAddApplicationItems: boolean,
+): Array<{ value: ScheduleFilter; label: string }> {
+  const shifts = items.some((item) => item.kind === "shift");
+  const rest = items.some((item) => item.kind !== "shift");
+  if (!shifts || !rest) return [];
+  return [
+    { value: "all", label: "All" },
+    { value: "shifts", label: "Shifts" },
+    { value: "rest", label: canAddApplicationItems ? "Job search" : "Tasks" },
+  ];
+}

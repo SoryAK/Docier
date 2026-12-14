@@ -1,14 +1,18 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { SegmentedControl, SegmentedControlItem } from "@astryxdesign/core/SegmentedControl";
 import { ChevronDown, ChevronLeft, ChevronRight, Plus } from "lucide-react";
 import {
   comingUp,
+  filterSchedule,
   hoursLabel,
   itemsOn,
   localDay,
   monthGrid,
+  scheduleFilters,
   scheduleItems,
   weekHours,
   type ScheduleFeed,
+  type ScheduleFilter,
   type ScheduleItem,
   type ScheduleKind,
 } from "@core/home-schedule";
@@ -27,6 +31,27 @@ function readFolded(): boolean {
     return window.localStorage.getItem(FOLDED_KEY) === "1";
   } catch {
     return false;
+  }
+}
+
+/** Which of the card's filters is picked, kept on this computer. */
+const FILTER_KEY = "docier:schedule-filter";
+
+function readFilter(): ScheduleFilter {
+  try {
+    const saved = window.localStorage.getItem(FILTER_KEY);
+    return saved === "shifts" || saved === "rest" ? saved : "all";
+  } catch {
+    return "all";
+  }
+}
+
+function writeFilter(filter: ScheduleFilter) {
+  try {
+    if (filter === "all") window.localStorage.removeItem(FILTER_KEY);
+    else window.localStorage.setItem(FILTER_KEY, filter);
+  } catch {
+    // Storage can be unavailable; the filter then lasts only while Home is open.
   }
 }
 
@@ -150,7 +175,12 @@ export function ScheduleCard({
     };
   }, [reload]);
 
-  const items = useMemo(() => (feed ? scheduleItems(feed) : []), [feed]);
+  const [filter, setFilter] = useState<ScheduleFilter>(readFilter);
+  const allItems = useMemo(() => (feed ? scheduleItems(feed) : []), [feed]);
+  const filters = useMemo(() => scheduleFilters(allItems, canAddApplicationItems), [allItems, canAddApplicationItems]);
+  // With nothing to tell apart, a saved filter doesn't hide anything.
+  const shown = filters.length > 0 ? filter : "all";
+  const items = useMemo(() => filterSchedule(allItems, shown), [allItems, shown]);
   const weekMinutes = useMemo(() => (feed ? weekHours(feed, todayDay) : 0), [feed, todayDay]);
   const grid = useMemo(() => monthGrid(view.year, view.month, items, todayDay), [view, items, todayDay]);
   const upcoming = useMemo(() => comingUp(items, todayDay), [items, todayDay]);
@@ -344,6 +374,31 @@ export function ScheduleCard({
           ) : null}
         </div>
       </header>
+      {filters.length > 0 ? (
+        <SegmentedControl
+          label="Show"
+          size="sm"
+          value={shown}
+          onChange={(value) => {
+            const next: ScheduleFilter = value === "shifts" || value === "rest" ? value : "all";
+            setFilter(next);
+            writeFilter(next);
+          }}
+        >
+          {filters.map((item) => (
+            <SegmentedControlItem
+              key={item.value}
+              value={item.value}
+              label={item.label}
+              icon={
+                item.value === "all" ? undefined : (
+                  <span aria-hidden="true" className={`sched-dot ${item.value === "shifts" ? "is-shift" : "is-task"}`} />
+                )
+              }
+            />
+          ))}
+        </SegmentedControl>
+      ) : null}
       <div className="sched-month">
         <button type="button" className="sched-nav" aria-label="Previous month" onClick={() => step(-1)}>
           <ChevronLeft size={16} aria-hidden="true" />

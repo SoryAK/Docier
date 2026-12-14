@@ -43,6 +43,8 @@ function show(role: WorkMapRole, handlers: { onOpen?: (t?: unknown) => void; onO
       settings={null}
       onOpen={(handlers.onOpen ?? (() => {})) as never}
       onOpenMap={handlers.onOpenMap ?? (() => {})}
+      folded={false}
+      onFold={() => {}}
     />,
   );
 }

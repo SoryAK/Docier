@@ -211,6 +211,45 @@
   color: #0d345e;
 }
 
+.home-ws-inspector-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.home-ws-fold {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0.15rem;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: #2d5e91;
+  cursor: pointer;
+}
+
+.home-ws-fold:focus-visible {
+  outline: 2px solid #0d345e;
+  outline-offset: 1px;
+}
+
+.home-ws-fold-icon {
+  flex: none;
+  transition: transform 120ms ease;
+}
+
+.home-ws-fold-icon.is-folded {
+  transform: rotate(-90deg);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .home-ws-fold-icon {
+    transition: none;
+  }
+}
+
 .home-ws-inspector-kicker {
   margin: 0;
   color: #6b6b72;

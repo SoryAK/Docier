@@ -13,6 +13,26 @@ import { WorkspaceSteps } from "./WorkspaceSteps";
 import { WorkspaceTimeline } from "./WorkspaceTimeline";
 import "./home-workspace.css";
 
+/** Whether the role panel is folded, kept on this computer. */
+const FOLDED_KEY = "docier:home-role-folded";
+
+function readFolded(): boolean {
+  try {
+    return window.localStorage.getItem(FOLDED_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
+
+function writeFolded(folded: boolean) {
+  try {
+    if (folded) window.localStorage.setItem(FOLDED_KEY, "1");
+    else window.localStorage.removeItem(FOLDED_KEY);
+  } catch {
+    // Storage can be unavailable; the fold then lasts only while Home is open.
+  }
+}
+
 /** Home with roles in it: the role you're in, your timeline by group, what to add next, and the role you pick. */
 export function HomeWorkspace({
   roles,
@@ -38,17 +58,27 @@ export function HomeWorkspace({
 }) {
   // Home's own pick: it never moves Career History's focus, and starts over on reload.
   const [picked, setPicked] = useState<string | null>(null);
+  const [folded, setFolded] = useState(readFolded);
   const [unknownPlaces, setUnknownPlaces] = useState<string[]>([]);
   const selected = roles.find((role) => role.id === picked) ?? roles.find((role) => role.id === defaultInspectorRoleId(roles)) ?? null;
   const steps = useMemo(() => homeNextSteps(roles, unknownPlaces), [roles, unknownPlaces]);
   const laneLabel = useMemo(() => (selected ? laneLabelOf(roles, selected) : ""), [roles, selected]);
+
+  function fold(next: boolean) {
+    setFolded(next);
+    writeFolded(next);
+  }
 
   return (
     <div className="home-workspace">
       <WorkspaceHeader roles={roles} now={now} onStart={onStart} />
       <div className="home-ws-body">
         <div className="home-ws-main">
-          <WorkspaceTimeline roles={roles} now={now} selectedId={selected?.id ?? null} onSelect={setPicked} />
+          <WorkspaceTimeline roles={roles} now={now} selectedId={selected?.id ?? null} onSelect={(id) => {
+              setPicked(id);
+              fold(false);
+            }}
+          />
           <WorkspaceSteps
             steps={steps}
             onSelect={onSelectRole}
@@ -74,6 +104,8 @@ export function HomeWorkspace({
               settings={settings}
               onOpen={(target) => onOpenRole(selected.id, target)}
               onOpenMap={onOpenMap}
+              folded={folded}
+              onFold={fold}
             />
           ) : null}
         </div>

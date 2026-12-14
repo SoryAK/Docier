@@ -75,6 +75,43 @@ describe("Home as a workspace", () => {
     expect(window.location.hash).toBe(hash);
   });
 
+  it("folds the role panel to one line and keeps it folded", async () => {
+    await twoJobs();
+    await showHome();
+    const user = userEvent.setup();
+    const panel = await screen.findByRole("complementary", { name: "Selected role" });
+    const fold = within(panel).getByRole("button", { name: "Fold role panel" });
+    expect(fold.getAttribute("aria-expanded")).toBe("true");
+    await user.click(fold);
+    expect(within(panel).getByRole("heading", { level: 2 }).textContent).toBe("Registered Nurse");
+    expect(within(panel).queryByText("Dates")).toBeNull();
+    expect(within(panel).queryByText("Open in Career History")).toBeNull();
+    const unfold = within(panel).getByRole("button", { name: "Unfold role panel" });
+    expect(unfold.getAttribute("aria-expanded")).toBe("false");
+    expect(window.localStorage.getItem("docier:home-role-folded")).toBe("1");
+
+    cleanup();
+    await showHome();
+    const again = await screen.findByRole("complementary", { name: "Selected role" });
+    expect(within(again).getByRole("button", { name: "Unfold role panel" })).toBeTruthy();
+    expect(within(again).queryByText("Dates")).toBeNull();
+  });
+
+  it("unfolds when another role is picked", async () => {
+    await twoJobs();
+    await showHome();
+    const user = userEvent.setup();
+    const panel = await screen.findByRole("complementary", { name: "Selected role" });
+    await user.click(within(panel).getByRole("button", { name: "Fold role panel" }));
+    expect(within(panel).queryByText("Dates")).toBeNull();
+    const timeline = screen.getByRole("region", { name: "Career timeline" });
+    await user.click(within(timeline).getByRole("button", { name: /^Nursing Assistant/ }));
+    await waitFor(() => expect(within(screen.getByRole("complementary", { name: "Selected role" })).getByText("Dates")).toBeTruthy());
+    expect(within(screen.getByRole("complementary", { name: "Selected role" })).getByRole("heading", { level: 2 }).textContent).toBe(
+      "Nursing Assistant",
+    );
+  });
+
   it("each next step says why", async () => {
     await twoJobs();
     await showHome();

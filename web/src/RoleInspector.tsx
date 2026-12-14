@@ -3,7 +3,8 @@ import { roleHasMapPlace } from "@core/home-workspace";
 import type { MapSettings } from "@core/map-settings";
 import type { RoleSearchTarget } from "@core/role-search";
 import type { WorkMapRole } from "@core/work-map";
-import { ArrowUpRight, Pencil, Plus } from "lucide-react";
+import { ArrowUpRight, ChevronDown, Pencil, Plus } from "lucide-react";
+import { useId } from "react";
 import { CareerMap } from "./CareerMap";
 import "./home-workspace.css";
 
@@ -16,13 +17,19 @@ export function RoleInspector({
   settings,
   onOpen,
   onOpenMap,
+  folded,
+  onFold,
 }: {
   role: WorkMapRole;
   laneLabel: string;
   settings: MapSettings | null;
   onOpen: (target?: RoleSearchTarget) => void;
   onOpenMap: () => void;
+  /** Folded, the panel shows only its kicker and title. */
+  folded: boolean;
+  onFold: (folded: boolean) => void;
 }) {
+  const bodyId = useId();
   const title = role.title.trim() || role.organization.trim() || "Role";
   const period = formatHistoryPeriod(role.startDate, role.endDate, role.isCurrent);
   const length = formatTenureMonths(tenureMonths(role.startDate, role.endDate, role.isCurrent));
@@ -33,84 +40,101 @@ export function RoleInspector({
 
   return (
     <aside className="home-ws-card home-ws-inspector" aria-label="Selected role">
-      <p className="home-ws-inspector-kicker">
-        {laneLabel} · {KIND_LABEL[role.kind]}
-      </p>
-      <h2 className="home-ws-inspector-title">{title}</h2>
-      {role.organization.trim() && role.title.trim() ? <p className="home-ws-inspector-org">{role.organization}</p> : null}
-      <dl className="home-ws-inspector-facts">
-        <div>
-          <dt>Dates</dt>
-          <dd>{period || "Not set"}</dd>
-        </div>
-        {length ? (
-          <div>
-            <dt>Length</dt>
-            <dd>
-              {length}
-              {role.isCurrent ? " and counting" : ""}
-            </dd>
-          </div>
-        ) : null}
-        <div>
-          <dt>Place</dt>
-          <dd>{place}</dd>
-        </div>
-      </dl>
-
-      <section className="home-ws-inspector-section">
-        <div className="home-ws-inspector-head">
-          <h3>Highlights</h3>
-          <button type="button" className="home-ws-link" aria-label="Add highlight" onClick={() => onOpen({ tab: "achievements" })}>
-            <Plus size={13} aria-hidden="true" /> Add
-          </button>
-        </div>
-        {highlights.length ? (
-          <ul className="home-ws-inspector-list">
-            {highlights.map((item, index) => (
-              <li key={index}>{item}</li>
-            ))}
-          </ul>
-        ) : (
-          <p className="home-ws-inspector-note">No highlights yet. What did you do here that you're proud of?</p>
-        )}
-      </section>
-
-      <section className="home-ws-inspector-section" data-tour="map">
-        <div className="home-ws-inspector-head">
-          <h3>Place</h3>
-          {hasPlace ? (
-            <span className="home-ws-inspector-actions">
-              <button type="button" className="home-ws-link" aria-label="Edit place" onClick={() => onOpen({ tab: "overview" })}>
-                Edit
-              </button>
-              <button type="button" className="home-ws-link" onClick={onOpenMap}>
-                Open map
-              </button>
-            </span>
-          ) : (
-            <button type="button" className="home-ws-link" aria-label="Add place" onClick={() => onOpen({ tab: "overview" })}>
-              <Plus size={13} aria-hidden="true" /> Add
-            </button>
-          )}
-        </div>
-        {hasPlace ? (
-          <div className="home-ws-inspector-map">
-            <CareerMap fitKey={role.id} fitMode="pin" onSelect={() => {}} roles={[role]} selectedId={null} settings={settings} viewKey="home-inspector" />
-          </div>
-        ) : (
-          <p className="home-ws-inspector-note">{written ? `${written} isn't on the map yet.` : "This role has no place yet."}</p>
-        )}
-      </section>
-
-      <div className="home-ws-inspector-foot">
-        <button type="button" className="home-ws-open" onClick={() => onOpen()}>
-          Open in Career History <ArrowUpRight size={14} aria-hidden="true" />
-        </button>
-        <button type="button" className="home-ws-icon" aria-label="Edit role" title="Edit role" onClick={() => onOpen({ settings: "basics" })}>
-          <Pencil size={14} aria-hidden="true" />
+      <div className="home-ws-inspector-top">
+        <p className="home-ws-inspector-kicker">
+          {laneLabel} · {KIND_LABEL[role.kind]}
+        </p>
+        <button
+          type="button"
+          className="home-ws-fold"
+          aria-expanded={!folded}
+          aria-controls={folded ? undefined : bodyId}
+          aria-label={folded ? "Unfold role panel" : "Fold role panel"}
+          title={folded ? "Unfold role panel" : "Fold role panel"}
+          onClick={() => onFold(!folded)}
+        >
+          <ChevronDown size={14} aria-hidden="true" className={folded ? "home-ws-fold-icon is-folded" : "home-ws-fold-icon"} />
         </button>
       </div>
+      <h2 className="home-ws-inspector-title">{title}</h2>
+      {role.organization.trim() && role.title.trim() ? <p className="home-ws-inspector-org">{role.organization}</p> : null}
+      {folded ? null : (
+        <div id={bodyId}>
+          <dl className="home-ws-inspector-facts">
+            <div>
+              <dt>Dates</dt>
+              <dd>{period || "Not set"}</dd>
+            </div>
+            {length ? (
+              <div>
+                <dt>Length</dt>
+                <dd>
+                  {length}
+                  {role.isCurrent ? " and counting" : ""}
+                </dd>
+              </div>
+            ) : null}
+            <div>
+              <dt>Place</dt>
+              <dd>{place}</dd>
+            </div>
+          </dl>
+
+          <section className="home-ws-inspector-section">
+            <div className="home-ws-inspector-head">
+              <h3>Highlights</h3>
+              <button type="button" className="home-ws-link" aria-label="Add highlight" onClick={() => onOpen({ tab: "achievements" })}>
+                <Plus size={13} aria-hidden="true" /> Add
+              </button>
+            </div>
+            {highlights.length ? (
+              <ul className="home-ws-inspector-list">
+                {highlights.map((item, index) => (
+                  <li key={index}>{item}</li>
+                ))}
+              </ul>
+            ) : (
+              <p className="home-ws-inspector-note">No highlights yet. What did you do here that you're proud of?</p>
+            )}
+          </section>
+
+          <section className="home-ws-inspector-section" data-tour="map">
+            <div className="home-ws-inspector-head">
+              <h3>Place</h3>
+              {hasPlace ? (
+                <span className="home-ws-inspector-actions">
+                  <button type="button" className="home-ws-link" aria-label="Edit place" onClick={() => onOpen({ tab: "overview" })}>
+                    Edit
+                  </button>
+                  <button type="button" className="home-ws-link" onClick={onOpenMap}>
+                    Open map
+                  </button>
+                </span>
+              ) : (
+                <button type="button" className="home-ws-link" aria-label="Add place" onClick={() => onOpen({ tab: "overview" })}>
+                  <Plus size={13} aria-hidden="true" /> Add
+                </button>
+              )}
+            </div>
+            {hasPlace ? (
+              <div className="home-ws-inspector-map">
+                <CareerMap fitKey={role.id} fitMode="pin" onSelect={() => {}} roles={[role]} selectedId={null} settings={settings} viewKey="home-inspector" />
+              </div>
+            ) : (
+              <p className="home-ws-inspector-note">{written ? `${written} isn't on the map yet.` : "This role has no place yet."}</p>
+            )}
+          </section>
+
+          <div className="home-ws-inspector-foot">
+            <button type="button" className="home-ws-open" onClick={() => onOpen()}>
+              Open in Career History <ArrowUpRight size={14} aria-hidden="true" />
+            </button>
+            <button type="button" className="home-ws-icon" aria-label="Edit role" title="Edit role" onClick={() => onOpen({ settings: "basics" })}>
+              <Pencil size={14} aria-hidden="true" />
+            </button>
+          </div>
+        </div>
+      )}
     </aside>
   );
 }

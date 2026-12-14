@@ -24,7 +24,8 @@ function readDay(value: unknown): [number, number, number] | null {
   const m = DAY.exec(value);
   if (!m) return null;
   const [y, mo, d] = [Number(m[1]), Number(m[2]), Number(m[3])];
-  if (mo < 1 || mo > 12 || d < 1 || d > new Date(y, mo, 0).getDate()) return null;
+  // new Date maps years 0-99 to 1900-1999, so a short year can't be read as written.
+  if (y < 1000 || mo < 1 || mo > 12 || d < 1 || d > new Date(y, mo, 0).getDate()) return null;
   return [y, mo, d];
 }
 

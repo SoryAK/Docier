@@ -217,6 +217,11 @@
   color: #6b6b72;
 }
 
+.sched-item.is-shift .sched-time {
+  width: auto;
+  white-space: nowrap;
+}
+
 .sched-text {
   display: flex;
   flex-direction: column;

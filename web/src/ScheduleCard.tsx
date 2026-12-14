@@ -164,7 +164,7 @@ export function ScheduleCard({
       <li key={`${item.kind}-${item.id}`}>
         <button
           type="button"
-          className={`sched-item${item.done ? " is-done" : ""}`}
+          className={`sched-item is-${item.kind}${item.done ? " is-done" : ""}`}
           aria-label={`${item.title}, ${item.detail}, ${range ?? item.time ?? "due"}`}
           onClick={() => setForm({ kind: item.kind, id: item.id })}
         >

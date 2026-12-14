@@ -94,6 +94,28 @@ describe("Shift form on the Schedule card", () => {
     expect(row.textContent).toContain("Night");
   });
 
+  it("says it adds 1 shift when the repeat ends within the week", async () => {
+    await seedRole();
+    const region = await showCard();
+    const { user, dialog } = await openNewShift(region);
+    await choose(user, dialog, "Shift", "Night · 19:00–07:00");
+    setValue(dialog, "Date", "2026-12-15");
+    setValue(dialog, "Repeat weekly until", "2026-12-20");
+    expect(within(dialog).getByText("Adds 1 shift")).toBeTruthy();
+  });
+
+  it("gives the shift row the shift class", async () => {
+    await seedRole();
+    const region = await showCard();
+    const { user, dialog } = await openNewShift(region);
+    await choose(user, dialog, "Shift", "Night · 19:00–07:00");
+    setValue(dialog, "Date", "2026-12-15");
+    await user.click(within(dialog).getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    const row = await within(region).findByRole("button", { name: "Night, Penn Medicine, 19:00–07:00" });
+    expect(row.classList.contains("is-shift")).toBe(true);
+  });
+
   it("repeats weekly", async () => {
     await seedRole();
     const region = await showCard();

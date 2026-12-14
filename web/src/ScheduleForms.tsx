@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { AlertDialog } from "@astryxdesign/core/AlertDialog";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
@@ -81,6 +81,10 @@ export function TaskForm({
   const [planTitle, setPlanTitle] = useState("");
   const [message, setMessage] = useState<string | null>(null);
   const [removing, setRemoving] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const busy = useRef(false);
+  // A plan made by an earlier Save that did not finish. A retry adds to it.
+  const [createdPlan, setCreatedPlan] = useState<{ id: string; title: string } | null>(null);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -91,15 +95,26 @@ export function TaskForm({
     setPlanTitle("");
     setMessage(null);
     setRemoving(false);
+    setCreatedPlan(null);
+    busy.current = false;
+    setSaving(false);
     // Reset when the form opens, or opens on another task.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isOpen, editing?.taskId]);
 
+  function release() {
+    busy.current = false;
+    setSaving(false);
+  }
+
   async function save() {
+    if (busy.current) return;
     if (!title.trim()) {
       setMessage("Give the task a title.");
       return;
     }
+    busy.current = true;
+    setSaving(true);
     try {
       if (found) {
         const status = done ? "done" : found.task.status === "done" ? "todo" : found.task.status;
@@ -110,10 +125,11 @@ export function TaskForm({
         });
         if (!response.ok) throw new Error("save failed");
       } else {
-        let target = fixedPlan?.id ?? plan;
+        let target = fixedPlan?.id ?? createdPlan?.id ?? plan;
         if (target === NEW_PLAN) {
           if (!planTitle.trim()) {
             setMessage("Give the new plan a title.");
+            release();
             return;
           }
           const made = await fetch("/api/plans", {
@@ -123,6 +139,7 @@ export function TaskForm({
           });
           if (!made.ok) throw new Error("plan failed");
           target = ((await made.json()) as { plan: { id: string } }).plan.id;
+          setCreatedPlan({ id: target, title: planTitle.trim() });
         }
         const response = await fetch(`/api/plans/${target}/tasks`, {
           method: "POST",
@@ -133,22 +150,28 @@ export function TaskForm({
       }
     } catch {
       setMessage("Could not save that task.");
+      release();
       return;
     }
+    // Stay guarded until the form opens again: the dialog may still be on screen while it closes.
     onClose();
     onSaved();
   }
 
   async function remove() {
-    if (!found) return;
+    if (!found || busy.current) return;
     setRemoving(false);
+    busy.current = true;
+    setSaving(true);
     try {
       const response = await fetch(`/api/tasks/${found.task.id}`, { method: "DELETE" });
       if (!response.ok) throw new Error("remove failed");
     } catch {
       setMessage("Could not remove that task.");
+      release();
       return;
     }
+    // Stay guarded until the form opens again: the dialog may still be on screen while it closes.
     onClose();
     onSaved();
   }
@@ -178,10 +201,10 @@ export function TaskForm({
                   <input id="task-due-on" type="date" value={dueOn} aria-describedby="task-due-note" onChange={(event) => setDueOn(event.target.value)} />
                   <small id="task-due-note">A task without a due date won't appear on the schedule.</small>
                 </div>
-                {fixedPlan ? (
+                {fixedPlan || createdPlan ? (
                   <VStack gap={1}>
                     <span>Plan</span>
-                    <span>{fixedPlan.title}</span>
+                    <span>{fixedPlan?.title ?? createdPlan?.title}</span>
                   </VStack>
                 ) : (
                   <>
@@ -196,9 +219,9 @@ export function TaskForm({
           footer={
             <LayoutFooter>
               <HStack gap={2} vAlign="center">
-                {found ? <Button label="Remove" variant="secondary" onClick={() => setRemoving(true)} /> : null}
-                <Button label="Cancel" variant="secondary" onClick={onClose} />
-                <Button label="Save" variant="primary" onClick={() => void save()} />
+                {found ? <Button label="Remove" variant="secondary" isDisabled={saving} onClick={() => setRemoving(true)} /> : null}
+                <Button label="Cancel" variant="secondary" isDisabled={saving} onClick={onClose} />
+                <Button label="Save" variant="primary" isDisabled={saving} onClick={() => void save()} />
               </HStack>
             </LayoutFooter>
           }

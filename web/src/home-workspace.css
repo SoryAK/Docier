@@ -1,3 +1,7 @@
+:root {
+  --home-ws-side: 330px;
+}
+
 .home-ws-card {
   padding: 0.85rem 1rem;
   border-radius: 10px;
@@ -372,9 +376,6 @@
   outline-offset: 2px;
 }
 
-:root {
-  --home-ws-side: 330px;
-}
 
 /* Home as a workspace: raised white sections on the tinted work area. */
 .home-workspace {

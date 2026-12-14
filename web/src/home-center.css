@@ -1229,29 +1229,36 @@
  * with docked chat lying over it) slides over the workspace's right column
  * instead of taking a column of its own, so the timeline keeps the width and the
  * two columns it has with the panel closed. Career History and the story pages
- * keep their column.
+ * keep their column, and so does a Home too narrow for two columns.
+ * Source order matters: these rules tie on specificity with the split-screen
+ * rules above and must stay after them.
  */
 @media (min-width: 801px) {
-  .home-sheet:not(.is-panel-closed):not(.is-right-open) .home-story-layout:has(> .home-workspace) {
-    position: relative;
-    grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: minmax(0, 1fr);
+  /* .home-center holds the layout. 925px is the 900px at which the workspace goes
+     to one column, plus the workspace's own 0.75rem padding on each side. */
+  @container (min-width: 925px) {
+    .home-sheet:not(.is-panel-closed):not(.is-right-open) .home-story-layout:has(> .home-workspace) {
+      position: relative;
+      grid-template-columns: minmax(0, 1fr);
+      grid-template-rows: minmax(0, 1fr);
+    }
+
+    .home-sheet:not(.is-panel-closed):not(.is-right-open) .home-story-layout:has(> .home-workspace) > .home-story-recent {
+      position: absolute;
+      top: 0;
+      right: 0;
+      bottom: 0;
+      z-index: 6;
+      box-sizing: border-box;
+      width: calc(var(--home-ws-side) + 1.5rem);
+      margin: 0;
+      background: #fff;
+      box-shadow: -8px 0 24px rgba(0, 0, 0, 0.08);
+    }
   }
 
-  .home-sheet:not(.is-panel-closed):not(.is-right-open) .home-story-layout:has(> .home-workspace) > .home-story-recent {
-    position: absolute;
-    top: 0;
-    right: 0;
-    bottom: 0;
-    z-index: 6;
-    box-sizing: border-box;
-    width: calc(var(--home-ws-side) + 1.5rem);
-    margin: 0;
-    background: #fff;
-    box-shadow: -8px 0 24px rgba(0, 0, 0, 0.08);
-  }
-
-  /* Chat lies over that panel and follows its box, so it casts the same shadow. */
+  /* Chat lies over that panel and follows its box, so it casts the same shadow
+     (outside .home-center, so a container query can't reach it). */
   .home-sheet.is-chat-docked:has(.home-story-layout > .home-workspace) > .home-proforna.is-over-rail {
     box-shadow: -8px 0 24px rgba(0, 0, 0, 0.08);
   }

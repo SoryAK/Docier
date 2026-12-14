@@ -1,0 +1,50 @@
+import { cleanup, render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { useState } from "react";
+import { afterEach, describe, expect, it } from "vitest";
+import { GroupInput } from "./GroupInput";
+
+afterEach(cleanup);
+
+function Harness({ groups, start = "" }: { groups: string[]; start?: string }) {
+  const [value, setValue] = useState(start);
+  return <GroupInput value={value} groups={groups} onChange={setValue} />;
+}
+
+const offered = () =>
+  within(screen.getByRole("listbox", { name: "Groups you use" }))
+    .getAllByRole("option")
+    .map((option) => option.textContent);
+
+describe("the Group field", () => {
+  it("offers the groups that start with what you type", async () => {
+    const user = userEvent.setup();
+    render(<Harness groups={["Care", "Technical"]} />);
+    await user.type(screen.getByRole("combobox", { name: "Group" }), "te");
+    expect(offered()).toEqual(["Technical"]);
+  });
+
+  it("offers every group while the field is empty, and none once it matches one exactly", async () => {
+    const user = userEvent.setup();
+    render(<Harness groups={["Care", "Technical"]} />);
+    const field = screen.getByRole("combobox", { name: "Group" });
+    await user.click(field);
+    expect(offered()).toEqual(["Care", "Technical"]);
+    await user.type(field, "care");
+    expect(screen.queryByRole("listbox", { name: "Groups you use" })).toBeNull();
+  });
+
+  it("puts a chosen group in the field", async () => {
+    const user = userEvent.setup();
+    render(<Harness groups={["Care", "Technical"]} />);
+    const field = screen.getByRole("combobox", { name: "Group" });
+    await user.type(field, "c");
+    await user.click(screen.getByRole("option", { name: "Care" }));
+    expect((field as HTMLInputElement).value).toBe("Care");
+  });
+
+  it("stops at 40 characters", () => {
+    render(<Harness groups={[]} />);
+    expect((screen.getByRole("combobox", { name: "Group" }) as HTMLInputElement).maxLength).toBe(40);
+  });
+});

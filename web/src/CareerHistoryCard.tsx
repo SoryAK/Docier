@@ -28,6 +28,8 @@ import { readMonthInput } from "@core/month-input";
 import { addKindLabel, CareerHistoryAddMenu } from "./CareerHistoryAddMenu";
 import type { PlaceHit } from "./place-search";
 import { usePlaceSuggestions } from "./use-place-suggestions";
+import { GroupInput } from "./GroupInput";
+import { useCareerGroups } from "./use-career-groups";
 import "./career-history-card.css";
 
 export function CareerHistoryCard({
@@ -668,7 +670,7 @@ function PlaceInput({
   );
 }
 
-function RoleDraftDialog({
+export function RoleDraftDialog({
   kind,
   onClose,
   onSaved,
@@ -680,6 +682,8 @@ function RoleDraftDialog({
   const school = kind === "school";
   const [title, setTitle] = useState("");
   const [organization, setOrganization] = useState("");
+  const [careerGroup, setCareerGroup] = useState("");
+  const careerGroups = useCareerGroups();
   const [place, setPlace] = useState("");
   // The suggestion chosen for Place, so the job lands on the map; typing again lets it go.
   const [pinned, setPinned] = useState<PlaceHit | null>(null);
@@ -703,6 +707,7 @@ function RoleDraftDialog({
       kind,
       title,
       organization,
+      careerGroup,
       locationLabel: place,
       startDate: start,
       endDate: end,
@@ -784,6 +789,7 @@ function RoleDraftDialog({
                 value={organization}
                 onChange={setOrganization}
               />
+              <GroupInput value={careerGroup} groups={careerGroups} onChange={setCareerGroup} />
               <PlaceInput value={place} hits={placeHits} onChange={setPlace} onChoose={(hit) => {
                 setPinned(hit);
                 setPlace(hit.address);

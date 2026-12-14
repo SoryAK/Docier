@@ -51,4 +51,31 @@ describe("a role's settings", () => {
     await user.click(screen.getByRole("button", { name: "Save" }));
     await waitFor(async () => expect((await roleOf(roleId)).details.summary).toBe("Old"));
   });
+
+  it("adds, changes and clears a role's group", async () => {
+    const roleId = await server.addRole("Giants Direct");
+    const user = userEvent.setup();
+    // A save closes the settings; each change opens them again, as the role page does.
+    const open = async () => {
+      cleanup();
+      render(<Harness roleId={roleId} panel="basics" />);
+      return within(await screen.findByRole("dialog")).getByRole("combobox", { name: "Group" }) as HTMLInputElement;
+    };
+    await user.type(await open(), "Technical");
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(async () => expect((await roleOf(roleId)).careerGroup).toBe("Technical"));
+
+    let group = await open();
+    expect(group.value).toBe("Technical");
+    await user.clear(group);
+    await user.type(group, "Care");
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(async () => expect((await roleOf(roleId)).careerGroup).toBe("Care"));
+
+    group = await open();
+    expect(group.value).toBe("Care");
+    await user.clear(group);
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(async () => expect((await roleOf(roleId)).careerGroup).toBe(""));
+  });
 });

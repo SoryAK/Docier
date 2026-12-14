@@ -40,7 +40,7 @@ const FULL_TOUR: TourStep[] = [
     id: "overview",
     anchors: ["overview"],
     title: "Your career at a glance",
-    body: "Jobs, roles, tenure, and places, what to add next, and a timeline of where you've been.",
+    body: "The role you're in now, a timeline of your groups, what to add next, and the role you pick.",
   },
   {
     id: "history",

@@ -326,3 +326,287 @@
   outline: 2px solid #2d5e91;
   outline-offset: 2px;
 }
+
+/* Home as a workspace: raised white sections on the tinted work area. */
+.home-workspace {
+  container-type: inline-size;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  min-width: 0;
+  min-height: 0;
+  padding: 0.75rem;
+  overflow: auto;
+  border-radius: 8px;
+  background: #f5f3f0;
+  color: #0d345e;
+  font-family: "Geist Variable", system-ui, sans-serif;
+  font-size: 13px;
+}
+
+.home-ws-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 330px;
+  gap: 0.75rem;
+  align-items: start;
+}
+
+.home-ws-main {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  min-width: 0;
+}
+
+@container (max-width: 900px) {
+  .home-ws-body {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .home-ws-body > .home-ws-inspector {
+    width: 100%;
+  }
+}
+
+/* Header strip */
+.home-ws-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.9rem;
+}
+
+.home-ws-header-now {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 1px;
+  min-width: 0;
+}
+
+.home-ws-header-label {
+  color: #6b6b72;
+  font-size: 11px;
+}
+
+.home-ws-header-role {
+  font-size: 15px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.home-ws-header-now .home-ws-link {
+  padding: 0;
+  font-size: 12px;
+}
+
+.home-ws-header-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.home-ws-fact {
+  display: inline-flex;
+  align-items: center;
+  height: 24px;
+  padding: 0 0.6rem;
+  border-radius: 12px;
+  background: #f5f3f0;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.home-ws-header-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin-left: auto;
+}
+
+.home-ws-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  height: 30px;
+  padding: 0 0.7rem;
+  border: 1px solid #ead8b4;
+  border-radius: 8px;
+  background: #fff;
+  color: #0d345e;
+  font: inherit;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.home-ws-button:hover {
+  background: #f5f3f0;
+}
+
+.home-ws-button.is-primary {
+  border-color: #0d345e;
+  background: #0d345e;
+  color: #fff;
+}
+
+.home-ws-button.is-primary:hover {
+  background: #2d5e91;
+}
+
+.home-ws-button:focus-visible,
+.home-ws-add-menu button:focus-visible,
+.home-ws-step-action:focus-visible {
+  outline: 2px solid #2d5e91;
+  outline-offset: 2px;
+}
+
+.home-ws-add {
+  position: relative;
+}
+
+.home-ws-add-menu {
+  position: absolute;
+  top: calc(100% + 4px);
+  right: 0;
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  min-width: 9rem;
+  padding: 0.25rem;
+  border-radius: 8px;
+  background: #fff;
+  box-shadow: 0 1px 2px rgb(13 52 94 / 8%), 0 8px 24px rgb(13 52 94 / 14%);
+}
+
+.home-ws-add-menu button {
+  padding: 0.4rem 0.6rem;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: #0d345e;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.home-ws-add-menu button:hover {
+  background: #f5f3f0;
+}
+
+/* Next steps */
+.home-ws-steps {
+  padding: 0;
+}
+
+.home-ws-steps-head {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.65rem 0.85rem;
+  border-bottom: 1px solid #f0ebe2;
+}
+
+.home-ws-count {
+  padding: 1px 7px;
+  border-radius: 9px;
+  background: #f5f3f0;
+  color: #6b6b72;
+  font-size: 11px;
+}
+
+.home-ws-steps-head .home-ws-link {
+  margin-left: auto;
+  font-size: 12px;
+}
+
+.home-ws-steps-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.home-ws-step {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.65rem;
+  padding: 0.55rem 0.85rem;
+}
+
+.home-ws-step + .home-ws-step {
+  border-top: 1px solid #f0ebe2;
+}
+
+.home-ws-step-tile {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 7px;
+  background: #e8eef5;
+  color: #0d345e;
+}
+
+.home-ws-step-tile.is-current {
+  background: #f6eedf;
+  color: #7a5c2e;
+}
+
+.home-ws-step-tile.is-story,
+.home-ws-step-tile.is-skills,
+.home-ws-step-tile.is-milestones {
+  background: #fdf3e6;
+  color: #9a5b1e;
+}
+
+.home-ws-step-text {
+  flex: 1;
+  min-width: 0;
+}
+
+.home-ws-step-action {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: #0d345e;
+  font: inherit;
+  font-weight: 500;
+  text-align: left;
+  cursor: pointer;
+}
+
+.home-ws-step-action:hover span:first-child {
+  text-decoration: underline;
+}
+
+.home-ws-step-go {
+  flex: none;
+  margin-left: auto;
+  color: #2d5e91;
+}
+
+.home-ws-step-reason {
+  margin: 1px 0 0;
+  color: #6b6b72;
+  font-size: 12px;
+}
+
+.home-ws-steps-note {
+  margin: 0;
+  padding: 0 0.85rem 0.6rem;
+  color: #6b6b72;
+  font-size: 12px;
+}
+
+.home-ws-steps-note:empty {
+  display: none;
+}

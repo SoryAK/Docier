@@ -8,15 +8,16 @@ import { SegmentedControl, SegmentedControlItem } from "@astryxdesign/core/Segme
 import { Selector } from "@astryxdesign/core/Selector";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { MagnifyingGlassIcon } from "@heroicons/react/24/outline";
-import { formatHistoryPeriod, presentCareerHistoryStats } from "@core/career-history";
+import { formatHistoryPeriod, presentCareerHistoryStats, type CareerHistorySectionKey } from "@core/career-history";
 import { careerMonth } from "@core/career-timeline";
 import type { MapSettings } from "@core/map-settings";
 import { roleHasMapPlace } from "@core/home-workspace";
-import { homeNextSteps, unknownPlaceKey, type HomeNextStep } from "@core/home-next-steps";
+import { homeNextSteps, type HomeNextStep } from "@core/home-next-steps";
 
 import type { WorkMapRole } from "@core/work-map";
-import { ArrowLeft, BriefcaseBusiness, FileText, GraduationCap, MapPin, type LucideIcon } from "lucide-react";
+import { ArrowLeft, BriefcaseBusiness, FileText, GraduationCap, type LucideIcon } from "lucide-react";
 import { CareerMap } from "./CareerMap";
+import { HomeWorkspace } from "./HomeWorkspace";
 import type { MapFitMode } from "./map-camera";
 import { AchievementPopout } from "./AchievementPopout";
 import { RoleHistoryPanel } from "./RoleHistoryPanel";
@@ -31,7 +32,7 @@ export function HomeCenter({
   revision = 0,
   focusRoleId,
   onSelectRole,
-  onOpenRole: _onOpenRole,
+  onOpenRole,
   onCloseRole,
   viewRequest = null,
   roleRequest = null,
@@ -48,8 +49,8 @@ export function HomeCenter({
   onOpenRole?: (id: string, target?: RoleSearchTarget) => void;
   /** Closes the open role, back to the Career History list. */
   onCloseRole?: () => void;
-  /** A first step when the story is empty: add a job or school, or import a resume. */
-  onStart?: (action: "job" | "school" | "import") => void;
+  /** A first step: add a job, internship or school, or import a resume. */
+  onStart?: (action: CareerHistorySectionKey | "import") => void;
   viewRequest?: { id: number; updates: boolean; updateId: string | null } | null;
   /** Something on the focused role to show, such as a search hit. */
   roleRequest?: RoleFocusRequest | null;
@@ -148,9 +149,6 @@ export function HomeCenter({
     .sort((left, right) => compareRecent(left, right, recentSort));
   const placed = roles.filter(roleHasMapPlace);
   const mapFit: MapFitMode = focus && roleHasMapPlace(focus) ? "pin" : focus ? "hold" : "visible";
-  // Roles whose written place the lookup doesn't know; they ask for a workplace instead.
-  const [unknownPlaces, setUnknownPlaces] = useState<string[]>([]);
-  const story = useMemo(() => storyFeed(roles, unknownPlaces), [roles, unknownPlaces]);
 
   useEffect(() => {
     const timer = window.setInterval(() => setNow(new Date()), 30_000);
@@ -215,82 +213,16 @@ export function HomeCenter({
                   viewKey="home-center"
                 />
               </div>
-            ) : story.roles > 0 ? (
-              <div className="home-story">
-                  <header className="home-story-title">
-                    <h1>Your career</h1>
-                    <p>What you&apos;ve done so far, and what to add next.</p>
-                  </header>
-                  <article className="home-story-stat" data-tour="overview">
-                    <span>Jobs</span>
-                    <strong>{story.jobs}</strong>
-                  </article>
-                  <article className="home-story-stat" data-tour="overview">
-                    <span>Roles</span>
-                    <strong>{story.roles}</strong>
-                  </article>
-                  <article className="home-story-stat" data-tour="overview">
-                    <span>Tenure</span>
-                    <strong>{story.tenure}</strong>
-                  </article>
-                  <article className="home-story-stat" data-tour="overview">
-                    <span>Places</span>
-                    <strong>{placed.length}</strong>
-                  </article>
-                  <NextSteps
-                    steps={story.missing}
-                    onSelect={onSelectRole}
-                    onPlaced={(unknown) => {
-                      setUnknownPlaces(
-                        roles.filter((role) => unknown.includes(role.id)).map(unknownPlaceKey),
-                      );
-                      onRoleSaved?.();
-                    }}
-                  />
-                  <section className="home-story-panel home-story-timeline" aria-label="Career timeline" data-tour="overview">
-                    <h2>Career timeline</h2>
-                    <StoryTimeline roles={roles} now={now} onSelect={onSelectRole} />
-                  </section>
-                  <section className="home-story-panel home-story-highlights" aria-label="Highlights">
-                    <h2>Highlights</h2>
-                    <ul>
-                      {story.highlights.map((item) => (
-                        <li key={item.id}>
-                          <button type="button" onClick={() => onSelectRole(item.id)}>
-                            <strong>{item.title}</strong>
-                            {item.line ? <span>{item.line}</span> : null}
-                            <span>{item.text || "Nothing written for this role yet."}</span>
-                          </button>
-                        </li>
-                      ))}
-                    </ul>
-                  </section>
-                  <section className="home-story-panel home-story-mapcard" aria-label="Map" data-tour="map">
-                    <h2>Map</h2>
-                    <div className="home-story-map">
-                      <CareerMap
-                        emptyNote={
-                          placed.length === 0
-                            ? { title: "No places yet.", detail: "Roles with a workplace show up here." }
-                            : null
-                        }
-                        fitKey={`card:${focusRoleId ?? "all"}:${mapFit}:${placed.map((role) => role.id).join(",")}`}
-                        fitMode={mapFit}
-                        onSelect={onSelectRole}
-                        roles={roles}
-                        selectedId={focusRoleId}
-                        settings={settings}
-                        viewKey="home-story-card"
-                      />
-                    </div>
-                    <div className="home-story-mapfoot">
-                      <span>{placed.length === 1 ? "1 place" : `${placed.length} places`}</span>
-                      <button type="button" onClick={() => chooseStage("map")}>
-                        Open map
-                      </button>
-                    </div>
-                  </section>
-                </div>
+            ) : roles.length > 0 ? (
+              <HomeWorkspace
+                roles={roles}
+                now={now}
+                settings={settings}
+                onStart={(action) => onStart?.(action)}
+                onOpenRole={(id, target) => onOpenRole?.(id, target)}
+                onOpenMap={() => chooseStage("map")}
+                onPlaced={() => onRoleSaved?.()}
+              />
               ) : (
                 error || !loaded || !onStart ? (
                   <p className="home-center-empty">{error || (loaded ? "Nothing in the story yet." : "")}</p>
@@ -730,78 +662,6 @@ function inboxStamp(value: string, now = new Date()): string {
   if (!label) return "";
   if (year === now.getFullYear()) return day && day !== 1 ? `${label} ${day}` : label;
   return day && day !== 1 ? `${label} ${day}, ${year}` : `${label} ${year}`;
-}
-
-/** How many next steps show before "Show all". */
-const FIRST_STEPS = 3;
-
-/** What to add next, most useful first. Gone once nothing is missing. */
-function NextSteps({
-  steps,
-  onSelect,
-  onPlaced,
-}: {
-  steps: HomeNextStep[];
-  onSelect: (id: string) => void;
-  onPlaced: (unknown: string[]) => void;
-}) {
-  const [all, setAll] = useState(false);
-  const [placing, setPlacing] = useState(false);
-  const [note, setNote] = useState("");
-  const listId = useId();
-
-  async function placeRoles() {
-    if (placing) return;
-    setPlacing(true);
-    setNote("");
-    try {
-      const response = await fetch("/api/work-map/place-roles", { method: "POST" });
-      if (!response.ok) throw new Error("place-roles");
-      const result = (await response.json()) as { placed: string[]; unknown: string[]; failed: string[] };
-      if (result.failed.length > 0) setNote("Some places couldn't be looked up. Check your connection and try again.");
-      else if (result.unknown.length > 0) setNote("Some places weren't found. Open the role to add its workplace.");
-      onPlaced(result.unknown);
-    } catch {
-      setNote("The places couldn't be looked up. Try again.");
-    } finally {
-      setPlacing(false);
-    }
-  }
-
-  if (steps.length === 0) return null;
-  return (
-    <section className="home-story-panel home-story-gaps" aria-label="Next steps">
-      <header>
-        <h2>Next steps</h2>
-        {steps.length > FIRST_STEPS ? (
-          <button type="button" className="home-story-gaps-all" aria-expanded={all} aria-controls={listId} onClick={() => setAll(!all)}>
-            {all ? "Show fewer" : `Show all ${steps.length}`}
-          </button>
-        ) : null}
-      </header>
-      <ul id={listId}>
-        {(all ? steps : steps.slice(0, FIRST_STEPS)).map((gap) => (
-          <li key={gap.label}>
-            <button
-              type="button"
-              aria-disabled={gap.place && placing ? true : undefined}
-              onClick={() => (gap.place ? void placeRoles() : onSelect(gap.roleId))}
-            >
-              <span>{gap.place && placing ? "Finding places…" : gap.label}</span>
-              {gap.place ? (
-                <MapPin className="home-story-gap-go" size={14} aria-hidden="true" />
-              ) : (
-                <span className="home-story-gap-go" aria-hidden="true">›</span>
-              )}
-            </button>
-          </li>
-        ))}
-      </ul>
-      <p className="home-story-gaps-note" role="status">
-        {note}
-      </p>
-    </section>
-  );
 }
 
 /** One way to begin, as a card: what it does and what it takes. */

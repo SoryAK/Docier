@@ -65,7 +65,8 @@ function monthIndex(value: string): number | null {
   return year! * 12 + (month1! - 1);
 }
 
-function laneKeyOf(role: WorkMapRole): string {
+/** The timeline lane a role sits in: its group, else Work or School. */
+export function laneKeyOf(role: Pick<WorkMapRole, "careerGroup" | "kind">): string {
   const group = careerGroupKey(role.careerGroup);
   if (group) return group;
   return role.kind === "school" ? "school" : "work";

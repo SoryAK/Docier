@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { CareerPreviewProvider, useCareerPreview } from "./CareerPreviewData";
 import { CareerPreviewCenter } from "./CareerPreviewCenter";
 import { CareerPreviewList } from "./CareerPreviewList";
+import type { CareerHistorySectionKey } from "@core/career-history";
 import type { CanvasBoard } from "@core/canvas-board";
 import { isHiddenArea } from "@core/release-areas";
 import type { WorkMapRole } from "@core/work-map";
@@ -106,7 +107,7 @@ export function Home({
   }, [openedBackup]);
   const [relayRequest, setRelayRequest] = useState(0);
   // A first job or school started from the empty Home opens in Career History.
-  const [addRequest, setAddRequest] = useState<{ kind: "job" | "school"; nonce: number } | null>(null);
+  const [addRequest, setAddRequest] = useState<{ kind: CareerHistorySectionKey; nonce: number } | null>(null);
   const [careerRevision, setCareerRevision] = useState(0);
   // Whether there's any job or school yet; follows adds and removals made here.
   const [hasCareer, setHasCareer] = useState(career.jobs.length + career.schools.length > 0);

@@ -1,6 +1,6 @@
 /** Shift timing for the Schedule card's week: the Next line. */
 
-import { localDay, shiftClashes, shiftSpan, wallMinutes, type ScheduleItem } from "./home-schedule";
+import { hoursLabel, localDay, shiftClashes, shiftSpan, wallMinutes, type ScheduleItem } from "./home-schedule";
 
 export type NextShift = { item: ScheduleItem; now: boolean; text: string };
 
@@ -53,8 +53,88 @@ export function nextShift(items: ScheduleItem[], now: Date): NextShift | null {
   return null;
 }
 
-/** A shift that starts with too little rest after `after`; Task 3 produces these. */
+/** A shift that starts after too little rest: the shift before it, and the gap in minutes. */
 export type RestGap = { after: ScheduleItem; minutes: number };
+
+/**
+ * Shifts that start after less rest than the minimum, by the later shift's id.
+ * Walks shifts by start and measures from the latest end so far, so a short shift
+ * inside a long one never stands in for it. A shift that starts before that end
+ * is a clash, not a rest gap. Minimum 0 turns it off.
+ */
+export function restGaps(items: ScheduleItem[], minimumHours: number): Map<string, RestGap> {
+  const gaps = new Map<string, RestGap>();
+  if (minimumHours <= 0) return gaps;
+  const spans = items
+    .flatMap((item) => {
+      const span = shiftSpan(item);
+      return span ? [{ item, ...span }] : [];
+    })
+    .sort((a, b) => a.start - b.start);
+  let latest: { item: ScheduleItem; end: number } | null = null;
+  for (const { item, start, end } of spans) {
+    if (latest && start >= latest.end) {
+      const minutes = start - latest.end;
+      if (minutes < minimumHours * 60) gaps.set(item.id, { after: latest.item, minutes });
+    }
+    if (!latest || end > latest.end) latest = { item, end };
+  }
+  return gaps;
+}
+
+/**
+ * The rest a shift being added or changed would leave: short rest before it
+ * (side "after", with the shift before) and before the stored shift it precedes
+ * (side "before", with that later shift). `ignoreId` is the shift being changed.
+ */
+export function restGapFor(
+  items: ScheduleItem[],
+  shift: { days: string[]; start: string; end: string },
+  minimumHours: number,
+  ignoreId?: string,
+): Array<{ with: ScheduleItem; minutes: number; side: "after" | "before" }> {
+  const PREFIX = "\u0000new-";
+  const isNew = (id: string) => id.startsWith(PREFIX);
+  const others = items.filter((item) => item.id !== ignoreId);
+  const added: ScheduleItem[] = shift.days.map((day, n) => ({
+    kind: "shift",
+    id: `${PREFIX}${n}`,
+    parentId: "",
+    day,
+    time: shift.start,
+    until: shift.end,
+    title: "",
+    detail: "",
+    done: false,
+    open: false,
+  }));
+  const gaps = restGaps([...others, ...added], minimumHours);
+  const found: Array<{ with: ScheduleItem; minutes: number; side: "after" | "before"; at: number }> = [];
+  for (const [id, gap] of gaps) {
+    const candidate = isNew(id);
+    if (candidate === isNew(gap.after.id)) continue;
+    const later = candidate ? gap.after : others.find((item) => item.id === id)!;
+    found.push({
+      with: later,
+      minutes: gap.minutes,
+      side: candidate ? "after" : "before",
+      at: shiftSpan(candidate ? added.find((a) => a.id === id)! : later)!.start,
+    });
+  }
+  return found.sort((a, b) => a.at - b.at).map(({ at, ...rest }) => rest);
+}
+
+/** "8 h" or "7 h 30 m", rounded down to the half hour; null under 30 minutes. */
+export function restAmount(minutes: number): string | null {
+  const rounded = Math.floor(minutes / 30) * 30;
+  return rounded === 0 ? null : hoursLabel(rounded);
+}
+
+/** "8 h rest after Night", or "No rest after Night" when there's under half an hour. */
+export function restLabel(gap: RestGap): string {
+  const amount = restAmount(gap.minutes);
+  return amount ? `${amount} rest after ${gap.after.title}` : `No rest after ${gap.after.title}`;
+}
 
 function dayNumber(day: string): number {
   const [y, m, d] = day.split("-").map(Number);

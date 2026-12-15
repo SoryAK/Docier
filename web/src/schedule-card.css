@@ -402,3 +402,28 @@
   color: #8a3a1a;
   font-size: 13px;
 }
+
+.sched-next {
+  display: block;
+  max-width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: #9a7412;
+  font: inherit;
+  font-size: 0.8125rem;
+  text-align: left;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  cursor: pointer;
+}
+
+.sched-next:hover {
+  text-decoration: underline;
+}
+
+.sched-next:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 2px;
+}

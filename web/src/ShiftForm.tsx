@@ -3,6 +3,7 @@ import { Selector } from "@astryxdesign/core/Selector";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { VStack } from "@astryxdesign/core/VStack";
 import { clashesFor, hasLaterInSeries, scheduleItems, type ScheduleFeed } from "@core/home-schedule";
+import { restAmount, restGapFor } from "@core/shift-week";
 import { isOvernight, prepareRepeat, shiftTimes } from "@core/role-shifts";
 import { attempt, FormDialog, FormError, RequestError, send, useSaveGuard } from "./ScheduleForms";
 
@@ -47,6 +48,7 @@ export function ShiftForm({
   isOpen,
   onClose,
   onSaved,
+  restMinimumHours,
   onSetUpShifts,
 }: {
   feed: ScheduleFeed;
@@ -55,6 +57,8 @@ export function ShiftForm({
   isOpen: boolean;
   onClose: () => void;
   onSaved: () => void;
+  /** The rest minimum, or null until it has loaded: no rest warning until then. */
+  restMinimumHours: number | null;
   /** Opens a role's named shifts in its settings. Without it, the form doesn't offer to. */
   onSetUpShifts?: (roleId: string) => void;
 }) {
@@ -166,6 +170,11 @@ export function ShiftForm({
     noRoles || !/^\d{4}-\d{2}-\d{2}$/.test(day) || !start || !end || start === end
       ? []
       : clashesFor(scheduleItems(feed), { days: repeat?.ok ? repeat.days : [day], start, end }, found?.id);
+  // Short rest is a warning only too.
+  const shortRest =
+    restMinimumHours === null || restMinimumHours <= 0 || noRoles || !/^\d{4}-\d{2}-\d{2}$/.test(day) || !start || !end || start === end
+      ? []
+      : restGapFor(scheduleItems(feed), { days: repeat?.ok ? repeat.days : [day], start, end }, restMinimumHours, found?.id);
   const shiftOptions = [
     ...namedShifts.map((item) => ({ value: item.id, label: `${item.name} · ${shiftTimes(item.start, item.end)}` })),
     { value: CUSTOM_TIMES, label: "Custom times" },
@@ -244,6 +253,22 @@ export function ShiftForm({
                 <li key={`${clash.with.id}-${clash.from}`}>{`Overlaps ${clash.with.title} · ${clash.with.detail} on ${shiftDayName(clash.with.day)}, ${clash.from}–${clash.to}`}</li>
               ))}
               {overlaps.length > 3 ? <li>{`and ${overlaps.length - 3} more`}</li> : null}
+            </ul>
+          ) : null}
+          {shortRest.length > 0 ? (
+            <ul className="sched-rest-warn">
+              {shortRest.slice(0, 3).map((gap) => {
+                const amount = restAmount(gap.minutes);
+                const rest = amount ? `Only ${amount} rest` : "No rest";
+                return (
+                  <li key={`${gap.with.id}-${gap.side}`}>
+                    {gap.side === "after"
+                      ? `${rest} after ${gap.with.title} on ${shiftDayName(gap.with.day)}, ends ${gap.with.until}`
+                      : `${rest} before ${gap.with.title} on ${shiftDayName(gap.with.day)}, starts ${gap.with.time}`}
+                  </li>
+                );
+              })}
+              {shortRest.length > 3 ? <li>{`and ${shortRest.length - 3} more`}</li> : null}
             </ul>
           ) : null}
         </VStack>

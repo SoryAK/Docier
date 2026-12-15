@@ -18,7 +18,7 @@ import {
   type ScheduleKind,
 } from "@core/home-schedule";
 import { shiftTimes } from "@core/role-shifts";
-import { nextShift, type RestGap } from "@core/shift-week";
+import { nextShift, restGaps, restLabel } from "@core/shift-week";
 import { ScheduleWeek } from "./ScheduleWeek";
 import { InterviewForm, OfferForm, TaskForm } from "./ScheduleForms";
 import { ShiftForm, type ShiftRole } from "./ShiftForm";
@@ -77,8 +77,6 @@ function writeView(view: "week" | "month") {
     // Storage can be unavailable; the view then lasts only while Home is open.
   }
 }
-
-const NO_REST = new Map<string, RestGap>();
 
 function writeFolded(folded: boolean) {
   try {
@@ -236,6 +234,8 @@ export function ScheduleCard({
   const shown = filters.length > 0 ? filter : "all";
   const items = useMemo(() => filterSchedule(allItems, shown), [allItems, shown]);
   const clashes = useMemo(() => shiftClashes(allItems), [allItems]);
+  // Until the minimum arrives there are no notes, so a wrong default never flashes.
+  const rest = useMemo(() => (restMinimum === null ? new Map() : restGaps(allItems, restMinimum)), [allItems, restMinimum]);
   const weekMinutes = useMemo(() => (feed ? weekHours(feed, todayDay) : 0), [feed, todayDay]);
   const grid = useMemo(() => monthGrid(view.year, view.month, items, todayDay), [view, items, todayDay]);
   const upcoming = useMemo(() => comingUp(items, todayDay), [items, todayDay]);
@@ -281,7 +281,8 @@ export function ScheduleCard({
     const range = item.kind === "shift" && item.time && item.until ? shiftTimes(item.time, item.until) : null;
     const time = range ?? item.time ?? "Due";
     const overlaps = clashes.get(item.id) ?? [];
-    const spoken = overlaps.map((c) => `, overlaps ${c.with.title} ${c.from}–${c.to}`).join("");
+    const gap = rest.get(item.id);
+    const spoken = overlaps.map((c) => `, overlaps ${c.with.title} ${c.from}–${c.to}`).join("") + (gap ? `, ${restLabel(gap)}` : "");
     return (
       <li key={`${item.kind}-${item.id}`}>
         <button
@@ -301,6 +302,12 @@ export function ScheduleCard({
                 {`Overlaps ${c.with.title} · ${c.with.detail}, ${c.from}–${c.to}`}
               </span>
             ))}
+            {gap ? (
+              <span className="sched-rest-note" aria-hidden="true">
+                <TriangleAlert size={12} aria-hidden="true" />
+                {restLabel(gap)}
+              </span>
+            ) : null}
           </span>
         </button>
       </li>
@@ -482,7 +489,7 @@ export function ScheduleCard({
         <SegmentedControlItem value="month" label="Month" />
       </SegmentedControl>
       {mode === "week" ? (
-        <ScheduleWeek items={items} today={todayDay} rest={NO_REST} onOpen={(item) => setForm({ kind: item.kind, id: item.id })} />
+        <ScheduleWeek items={items} today={todayDay} rest={rest} onOpen={(item) => setForm({ kind: item.kind, id: item.id })} />
       ) : (
         <>
       <div className="sched-month">
@@ -558,6 +565,7 @@ export function ScheduleCard({
           <ShiftForm
             feed={feed}
             roles={roles}
+            restMinimumHours={restMinimum}
             editing={form?.kind === "shift" && form.id ? { shiftId: form.id } : null}
             isOpen={form?.kind === "shift"}
             onClose={() => setForm(null)}

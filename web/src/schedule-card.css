@@ -396,6 +396,26 @@
   font-size: 13px;
 }
 
+.sched-rest-note {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  color: #b7791f;
+  font-size: 12px;
+}
+
+/* The shift form's warning: short rest next to the shift. It still saves. */
+.sched-rest-warn {
+  margin: 0;
+  padding: 0.4rem 0.6rem;
+  list-style: none;
+  border-left: 3px solid #b7791f;
+  border-radius: 4px;
+  background: #fbf5e8;
+  color: #7a5014;
+  font-size: 13px;
+}
+
 .sched-next {
   display: block;
   max-width: 100%;
@@ -467,6 +487,17 @@
   text-overflow: ellipsis;
   text-align: left;
   cursor: pointer;
+}
+
+/* A small amber tick at the start of a bar that follows short rest. */
+.sched-rest-mark {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 3px;
+  background: #b7791f;
+  box-shadow: 0 0 0 1px #fff;
 }
 
 .sched-bar.is-clash {

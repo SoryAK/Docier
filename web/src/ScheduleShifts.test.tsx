@@ -568,3 +568,104 @@ describe("the Next line", () => {
     expect(within(region).queryByRole("button", { name: /^Next:/ })).toBeNull();
   });
 });
+
+describe("rest between shifts", () => {
+  beforeEach(() => window.localStorage.removeItem("docier:schedule-view"));
+
+  async function nightThenDay() {
+    const role = await seedRole();
+    await addShifts(role, { day: "2026-12-15" });
+    await addShifts(role, { day: "2026-12-16", start: "15:00", end: "23:00", name: "Day" });
+    return role;
+  }
+  const dayRow = (region: HTMLElement) => within(region).findByRole("button", { name: /^Day, Penn Medicine, / });
+
+  it("notes short rest under the later shift", async () => {
+    await nightThenDay();
+    const region = await showCard();
+    const day = await dayRow(region);
+    expect(day.textContent).toContain("8 h rest after Night");
+    expect(day.getAttribute("aria-label")).toMatch(/, 8 h rest after Night$/);
+    const night = await within(region).findByRole("button", { name: /^Night, Penn Medicine, / });
+    expect(night.textContent).not.toContain("rest after");
+  });
+
+  it("shows nothing with minimum 0", async () => {
+    await nightThenDay();
+    await send("PUT", "/api/home-settings", { restMinimumHours: 0 });
+    const region = await showCard();
+    await dayRow(region);
+    expect(region.textContent).not.toContain("rest after");
+    fireEvent.click(within(region).getByRole("radio", { name: "Week" }));
+    await within(region).findByRole("group", { name: /^Wednesday, December 16/ });
+    expect(region.textContent).not.toContain("rest after");
+    expect(within(region).queryAllByRole("button").filter((b) => (b.getAttribute("aria-label") ?? "").includes("rest after"))).toHaveLength(0);
+  });
+
+  it("marks it in the week", async () => {
+    await nightThenDay();
+    const region = await showCard();
+    await dayRow(region);
+    fireEvent.click(within(region).getByRole("radio", { name: "Week" }));
+    const wed = await within(region).findByRole("group", { name: /^Wednesday, December 16/ });
+    const bar = within(wed).getByRole("button", { name: /^Day, Penn Medicine, .*8 h rest after Night/ });
+    expect(bar).toBeTruthy();
+    expect(wed.querySelector(".sched-rest-mark")).not.toBeNull();
+    const tue = within(region).getByRole("group", { name: /^Tuesday, December 15/ });
+    expect(tue.querySelector(".sched-rest-mark")).toBeNull();
+  });
+
+  it("warns in the form about rest after the shift before, and still saves", async () => {
+    const role = await seedRole();
+    await addShifts(role, { day: "2026-12-15" });
+    const region = await showCard();
+    const { user, dialog } = await openNewShift(region);
+    await choose(user, dialog, "Shift", "Day · 07:00–19:00");
+    setValue(dialog, "Date", "2026-12-16");
+    expect(within(dialog).getByText("No rest after Night on Tue 15 Dec, ends 07:00")).toBeTruthy();
+    setValue(dialog, "Start", "15:00");
+    setValue(dialog, "End", "23:00");
+    expect(within(dialog).getByText("Only 8 h rest after Night on Tue 15 Dec, ends 07:00")).toBeTruthy();
+    await user.click(within(dialog).getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect((await stored()).map((s) => s.day)).toEqual(["2026-12-15", "2026-12-16"]);
+  });
+
+  it("warns in the form about rest before the shift after", async () => {
+    const role = await seedRole();
+    await addShifts(role, { day: "2026-12-16", start: "15:00", end: "23:00", name: "Day" });
+    const region = await showCard();
+    const { user, dialog } = await openNewShift(region);
+    await choose(user, dialog, "Shift", "Night · 19:00–07:00");
+    setValue(dialog, "Date", "2026-12-15");
+    expect(within(dialog).getByText("Only 8 h rest before Day on Wed 16 Dec, starts 15:00")).toBeTruthy();
+  });
+
+  it("uses a new minimum after Settings saves it", async () => {
+    const role = await seedRole();
+    const night = new Date();
+    night.setDate(night.getDate() + 1);
+    const day = new Date();
+    day.setDate(day.getDate() + 2);
+    await addShifts(role, { day: localDay(night) });
+    await addShifts(role, { day: localDay(day), start: "15:00", end: "23:00", name: "Day" });
+    const me = (await (await fetch("/api/me")).json()) as { profile: Parameters<typeof Home>[0]["profile"] };
+    const career = (await (await fetch("/api/history")).json()) as CareerFile;
+    render(<Home profile={me.profile} career={career} careerError={null} onProfileSaved={() => {}} />);
+    const region = await screen.findByRole("region", { name: "Schedule" });
+    expect((await dayRow(region)).textContent).toContain("8 h rest after Night");
+    const user = userEvent.setup();
+    await user.click(screen.getAllByRole("button", { name: "Settings" })[0]!);
+    const settings = await screen.findByRole("dialog");
+    await user.click(within(settings).getByRole("button", { name: /^Home/ }));
+    const input = await within(settings).findByRole("spinbutton", { name: /Warn when rest between shifts is under/ });
+    await waitFor(() => expect((input as HTMLInputElement).value).toBe("10"));
+    await user.clear(input);
+    await user.type(input, "6");
+    await user.click(within(settings).getByRole("button", { name: "Save" }));
+    await within(settings).findByText("Saved.");
+    await user.click(within(settings).getByRole("button", { name: "Close" }));
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: /Settings/ })).toBeNull());
+    await waitFor(async () => expect((await dayRow(await screen.findByRole("region", { name: "Schedule" }))).textContent).not.toContain("rest after"));
+  });
+});

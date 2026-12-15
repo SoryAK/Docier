@@ -1,7 +1,17 @@
 import { describe, expect, it } from "vitest";
 
 // Runs in America/New_York (the core-zoned project in vitest.config.ts).
-import { nextShift, weekRows, weekStart, weekTitle, type RestGap } from "./shift-week";
+import {
+  nextShift,
+  restAmount,
+  restGapFor,
+  restGaps,
+  restLabel,
+  weekRows,
+  weekStart,
+  weekTitle,
+  type RestGap,
+} from "./shift-week";
 import type { ScheduleItem } from "./home-schedule";
 
 function shift(
@@ -146,5 +156,88 @@ describe("weekRows", () => {
       none,
     );
     expect(rowOf(rows, "2026-12-15").bars.map((b) => b.item.id)).toEqual(["early", "late"]);
+  });
+});
+
+describe("rest gaps", () => {
+  it("notes a short rest on the later shift", () => {
+    const night = shift("n", "2026-12-15", "19:00", "07:00");
+    const day = shift("d", "2026-12-16", "15:00", "23:00", "Day");
+    const gaps = restGaps([night, day], 10);
+    expect([...gaps.keys()]).toEqual(["d"]);
+    expect(gaps.get("d")).toMatchObject({ minutes: 480, after: { id: "n" } });
+    expect(restLabel(gaps.get("d")!)).toBe("8 h rest after Night");
+  });
+
+  it("rounds down to the half hour", () => {
+    const night = shift("n", "2026-12-15", "19:00", "07:00");
+    const day = shift("d", "2026-12-16", "14:50", "23:00", "Day");
+    const gap = restGaps([night, day], 10).get("d")!;
+    expect(gap.minutes).toBe(470);
+    expect(restLabel(gap)).toBe("7 h 30 m rest after Night");
+    expect(restAmount(29)).toBeNull();
+    expect(restAmount(480)).toBe("8 h");
+  });
+
+  it("says nothing at or over the minimum, or with minimum 0", () => {
+    const night = shift("n", "2026-12-15", "19:00", "07:00");
+    const exact = shift("d", "2026-12-16", "17:00", "23:00", "Day");
+    expect(restGaps([night, exact], 10).size).toBe(0);
+    const short = shift("e", "2026-12-16", "12:00", "23:00", "Day");
+    expect(restGaps([night, short], 0).size).toBe(0);
+    expect(restGaps([night, short], 10).size).toBe(1);
+  });
+
+  it("treats overlap as a clash, not rest", () => {
+    const a = shift("a", "2026-12-15", "07:00", "19:00", "Day");
+    const b = shift("b", "2026-12-15", "18:00", "23:00", "Late");
+    expect(restGaps([a, b], 10).size).toBe(0);
+  });
+
+  it("measures from the latest end so far", () => {
+    const long = shift("long", "2026-12-15", "07:00", "23:00", "Long");
+    const short = shift("short", "2026-12-15", "09:00", "11:00", "Short");
+    const next = shift("next", "2026-12-16", "05:00", "13:00", "Early");
+    const gaps = restGaps([next, short, long], 10);
+    expect([...gaps.keys()]).toEqual(["next"]);
+    expect(gaps.get("next")).toMatchObject({ minutes: 360, after: { id: "long" } });
+  });
+
+  it("shifts that meet read No rest", () => {
+    const day = shift("d", "2026-12-15", "07:00", "19:00", "Day");
+    const night = shift("n", "2026-12-15", "19:00", "07:00");
+    const gap = restGaps([day, night], 10).get("n")!;
+    expect(gap.minutes).toBe(0);
+    expect(restLabel(gap)).toBe("No rest after Day");
+  });
+
+  it("measures across the DST change in wall-clock time", () => {
+    const night = shift("n", "2026-10-31", "19:00", "07:00");
+    const day = shift("d", "2026-11-01", "15:00", "23:00", "Day");
+    expect(restGaps([night, day], 10).get("d")?.minutes).toBe(480);
+  });
+});
+
+describe("restGapFor", () => {
+  const night = shift("n", "2026-12-15", "19:00", "07:00");
+
+  it("finds the rest before a new shift", () => {
+    const got = restGapFor([night], { days: ["2026-12-16"], start: "15:00", end: "23:00" }, 10);
+    expect(got).toEqual([{ with: night, minutes: 480, side: "after" }]);
+  });
+
+  it("finds the rest a new shift leaves before a stored one", () => {
+    const day = shift("d", "2026-12-16", "15:00", "23:00", "Day");
+    const got = restGapFor([day], { days: ["2026-12-15"], start: "19:00", end: "07:00" }, 10);
+    expect(got).toEqual([{ with: day, minutes: 480, side: "before" }]);
+  });
+
+  it("leaves out the shift being changed", () => {
+    const got = restGapFor([night], { days: ["2026-12-15"], start: "19:00", end: "07:00" }, 10, "n");
+    expect(got).toEqual([]);
+  });
+
+  it("says nothing with minimum 0", () => {
+    expect(restGapFor([night], { days: ["2026-12-16"], start: "15:00", end: "23:00" }, 0)).toEqual([]);
   });
 });

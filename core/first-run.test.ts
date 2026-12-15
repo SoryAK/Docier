@@ -81,7 +81,7 @@ describe("first run", () => {
       body: "Shifts for the jobs you're in now, tasks and what's due. Add one from ＋ Add.",
     });
     expect(schedule).not.toHaveProperty("fallback");
-    // The card may not be on Home (no current role), so the step is left out rather than pointed at nothing.
+    // The step is left out when the Schedule card isn't on screen, rather than pointed at nothing.
     expect(pickAnchors(schedule!, new Set<TourAnchor>())).toBeNull();
     expect(pickAnchors(schedule!, new Set<TourAnchor>(["schedule"]))).toEqual(["schedule"]);
     expect(tourSteps({ empty: true }).map((step) => step.id)).toEqual(["start", "history", "network"]);

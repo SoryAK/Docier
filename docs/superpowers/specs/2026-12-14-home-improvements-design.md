@@ -73,7 +73,7 @@ Picked by the occupant: three batches, starting now on a branch stacked on #245.
   - Title: "Your schedule".
   - Body: "Shifts for the jobs you're in now, tasks and what's due. Add one from ＋ Add."
   - It points at the Schedule card through a new anchor, `schedule`.
-  - Like other steps, it's dropped when its anchor isn't on screen, e.g. no current role.
+  - The Schedule card shows for everyone with roles, so the step stays. Like other steps, it is skipped only when its anchor is not drawn (e.g. on a phone). The tour closes the activity panel first, so the card is never covered.
 - The full tour goes from 4 steps to 5. The first-run (empty) tour is unchanged.
 
 ## Batch 2: your week
@@ -177,7 +177,7 @@ These are the designer's calls, not the occupant's; the occupant can overrule an
 - **Nothing flashes in.** Set-asides load with the steps in one request, and the card shows nothing until both arrive. The rest minimum loads with the schedule feed. Until it does, no rest notes show, rather than notes at the default.
 - **Shifts only, all current roles together.** The Next line, week-view overlaps and rest gaps count shifts only, never tasks. Shifts from every current role are one chain, since one person can't work two shifts at once.
 - **Narrow screens are unchanged.** Below the split-screen breakpoint the activity panel behaves as it does today.
-- **The tour keeps its fallbacks.** The short (first-run) tour keeps `overview` as a fallback anchor, now on the timeline. The `schedule` step is dropped when the Schedule card isn't on screen, e.g. on a phone or with no current role.
+- **The tour keeps its fallbacks.** The short (first-run) tour keeps `overview` as a fallback anchor, now on the timeline. The `schedule` step is dropped when the Schedule card isn't on screen, e.g. on a phone. It stays for everyone with roles, since the card shows for them, and the tour closes the activity panel first so the card is never covered.
 - **Refresh waits on a shared "busy" flag.** A small Home context: any open form or dialog marks Home busy, and the quiet reload waits until it clears.
 
 ## The occupant's answer after the builder check

@@ -59,7 +59,7 @@ export function HomeScheduleSettings({ onSaved }: { onSaved?: () => void }) {
     <VStack gap={5}>
       <SettingsCard title="Schedule">
         <SettingsRow
-          title="Rest between shifts"
+          title="Warn when rest between shifts is under"
           icon={ClockIcon}
           description="0 turns the warning off."
           control={

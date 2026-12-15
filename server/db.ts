@@ -65,6 +65,15 @@ export function openDatabase(path: string): DatabaseSync {
     )
   `);
   db.exec(`
+    CREATE TABLE IF NOT EXISTS home_step_set_asides (
+      occupant_id TEXT NOT NULL REFERENCES occupants(id),
+      step_kind TEXT NOT NULL,
+      until TEXT,
+      created_at TEXT NOT NULL,
+      PRIMARY KEY (occupant_id, step_kind)
+    )
+  `);
+  db.exec(`
     CREATE TABLE IF NOT EXISTS work_history (
       id TEXT PRIMARY KEY,
       occupant_id TEXT NOT NULL REFERENCES occupants(id),

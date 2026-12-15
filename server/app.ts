@@ -132,6 +132,12 @@ import type { WorkMapPlace } from "../core/work-map";
 import { lookupGooglePlaces, reverseGooglePlace } from "./google-geocode";
 import { placeRoles } from "./role-places";
 import { MapSettingsError, readMapSettings, saveMapSettings } from "./map-settings";
+import {
+  HomeStepSetAsideError,
+  readStepSetAsides,
+  removeStepSetAside,
+  saveStepSetAside,
+} from "./home-step-set-asides";
 import { HomeSettingsError, readHomeSettings, saveHomeSettings } from "./home-settings";
 import { VaultKeyError } from "./vault-key";
 import { prepareProfile } from "../core/profile";
@@ -960,6 +966,29 @@ export function createApp(db: DatabaseSync, options: AppOptions = {}): Hono {
       }
       throw err;
     }
+  });
+
+  app.get("/api/home-step-set-asides", (c) => {
+    const occupant = ensureOccupant(db);
+    return c.json({ setAsides: readStepSetAsides(db, occupant.id) });
+  });
+
+  app.put("/api/home-step-set-asides/:kind", async (c) => {
+    const occupant = ensureOccupant(db);
+    const body = (await c.req.json().catch(() => ({}))) as Record<string, unknown>;
+    try {
+      const setAside = saveStepSetAside(db, occupant.id, c.req.param("kind"), body.until);
+      return c.json({ setAside });
+    } catch (err) {
+      if (err instanceof HomeStepSetAsideError) return c.json({ error: "Choose a step and a date." }, 400);
+      throw err;
+    }
+  });
+
+  app.delete("/api/home-step-set-asides/:kind", (c) => {
+    const occupant = ensureOccupant(db);
+    removeStepSetAside(db, occupant.id, c.req.param("kind"));
+    return c.json({ ok: true });
   });
 
   app.post("/api/resumes", async (c) => {

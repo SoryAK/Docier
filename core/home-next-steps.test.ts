@@ -1,5 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { formatConfirmedOn, homeNextSteps, notNowUntil, setAsideSteps, unknownPlaceKey } from "./home-next-steps";
+import {
+  formatConfirmedOn,
+  homeNextSteps,
+  isIsoDate,
+  notNowUntil,
+  prepareStepSetAside,
+  setAsideSteps,
+  unknownPlaceKey,
+} from "./home-next-steps";
 import type { WorkMapLocation, WorkMapRole } from "./work-map";
 
 const placed = { address: "London", latitude: 51.5, longitude: -0.1 } as unknown as WorkMapLocation;
@@ -183,5 +191,25 @@ describe("next steps and set-asides", () => {
     const step = homeNextSteps(career)[0];
     expect(step.label).toBe("Check Beta is still current");
     expect(step.roleIds).toEqual(["b"]);
+  });
+});
+
+describe("prepareStepSetAside", () => {
+  it("accepts a kind with a date or never", () => {
+    expect(prepareStepSetAside("skills", "2027-01-13")).toEqual({ ok: true, value: { kind: "skills", until: "2027-01-13" } });
+    expect(prepareStepSetAside("photo", null)).toEqual({ ok: true, value: { kind: "photo", until: null } });
+  });
+
+  it("refuses an unknown kind or a date that is not real", () => {
+    expect(prepareStepSetAside("nope", null)).toEqual({ ok: false, error: "step-kind-invalid" });
+    expect(prepareStepSetAside("skills", "2027-02-30")).toEqual({ ok: false, error: "until-invalid" });
+    expect(prepareStepSetAside("skills", "soon")).toEqual({ ok: false, error: "until-invalid" });
+    expect(prepareStepSetAside("skills", 5)).toEqual({ ok: false, error: "until-invalid" });
+  });
+
+  it("checks an ISO date", () => {
+    expect(isIsoDate("2028-02-29")).toBe(true);
+    expect(isIsoDate("2027-02-29")).toBe(false);
+    expect(isIsoDate("2027-2-1")).toBe(false);
   });
 });

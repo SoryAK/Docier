@@ -16,8 +16,10 @@ export {
 export {
   formatConfirmedOn,
   homeNextSteps,
+  isIsoDate,
   isSetAside,
   notNowUntil,
+  prepareStepSetAside,
   setAsideSteps,
   unknownPlaceKey,
   type HomeNextStep,

@@ -28,6 +28,27 @@ function roleName(role: WorkMapRole): string {
 
 export type HomeStepSetAside = { kind: HomeNextStepKind; until: string | null };
 
+const STEP_KINDS: HomeNextStepKind[] = ["current", "story", "map", "workplace", "skills", "photo", "milestones"];
+
+/** YYYY-MM-DD, and a day that exists on the calendar. */
+export function isIsoDate(text: string): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(text)) return false;
+  const [year, month, day] = text.split("-").map(Number);
+  const date = new Date(Date.UTC(year, month - 1, day));
+  return date.getUTCFullYear() === year && date.getUTCMonth() === month - 1 && date.getUTCDate() === day;
+}
+
+export function prepareStepSetAside(
+  kind: unknown,
+  until: unknown,
+): { ok: true; value: HomeStepSetAside } | { ok: false; error: "step-kind-invalid" | "until-invalid" } {
+  if (typeof kind !== "string" || !STEP_KINDS.includes(kind as HomeNextStepKind)) {
+    return { ok: false, error: "step-kind-invalid" };
+  }
+  if (until !== null && (typeof until !== "string" || !isIsoDate(until))) return { ok: false, error: "until-invalid" };
+  return { ok: true, value: { kind: kind as HomeNextStepKind, until } };
+}
+
 /** Hidden for good (until null), or until the local date reaches until. */
 export function isSetAside(setAside: HomeStepSetAside, today: string): boolean {
   return setAside.until === null || today < setAside.until;

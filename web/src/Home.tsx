@@ -824,6 +824,8 @@ export function Home({
         onBeforeTour={() => {
           setSearchOpen(false);
           setSettingsOpen(false);
+          // Open, the activity panel slides over Home's right column and would cover the Schedule card.
+          assist("closePanel");
           if (page !== "home") goPage("home");
         }}
         onSaved={(saved) => onProfileSaved({ ...profile, ...saved })}

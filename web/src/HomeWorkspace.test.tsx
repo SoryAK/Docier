@@ -1,6 +1,6 @@
 import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { CareerFile } from "@core/career-file";
 import { Home } from "./Home";
 import { send } from "./test/career-page";
@@ -83,7 +83,8 @@ describe("Home as a workspace", () => {
     const fold = within(panel).getByRole("button", { name: "Fold role panel" });
     expect(fold.getAttribute("aria-expanded")).toBe("true");
     await user.click(fold);
-    expect(within(panel).getByRole("heading", { level: 2 }).textContent).toBe("Registered Nurse");
+    expect(within(panel).getByRole("heading", { level: 2 }).textContent).toBe("Registered Nurse · Penn Medicine");
+    expect(within(panel).queryByText(/Job$/)).toBeNull();
     expect(within(panel).queryByText("Dates")).toBeNull();
     expect(within(panel).queryByText("Open in Career History")).toBeNull();
     const unfold = within(panel).getByRole("button", { name: "Unfold role panel" });
@@ -95,6 +96,25 @@ describe("Home as a workspace", () => {
     const again = await screen.findByRole("complementary", { name: "Selected role" });
     expect(within(again).getByRole("button", { name: "Unfold role panel" })).toBeTruthy();
     expect(within(again).queryByText("Dates")).toBeNull();
+  });
+
+  it("closes the activity panel when the tour starts, so the Schedule card is not covered", async () => {
+    await twoJobs();
+    // The test page has no layout; give the tour's anchors a box so its steps count as on screen.
+    const real = HTMLElement.prototype.getBoundingClientRect;
+    const rect = vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+      return this.hasAttribute("data-tour") ? new DOMRect(10, 10, 200, 100) : real.call(this);
+    });
+    await showHome();
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("button", { name: "Open the assistant panel" }));
+    expect(screen.getAllByRole("button", { name: "Close the assistant panel" }).length).toBeGreaterThan(0);
+    await user.click(screen.getByRole("button", { name: "Help menu" }));
+    await user.click(screen.getByRole("menuitem", { name: "Take the tour" }));
+    await waitFor(() => expect(screen.queryAllByRole("button", { name: "Open the assistant panel" }).length).toBeGreaterThan(0));
+    expect(document.querySelector(".home-sheet")?.classList.contains("is-panel-closed")).toBe(true);
+    expect(await screen.findByText("Your career at a glance")).toBeTruthy();
+    rect.mockRestore();
   });
 
   it("unfolds when another role is picked", async () => {

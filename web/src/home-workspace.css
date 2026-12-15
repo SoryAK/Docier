@@ -774,3 +774,8 @@
   margin: 0;
   opacity: 0.7;
 }
+
+.step-dialog-question {
+  margin: 0;
+  font-weight: 600;
+}

@@ -627,7 +627,7 @@ function groups(roles: WorkMapRole[]) {
 }
 
 /** Place, with addresses suggested as you type; choosing one also puts the job on the map. */
-function PlaceInput({
+export function PlaceInput({
   value,
   hits,
   onChange,

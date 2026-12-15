@@ -1,33 +1,43 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { Dialog, DialogHeader } from "@astryxdesign/core/Dialog";
 import { HStack } from "@astryxdesign/core/HStack";
 import { Layout, LayoutContent, LayoutFooter } from "@astryxdesign/core/Layout";
 import { TextArea } from "@astryxdesign/core/TextArea";
+import { TextInput } from "@astryxdesign/core/TextInput";
 import { VStack } from "@astryxdesign/core/VStack";
 import { formatHistoryPeriod } from "@core/career-history";
 import type { HomeNextStep, HomeNextStepKind } from "@core/home-next-steps";
+import { endBeforeStart, readMonthInput } from "@core/month-input";
 import type { WorkMapRole } from "@core/work-map";
+import { PlaceInput } from "./CareerHistoryCard";
+import type { PlaceHit } from "./place-search";
+import { usePlaceSuggestions } from "./use-place-suggestions";
+import "./career-history-card.css";
 import "./home-workspace.css";
 
 /** The kinds this dialog walks; the others open the role. */
-export const DIALOG_KINDS: HomeNextStepKind[] = ["story", "skills"];
+export const DIALOG_KINDS: HomeNextStepKind[] = ["story", "skills", "workplace", "current"];
 
+/** What was typed or chosen for one role. */
+type Answer = { text: string; pinned: PlaceHit | null };
+
+/** The kinds answered in one text box; workplace and current have their own controls. */
 type Field = {
   label: string;
   description?: string;
-  /** What the role would save, or null while the answer is blank. */
+  /** Whether the answer is filled in, so Save and next can turn on. */
   ready: (text: string) => boolean;
-  save: (roleId: string, text: string) => Promise<boolean>;
+  save: (role: WorkMapRole, answer: Answer) => Promise<boolean>;
 };
 
-async function putDetails(roleId: string, body: Record<string, unknown>): Promise<boolean> {
+async function sendJson(path: string, method: string, body?: unknown): Promise<boolean> {
   try {
-    const response = await fetch(`/api/work-map/roles/${encodeURIComponent(roleId)}/details`, {
-      method: "PUT",
+    const response = await fetch(path, {
+      method,
       headers: { "content-type": "application/json" },
-      body: JSON.stringify(body),
+      body: body === undefined ? undefined : JSON.stringify(body),
     });
     return response.ok;
   } catch {
@@ -35,17 +45,50 @@ async function putDetails(roleId: string, body: Record<string, unknown>): Promis
   }
 }
 
+function roleUrl(roleId: string): string {
+  return `/api/work-map/roles/${encodeURIComponent(roleId)}`;
+}
+
+function localToday(): string {
+  const now = new Date();
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+}
+
+function putDetails(roleId: string, body: Record<string, unknown>): Promise<boolean> {
+  return sendJson(`${roleUrl(roleId)}/details`, "PUT", body);
+}
+
 const FIELDS: Partial<Record<HomeNextStepKind, Field>> = {
   story: {
     label: "What you did",
     ready: (text) => text.trim() !== "",
-    save: (roleId, text) => putDetails(roleId, { summary: text.trim() }),
+    save: (role, { text }) => putDetails(role.id, { summary: text.trim() }),
   },
   skills: {
     label: "Skills",
     description: "Separate them with commas.",
     ready: (text) => splitSkills(text).length > 0,
-    save: (roleId, text) => putDetails(roleId, { skills: splitSkills(text) }),
+    save: (role, { text }) => putDetails(role.id, { skills: splitSkills(text) }),
+  },
+  workplace: {
+    label: "Workplace",
+    ready: (text) => text.trim() !== "",
+    async save(role, { text, pinned }) {
+      const place = text.trim();
+      if (!(await sendJson(roleUrl(role.id), "PUT", { locationLabel: place }))) return false;
+      if (pinned && pinned.address === text) {
+        // The role is saved either way; a pin that fails can be placed from the role later.
+        await sendJson(`${roleUrl(role.id)}/locations`, "POST", {
+          kind: "primary",
+          label: role.organization.trim() || pinned.label,
+          address: pinned.address,
+          latitude: pinned.latitude,
+          longitude: pinned.longitude,
+        });
+      }
+      return true;
+    },
   },
 };
 
@@ -74,22 +117,35 @@ export function StepDialog({
   const field = FIELDS[step.kind];
   const [index, setIndex] = useState(0);
   const [text, setText] = useState("");
+  // The suggestion chosen for Workplace, so the role lands on the map; typing again lets it go.
+  const [pinned, setPinned] = useState<PlaceHit | null>(null);
+  // For "Still in this role?": whether it ended, and the month it ended.
+  const [ended, setEnded] = useState(false);
+  const placeHits = usePlaceSuggestions(step.kind === "workplace" && !(pinned && pinned.address === text) ? text : "");
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
   const role = roles.find((item) => item.id === walk[index]);
 
   function next() {
     setText("");
+    setPinned(null);
+    setEnded(false);
     setError("");
     if (index + 1 >= walk.length) onClose();
     else setIndex(index + 1);
   }
 
-  async function save() {
-    if (!field || !role || saving || !field.ready(text)) return;
+  // A role deleted while the dialog is open is skipped, as if Skip were pressed.
+  useEffect(() => {
+    if (!role) next();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [role]);
+
+  async function saveRole(write: () => Promise<boolean>) {
+    if (saving) return;
     setSaving(true);
     setError("");
-    const ok = await field.save(role.id, text);
+    const ok = await write();
     setSaving(false);
     if (!ok) {
       setError("That couldn't be saved. Try again.");
@@ -99,11 +155,36 @@ export function StepDialog({
     next();
   }
 
-  if (!field || !role) return null;
+  function save() {
+    if (!role) return;
+    if (step.kind === "current") return saveEnd(role);
+    if (!field || !field.ready(text)) return;
+    return saveRole(() => field.save(role, { text, pinned }));
+  }
+
+  function saveEnd(current: WorkMapRole) {
+    const end = readMonthInput(text);
+    if (end === null || end === "") {
+      setError("Write the end as a month and year, like March 2019.");
+      return;
+    }
+    if (endBeforeStart(current.startDate, end)) {
+      setError("The end can't be before the start.");
+      return;
+    }
+    return saveRole(() => sendJson(roleUrl(current.id), "PUT", { isCurrent: false, endDate: end }));
+  }
+
+  function confirmCurrent(current: WorkMapRole) {
+    return saveRole(() => sendJson(`${roleUrl(current.id)}/current-confirmed`, "PUT", { date: localToday() }));
+  }
+
+  if (!role || (step.kind !== "current" && !field)) return null;
   const name = role.title || role.organization;
   const period = formatHistoryPeriod(role.startDate, role.endDate, role.isCurrent);
   const where = [role.organization, period].filter(Boolean).join(" · ");
-  const blocked = saving || !field.ready(text);
+  const asking = step.kind === "current";
+  const blocked = saving || (asking ? text.trim() === "" : !field?.ready(text));
 
   return (
     <Dialog
@@ -135,7 +216,29 @@ export function StepDialog({
               </p>
               {where ? <p className="step-dialog-where">{where}</p> : null}
               {error ? <Banner status="error" title={error} container="section" collapsible={false} role="alert" /> : null}
-              <TextArea key={role.id} label={field.label} description={field.description} value={text} onChange={setText} />
+              {asking ? (
+                <VStack gap={2} key={role.id}>
+                  <p className="step-dialog-question">Still in this role?</p>
+                  <HStack gap={2} vAlign="center">
+                    <Button label="Yes, still here" variant="secondary" isDisabled={saving} onClick={() => void confirmCurrent(role)} />
+                    <Button label="It ended" variant={ended ? "primary" : "secondary"} isDisabled={saving} onClick={() => setEnded(true)} />
+                  </HStack>
+                  {ended ? <TextInput label="Ended" placeholder="e.g. March 2019" value={text} onChange={setText} /> : null}
+                </VStack>
+              ) : step.kind === "workplace" ? (
+                <PlaceInput
+                  key={role.id}
+                  value={text}
+                  hits={placeHits}
+                  onChange={setText}
+                  onChoose={(hit) => {
+                    setPinned(hit);
+                    setText(hit.address);
+                  }}
+                />
+              ) : (
+                <TextArea key={role.id} label={field!.label} description={field!.description} value={text} onChange={setText} />
+              )}
             </VStack>
           </LayoutContent>
         }
@@ -145,7 +248,9 @@ export function StepDialog({
               <Button label="Done for now" variant="ghost" onClick={onClose} />
               <HStack gap={2} vAlign="center">
                 <Button label="Skip" variant="secondary" isDisabled={saving} onClick={next} />
-                <Button label="Save and next" variant="primary" isDisabled={blocked} onClick={() => void save()} />
+                {!asking || ended ? (
+                  <Button label="Save and next" variant="primary" isDisabled={blocked} onClick={() => void save()} />
+                ) : null}
               </HStack>
             </HStack>
           </LayoutFooter>

@@ -299,6 +299,7 @@ export function HomeCenter({
                 onOpenRole={(id, target) => onOpenRole?.(id, target)}
                 onOpenMap={() => chooseStage("map")}
                 onPlaced={() => onRoleSaved?.()}
+                onRolesChanged={() => onRoleSaved?.()}
               />
               ) : (
                 error || !loaded || !onStart ? (

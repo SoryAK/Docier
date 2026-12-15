@@ -10,6 +10,8 @@ import {
   Sparkles,
   type LucideIcon,
 } from "lucide-react";
+import type { WorkMapRole } from "@core/work-map";
+import { DIALOG_KINDS, StepDialog } from "./StepDialog";
 import "./home-workspace.css";
 
 /** How many next steps show before "Show all". */
@@ -28,6 +30,8 @@ const KIND_ICON: Record<HomeNextStepKind, LucideIcon> = {
 /** What to add next, most useful first, each with why. Gone once nothing is missing. */
 export function WorkspaceSteps({
   steps,
+  roles,
+  onRolesChanged,
   setAside,
   onSetAside,
   onBringBack,
@@ -35,6 +39,9 @@ export function WorkspaceSteps({
   onPlaced,
 }: {
   steps: HomeNextStep[];
+  roles: WorkMapRole[];
+  /** After a step's dialog saved a role, so Home reloads its roles. */
+  onRolesChanged: () => void;
   /** Steps with something to do that are set aside, in step order. */
   setAside: Array<{ step: HomeNextStep; until: string | null }>;
   onSetAside: (kind: HomeNextStepKind, until: string | null) => Promise<void>;
@@ -48,6 +55,7 @@ export function WorkspaceSteps({
   const listId = useId();
   const asideId = useId();
   const [showAside, setShowAside] = useState(false);
+  const [dialogStep, setDialogStep] = useState<HomeNextStep | null>(null);
   const [menuFor, setMenuFor] = useState<HomeNextStepKind | null>(null);
   const menuRef = useRef<HTMLDivElement>(null);
 
@@ -116,7 +124,11 @@ export function WorkspaceSteps({
                   type="button"
                   className="home-ws-step-action"
                   aria-disabled={step.place && placing ? true : undefined}
-                  onClick={() => (step.place ? void placeRoles() : onSelect(step.roleId))}
+                  onClick={() => {
+                    if (step.place) void placeRoles();
+                    else if (DIALOG_KINDS.includes(step.kind)) setDialogStep(step);
+                    else onSelect(step.roleId);
+                  }}
                 >
                   <span>{step.place && placing ? "Finding places…" : step.label}</span>
                   {step.place ? (
@@ -202,6 +214,9 @@ export function WorkspaceSteps({
       <p className="home-ws-steps-note" role="status">
         {note}
       </p>
+      {dialogStep ? (
+        <StepDialog step={dialogStep} roles={roles} onSaved={onRolesChanged} onClose={() => setDialogStep(null)} />
+      ) : null}
     </section>
   );
 }

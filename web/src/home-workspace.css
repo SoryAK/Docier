@@ -753,3 +753,24 @@
   gap: 0.5rem;
   padding: 0.25rem 0;
 }
+
+.step-dialog-bar {
+  height: 4px;
+  border-radius: 999px;
+  background: var(--border-subtle, rgba(0, 0, 0, 0.1));
+  overflow: hidden;
+}
+.step-dialog-bar > span {
+  display: block;
+  height: 100%;
+  background: var(--accent, currentColor);
+  transition: width 0.2s ease;
+}
+.step-dialog-progress {
+  margin: 0;
+  font-weight: 600;
+}
+.step-dialog-where {
+  margin: 0;
+  opacity: 0.7;
+}

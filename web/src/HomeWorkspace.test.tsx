@@ -193,7 +193,8 @@ describe("Home as a workspace", () => {
     await showHome();
     const steps = await screen.findByRole("region", { name: "Next steps" });
     const user = userEvent.setup();
-    await user.click(within(steps).getByRole("button", { name: "Write what you did for 2 roles" }));
+    await user.click(within(steps).getByRole("button", { name: /^Show all/ }));
+    await user.click(within(steps).getByRole("button", { name: "Add a photo to 2 roles" }));
     await waitFor(() => expect(window.location.hash).toMatch(/^#\/history\//));
     expect(window.localStorage.getItem("proforna.navCollapsed")).toBe("1");
   });

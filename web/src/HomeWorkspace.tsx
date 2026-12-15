@@ -58,6 +58,7 @@ export function HomeWorkspace({
   onOpenRole,
   onOpenMap,
   onPlaced,
+  onRolesChanged,
 }: {
   roles: WorkMapRole[];
   now: Date;
@@ -75,6 +76,8 @@ export function HomeWorkspace({
   onOpenMap: () => void;
   /** After the place lookup, with the ids of the roles whose written place wasn't found. */
   onPlaced: (unknown: string[]) => void;
+  /** After a role was saved from a next step, so Home reloads its roles. */
+  onRolesChanged: () => void;
 }) {
   // Home's own pick: it never moves Career History's focus, and starts over on reload.
   const [picked, setPicked] = useState<string | null>(null);
@@ -117,6 +120,8 @@ export function HomeWorkspace({
           />
           <WorkspaceSteps
             steps={setAsides === null ? [] : steps}
+            roles={roles}
+            onRolesChanged={onRolesChanged}
             setAside={setAsides === null ? [] : asideSteps}
             onSetAside={setAside}
             onBringBack={bringBack}

@@ -42,6 +42,8 @@ describe("Settings, Home", () => {
     render(<HomeScheduleSettings />);
     await field();
     expect(screen.getByText("0 turns the warning off.")).toBeTruthy();
+    expect(screen.getAllByText("Warn when rest between shifts is under").some((el) => !el.closest("label"))).toBe(true);
+    expect(screen.getByText("hours")).toBeTruthy();
   });
 
   it("refuses 25 and keeps the stored value", async () => {

@@ -20,7 +20,8 @@ import {
 import { shiftTimes } from "@core/role-shifts";
 import { nextShift, type RestGap } from "@core/shift-week";
 import { ScheduleWeek } from "./ScheduleWeek";
-import { InterviewForm, OfferForm, ShiftForm, TaskForm, type ShiftRole } from "./ScheduleForms";
+import { InterviewForm, OfferForm, TaskForm } from "./ScheduleForms";
+import { ShiftForm, type ShiftRole } from "./ShiftForm";
 import "./schedule-card.css";
 
 /** How many items Coming up shows before "Show all". */

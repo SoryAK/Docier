@@ -115,7 +115,7 @@ export function StepDialog({
   const walk = useRef(step.roleIds).current;
   const title = useRef(step.label).current;
   const field = FIELDS[step.kind];
-  const [index, setIndex] = useState(0);
+  const [start, setIndex] = useState(0);
   const [text, setText] = useState("");
   // The suggestion chosen for Workplace, so the role lands on the map; typing again lets it go.
   const [pinned, setPinned] = useState<PlaceHit | null>(null);
@@ -124,6 +124,9 @@ export function StepDialog({
   const placeHits = usePlaceSuggestions(step.kind === "workplace" && !(pinned && pinned.address === text) ? text : "");
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
+  // A role deleted while the dialog is open is skipped, as if Skip were pressed.
+  let index = start;
+  while (index < walk.length && !roles.some((item) => item.id === walk[index])) index++;
   const role = roles.find((item) => item.id === walk[index]);
 
   function next() {
@@ -135,9 +138,9 @@ export function StepDialog({
     else setIndex(index + 1);
   }
 
-  // A role deleted while the dialog is open is skipped, as if Skip were pressed.
+  // Nothing left to walk once every remaining role is gone.
   useEffect(() => {
-    if (!role) next();
+    if (!role) onClose();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [role]);
 
@@ -228,6 +231,7 @@ export function StepDialog({
               ) : step.kind === "workplace" ? (
                 <PlaceInput
                   key={role.id}
+                  label={field!.label}
                   value={text}
                   hits={placeHits}
                   onChange={setText}

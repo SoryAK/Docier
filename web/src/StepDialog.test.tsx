@@ -205,7 +205,7 @@ describe("The step dialog", () => {
     await twoJobs();
     await send("POST", "/api/work-map/roles", { kind: "job", title: "Porter", organization: "City Hospital", startDate: "2012-01" });
     await showHome();
-    const { user, dialog } = await openStep(/^Write what you did for 3 roles/); // the dialog remounts when a role is skipped, so look it up again below
+    const { user, dialog } = await openStep(/^Write what you did for 3 roles/);
     const all = (await (await fetch("/api/work-map")).json()) as { roles: Array<{ id: string; title: string }> };
     const walked = within(dialog).getByText(/^1 of 3/).textContent;
     const gone = all.roles.find((role) => role.title === "Nursing Assistant")!;
@@ -213,14 +213,29 @@ describe("The step dialog", () => {
     await user.type(within(dialog).getByLabelText("What you did"), "Cared for patients.");
     await user.click(within(dialog).getByRole("button", { name: "Save and next" }));
     expect(walked).toContain("Registered Nurse");
-    expect(await screen.findByText("3 of 3 · Porter", {}, { timeout: 8000 })).toBeTruthy();
-  }, 15000);
+    expect(await within(dialog).findByText("3 of 3 · Porter")).toBeTruthy();
+  });
+
+  it("moves past several roles that are gone", async () => {
+    await twoJobs();
+    await send("POST", "/api/work-map/roles", { kind: "job", title: "Porter", organization: "City Hospital", startDate: "2012-01" });
+    await send("POST", "/api/work-map/roles", { kind: "job", title: "Cleaner", organization: "Mill Co", startDate: "2010-01" });
+    await showHome();
+    const { user, dialog } = await openStep(/^Write what you did for 4 roles/);
+    const all = (await (await fetch("/api/work-map")).json()) as { roles: Array<{ id: string; title: string }> };
+    for (const title of ["Nursing Assistant", "Porter"]) {
+      await send("DELETE", `/api/work-map/roles/${all.roles.find((role) => role.title === title)!.id}`);
+    }
+    await user.type(within(dialog).getByLabelText("What you did"), "Cared for patients.");
+    await user.click(within(dialog).getByRole("button", { name: "Save and next" }));
+    expect(await within(dialog).findByText("4 of 4 · Cleaner")).toBeTruthy();
+  });
 
   it("adds a workplace", async () => {
     await twoJobs();
     await showHome();
     const { user, dialog } = await openStep(/^Add a workplace to 2 roles/);
-    await user.type(within(dialog).getByRole("combobox"), "Camden Clinic, Camden NJ");
+    await user.type(within(dialog).getByLabelText("Workplace"), "Camden Clinic, Camden NJ");
     await user.click(within(dialog).getByRole("button", { name: "Save and next" }));
     await within(dialog).findByText("2 of 2 · Nursing Assistant");
     const nurse = (await fullRoles()).find((role) => role.title === "Registered Nurse");
@@ -236,7 +251,7 @@ describe("The step dialog", () => {
     await twoJobs();
     await showHome();
     const { user, dialog } = await openStep(/^Add a workplace to 2 roles/);
-    await user.type(within(dialog).getByRole("combobox"), "Camden");
+    await user.type(within(dialog).getByLabelText("Workplace"), "Camden");
     await user.click(await within(dialog).findByRole("option", { name: "Camden, New Jersey" }, { timeout: 3000 }));
     await user.click(within(dialog).getByRole("button", { name: "Save and next" }));
     await within(dialog).findByText("2 of 2 · Nursing Assistant");

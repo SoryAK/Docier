@@ -628,11 +628,13 @@ function groups(roles: WorkMapRole[]) {
 
 /** Place, with addresses suggested as you type; choosing one also puts the job on the map. */
 export function PlaceInput({
+  label = "Place",
   value,
   hits,
   onChange,
   onChoose,
 }: {
+  label?: string;
   value: string;
   hits: PlaceHit[];
   onChange: (value: string) => void;
@@ -641,7 +643,7 @@ export function PlaceInput({
   const id = useId();
   return (
     <div className="pch-place">
-      <label htmlFor={id}>Place</label>
+      <label htmlFor={id}>{label}</label>
       <input
         id={id}
         value={value}

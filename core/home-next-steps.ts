@@ -11,6 +11,8 @@ export type HomeNextStep = {
   label: string;
   reason: string;
   roleId: string;
+  /** Every role the step lists, in the step's order; roleId is the first. */
+  roleIds: string[];
   /** Looks up the roles' written places instead of opening a role. */
   place?: boolean;
 };
@@ -24,7 +26,52 @@ function roleName(role: WorkMapRole): string {
   return role.organization || role.title || "this role";
 }
 
-export function homeNextSteps(roles: WorkMapRole[], unknownPlaces: string[] = []): HomeNextStep[] {
+export type HomeStepSetAside = { kind: HomeNextStepKind; until: string | null };
+
+/** Hidden for good (until null), or until the local date reaches until. */
+export function isSetAside(setAside: HomeStepSetAside, today: string): boolean {
+  return setAside.until === null || today < setAside.until;
+}
+
+/** Today plus 30 days as an ISO date, by date parts so no zone is involved. */
+export function notNowUntil(today: string): string {
+  const [year, month, day] = today.split("-").map(Number);
+  return new Date(Date.UTC(year, month - 1, day + 30)).toISOString().slice(0, 10);
+}
+
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+/** "2026-12-14" becomes "14 Dec 2026". */
+export function formatConfirmedOn(date: string): string {
+  const [year, month, day] = date.split("-").map(Number);
+  return `${day} ${MONTHS[month - 1]} ${year}`;
+}
+
+export function homeNextSteps(
+  roles: WorkMapRole[],
+  unknownPlaces: string[] = [],
+  setAsides: HomeStepSetAside[] = [],
+  today?: string,
+): HomeNextStep[] {
+  const all = allSteps(roles, unknownPlaces);
+  if (today === undefined) return all;
+  return all.filter((step) => !setAsides.some((aside) => aside.kind === step.kind && isSetAside(aside, today)));
+}
+
+/** The steps that would show but are set aside, in step order. */
+export function setAsideSteps(
+  roles: WorkMapRole[],
+  unknownPlaces: string[],
+  setAsides: HomeStepSetAside[],
+  today: string,
+): Array<{ step: HomeNextStep; until: string | null }> {
+  return allSteps(roles, unknownPlaces).flatMap((step) => {
+    const aside = setAsides.find((item) => item.kind === step.kind && isSetAside(item, today));
+    return aside ? [{ step, until: aside.until }] : [];
+  });
+}
+
+function allSteps(roles: WorkMapRole[], unknownPlaces: string[]): HomeNextStep[] {
   const unsure = rolesToConfirmCurrent(roles).sort((a, b) => a.startDate.localeCompare(b.startDate));
   const check: HomeNextStep[] =
     unsure.length > 0
@@ -34,6 +81,7 @@ export function homeNextSteps(roles: WorkMapRole[], unknownPlaces: string[] = []
             label: `Check ${unsure.length === 1 ? `${roleName(unsure[0])} is` : `${unsure.length} roles are`} still current`,
             reason: `Marked as ongoing since ${formatMonthYear(unsure[0].startDate)}.`,
             roleId: unsure[0].id,
+            roleIds: unsure.map((role) => role.id),
           },
         ]
       : [];
@@ -113,6 +161,7 @@ export function homeNextSteps(roles: WorkMapRole[], unknownPlaces: string[] = []
           label: `${gap.verb} ${lacking.length === 1 ? roleName(lacking[0]) : `${lacking.length} roles`}${gap.end ?? ""}`,
           reason: lacking.length === 1 ? gap.reasonOne : gap.reasonMany,
           roleId: lacking[0].id,
+          roleIds: lacking.map((role) => role.id),
           place: gap.place,
         },
       ];

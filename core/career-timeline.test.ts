@@ -174,6 +174,15 @@ describe("rolesToConfirmCurrent", () => {
     expect(rolesToConfirmCurrent(career).map((item) => item.id)).toEqual(["early"]);
   });
 
+  it("leaves out a role confirmed as current", () => {
+    const career = [
+      { ...role({ id: "early", startDate: "2016-03-01", isCurrent: true }), currentConfirmedAt: "2026-12-14" },
+      role({ id: "middle", startDate: "2019-01-01", endDate: "2021-06-01" }),
+      role({ id: "now", startDate: "2023-01-01", isCurrent: true }),
+    ];
+    expect(rolesToConfirmCurrent(career)).toEqual([]);
+  });
+
   it("leaves current roles alone when nothing later has ended", () => {
     const career = [
       role({ id: "weekday", startDate: "2022-01-01", isCurrent: true }),

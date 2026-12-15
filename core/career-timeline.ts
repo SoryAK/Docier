@@ -146,9 +146,12 @@ export function rolesActiveAt(roles: CareerTimelineRole[], month: string): Caree
 }
 
 export function rolesToConfirmCurrent<
-  Role extends Pick<CareerTimelineRole, "id" | "startDate" | "endDate" | "isCurrent">,
+  Role extends Pick<CareerTimelineRole, "id" | "startDate" | "endDate" | "isCurrent"> & {
+    currentConfirmedAt?: string | null;
+  },
 >(roles: Role[]): Role[] {
   return roles.filter((role) => {
+    if (role.currentConfirmedAt) return false;
     const start = careerMonth(role.startDate);
     if (!role.isCurrent || !start) return false;
     return roles.some((other) => {

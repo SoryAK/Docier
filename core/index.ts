@@ -14,10 +14,15 @@ export {
   type TimelineRange,
 } from "./home-workspace";
 export {
+  formatConfirmedOn,
   homeNextSteps,
+  isSetAside,
+  notNowUntil,
+  setAsideSteps,
   unknownPlaceKey,
   type HomeNextStep,
   type HomeNextStepKind,
+  type HomeStepSetAside,
 } from "./home-next-steps";
 export { CAREER_GROUP_MAX, careerGroupKey, careerGroupsInUse, mergedCareerGroup, prepareCareerGroup } from "./career-groups";
 export {

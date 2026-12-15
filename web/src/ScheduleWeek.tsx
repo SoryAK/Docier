@@ -23,6 +23,9 @@ function moveWeek(start: string, by: number): string {
   return weekStart(new Date(Date.UTC(y, m - 1, d + by * 7)).toISOString().slice(0, 10));
 }
 
+/** Dots a row shows; the rest are counted, and still named in the row and in Coming up. */
+const MAX_DOTS = 2;
+
 /** The week as seven rows: a 0–24 h track of shift bars, and a dot for each task or other item. */
 export function ScheduleWeek({
   items,
@@ -87,7 +90,7 @@ export function ScheduleWeek({
                 })}
               </span>
               <span className="sched-row-dots">
-                {row.dots.map((item) => (
+                {row.dots.slice(0, MAX_DOTS).map((item) => (
                   <button
                     key={`${item.kind}-${item.id}`}
                     type="button"
@@ -97,6 +100,9 @@ export function ScheduleWeek({
                     onClick={() => onOpen(item)}
                   />
                 ))}
+                {row.dots.length > MAX_DOTS ? (
+                  <span className="sched-row-more" aria-hidden="true">{`+${row.dots.length - MAX_DOTS}`}</span>
+                ) : null}
               </span>
             </div>
           );

@@ -472,9 +472,9 @@ export function ScheduleCard({
         size="sm"
         value={mode}
         onChange={(value) => {
-          const picked = value === "week" ? "week" : "month";
-          setMode(picked);
-          writeView(picked);
+          const chosen = value === "week" ? "week" : "month";
+          setMode(chosen);
+          writeView(chosen);
         }}
       >
         <SegmentedControlItem value="week" label="Week" />

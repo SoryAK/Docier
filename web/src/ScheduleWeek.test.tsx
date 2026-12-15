@@ -96,6 +96,20 @@ describe("the Week view", () => {
     expect(await screen.findByText("Edit task")).toBeTruthy();
   });
 
+  it("keeps a busy day to two dots and a count", async () => {
+    await seedRole();
+    await send("POST", "/api/plans", {
+      title: "Plan",
+      horizon: "90 days",
+      tasks: ["A", "B", "C", "D"].map((t) => ({ title: `Task ${t}`, dueOn: "2026-12-16" })),
+    });
+    const region = await showWeek();
+    const wed = rowOf(region, /^Wednesday, December 16/);
+    expect(within(wed).getAllByRole("button")).toHaveLength(2);
+    expect(within(wed).getByText("+2")).toBeTruthy();
+    expect(wed.getAttribute("aria-label")).toContain("Task D");
+  });
+
   it("moves a week at a time", async () => {
     await seedRole();
     const region = await showWeek();

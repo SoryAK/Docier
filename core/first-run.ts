@@ -12,6 +12,7 @@ export type TourAnchor =
   | "share"
   | "start"
   | "network"
+  | "schedule"
   /** The menu button, for stops whose part of Home is in a hidden sidebar (phones). */
   | "menu";
 
@@ -40,7 +41,13 @@ const FULL_TOUR: TourStep[] = [
     id: "overview",
     anchors: ["overview"],
     title: "Your career at a glance",
-    body: "The role you're in now, a timeline of your groups, what to add next, and the role you pick.",
+    body: "A timeline of your groups, what to add next, and the role you pick.",
+  },
+  {
+    id: "schedule",
+    anchors: ["schedule"],
+    title: "Your schedule",
+    body: "Shifts for the jobs you're in now, tasks and what's due. Add one from ＋ Add.",
   },
   {
     id: "history",

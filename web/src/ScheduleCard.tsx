@@ -358,7 +358,7 @@ export function ScheduleCard({
   for (let i = 0; i < grid.length; i += 7) weeks.push(grid.slice(i, i + 7));
 
   return (
-    <section className="home-ws-card sched" aria-label="Schedule">
+    <section className="home-ws-card sched" aria-label="Schedule" data-tour="schedule">
       <header className="sched-head">
         <div className="sched-title">
           <h2 className="home-ws-title">Schedule</h2>

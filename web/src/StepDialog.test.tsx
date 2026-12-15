@@ -304,4 +304,39 @@ describe("The step dialog", () => {
     const nurse = (await fullRoles()).find((role) => role.title === "Registered Nurse");
     expect(nurse?.isCurrent).toBe(true);
   });
+
+  it("returns focus to the step's button when Done for now closes the dialog", async () => {
+    await twoJobs();
+    await showHome();
+    const { user, dialog } = await openStep(/^Write what you did for 2 roles/);
+    await user.click(within(dialog).getByRole("button", { name: "Done for now" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    const steps = screen.getByRole("region", { name: "Next steps" });
+    await waitFor(() =>
+      expect(document.activeElement).toBe(within(steps).getByRole("button", { name: /^Write what you did for 2 roles/ })),
+    );
+  });
+
+  it("focuses the card heading when the finished step goes away", async () => {
+    await send("POST", "/api/history", {
+      experience: [{ company: "Penn Medicine", title: "Registered Nurse", startDate: "2019-03-01", isCurrent: true }],
+    });
+    await showHome();
+    const { user, dialog } = await openStep(/^Write what you did for Penn Medicine/);
+    await user.type(within(dialog).getByLabelText("What you did"), "Cared.");
+    await user.click(within(dialog).getByRole("button", { name: "Save and next" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    const steps = screen.getByRole("region", { name: "Next steps" });
+    await waitFor(() => expect(within(steps).queryByRole("button", { name: /Write what you did/ })).toBeNull());
+    await waitFor(() => expect(document.activeElement).toBe(within(steps).getByRole("heading", { name: "Next steps" })));
+  });
+
+  it("focuses the next role's field when the walk moves on", async () => {
+    await twoJobs();
+    await showHome();
+    const { user, dialog } = await openStep(/^Write what you did for 2 roles/);
+    await user.click(within(dialog).getByRole("button", { name: "Skip" }));
+    await within(dialog).findByText("2 of 2 · Nursing Assistant");
+    await waitFor(() => expect(document.activeElement).toBe(within(dialog).getByLabelText("What you did")));
+  });
 });

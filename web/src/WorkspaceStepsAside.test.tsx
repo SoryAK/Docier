@@ -147,4 +147,33 @@ describe("Next steps set aside", () => {
     expect(within(steps).queryByText("Add skills to 2 roles")).toBeNull();
   });
 
+
+  it("returns focus to the More button when Escape closes the menu from an item", async () => {
+    await twoJobs();
+    await showHome();
+    const user = userEvent.setup();
+    const steps = await screen.findByRole("region", { name: "Next steps" });
+    const more = within(steps).getByRole("button", { name: "More for Add skills to 2 roles" });
+    await user.click(more);
+    within(steps).getByRole("menuitem", { name: /^Not now/ }).focus();
+    await user.keyboard("{Escape}");
+    expect(within(steps).queryByRole("menu")).toBeNull();
+    expect(document.activeElement).toBe(more);
+  });
+
+  it("moves focus to the Next steps heading after Not now and after Bring back", async () => {
+    await twoJobs();
+    await showHome();
+    const user = userEvent.setup();
+    const steps = await screen.findByRole("region", { name: "Next steps" });
+    await user.click(within(steps).getByRole("button", { name: "More for Add skills to 2 roles" }));
+    await user.click(within(steps).getByRole("menuitem", { name: /^Not now/ }));
+    await waitFor(() => expect(within(steps).queryByText("Add skills to 2 roles")).toBeNull());
+    const heading = within(steps).getByRole("heading", { name: "Next steps" });
+    expect(document.activeElement).toBe(heading);
+    await user.click(within(steps).getByRole("button", { name: "Show" }));
+    await user.click(within(steps).getByRole("button", { name: "Bring back" }));
+    await waitFor(() => expect(within(steps).getByText("Add skills to 2 roles")).toBeTruthy());
+    expect(document.activeElement).toBe(heading);
+  });
 });

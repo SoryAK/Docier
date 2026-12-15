@@ -58,6 +58,12 @@ export function WorkspaceSteps({
   const [dialogStep, setDialogStep] = useState<HomeNextStep | null>(null);
   const [menuFor, setMenuFor] = useState<HomeNextStepKind | null>(null);
   const menuRef = useRef<HTMLDivElement>(null);
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  const actionButtons = useRef(new Map<HomeNextStepKind, HTMLButtonElement>());
+  const menuButtons = useRef(new Map<HomeNextStepKind, HTMLButtonElement>());
+  // The step whose dialog just closed, so focus can come back to it once Home has reloaded.
+  const [returnTo, setReturnTo] = useState<HomeNextStepKind | null>(null);
+  const restored = useRef<HomeNextStepKind | null>(null);
 
   useEffect(() => {
     if (!menuFor) return;
@@ -65,7 +71,10 @@ export function WorkspaceSteps({
       if (menuRef.current && !menuRef.current.contains(event.target as Node)) setMenuFor(null);
     }
     function onKey(event: KeyboardEvent) {
-      if (event.key === "Escape") setMenuFor(null);
+      if (event.key === "Escape") {
+        menuButtons.current.get(menuFor!)?.focus();
+        setMenuFor(null);
+      }
     }
     document.addEventListener("mousedown", onDown);
     document.addEventListener("keydown", onKey);
@@ -74,6 +83,24 @@ export function WorkspaceSteps({
       document.removeEventListener("keydown", onKey);
     };
   }, [menuFor]);
+
+  // After the dialog closes, focus goes back to the step's button, or the heading once it is gone.
+  useEffect(() => {
+    if (dialogStep || !returnTo) return;
+    restored.current = returnTo;
+    setReturnTo(null);
+    (actionButtons.current.get(returnTo) ?? headingRef.current)?.focus();
+  }, [dialogStep, returnTo]);
+
+  // A step that finished while the dialog was closing takes its button with it.
+  useEffect(() => {
+    const kind = restored.current;
+    if (!kind) return;
+    const button = actionButtons.current.get(kind);
+    if (button && document.activeElement === button) return;
+    if (!document.activeElement || document.activeElement === document.body) headingRef.current?.focus();
+    if (!button) restored.current = null;
+  }, [steps, setAside]);
 
   function localToday(): string {
     const now = new Date();
@@ -103,7 +130,9 @@ export function WorkspaceSteps({
   return (
     <section className="home-ws-card home-ws-steps" aria-label="Next steps">
       <header className="home-ws-steps-head">
-        <h2 className="home-ws-title">Next steps</h2>
+        <h2 className="home-ws-title" ref={headingRef} tabIndex={-1}>
+          Next steps
+        </h2>
         {steps.length > 0 ? <span className="home-ws-count">{steps.length}</span> : null}
         {steps.length > FIRST_STEPS ? (
           <button type="button" className="home-ws-link" aria-expanded={all} aria-controls={listId} onClick={() => setAll(!all)}>
@@ -115,7 +144,7 @@ export function WorkspaceSteps({
         {(all ? steps : steps.slice(0, FIRST_STEPS)).map((step) => {
           const Mark = KIND_ICON[step.kind];
           return (
-            <li key={step.label} className="home-ws-step">
+            <li key={step.kind} className="home-ws-step">
               <span className={`home-ws-step-tile is-${step.kind}`} aria-hidden="true">
                 <Mark size={14} />
               </span>
@@ -123,6 +152,10 @@ export function WorkspaceSteps({
                 <button
                   type="button"
                   className="home-ws-step-action"
+                  ref={(node) => {
+                    if (node) actionButtons.current.set(step.kind, node);
+                    else actionButtons.current.delete(step.kind);
+                  }}
                   aria-disabled={step.place && placing ? true : undefined}
                   onClick={() => {
                     if (step.place) void placeRoles();
@@ -143,6 +176,10 @@ export function WorkspaceSteps({
                 <button
                   type="button"
                   className="home-ws-step-menu-button"
+                  ref={(node) => {
+                    if (node) menuButtons.current.set(step.kind, node);
+                    else menuButtons.current.delete(step.kind);
+                  }}
                   aria-label={`More for ${step.label}`}
                   aria-haspopup="menu"
                   aria-expanded={menuFor === step.kind}
@@ -157,6 +194,7 @@ export function WorkspaceSteps({
                       role="menuitem"
                       onClick={() => {
                         setMenuFor(null);
+                        headingRef.current?.focus();
                         void onSetAside(step.kind, notNowUntil(localToday()));
                       }}
                     >
@@ -168,6 +206,7 @@ export function WorkspaceSteps({
                       role="menuitem"
                       onClick={() => {
                         setMenuFor(null);
+                        headingRef.current?.focus();
                         void onSetAside(step.kind, null);
                       }}
                     >
@@ -202,7 +241,10 @@ export function WorkspaceSteps({
               {setAside.map(({ step }) => (
                 <li key={step.kind} className="home-ws-steps-aside-item">
                   <span>{step.label}</span>
-                  <button type="button" className="home-ws-link" onClick={() => void onBringBack(step.kind)}>
+                  <button type="button" className="home-ws-link" onClick={() => {
+                      headingRef.current?.focus();
+                      void onBringBack(step.kind);
+                    }}>
                     Bring back
                   </button>
                 </li>
@@ -215,7 +257,10 @@ export function WorkspaceSteps({
         {note}
       </p>
       {dialogStep ? (
-        <StepDialog step={dialogStep} roles={roles} onSaved={onRolesChanged} onClose={() => setDialogStep(null)} />
+        <StepDialog step={dialogStep} roles={roles} onSaved={onRolesChanged} onClose={() => {
+            setReturnTo(dialogStep.kind);
+            setDialogStep(null);
+          }} />
       ) : null}
     </section>
   );

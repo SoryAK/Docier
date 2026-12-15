@@ -138,6 +138,14 @@ export function StepDialog({
     else setIndex(index + 1);
   }
 
+  // Each role starts with focus on its field, or its first button, never on a button that went away.
+  const answerRef = useRef<HTMLDivElement>(null);
+  const roleId = role?.id;
+  useEffect(() => {
+    if (!roleId) return;
+    answerRef.current?.querySelector<HTMLElement>("textarea, input, button:not(:disabled)")?.focus();
+  }, [roleId]);
+
   // Nothing left to walk once every remaining role is gone.
   useEffect(() => {
     if (!role) onClose();
@@ -219,6 +227,7 @@ export function StepDialog({
               </p>
               {where ? <p className="step-dialog-where">{where}</p> : null}
               {error ? <Banner status="error" title={error} container="section" collapsible={false} role="alert" /> : null}
+              <div ref={answerRef}>
               {asking ? (
                 <VStack gap={2} key={role.id}>
                   <p className="step-dialog-question">Still in this role?</p>
@@ -243,6 +252,7 @@ export function StepDialog({
               ) : (
                 <TextArea key={role.id} label={field!.label} description={field!.description} value={text} onChange={setText} />
               )}
+              </div>
             </VStack>
           </LayoutContent>
         }

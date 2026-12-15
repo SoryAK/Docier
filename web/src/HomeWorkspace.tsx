@@ -1,7 +1,13 @@
-import { useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import type { CareerHistorySectionKey } from "@core/career-history";
 import { defaultInspectorRoleId, laneLabelOf } from "@core/home-workspace";
-import { homeNextSteps, unknownPlaceKey } from "@core/home-next-steps";
+import {
+  homeNextSteps,
+  setAsideSteps,
+  unknownPlaceKey,
+  type HomeNextStepKind,
+  type HomeStepSetAside,
+} from "@core/home-next-steps";
 import type { MapSettings } from "@core/map-settings";
 import type { RoleSearchTarget } from "@core/role-search";
 import type { WorkMapRole } from "@core/work-map";
@@ -31,6 +37,12 @@ function writeFolded(folded: boolean) {
   } catch {
     // Storage can be unavailable; the fold then lasts only while Home is open.
   }
+}
+
+/** The local calendar date as YYYY-MM-DD. */
+function localIsoDate(date: Date): string {
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
 }
 
 /** Home with roles in it: the role you're in, your timeline by group, what to add next, and the role you pick. */
@@ -64,7 +76,40 @@ export function HomeWorkspace({
   const [folded, setFolded] = useState(readFolded);
   const [unknownPlaces, setUnknownPlaces] = useState<string[]>([]);
   const selected = roles.find((role) => role.id === picked) ?? roles.find((role) => role.id === defaultInspectorRoleId(roles)) ?? null;
-  const steps = useMemo(() => homeNextSteps(roles, unknownPlaces), [roles, unknownPlaces]);
+  // null until the first load ends, so the card doesn't flash steps that are about to be hidden.
+  const [setAsides, setSetAsides] = useState<HomeStepSetAside[] | null>(null);
+  const today = localIsoDate(now);
+  const steps = useMemo(() => homeNextSteps(roles, unknownPlaces, setAsides ?? [], today), [roles, unknownPlaces, setAsides, today]);
+  const asideSteps = useMemo(() => setAsideSteps(roles, unknownPlaces, setAsides ?? [], today), [roles, unknownPlaces, setAsides, today]);
+
+  const loadSetAsides = useCallback(async () => {
+    try {
+      const response = await fetch("/api/home-step-set-asides");
+      if (!response.ok) throw new Error("set-asides");
+      const body = (await response.json()) as { setAsides: HomeStepSetAside[] };
+      setSetAsides(body.setAsides);
+    } catch {
+      // A failed load counts as an empty list, so the steps still show.
+      setSetAsides((current) => current ?? []);
+    }
+  }, []);
+  useEffect(() => {
+    void loadSetAsides();
+  }, [loadSetAsides, refreshKey]);
+
+  async function setAside(kind: HomeNextStepKind, until: string | null) {
+    await fetch(`/api/home-step-set-asides/${kind}`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ until }),
+    }).catch(() => null);
+    await loadSetAsides();
+  }
+
+  async function bringBack(kind: HomeNextStepKind) {
+    await fetch(`/api/home-step-set-asides/${kind}`, { method: "DELETE" }).catch(() => null);
+    await loadSetAsides();
+  }
   const laneLabel = useMemo(() => (selected ? laneLabelOf(roles, selected) : ""), [roles, selected]);
 
   function fold(next: boolean) {
@@ -83,7 +128,10 @@ export function HomeWorkspace({
             }}
           />
           <WorkspaceSteps
-            steps={steps}
+            steps={setAsides === null ? [] : steps}
+            setAside={setAsides === null ? [] : asideSteps}
+            onSetAside={setAside}
+            onBringBack={bringBack}
             onSelect={onSelectRole}
             onPlaced={(unknown) => {
               setUnknownPlaces(roles.filter((role) => unknown.includes(role.id)).map(unknownPlaceKey));

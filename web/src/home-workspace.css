@@ -656,3 +656,100 @@
 .home-ws-steps-note:empty {
   padding: 0;
 }
+
+/* Next steps: the "⋯" menu and the set-aside footer */
+.home-ws-step {
+  position: relative;
+}
+
+.home-ws-step-more {
+  position: relative;
+  flex: none;
+}
+
+.home-ws-step-menu-button {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: #6b6b72;
+  font-size: 16px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.home-ws-step-menu-button:hover,
+.home-ws-step-menu-button:focus-visible {
+  background: #f5f3f0;
+  color: #0d345e;
+}
+
+.home-ws-step-menu {
+  position: absolute;
+  top: calc(100% + 4px);
+  right: 0;
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  min-width: 11rem;
+  padding: 4px 0;
+  border: 1px solid #cecece;
+  border-radius: 8px;
+  background: #fff;
+  box-shadow: 0 0 12px rgba(0, 0, 0, 0.14);
+}
+
+.home-ws-step-menu button {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  margin: 0 4px;
+  padding: 4px 0.6rem;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: #3b3b3b;
+  font: 400 13px/18px system-ui, sans-serif;
+  text-align: left;
+  cursor: pointer;
+}
+
+.home-ws-step-menu button:hover,
+.home-ws-step-menu button:focus-visible {
+  background: #f5f3f0;
+  outline: none;
+}
+
+.home-ws-step-menu-hint {
+  color: #6b6b72;
+  font-size: 12px;
+}
+
+.home-ws-steps-aside {
+  padding: 0.5rem 0.85rem;
+  border-top: 1px solid #f0ebe2;
+  color: #6b6b72;
+  font-size: 12px;
+}
+
+.home-ws-steps-aside-line {
+  margin: 0;
+}
+
+.home-ws-steps-aside-list {
+  margin: 0.4rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.home-ws-steps-aside-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.25rem 0;
+}

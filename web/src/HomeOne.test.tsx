@@ -50,11 +50,11 @@ describe("Home with one job", () => {
     const steps = await screen.findByRole("region", { name: "Next steps" });
     const timeline = screen.getByRole("region", { name: "Career timeline" });
     expect(timeline.compareDocumentPosition(steps) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    // Each row also says why; the step itself is its button.
+    // Each row also says why; the step itself is its button (the "⋯" menu aside).
     const labels = () =>
       within(steps)
         .getAllByRole("listitem")
-        .map((item) => within(item).getByRole("button").textContent?.replace("›", ""));
+        .map((item) => item.querySelector(".home-ws-step-action")?.textContent?.replace("›", ""));
     expect(labels()).toEqual([
       "Write what you did for Penn Medicine",
       "Add a workplace to Penn Medicine",

@@ -1,5 +1,5 @@
-import { useId, useState } from "react";
-import type { HomeNextStep, HomeNextStepKind } from "@core/home-next-steps";
+import { useEffect, useId, useRef, useState } from "react";
+import { notNowUntil, type HomeNextStep, type HomeNextStepKind } from "@core/home-next-steps";
 import {
   Building2,
   CircleHelp,
@@ -28,10 +28,17 @@ const KIND_ICON: Record<HomeNextStepKind, LucideIcon> = {
 /** What to add next, most useful first, each with why. Gone once nothing is missing. */
 export function WorkspaceSteps({
   steps,
+  setAside,
+  onSetAside,
+  onBringBack,
   onSelect,
   onPlaced,
 }: {
   steps: HomeNextStep[];
+  /** Steps with something to do that are set aside, in step order. */
+  setAside: Array<{ step: HomeNextStep; until: string | null }>;
+  onSetAside: (kind: HomeNextStepKind, until: string | null) => Promise<void>;
+  onBringBack: (kind: HomeNextStepKind) => Promise<void>;
   onSelect: (id: string) => void;
   onPlaced: (unknown: string[]) => void;
 }) {
@@ -39,6 +46,32 @@ export function WorkspaceSteps({
   const [placing, setPlacing] = useState(false);
   const [note, setNote] = useState("");
   const listId = useId();
+  const asideId = useId();
+  const [showAside, setShowAside] = useState(false);
+  const [menuFor, setMenuFor] = useState<HomeNextStepKind | null>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!menuFor) return;
+    function onDown(event: MouseEvent) {
+      if (menuRef.current && !menuRef.current.contains(event.target as Node)) setMenuFor(null);
+    }
+    function onKey(event: KeyboardEvent) {
+      if (event.key === "Escape") setMenuFor(null);
+    }
+    document.addEventListener("mousedown", onDown);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("mousedown", onDown);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [menuFor]);
+
+  function localToday(): string {
+    const now = new Date();
+    const pad = (n: number) => String(n).padStart(2, "0");
+    return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+  }
 
   async function placeRoles() {
     if (placing) return;
@@ -58,12 +91,12 @@ export function WorkspaceSteps({
     }
   }
 
-  if (steps.length === 0) return null;
+  if (steps.length === 0 && setAside.length === 0) return null;
   return (
     <section className="home-ws-card home-ws-steps" aria-label="Next steps">
       <header className="home-ws-steps-head">
         <h2 className="home-ws-title">Next steps</h2>
-        <span className="home-ws-count">{steps.length}</span>
+        {steps.length > 0 ? <span className="home-ws-count">{steps.length}</span> : null}
         {steps.length > FIRST_STEPS ? (
           <button type="button" className="home-ws-link" aria-expanded={all} aria-controls={listId} onClick={() => setAll(!all)}>
             {all ? "Show fewer" : `Show all ${steps.length}`}
@@ -94,10 +127,78 @@ export function WorkspaceSteps({
                 </button>
                 <p className="home-ws-step-reason">{step.reason}</p>
               </div>
+              <div className="home-ws-step-more" ref={menuFor === step.kind ? menuRef : undefined}>
+                <button
+                  type="button"
+                  className="home-ws-step-menu-button"
+                  aria-label={`More for ${step.label}`}
+                  aria-haspopup="menu"
+                  aria-expanded={menuFor === step.kind}
+                  onClick={() => setMenuFor(menuFor === step.kind ? null : step.kind)}
+                >
+                  <span aria-hidden="true">⋯</span>
+                </button>
+                {menuFor === step.kind ? (
+                  <div className="home-ws-step-menu" role="menu" aria-label={`More for ${step.label}`}>
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        setMenuFor(null);
+                        void onSetAside(step.kind, notNowUntil(localToday()));
+                      }}
+                    >
+                      <span>Not now</span>
+                      <span className="home-ws-step-menu-hint">Hidden for 30 days</span>
+                    </button>
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        setMenuFor(null);
+                        void onSetAside(step.kind, null);
+                      }}
+                    >
+                      <span>Don't suggest this again</span>
+                    </button>
+                  </div>
+                ) : null}
+              </div>
             </li>
           );
         })}
       </ul>
+      {setAside.length > 0 ? (
+        <footer className="home-ws-steps-aside">
+          <p className="home-ws-steps-aside-line">
+            <span>
+              {setAside.length} {setAside.length === 1 ? "step" : "steps"} set aside
+            </span>
+            <span aria-hidden="true"> · </span>
+            <button
+              type="button"
+              className="home-ws-link"
+              aria-expanded={showAside}
+              aria-controls={asideId}
+              onClick={() => setShowAside(!showAside)}
+            >
+              Show
+            </button>
+          </p>
+          {showAside ? (
+            <ul id={asideId} className="home-ws-steps-aside-list">
+              {setAside.map(({ step }) => (
+                <li key={step.kind} className="home-ws-steps-aside-item">
+                  <span>{step.label}</span>
+                  <button type="button" className="home-ws-link" onClick={() => void onBringBack(step.kind)}>
+                    Bring back
+                  </button>
+                </li>
+              ))}
+            </ul>
+          ) : null}
+        </footer>
+      ) : null}
       <p className="home-ws-steps-note" role="status">
         {note}
       </p>

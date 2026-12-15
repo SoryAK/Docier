@@ -2,7 +2,7 @@ import { useMemo, useState } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import type { ScheduleItem } from "@core/home-schedule";
 import { shiftTimes } from "@core/role-shifts";
-import { weekRows, weekStart, weekTitle, type RestGap } from "@core/shift-week";
+import { restLabel, weekRows, weekStart, weekTitle, type RestGap } from "@core/shift-week";
 
 const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 const WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
@@ -73,7 +73,7 @@ export function ScheduleWeek({
                   const { item } = bar;
                   const label = bar.continued
                     ? `${item.title}, ${item.detail}, until ${item.until}`
-                    : `${item.title}, ${item.detail}, ${shiftTimes(item.time ?? "", item.until ?? "")}`;
+                    : `${item.title}, ${item.detail}, ${shiftTimes(item.time ?? "", item.until ?? "")}${bar.rest ? `, ${restLabel(bar.rest)}` : ""}`;
                   return (
                     <button
                       key={`${item.id}-${bar.continued ? "c" : "s"}`}
@@ -84,6 +84,7 @@ export function ScheduleWeek({
                       title={label}
                       onClick={() => onOpen(item)}
                     >
+                      {bar.rest ? <span className="sched-rest-mark" aria-hidden="true" /> : null}
                       <span aria-hidden="true">{bar.continued ? `→ ${item.until}` : item.title}</span>
                     </button>
                   );

@@ -1,6 +1,6 @@
 /** Shift timing for the Schedule card's week: the Next line. */
 
-import { localDay, shiftSpan, wallMinutes, type ScheduleItem } from "./home-schedule";
+import { localDay, shiftClashes, shiftSpan, wallMinutes, type ScheduleItem } from "./home-schedule";
 
 export type NextShift = { item: ScheduleItem; now: boolean; text: string };
 
@@ -51,4 +51,86 @@ export function nextShift(items: ScheduleItem[], now: Date): NextShift | null {
     return { item, now: false, text };
   }
   return null;
+}
+
+/** A shift that starts with too little rest after `after`; Task 3 produces these. */
+export type RestGap = { after: ScheduleItem; minutes: number };
+
+function dayNumber(day: string): number {
+  const [y, m, d] = day.split("-").map(Number);
+  return Date.UTC(y, m - 1, d) / 86400000;
+}
+
+function dayFromNumber(n: number): string {
+  const date = new Date(n * 86400000);
+  const pad = (v: number) => String(v).padStart(2, "0");
+  return `${date.getUTCFullYear()}-${pad(date.getUTCMonth() + 1)}-${pad(date.getUTCDate())}`;
+}
+
+/** The Sunday on or before `day`. */
+export function weekStart(day: string): string {
+  const n = dayNumber(day);
+  return dayFromNumber(n - new Date(n * 86400000).getUTCDay());
+}
+
+/** "13 – 19 Dec", or "27 Dec – 2 Jan" across a month. */
+export function weekTitle(start: string): string {
+  const first = new Date(dayNumber(start) * 86400000);
+  const last = new Date((dayNumber(start) + 6) * 86400000);
+  const to = `${last.getUTCDate()} ${MONTHS[last.getUTCMonth()]}`;
+  if (first.getUTCMonth() === last.getUTCMonth()) return `${first.getUTCDate()} – ${to}`;
+  return `${first.getUTCDate()} ${MONTHS[first.getUTCMonth()]} – ${to}`;
+}
+
+export type WeekBar = {
+  item: ScheduleItem;
+  from: number;
+  to: number;
+  continued: boolean;
+  clash: boolean;
+  rest: RestGap | null;
+};
+
+export type WeekRow = { day: string; isToday: boolean; bars: WeekBar[]; dots: ScheduleItem[] };
+
+/** Seven rows from `start`; an overnight shift continues onto the next day's row. */
+export function weekRows(
+  items: ScheduleItem[],
+  start: string,
+  today: string,
+  rest: Map<string, RestGap>,
+): WeekRow[] {
+  const clashes = shiftClashes(items);
+  const first = dayNumber(start);
+  const rows: WeekRow[] = [];
+  for (let i = 0; i < 7; i++) {
+    const day = dayFromNumber(first + i);
+    const midnight = (first + i) * 1440;
+    const yesterday = dayFromNumber(first + i - 1);
+    const bars: WeekBar[] = [];
+    const dots: ScheduleItem[] = [];
+    for (const item of items) {
+      const span = shiftSpan(item);
+      if (!span) {
+        if (item.day === day) dots.push(item);
+        continue;
+      }
+      const clash = clashes.has(item.id);
+      if (item.day === day) {
+        bars.push({
+          item,
+          from: span.start - midnight,
+          to: Math.min(span.end - midnight, 1440),
+          continued: false,
+          clash,
+          rest: rest.get(item.id) ?? null,
+        });
+      } else if (item.day === yesterday && span.end > midnight) {
+        bars.push({ item, from: 0, to: span.end - midnight, continued: true, clash, rest: null });
+      }
+    }
+    bars.sort((a, b) => a.from - b.from);
+    rows.push({ day, isToday: day === today, bars, dots });
+  }
+  return rows;
 }

@@ -9,6 +9,7 @@ import { prepareCareerGroup } from "../core/career-groups";
 import {
   logRoleEvent,
   markUndone,
+  clearConfirmationIfNotCurrent,
   readRoleEdits,
   readRoleFields,
   readStoredEdit,
@@ -189,10 +190,7 @@ export async function updateWorkMapRole(
     roleId,
     occupantId,
   );
-  db.prepare(
-    `UPDATE work_history SET current_confirmed_at = NULL
-     WHERE id = ? AND occupant_id = ? AND (is_current = 0 OR TRIM(end_date) <> '')`,
-  ).run(roleId, occupantId);
+  clearConfirmationIfNotCurrent(db, occupantId, roleId);
   recordFieldsEdit(db, occupantId, roleId, beforeFields, readRoleFields(db, occupantId, roleId)!);
   await syncRoleFacts(db, occupantId, roleId);
   return readWorkMap(db, occupantId).roles.find((item) => item.id === roleId);

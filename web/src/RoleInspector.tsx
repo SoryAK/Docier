@@ -25,7 +25,7 @@ export function RoleInspector({
   settings: MapSettings | null;
   onOpen: (target?: RoleSearchTarget) => void;
   onOpenMap: () => void;
-  /** Folded, the panel shows only its kicker and title. */
+  /** Folded, the panel is one line: the title and organization. */
   folded: boolean;
   onFold: (folded: boolean) => void;
 }) {
@@ -37,13 +37,18 @@ export function RoleInspector({
   const place = written || "Not set";
   const highlights = role.achievements.map((item) => item.trim()).filter(Boolean).slice(0, 3);
   const hasPlace = roleHasMapPlace(role);
+  const foldedTitle = [role.title.trim(), role.organization.trim()].filter(Boolean).join(" · ") || title;
 
   return (
     <aside className="home-ws-card home-ws-inspector" aria-label="Selected role">
-      <div className="home-ws-inspector-top">
-        <p className="home-ws-inspector-kicker">
-          {laneLabel} · {KIND_LABEL[role.kind]}
-        </p>
+      <div className={folded ? "home-ws-inspector-top is-folded" : "home-ws-inspector-top"}>
+        {folded ? (
+          <h2 className="home-ws-inspector-title is-folded">{foldedTitle}</h2>
+        ) : (
+          <p className="home-ws-inspector-kicker">
+            {laneLabel} · {KIND_LABEL[role.kind]}
+          </p>
+        )}
         <button
           type="button"
           className="home-ws-fold"
@@ -56,8 +61,12 @@ export function RoleInspector({
           <ChevronDown size={14} aria-hidden="true" className={folded ? "home-ws-fold-icon is-folded" : "home-ws-fold-icon"} />
         </button>
       </div>
-      <h2 className="home-ws-inspector-title">{title}</h2>
-      {role.organization.trim() && role.title.trim() ? <p className="home-ws-inspector-org">{role.organization}</p> : null}
+      {folded ? null : (
+        <>
+          <h2 className="home-ws-inspector-title">{title}</h2>
+          {role.organization.trim() && role.title.trim() ? <p className="home-ws-inspector-org">{role.organization}</p> : null}
+        </>
+      )}
       {folded ? null : (
         <div id={bodyId}>
           <dl className="home-ws-inspector-facts">

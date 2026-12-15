@@ -260,6 +260,16 @@
   font-size: 12px;
 }
 
+.home-ws-inspector-title.is-folded {
+  flex: 1 1 auto;
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  overflow-wrap: normal;
+}
+
 .home-ws-inspector-title {
   margin: 0.2rem 0 0;
   font-size: 15px;

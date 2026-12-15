@@ -56,6 +56,14 @@ async function stored() {
 const ALL_KINDS = ["current", "story", "map", "workplace", "skills", "photo", "milestones"];
 
 describe("Next steps set aside", () => {
+  it("shows the steps when set-asides fail to load", async () => {
+    await twoJobs();
+    server.failWhen((method, path) => method === "GET" && path === "/api/home-step-set-asides");
+    await showHome();
+    const steps = await screen.findByRole("region", { name: "Next steps" });
+    expect(within(steps).getByText("Add skills to 2 roles")).toBeTruthy();
+  });
+
   it("sets a step aside for 30 days", async () => {
     await twoJobs();
     await showHome();
@@ -139,11 +147,4 @@ describe("Next steps set aside", () => {
     expect(within(steps).queryByText("Add skills to 2 roles")).toBeNull();
   });
 
-  it("shows the steps when set-asides fail to load", async () => {
-    await twoJobs();
-    server.failWhen((method, path) => method === "GET" && path === "/api/home-step-set-asides");
-    await showHome();
-    const steps = await screen.findByRole("region", { name: "Next steps" });
-    expect(within(steps).getByText("Add skills to 2 roles")).toBeTruthy();
-  });
 });

@@ -12,6 +12,7 @@ import { formatHistoryPeriod, type CareerHistorySectionKey } from "@core/career-
 import { careerMonth } from "@core/career-timeline";
 import type { MapSettings } from "@core/map-settings";
 import { roleHasMapPlace } from "@core/home-workspace";
+import type { HomeStepSetAside } from "@core/home-next-steps";
 import type { WorkMapRole } from "@core/work-map";
 import { ArrowLeft, BriefcaseBusiness, FileText, GraduationCap, type LucideIcon } from "lucide-react";
 import { CareerMap } from "./CareerMap";
@@ -25,6 +26,17 @@ import type { RoleSearchTarget } from "@core/role-search";
 import { AssistantPanelHead } from "./AssistantPanel";
 import type { AssistantAction } from "@core/assistant-panel";
 import "./home-center.css";
+
+/** The set-aside next steps, or null when they couldn't be read. */
+async function fetchSetAsides(signal?: AbortSignal): Promise<HomeStepSetAside[] | null> {
+  try {
+    const response = await fetch("/api/home-step-set-asides", { signal });
+    if (!response.ok) return null;
+    return ((await response.json()) as { setAsides?: HomeStepSetAside[] }).setAsides ?? [];
+  } catch {
+    return null;
+  }
+}
 
 export function HomeCenter({
   revision = 0,
@@ -64,6 +76,8 @@ export function HomeCenter({
 }) {
   const [roles, setRoles] = useState<WorkMapRole[]>([]);
   const [settings, setSettings] = useState<MapSettings | null>(null);
+  // null until the first load ends; a failed load counts as an empty list, and a failed reload keeps the last list.
+  const [setAsides, setSetAsides] = useState<HomeStepSetAside[] | null>(null);
   const [view, setView] = useState<CenterView>("story");
   const [updateId, setUpdateId] = useState<string | null>(null);
   const [error, setError] = useState("");
@@ -117,6 +131,9 @@ export function HomeCenter({
         if (cancelled || (error instanceof DOMException && error.name === "AbortError")) return;
         setError("The map could not be loaded.");
       });
+    void fetchSetAsides(controller.signal).then((list) => {
+      if (!cancelled) setSetAsides((current) => list ?? current ?? []);
+    });
     void fetch("/api/maps", { signal: controller.signal })
       .then(async (response) => {
         if (cancelled || !response.ok) return;
@@ -140,6 +157,9 @@ export function HomeCenter({
     const controller = new AbortController();
     let cancelled = false;
     setNow(new Date());
+    void fetchSetAsides(controller.signal).then((list) => {
+      if (!cancelled && list) setSetAsides(list);
+    });
     void fetch("/api/work-map", { signal: controller.signal })
       .then(async (response) => {
         if (cancelled || !response.ok) return;
@@ -269,6 +289,11 @@ export function HomeCenter({
                 now={now}
                 refreshKey={fresh + scheduleRevision}
                 settings={settings}
+                setAsides={setAsides}
+                onReloadSetAsides={async () => {
+                  const list = await fetchSetAsides();
+                  if (list) setSetAsides(list);
+                }}
                 onStart={(action) => onStart?.(action)}
                 onSelectRole={onSelectRole}
                 onOpenRole={(id, target) => onOpenRole?.(id, target)}

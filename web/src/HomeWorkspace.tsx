@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import type { CareerHistorySectionKey } from "@core/career-history";
 import { defaultInspectorRoleId, laneLabelOf } from "@core/home-workspace";
 import {
@@ -51,6 +51,8 @@ export function HomeWorkspace({
   now,
   refreshKey,
   settings,
+  setAsides,
+  onReloadSetAsides,
   onStart,
   onSelectRole,
   onOpenRole,
@@ -62,6 +64,9 @@ export function HomeWorkspace({
   /** Changes when Home comes back into view; the schedule reloads. */
   refreshKey?: number;
   settings: MapSettings | null;
+  /** The set-aside next steps; null until they have loaded, and the steps card waits for them. */
+  setAsides: HomeStepSetAside[] | null;
+  onReloadSetAsides: () => Promise<void>;
   onStart: (action: CareerHistorySectionKey | "import") => void;
   /** Opens a role in Career History, as any pick of a role does. */
   onSelectRole: (id: string) => void;
@@ -76,26 +81,9 @@ export function HomeWorkspace({
   const [folded, setFolded] = useState(readFolded);
   const [unknownPlaces, setUnknownPlaces] = useState<string[]>([]);
   const selected = roles.find((role) => role.id === picked) ?? roles.find((role) => role.id === defaultInspectorRoleId(roles)) ?? null;
-  // null until the first load ends, so the card doesn't flash steps that are about to be hidden.
-  const [setAsides, setSetAsides] = useState<HomeStepSetAside[] | null>(null);
   const today = localIsoDate(now);
   const steps = useMemo(() => homeNextSteps(roles, unknownPlaces, setAsides ?? [], today), [roles, unknownPlaces, setAsides, today]);
   const asideSteps = useMemo(() => setAsideSteps(roles, unknownPlaces, setAsides ?? [], today), [roles, unknownPlaces, setAsides, today]);
-
-  const loadSetAsides = useCallback(async () => {
-    try {
-      const response = await fetch("/api/home-step-set-asides");
-      if (!response.ok) throw new Error("set-asides");
-      const body = (await response.json()) as { setAsides: HomeStepSetAside[] };
-      setSetAsides(body.setAsides);
-    } catch {
-      // A failed load counts as an empty list, so the steps still show.
-      setSetAsides((current) => current ?? []);
-    }
-  }, []);
-  useEffect(() => {
-    void loadSetAsides();
-  }, [loadSetAsides, refreshKey]);
 
   async function setAside(kind: HomeNextStepKind, until: string | null) {
     await fetch(`/api/home-step-set-asides/${kind}`, {
@@ -103,12 +91,12 @@ export function HomeWorkspace({
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ until }),
     }).catch(() => null);
-    await loadSetAsides();
+    await onReloadSetAsides();
   }
 
   async function bringBack(kind: HomeNextStepKind) {
     await fetch(`/api/home-step-set-asides/${kind}`, { method: "DELETE" }).catch(() => null);
-    await loadSetAsides();
+    await onReloadSetAsides();
   }
   const laneLabel = useMemo(() => (selected ? laneLabelOf(roles, selected) : ""), [roles, selected]);
 

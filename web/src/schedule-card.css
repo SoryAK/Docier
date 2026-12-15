@@ -407,7 +407,7 @@
   display: inline-flex;
   align-items: center;
   gap: 0.25rem;
-  color: #b7791f;
+  color: #7a5014;
   font-size: 12px;
 }
 
@@ -432,10 +432,8 @@
   color: #9a7412;
   font: inherit;
   font-size: 0.8125rem;
+  line-height: 1.3;
   text-align: left;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
   cursor: pointer;
 }
 
@@ -496,15 +494,35 @@
   cursor: pointer;
 }
 
-/* A small amber tick at the start of a bar that follows short rest. */
+/* A bar that follows short rest: an amber outline and a dot at its left edge. */
+.sched-bar.has-rest {
+  box-shadow: 0 0 0 2px #b7791f;
+}
+
 .sched-rest-mark {
   position: absolute;
-  top: 0;
-  bottom: 0;
-  left: 0;
-  width: 3px;
-  background: #b7791f;
-  box-shadow: 0 0 0 1px #fff;
+  top: 50%;
+  left: 2px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #fff;
+  border: 2px solid #b7791f;
+  transform: translateY(-50%);
+}
+
+.sched-bar.has-rest > span:last-child {
+  margin-left: 12px;
+}
+
+.sched-today-link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
 }
 
 .sched-bar.is-clash {

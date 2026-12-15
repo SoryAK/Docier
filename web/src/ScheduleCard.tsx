@@ -456,7 +456,7 @@ export function ScheduleCard({
         </div>
       </header>
       {next ? (
-        <button type="button" className="sched-next" onClick={() => setForm({ kind: next.item.kind, id: next.item.id })}>
+        <button type="button" className="sched-next" title={next.text} onClick={() => setForm({ kind: next.item.kind, id: next.item.id })}>
           {next.text}
         </button>
       ) : null}

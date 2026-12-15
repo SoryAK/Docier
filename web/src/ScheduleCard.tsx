@@ -18,7 +18,8 @@ import {
   type ScheduleKind,
 } from "@core/home-schedule";
 import { shiftTimes } from "@core/role-shifts";
-import { nextShift } from "@core/shift-week";
+import { nextShift, type RestGap } from "@core/shift-week";
+import { ScheduleWeek } from "./ScheduleWeek";
 import { InterviewForm, OfferForm, ShiftForm, TaskForm, type ShiftRole } from "./ScheduleForms";
 import "./schedule-card.css";
 
@@ -56,6 +57,27 @@ function writeFilter(filter: ScheduleFilter) {
     // Storage can be unavailable; the filter then lasts only while Home is open.
   }
 }
+
+/** Whether the card shows a week or a month, kept on this computer. */
+const VIEW_KEY = "docier:schedule-view";
+
+function readView(): "week" | "month" {
+  try {
+    return window.localStorage.getItem(VIEW_KEY) === "week" ? "week" : "month";
+  } catch {
+    return "month";
+  }
+}
+
+function writeView(view: "week" | "month") {
+  try {
+    window.localStorage.setItem(VIEW_KEY, view);
+  } catch {
+    // Storage can be unavailable; the view then lasts only while Home is open.
+  }
+}
+
+const NO_REST = new Map<string, RestGap>();
 
 function writeFolded(folded: boolean) {
   try {
@@ -118,6 +140,7 @@ export function ScheduleCard({
   const [view, setView] = useState({ year: today.getFullYear(), month: today.getMonth() });
   const [picked, setPicked] = useState<string | null>(null);
   const [all, setAll] = useState(false);
+  const [mode, setMode] = useState<"week" | "month">(readView);
   const [folded, setFolded] = useState(readFolded);
   const listId = useId();
 
@@ -444,6 +467,23 @@ export function ScheduleCard({
           ))}
         </SegmentedControl>
       ) : null}
+      <SegmentedControl
+        label="View"
+        size="sm"
+        value={mode}
+        onChange={(value) => {
+          const picked = value === "week" ? "week" : "month";
+          setMode(picked);
+          writeView(picked);
+        }}
+      >
+        <SegmentedControlItem value="week" label="Week" />
+        <SegmentedControlItem value="month" label="Month" />
+      </SegmentedControl>
+      {mode === "week" ? (
+        <ScheduleWeek items={items} today={todayDay} rest={NO_REST} onOpen={(item) => setForm({ kind: item.kind, id: item.id })} />
+      ) : (
+        <>
       <div className="sched-month">
         <button type="button" className="sched-nav" aria-label="Previous month" onClick={() => step(-1)}>
           <ChevronLeft size={16} aria-hidden="true" />
@@ -509,6 +549,8 @@ export function ScheduleCard({
           </div>
         ))}
       </div>
+        </>
+      )}
       <div className="sched-list">{list()}</div>
       {feed ? (
         <>

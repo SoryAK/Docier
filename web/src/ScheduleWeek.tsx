@@ -1,0 +1,107 @@
+import { useMemo, useState } from "react";
+import { ChevronLeft, ChevronRight } from "lucide-react";
+import type { ScheduleItem } from "@core/home-schedule";
+import { shiftTimes } from "@core/role-shifts";
+import { weekRows, weekStart, weekTitle, type RestGap } from "@core/shift-week";
+
+const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+const WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+
+function parts(day: string) {
+  const [y, m, d] = day.split("-").map(Number);
+  return { y, m, d, weekday: new Date(Date.UTC(y, m - 1, d)).getUTCDay() };
+}
+
+/** "Tuesday, December 15" */
+function longDay(day: string): string {
+  const { m, d, weekday } = parts(day);
+  return `${WEEKDAYS[weekday]}, ${MONTHS[m - 1]} ${d}`;
+}
+
+function moveWeek(start: string, by: number): string {
+  const { y, m, d } = parts(start);
+  return weekStart(new Date(Date.UTC(y, m - 1, d + by * 7)).toISOString().slice(0, 10));
+}
+
+/** The week as seven rows: a 0–24 h track of shift bars, and a dot for each task or other item. */
+export function ScheduleWeek({
+  items,
+  today,
+  rest,
+  onOpen,
+}: {
+  items: ScheduleItem[];
+  today: string;
+  rest: Map<string, RestGap>;
+  onOpen: (item: ScheduleItem) => void;
+}) {
+  const [start, setStart] = useState(() => weekStart(today));
+  const rows = useMemo(() => weekRows(items, start, today, rest), [items, start, today, rest]);
+  return (
+    <div className="sched-weekview">
+      <div className="sched-month">
+        <button type="button" className="sched-nav" aria-label="Previous week" onClick={() => setStart(moveWeek(start, -1))}>
+          <ChevronLeft size={16} aria-hidden="true" />
+        </button>
+        <h3 className="sched-month-title" aria-live="polite">
+          {weekTitle(start)}
+        </h3>
+        <button type="button" className="sched-nav" aria-label="Next week" onClick={() => setStart(moveWeek(start, 1))}>
+          <ChevronRight size={16} aria-hidden="true" />
+        </button>
+      </div>
+      <div className="sched-rows">
+        {rows.map((row) => {
+          const named = [
+            ...row.bars
+              .filter((bar) => !bar.continued)
+              .map((bar) => `${bar.item.title} ${shiftTimes(bar.item.time ?? "", bar.item.until ?? "")}`),
+            ...row.dots.map((item) => item.title),
+          ];
+          const name = `${longDay(row.day)}: ${named.length > 0 ? named.join(", ") : "nothing scheduled"}`;
+          const { d, weekday } = parts(row.day);
+          return (
+            <div key={row.day} role="group" aria-label={name} className={`sched-row${row.isToday ? " is-today" : ""}`}>
+              <span className="sched-row-day" aria-hidden="true">
+                {WEEKDAYS[weekday].slice(0, 3)} {d}
+              </span>
+              <span className="sched-track">
+                {row.bars.map((bar) => {
+                  const { item } = bar;
+                  const label = bar.continued
+                    ? `${item.title}, ${item.detail}, until ${item.until}`
+                    : `${item.title}, ${item.detail}, ${shiftTimes(item.time ?? "", item.until ?? "")}`;
+                  return (
+                    <button
+                      key={`${item.id}-${bar.continued ? "c" : "s"}`}
+                      type="button"
+                      className={`sched-bar${bar.clash ? " is-clash" : ""}${bar.continued ? " is-continued" : ""}`}
+                      style={{ left: `${(bar.from / 1440) * 100}%`, width: `${((bar.to - bar.from) / 1440) * 100}%` }}
+                      aria-label={label}
+                      title={label}
+                      onClick={() => onOpen(item)}
+                    >
+                      <span aria-hidden="true">{bar.continued ? `→ ${item.until}` : item.title}</span>
+                    </button>
+                  );
+                })}
+              </span>
+              <span className="sched-row-dots">
+                {row.dots.map((item) => (
+                  <button
+                    key={`${item.kind}-${item.id}`}
+                    type="button"
+                    className={`sched-dot is-${item.kind} sched-row-dot`}
+                    aria-label={item.title}
+                    title={item.title}
+                    onClick={() => onOpen(item)}
+                  />
+                ))}
+              </span>
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+}

@@ -241,3 +241,11 @@ describe("restGapFor", () => {
     expect(restGapFor([night], { days: ["2026-12-16"], start: "15:00", end: "23:00" }, 0)).toEqual([]);
   });
 });
+
+describe("rest under an hour", () => {
+  it("reads in minutes", () => {
+    const night = shift("n", "2026-12-15", "19:00", "07:00");
+    expect(restAmount(30)).toBe("30 m");
+    expect(restLabel({ after: night, minutes: 45 })).toBe("30 m rest after Night");
+  });
+});

@@ -124,10 +124,11 @@ export function restGapFor(
   return found.sort((a, b) => a.at - b.at).map(({ at, ...rest }) => rest);
 }
 
-/** "8 h" or "7 h 30 m", rounded down to the half hour; null under 30 minutes. */
+/** "8 h", "7 h 30 m" or "30 m", rounded down to the half hour; null under 30 minutes. */
 export function restAmount(minutes: number): string | null {
   const rounded = Math.floor(minutes / 30) * 30;
-  return rounded === 0 ? null : hoursLabel(rounded);
+  if (rounded === 0) return null;
+  return rounded < 60 ? `${rounded} m` : hoursLabel(rounded);
 }
 
 /** "8 h rest after Night", or "No rest after Night" when there's under half an hour. */

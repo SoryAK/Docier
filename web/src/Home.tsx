@@ -138,6 +138,7 @@ export function Home({
   const [focusJobId, setFocusJobId] = useState<string | null>(() => initialFocusJobId ?? readRoleId());
   const [photoTick, setPhotoTick] = useState(0);
   const [mapRevision, setMapRevision] = useState(0);
+  const [scheduleRevision, setScheduleRevision] = useState(0);
   const [mobileOpen, setMobileOpen] = useState(false);
   // Something found by search inside a role, shown when the role opens.
   const [roleRequest, setRoleRequest] = useState<RoleFocusRequest | null>(null);
@@ -501,6 +502,7 @@ export function Home({
           onProfileSaved(next);
         }}
         onMapsSaved={() => setMapRevision((n) => n + 1)}
+        onHomeSaved={() => setScheduleRevision((n) => n + 1)}
       />
       {restoreOpen ? (
         <RestoreBackup
@@ -709,6 +711,7 @@ export function Home({
         ) : (
           <HomeCenter
             revision={careerRevision}
+            scheduleRevision={scheduleRevision}
             focusRoleId={focusJobId}
             roleView={page === "history"}
             assistant={{ chatPopped: assistant.chat === "floating", onAssist: assist }}

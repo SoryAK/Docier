@@ -34,6 +34,7 @@ export function HomeCenter({
   onCloseRole,
   viewRequest = null,
   roleRequest = null,
+  scheduleRevision = 0,
   pageContent = null,
   onStart,
   roleView = false,
@@ -41,6 +42,8 @@ export function HomeCenter({
   assistant,
 }: {
   revision?: number;
+  /** Bumps when Settings changes what the Schedule card shows. */
+  scheduleRevision?: number;
   focusRoleId: string | null;
   onSelectRole: (id: string) => void;
   /** Opens a role in Career History, at a section when given one. Used by the Home workspace panel. */
@@ -264,7 +267,7 @@ export function HomeCenter({
               <HomeWorkspace
                 roles={roles}
                 now={now}
-                refreshKey={fresh}
+                refreshKey={fresh + scheduleRevision}
                 settings={settings}
                 onStart={(action) => onStart?.(action)}
                 onSelectRole={onSelectRole}

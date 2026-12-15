@@ -535,3 +535,36 @@ describe("Schedule card when a reload fails", () => {
     canvas.restore();
   });
 });
+
+describe("the Next line", () => {
+  async function showCardAt(now: Date) {
+    render(<ScheduleCard today={now} canAddApplicationItems={false} onOpenOpportunities={() => {}} />);
+    const region = await screen.findByRole("region", { name: "Schedule" });
+    await within(region).findByRole("heading", { name: "Schedule" });
+    return region;
+  }
+
+  it("shows the next shift", async () => {
+    const role = await seedRole();
+    await addShifts(role, { day: "2026-12-15" });
+    const region = await showCardAt(new Date(2026, 11, 14, 15, 0));
+    const next = await within(region).findByRole("button", { name: "Next: Night, tomorrow 19:00–07:00 · Penn Medicine · in 28 h" });
+    fireEvent.click(next);
+    expect(await screen.findByRole("dialog", { name: "Change shift" })).toBeTruthy();
+  });
+
+  it("shows Now during a shift", async () => {
+    const role = await seedRole();
+    await addShifts(role, { day: "2026-12-15" });
+    const region = await showCardAt(new Date(2026, 11, 15, 21, 0));
+    expect(await within(region).findByRole("button", { name: "Now: Night until 07:00 · Penn Medicine" })).toBeTruthy();
+  });
+
+  it("hides it with no shift in 7 days", async () => {
+    const role = await seedRole();
+    await addShifts(role, { day: "2026-12-23" });
+    const region = await showCardAt(new Date(2026, 11, 14, 15, 0));
+    await waitFor(() => expect(within(region).queryByText(/Coming up/)).toBeTruthy());
+    expect(within(region).queryByRole("button", { name: /^Next:/ })).toBeNull();
+  });
+});

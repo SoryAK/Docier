@@ -18,6 +18,7 @@ import {
   type ScheduleKind,
 } from "@core/home-schedule";
 import { shiftTimes } from "@core/role-shifts";
+import { nextShift } from "@core/shift-week";
 import { InterviewForm, OfferForm, ShiftForm, TaskForm, type ShiftRole } from "./ScheduleForms";
 import "./schedule-card.css";
 
@@ -112,6 +113,7 @@ export function ScheduleCard({
   const todayDay = localDay(today);
   const [feed, setFeed] = useState<ScheduleFeed | null>(null);
   const [roles, setRoles] = useState<ShiftRole[]>([]);
+  const [restMinimum, setRestMinimum] = useState<number | null>(null);
   const [failed, setFailed] = useState(false);
   const [view, setView] = useState({ year: today.getFullYear(), month: today.getMonth() });
   const [picked, setPicked] = useState<string | null>(null);
@@ -158,13 +160,19 @@ export function ScheduleCard({
   const reload = useCallback(async () => {
     const request = ++latest.current;
     try {
-      const [response, shiftResponse] = await Promise.all([fetch("/api/career-management"), fetch("/api/shifts")]);
-      if (!response.ok || !shiftResponse.ok) throw new Error("load failed");
+      const [response, shiftResponse, settingsResponse] = await Promise.all([
+        fetch("/api/career-management"),
+        fetch("/api/shifts"),
+        fetch("/api/home-settings"),
+      ]);
+      if (!response.ok || !shiftResponse.ok || !settingsResponse.ok) throw new Error("load failed");
+      const settingsBody = (await settingsResponse.json()) as { settings: { restMinimumHours: number } };
       const body = (await response.json()) as ScheduleFeed;
       const shiftBody = (await shiftResponse.json()) as { shifts: NonNullable<ScheduleFeed["shifts"]>; roles: ShiftRole[] };
       if (live.current && request === latest.current) {
         setFeed({ ...body, shifts: shiftBody.shifts });
         setRoles(shiftBody.roles);
+        setRestMinimum(settingsBody.settings.restMinimumHours);
         loaded.current = true;
         setFailed(false);
       }
@@ -207,6 +215,7 @@ export function ScheduleCard({
   const weekMinutes = useMemo(() => (feed ? weekHours(feed, todayDay) : 0), [feed, todayDay]);
   const grid = useMemo(() => monthGrid(view.year, view.month, items, todayDay), [view, items, todayDay]);
   const upcoming = useMemo(() => comingUp(items, todayDay), [items, todayDay]);
+  const next = useMemo(() => nextShift(allItems, today), [allItems, today]);
 
   useEffect(() => {
     if (!focusDay) return;
@@ -405,6 +414,11 @@ export function ScheduleCard({
           ) : null}
         </div>
       </header>
+      {next ? (
+        <button type="button" className="sched-next" onClick={() => setForm({ kind: next.item.kind, id: next.item.id })}>
+          {next.text}
+        </button>
+      ) : null}
       {filters.length > 0 ? (
         <SegmentedControl
           label="Show"

@@ -1,6 +1,7 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { ScheduleCard } from "./ScheduleCard";
+import { ScheduleWeek } from "./ScheduleWeek";
 import { send } from "./test/career-page";
 import { stubBrowser, useRealApp } from "./test/app-fetch";
 
@@ -74,6 +75,8 @@ describe("the Week view", () => {
     const wed = rowOf(region, /^Wednesday, December 16/);
     const cont = within(wed).getByRole("button", { name: "Night, Penn Medicine, until 07:00" });
     expect(cont.textContent).toContain("→ 07:00");
+    expect(wed.getAttribute("aria-label")).toContain("Night until 07:00");
+    expect(wed.getAttribute("aria-label")).not.toContain("nothing scheduled");
   });
 
   it("marks clashes rust", async () => {
@@ -153,5 +156,17 @@ describe("the Week view", () => {
     const region = await showWeek();
     expect(rowOf(region, /^Monday, December 14/).className).toContain("is-today");
     expect(rowOf(region, /^Tuesday, December 15/).className).not.toContain("is-today");
+  });
+
+  it("moves to the new week when the day changes, and goes back to this week", () => {
+    const rest = new Map();
+    const view = render(<ScheduleWeek items={[]} today="2026-12-14" rest={rest} onOpen={() => {}} />);
+    fireEvent.click(screen.getByRole("button", { name: "Next week" }));
+    expect(screen.getByRole("heading", { name: "20 – 26 Dec" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Back to this week" }));
+    expect(screen.getByRole("heading", { name: "13 – 19 Dec" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Back to this week" })).toBeNull();
+    view.rerender(<ScheduleWeek items={[]} today="2026-12-21" rest={rest} onOpen={() => {}} />);
+    expect(screen.getByRole("heading", { name: "20 – 26 Dec" })).toBeTruthy();
   });
 });

@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import type { ScheduleItem } from "@core/home-schedule";
 import { shiftTimes } from "@core/role-shifts";
@@ -38,7 +38,10 @@ export function ScheduleWeek({
   rest: Map<string, RestGap>;
   onOpen: (item: ScheduleItem) => void;
 }) {
-  const [start, setStart] = useState(() => weekStart(today));
+  const thisWeek = weekStart(today);
+  const [start, setStart] = useState(thisWeek);
+  // Home left open past midnight: when the day moves into another week, show it.
+  useEffect(() => setStart(thisWeek), [thisWeek]);
   const rows = useMemo(() => weekRows(items, start, today, rest), [items, start, today, rest]);
   return (
     <div className="sched-weekview">
@@ -47,7 +50,13 @@ export function ScheduleWeek({
           <ChevronLeft size={16} aria-hidden="true" />
         </button>
         <h3 className="sched-month-title" aria-live="polite">
-          {weekTitle(start)}
+          {start === thisWeek ? (
+            weekTitle(start)
+          ) : (
+            <button type="button" className="sched-today-link" aria-label="Back to this week" onClick={() => setStart(thisWeek)}>
+              {weekTitle(start)}
+            </button>
+          )}
         </h3>
         <button type="button" className="sched-nav" aria-label="Next week" onClick={() => setStart(moveWeek(start, 1))}>
           <ChevronRight size={16} aria-hidden="true" />
@@ -56,9 +65,11 @@ export function ScheduleWeek({
       <div className="sched-rows">
         {rows.map((row) => {
           const named = [
-            ...row.bars
-              .filter((bar) => !bar.continued)
-              .map((bar) => `${bar.item.title} ${shiftTimes(bar.item.time ?? "", bar.item.until ?? "")}`),
+            ...row.bars.map((bar) =>
+              bar.continued
+                ? `${bar.item.title} until ${bar.item.until}`
+                : `${bar.item.title} ${shiftTimes(bar.item.time ?? "", bar.item.until ?? "")}`,
+            ),
             ...row.dots.map((item) => item.title),
           ];
           const name = `${longDay(row.day)}: ${named.length > 0 ? named.join(", ") : "nothing scheduled"}`;
@@ -78,7 +89,7 @@ export function ScheduleWeek({
                     <button
                       key={`${item.id}-${bar.continued ? "c" : "s"}`}
                       type="button"
-                      className={`sched-bar${bar.clash ? " is-clash" : ""}${bar.continued ? " is-continued" : ""}`}
+                      className={`sched-bar${bar.clash ? " is-clash" : ""}${bar.continued ? " is-continued" : ""}${bar.rest ? " has-rest" : ""}`}
                       style={{ left: `${(bar.from / 1440) * 100}%`, width: `${((bar.to - bar.from) / 1440) * 100}%` }}
                       aria-label={label}
                       title={label}

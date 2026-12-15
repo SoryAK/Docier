@@ -348,6 +348,7 @@ import {
   saveWorkMapSettings,
   updateWorkMapLocation,
   updateWorkMapRole,
+  confirmRoleCurrent,
   updateRoleAchievement,
   addLinkedEvidence,
   lookupLinkedPage,
@@ -1449,6 +1450,37 @@ export function createApp(db: DatabaseSync, options: AppOptions = {}): Hono {
     try {
       removeWorkMapRole(db, occupant.id, c.req.param("id"), uploadsDir);
       return c.json({ ok: true });
+    } catch (error) {
+      if (error instanceof WorkMapStoreError) {
+        return c.json({ error: error.code }, error.code === "role-missing" ? 404 : 400);
+      }
+      throw error;
+    }
+  });
+
+  app.put("/api/work-map/roles/:id/current-confirmed", async (c) => {
+    const occupant = ensureOccupant(db);
+    try {
+      const body = (await c.req.json().catch(() => ({}))) as { date?: unknown };
+      const role = confirmRoleCurrent(
+        db,
+        occupant.id,
+        c.req.param("id"),
+        typeof body.date === "string" ? body.date : "",
+      );
+      return c.json({ role });
+    } catch (error) {
+      if (error instanceof WorkMapStoreError) {
+        return c.json({ error: error.code }, error.code === "role-missing" ? 404 : 400);
+      }
+      throw error;
+    }
+  });
+
+  app.delete("/api/work-map/roles/:id/current-confirmed", (c) => {
+    const occupant = ensureOccupant(db);
+    try {
+      return c.json({ role: confirmRoleCurrent(db, occupant.id, c.req.param("id"), null) });
     } catch (error) {
       if (error instanceof WorkMapStoreError) {
         return c.json({ error: error.code }, error.code === "role-missing" ? 404 : 400);

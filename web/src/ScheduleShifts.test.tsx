@@ -515,3 +515,23 @@ describe("Schedule card when the window comes back", () => {
     canvas.restore();
   });
 });
+
+describe("Schedule card when a reload fails", () => {
+  it("keeps the schedule it already shows", async () => {
+    const role = await seedRole();
+    await addShifts(role, { day: "2026-12-15" });
+    const canvas = fakeCanvas();
+    await send("PUT", "/api/profile", { fullName: "Avery Tester" });
+    const me = (await (await fetch("/api/me")).json()) as { profile: Parameters<typeof Home>[0]["profile"] };
+    const career = (await (await fetch("/api/history")).json()) as CareerFile;
+    render(<Home profile={me.profile} career={career} careerError={null} onProfileSaved={() => {}} />);
+    const region = await screen.findByRole("region", { name: "Schedule" });
+    await waitFor(() => expect(within(region).queryAllByText(/Night/).length).toBeGreaterThan(0));
+    server.failWhen((_method, path) => path.startsWith("/api/shifts") || path.startsWith("/api/career-management"));
+    window.dispatchEvent(new Event("focus"));
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    expect(within(region).queryByText("Could not load your schedule.")).toBeNull();
+    expect(within(region).queryAllByText(/Night/).length).toBeGreaterThan(0);
+    canvas.restore();
+  });
+});

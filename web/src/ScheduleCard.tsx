@@ -129,6 +129,7 @@ export function ScheduleCard({
   const cells = useRef(new Map<string, HTMLButtonElement>());
   const live = useRef(true);
   const latest = useRef(0);
+  const loaded = useRef(false);
   const [form, setForm] = useState<{ kind: ScheduleKind; id: string | null } | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
   const menuId = useId();
@@ -164,10 +165,12 @@ export function ScheduleCard({
       if (live.current && request === latest.current) {
         setFeed({ ...body, shifts: shiftBody.shifts });
         setRoles(shiftBody.roles);
+        loaded.current = true;
         setFailed(false);
       }
     } catch {
-      if (live.current && request === latest.current) setFailed(true);
+      // A schedule already on screen stays; the failure shows only when nothing has loaded.
+      if (live.current && request === latest.current) setFailed(!loaded.current);
     }
   }, []);
 

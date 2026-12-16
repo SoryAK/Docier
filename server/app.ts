@@ -348,6 +348,8 @@ import {
   saveWorkMapSettings,
   updateWorkMapLocation,
   updateWorkMapRole,
+  renameCareerGroup,
+  renameOrganization,
   confirmRoleCurrent,
   updateRoleAchievement,
   addLinkedEvidence,
@@ -1506,6 +1508,24 @@ export function createApp(db: DatabaseSync, options: AppOptions = {}): Hono {
       throw error;
     }
   });
+
+  for (const [path, rename] of [
+    ["/api/work-map/groups/rename", renameCareerGroup],
+    ["/api/work-map/organizations/rename", renameOrganization],
+  ] as const) {
+    app.post(path, async (c) => {
+      const occupant = ensureOccupant(db);
+      const body = (await c.req.json().catch(() => ({}))) as Record<string, unknown>;
+      try {
+        return c.json({ roles: await rename(db, occupant.id, body.from, body.to) });
+      } catch (error) {
+        if (error instanceof WorkMapStoreError) {
+          return c.json({ error: error.code }, error.code === "not-found" ? 404 : 400);
+        }
+        throw error;
+      }
+    });
+  }
 
   app.put("/api/work-map/canvas", async (c) => {
     const occupant = ensureOccupant(db);

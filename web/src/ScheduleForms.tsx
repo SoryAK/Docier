@@ -370,24 +370,27 @@ export function TaskForm({
       onRemoving={setRemoving}
       onRemove={() => void remove()}
       onSave={() => void save()}
+      width={620}
     >
       <VStack gap={3}>
         <FormError message={message} />
-        <TextInput label="Title" isRequired value={title} onChange={setTitle} />
-        <div className="sched-field">
-          <label htmlFor="task-due-on">Due date</label>
-          <input
-            id="task-due-on"
-            type="date"
-            value={dueOn}
-            aria-describedby={keptDue ? "task-due-note task-due-kept" : "task-due-note"}
-            onChange={(event) => {
-              setDueOn(event.target.value);
-              if (event.target.value) setKeptDue("");
-            }}
-          />
-          <small id="task-due-note">A task without a due date won't appear on the schedule.</small>
-          {keptDue ? <KeptDate id="task-due-kept" value={keptDue} onClear={() => setKeptDue("")} /> : null}
+        <div className="sched-form-row">
+          <TextInput label="Title" isRequired value={title} onChange={setTitle} />
+          <div className="sched-field">
+            <label htmlFor="task-due-on">Due date</label>
+            <input
+              id="task-due-on"
+              type="date"
+              value={dueOn}
+              aria-describedby={keptDue ? "task-due-note task-due-kept" : "task-due-note"}
+              onChange={(event) => {
+                setDueOn(event.target.value);
+                if (event.target.value) setKeptDue("");
+              }}
+            />
+            <small id="task-due-note">A task without a due date won't appear on the schedule.</small>
+            {keptDue ? <KeptDate id="task-due-kept" value={keptDue} onClear={() => setKeptDue("")} /> : null}
+          </div>
         </div>
         {fixedPlan || createdPlan ? (
           <dl className="sched-fixed">
@@ -395,10 +398,10 @@ export function TaskForm({
             <dd>{fixedPlan?.title ?? createdPlan?.title}</dd>
           </dl>
         ) : (
-          <>
+          <div className="sched-form-row">
             <Selector label="Plan" value={plan} onChange={setPlan} options={planOptions} />
             {plan === NEW_PLAN ? <TextInput label="Plan title" value={planTitle} onChange={setPlanTitle} /> : null}
-          </>
+          </div>
         )}
         {found ? <CheckboxInput label="Done" value={done} onChange={setDone} /> : null}
       </VStack>

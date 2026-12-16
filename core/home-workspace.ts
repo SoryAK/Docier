@@ -137,7 +137,8 @@ export function workspaceTimeline(
       ? nowMonth - 59
       : options.range === "10y"
         ? nowMonth - 119
-        : Math.floor(earliest / 12) * 12;
+        : // Starts no later than this year, so the Now line stays on the chart.
+          Math.floor(Math.min(earliest, nowMonth) / 12) * 12;
   const last = Math.max(nowMonth, ...dated.map((item) => item.bar.end)) + 1;
 
   const hidden = new Set(options.hidden ?? []);

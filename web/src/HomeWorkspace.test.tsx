@@ -100,6 +100,30 @@ describe("Home as a workspace", () => {
     rect.mockRestore();
   });
 
+  it("hides a floating chat during the tour and brings it back after", async () => {
+    await twoJobs();
+    window.localStorage.setItem("proforna.assistant", JSON.stringify({ chat: "floating", last: "floating" }));
+    const real = HTMLElement.prototype.getBoundingClientRect;
+    const rect = vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+      return this.hasAttribute("data-tour") ? new DOMRect(10, 10, 200, 100) : real.call(this);
+    });
+    try {
+      await showHome();
+      expect(await screen.findByRole("dialog", { name: "Chat" })).toBeTruthy();
+      const user = userEvent.setup();
+      await user.click(screen.getByRole("button", { name: "Help menu" }));
+      await user.click(screen.getByRole("menuitem", { name: "Take the tour" }));
+      expect(await screen.findByText("Your career at a glance")).toBeTruthy();
+      // Floating chat would sit over the Schedule card, and show through the tour's highlight.
+      expect(screen.queryByRole("dialog", { name: "Chat" })).toBeNull();
+      await user.keyboard("{Escape}");
+      await waitFor(() => expect(screen.queryByText("Your career at a glance")).toBeNull());
+      expect(await screen.findByRole("dialog", { name: "Chat" })).toBeTruthy();
+    } finally {
+      rect.mockRestore();
+    }
+  }, 15_000);
+
   it("unfolds when another role is picked", async () => {
     await twoJobs();
     await showHome();
@@ -133,6 +157,51 @@ describe("Home as a workspace", () => {
     expect(screen.queryByText("2 jobs")).toBeNull();
     expect(screen.getAllByRole("heading", { level: 1, name: "Home" })).toHaveLength(1);
   });
+
+  it("opens a folded sidebar to add a role, since the form lives there", async () => {
+    await twoJobs();
+    window.localStorage.setItem("proforna.navCollapsed", "1");
+    await showHome();
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("button", { name: "Add" }));
+    await user.click(screen.getByRole("menuitem", { name: "Job" }));
+    expect(await screen.findByRole("dialog", { name: "New job" })).toBeTruthy();
+  }, 15_000);
+
+  it("keeps the role you picked after the map and back", async () => {
+    await twoJobs();
+    const roles = ((await (await fetch("/api/work-map")).json()) as { roles: Array<{ id: string; title: string }> }).roles;
+    const assistant = roles.find((role) => role.title === "Nursing Assistant")!;
+    await send("POST", `/api/work-map/roles/${assistant.id}/locations`, { kind: "primary", label: "Camden Clinic", address: "Camden, NJ", latitude: 39.94, longitude: -75.12 });
+    await showHome();
+    const user = userEvent.setup();
+    const timeline = await screen.findByRole("region", { name: "Career timeline" });
+    await user.click(within(timeline).getByRole("button", { name: /^Nursing Assistant/ }));
+    const panel = () => screen.getByRole("complementary", { name: "Selected role" });
+    await waitFor(() => expect(within(panel()).getByRole("heading", { level: 2 }).textContent).toBe("Nursing Assistant"));
+    await user.click(within(panel()).getByRole("button", { name: "Open map" }));
+    await user.click(await screen.findByRole("button", { name: "Story" }));
+    expect(within(await screen.findByRole("complementary", { name: "Selected role" })).getByRole("heading", { level: 2 }).textContent).toBe("Nursing Assistant");
+  }, 15_000);
+
+  it("still knows a place wasn't found after opening a role and coming back", async () => {
+    server.close();
+    server = useRealApp({ places: { lookup: async () => null } });
+    await send("PUT", "/api/profile", { fullName: "Avery Tester" });
+    await send("POST", "/api/work-map/roles", { kind: "job", title: "Mechanic", organization: "Harbor Foods", locationLabel: "Nowhere Street", startDate: "2019-03" });
+    await send("POST", "/api/work-map/roles", { kind: "job", title: "Driver", organization: "Bay Freight", startDate: "2016-03", endDate: "2018-01" });
+    await showHome();
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("button", { name: "Put Harbor Foods on the map" }));
+    const steps = () => screen.getByRole("region", { name: "Next steps" });
+    await waitFor(() => expect(within(steps()).queryByRole("button", { name: "Put Harbor Foods on the map" })).toBeNull());
+    // Open a role in Career History, then come back to Home.
+    await user.click(within(screen.getByRole("complementary", { name: "Selected role" })).getByRole("button", { name: /Open in Career History/ }));
+    await waitFor(() => expect(window.location.hash).toMatch(/^#\/history\//));
+    await user.click(screen.getAllByRole("button", { name: "Home" })[0]!);
+    await screen.findByRole("region", { name: "Next steps" });
+    expect(within(steps()).queryByRole("button", { name: "Put Harbor Foods on the map" })).toBeNull();
+  }, 15_000);
 
   it("still offers Read a resume on an empty Home", async () => {
     await showHome();

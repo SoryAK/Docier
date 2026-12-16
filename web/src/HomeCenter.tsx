@@ -111,24 +111,29 @@ export function HomeCenter({
     setUpdateId(viewRequest.updateId);
   }, [viewRequest]);
 
+  // Both loaders below take a number from here, and only the latest one may change the roles:
+  // a focus refresh that started before a save's reload must not land after it.
+  const rolesRequest = useRef(0);
+
   useEffect(() => {
     const controller = new AbortController();
     let cancelled = false;
+    const mine = ++rolesRequest.current;
     void fetch("/api/work-map", { signal: controller.signal })
       .then(async (response) => {
-        if (cancelled) return;
+        if (cancelled || mine !== rolesRequest.current) return;
         if (!response.ok) {
           setError("The map could not be loaded.");
           return;
         }
         const body = (await response.json()) as { roles?: WorkMapRole[] };
-        if (cancelled) return;
+        if (cancelled || mine !== rolesRequest.current) return;
         setRoles(body.roles ?? []);
         setLoaded(true);
         setError("");
       })
       .catch((error: unknown) => {
-        if (cancelled || (error instanceof DOMException && error.name === "AbortError")) return;
+        if (cancelled || mine !== rolesRequest.current || (error instanceof DOMException && error.name === "AbortError")) return;
         setError("The map could not be loaded.");
       });
     void fetchSetAsides(controller.signal).then((list) => {
@@ -160,12 +165,15 @@ export function HomeCenter({
     void fetchSetAsides(controller.signal).then((list) => {
       if (!cancelled && list) setSetAsides(list);
     });
+    const mine = ++rolesRequest.current;
     void fetch("/api/work-map", { signal: controller.signal })
       .then(async (response) => {
-        if (cancelled || !response.ok) return;
+        if (cancelled || mine !== rolesRequest.current || !response.ok) return;
         const body = (await response.json()) as { roles?: WorkMapRole[] };
-        if (cancelled) return;
+        if (cancelled || mine !== rolesRequest.current) return;
         setRoles(body.roles ?? []);
+        // The roles are here now, so an earlier reload's failure no longer stands.
+        setError("");
       })
       .catch(() => {
         // A failed refresh keeps what Home already shows.
@@ -224,6 +232,12 @@ export function HomeCenter({
     const timer = window.setInterval(() => setNow(new Date()), 30_000);
     return () => window.clearInterval(timer);
   }, []);
+
+  // Home's own pick of a role, and the places a lookup didn't find. They live here, not in the
+  // workspace, because the map and a role page replace the workspace and would start them over.
+  // Both start over on reload; the pick never moves Career History's focus.
+  const [homePick, setHomePick] = useState<string | null>(null);
+  const [unknownPlaces, setUnknownPlaces] = useState<string[]>([]);
 
   function chooseStage(next: CenterView) {
     setView(next);
@@ -299,6 +313,10 @@ export function HomeCenter({
                 onOpenMap={() => chooseStage("map")}
                 onPlaced={() => onRoleSaved?.()}
                 onRolesChanged={() => onRoleSaved?.()}
+                picked={homePick}
+                onPick={setHomePick}
+                unknownPlaces={unknownPlaces}
+                onUnknownPlaces={setUnknownPlaces}
               />
               ) : (
                 error || !loaded || !onStart ? (

@@ -56,6 +56,10 @@ export function HomeWorkspace({
   onOpenMap,
   onPlaced,
   onRolesChanged,
+  picked,
+  onPick,
+  unknownPlaces,
+  onUnknownPlaces,
 }: {
   roles: WorkMapRole[];
   now: Date;
@@ -74,11 +78,14 @@ export function HomeWorkspace({
   onPlaced: (unknown: string[]) => void;
   /** After a role was saved from a next step, so Home reloads its roles. */
   onRolesChanged: () => void;
+  /** Home's own pick of a role. Kept by the page above, so the map and a role page don't clear it; it starts over on reload. */
+  picked: string | null;
+  onPick: (id: string) => void;
+  /** Places a lookup didn't find, as `unknownPlaceKey` gives them. Kept above for the same reason. */
+  unknownPlaces: string[];
+  onUnknownPlaces: (keys: string[]) => void;
 }) {
-  // Home's own pick: it never moves Career History's focus, and starts over on reload.
-  const [picked, setPicked] = useState<string | null>(null);
   const [folded, setFolded] = useState(readFolded);
-  const [unknownPlaces, setUnknownPlaces] = useState<string[]>([]);
   const selected = roles.find((role) => role.id === picked) ?? roles.find((role) => role.id === defaultInspectorRoleId(roles)) ?? null;
   const today = localIsoDate(now);
   const steps = useMemo(() => homeNextSteps(roles, unknownPlaces, setAsides ?? [], today), [roles, unknownPlaces, setAsides, today]);
@@ -111,7 +118,7 @@ export function HomeWorkspace({
       <div className="home-ws-body">
         <div className="home-ws-main">
           <WorkspaceTimeline roles={roles} now={now} selectedId={selected?.id ?? null} onSelect={(id) => {
-              setPicked(id);
+              onPick(id);
               fold(false);
             }}
           />
@@ -124,7 +131,7 @@ export function HomeWorkspace({
             onBringBack={bringBack}
             onSelect={onSelectRole}
             onPlaced={(unknown) => {
-              setUnknownPlaces(roles.filter((role) => unknown.includes(role.id)).map(unknownPlaceKey));
+              onUnknownPlaces(roles.filter((role) => unknown.includes(role.id)).map(unknownPlaceKey));
               onPlaced(unknown);
             }}
           />

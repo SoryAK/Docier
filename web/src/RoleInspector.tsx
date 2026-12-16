@@ -127,7 +127,7 @@ export function RoleInspector({
             </div>
             {hasPlace ? (
               <div className="home-ws-inspector-map">
-                <CareerMap fitKey={role.id} fitMode="pin" onSelect={() => {}} roles={[role]} selectedId={null} settings={settings} viewKey="home-inspector" />
+                <CareerMap fitKey={role.id} fitMode="pin" onSelect={() => {}} roles={[role]} selectedId={role.id} settings={settings} viewKey="home-inspector" />
               </div>
             ) : (
               <p className="home-ws-inspector-note">{written ? `${written} isn't on the map yet.` : "This role has no place yet."}</p>

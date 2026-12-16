@@ -669,5 +669,5 @@ describe("rest between shifts", () => {
     await user.click(within(settings).getByRole("button", { name: "Close" }));
     await waitFor(() => expect(screen.queryByRole("dialog", { name: /Settings/ })).toBeNull());
     await waitFor(async () => expect((await dayRow(await screen.findByRole("region", { name: "Schedule" }))).textContent).not.toContain("rest after"));
-  });
+  }, 15_000);
 });

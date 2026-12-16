@@ -152,4 +152,16 @@ describe("roleHistory", () => {
     const years = roleHistory(role({ startDate: "2019", achievements: [], isCurrent: false, endDate: "" }), { now: NOW });
     expect(years).toEqual([{ year: "2019", label: "Started", items: [expect.objectContaining({ kind: "start", month: "" })] }]);
   });
+  it("shows changes under All, in the year they were made, newest first", () => {
+    const edits = [
+      { id: "e2", at: "2026-11-20T15:00:00.000Z", area: "role" as const, summary: "Changed the title to Lead", canUndo: true, blocked: null },
+      { id: "e1", at: "2025-03-02T09:00:00.000Z", area: "details" as const, summary: "Changed pay", canUndo: false, blocked: "changed-since" as const },
+    ];
+    const years = roleHistory(role({ edits }), { now: NOW });
+    const changes = years.flatMap((year) => year.items.filter((item) => item.kind === "edit").map((item) => [year.year, item.text]));
+    expect(changes).toEqual([["2026", "Changed the title to Lead"], ["2025", "Changed pay"]]);
+    expect(years[0]!.label).toBe("So far");
+    expect(roleHistory(role({ edits }), { filter: "note", now: NOW })).toEqual([]);
+    expect(roleHistory(role({ edits }), { filter: "edit", now: NOW }).flatMap((year) => year.items).map((item) => item.id)).toEqual(["e2", "e1"]);
+  });
 });

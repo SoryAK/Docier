@@ -30,6 +30,8 @@ export function AccountMenu({
   onImport?: () => void;
 }) {
   const [open, setOpen] = useState(false);
+  // The account menu and the Import menu share the row's space above it, so only one is open at a time.
+  const [importOpen, setImportOpen] = useState(false);
   // The icons-only menu is too narrow to hold the list, so there it is pinned to the window beside the photo.
   const [pinned, setPinned] = useState<{ left: number; bottom: number } | null>(null);
   const menuId = useId();
@@ -129,6 +131,7 @@ export function AccountMenu({
         onClick={(event) => {
           const box = event.currentTarget.getBoundingClientRect();
           setPinned(slim ? { left: box.right + 8, bottom: window.innerHeight - box.bottom } : null);
+          setImportOpen(false);
           setOpen((current) => !current);
         }}
       >
@@ -145,7 +148,15 @@ export function AccountMenu({
           </>
         )}
       </button>
-      {slim || !onImport ? null : <ImportMenu onImport={onImport} onRestore={onRestore} />}
+      {slim || !onImport ? null : <ImportMenu
+          open={importOpen}
+          onOpenChange={(next) => {
+            setImportOpen(next);
+            if (next) setOpen(false);
+          }}
+          onImport={onImport}
+          onRestore={onRestore}
+        />}
       {slim ? null : (
         <button
           type="button"
@@ -184,8 +195,17 @@ function moveInMenu(event: React.KeyboardEvent<HTMLDivElement>) {
  * The Upload icon beside your name. Its menu brings things in: a resume, which
  * adds new roles and updates saved ones, or a backup.
  */
-function ImportMenu({ onImport, onRestore }: { onImport: () => void; onRestore: () => void }) {
-  const [open, setOpen] = useState(false);
+function ImportMenu({
+  open,
+  onOpenChange: setOpen,
+  onImport,
+  onRestore,
+}: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  onImport: () => void;
+  onRestore: () => void;
+}) {
   const menuId = useId();
   const root = useRef<HTMLDivElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
@@ -248,7 +268,7 @@ function ImportMenu({ onImport, onRestore }: { onImport: () => void; onRestore: 
         aria-haspopup="menu"
         aria-expanded={open}
         aria-controls={open ? menuId : undefined}
-        onClick={() => setOpen((current) => !current)}
+        onClick={() => setOpen(!open)}
       >
         <Upload size={17} strokeWidth={1.5} aria-hidden="true" />
       </button>

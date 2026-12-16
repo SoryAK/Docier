@@ -351,3 +351,19 @@ describe("the Add shortcut", () => {
     expect(screen.queryByRole("menu", { name: "Add" })).toBeNull();
   });
 });
+
+describe("the avatar row's two menus", () => {
+  it("opening Import closes the account menu, and the other way round", async () => {
+    await twoJobs();
+    await showHome();
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("button", { name: /^Avery Tester/ }));
+    expect(screen.getByRole("menu", { name: "Account" })).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "Import" }));
+    expect(screen.getByRole("menu", { name: "Import" })).toBeTruthy();
+    expect(screen.queryByRole("menu", { name: "Account" })).toBeNull();
+    await user.click(screen.getByRole("button", { name: /^Avery Tester/ }));
+    expect(screen.getByRole("menu", { name: "Account" })).toBeTruthy();
+    expect(screen.queryByRole("menu", { name: "Import" })).toBeNull();
+  }, 15_000);
+});

@@ -144,4 +144,13 @@ describe("a circle in the bar that opens into a menu button", () => {
     expect(button.getAttribute("title")).toBe("Requests, 2 waiting on you");
     expect(button.getAttribute("aria-haspopup")).toBe("menu");
   });
+
+  it("hands focus back to the circle when Tab leaves the menu", () => {
+    renderAdd();
+    const button = screen.getByRole("button", { name: "Add" });
+    fireEvent.click(button);
+    fireEvent.keyDown(screen.getByRole("menuitem", { name: "Job" }), { key: "Tab" });
+    expect(screen.queryByRole("menu")).toBeNull();
+    expect(document.activeElement).toBe(button);
+  });
 });

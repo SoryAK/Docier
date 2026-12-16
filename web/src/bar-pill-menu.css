@@ -7,30 +7,43 @@
   height: 30px;
 }
 
+/* The button is the 30px target; the face inside it is what shows. */
 .bar-pill-button {
   position: relative;
   display: inline-flex;
   align-items: center;
+  height: 30px;
+  margin: 0;
+  padding: 0 4px;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+}
+
+.bar-pill-face {
+  display: inline-flex;
+  align-items: center;
   height: 22px;
-  margin: 0 4px;
-  padding: 0;
   border: 1px solid #cecece;
   border-radius: 999px;
   background: #fff;
   color: #0d345e;
   font: 600 12px/20px system-ui, sans-serif;
   white-space: nowrap;
-  cursor: pointer;
   transition: box-shadow 160ms ease;
 }
 
-.bar-pill[data-tone="navy"] .bar-pill-button {
+.bar-pill[data-tone="navy"] .bar-pill-face {
   border-color: #0d345e;
   background: #0d345e;
   color: #fff;
 }
 
 .bar-pill-button:focus-visible {
+  outline: none;
+}
+
+.bar-pill-button:focus-visible .bar-pill-face {
   outline: 2px solid #005fb8;
   outline-offset: 2px;
 }
@@ -70,7 +83,7 @@
   transition-delay: 0s, 60ms, 0s;
 }
 
-.bar-pill[data-wide="true"] .bar-pill-button {
+.bar-pill[data-wide="true"] .bar-pill-face {
   box-shadow: 0 2px 8px rgb(13 52 94 / 0.18);
 }
 
@@ -94,8 +107,8 @@
 /* The count on the circle; inside the pill once it widens. */
 .bar-pill-badge {
   position: absolute;
-  top: -5px;
-  right: -6px;
+  top: 0;
+  right: -2px;
   min-width: 0.95rem;
   height: 0.95rem;
   padding: 0 0.18rem;
@@ -173,7 +186,7 @@
 
 @media (prefers-reduced-motion: reduce) {
   .bar-pill-label,
-  .bar-pill-button {
+  .bar-pill-face {
     transition: none;
   }
 }

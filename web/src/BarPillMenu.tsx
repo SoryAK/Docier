@@ -117,7 +117,11 @@ export function BarPillMenu({
     else if (event.key === "ArrowUp") move(at - 1);
     else if (event.key === "Home") move(0);
     else if (event.key === "End") move(list.length - 1);
-    else if (event.key === "Tab") setOpen(false);
+    else if (event.key === "Tab") {
+      // Back on the circle first, so Tab moves on from there rather than from an item that is going away.
+      button.current?.focus();
+      setOpen(false);
+    }
   }
 
   const count = badge > 9 ? "9+" : String(badge);
@@ -154,6 +158,7 @@ export function BarPillMenu({
           }
         }}
       >
+        <span className="bar-pill-face">
         <span className="bar-pill-mark" aria-hidden="true">
           {mark}
         </span>
@@ -161,6 +166,7 @@ export function BarPillMenu({
           {label}
           {badge > 0 ? <span className="bar-pill-count">{count}</span> : null}
           <ChevronDown size={12} strokeWidth={2} />
+        </span>
         </span>
         {badge > 0 ? (
           <span className="bar-pill-badge" aria-hidden="true">

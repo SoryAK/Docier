@@ -117,6 +117,30 @@ describe("Home as a workspace", () => {
     rect.mockRestore();
   });
 
+  it("hides a floating chat during the tour and brings it back after", async () => {
+    await twoJobs();
+    window.localStorage.setItem("proforna.assistant", JSON.stringify({ chat: "floating", last: "floating" }));
+    const real = HTMLElement.prototype.getBoundingClientRect;
+    const rect = vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+      return this.hasAttribute("data-tour") ? new DOMRect(10, 10, 200, 100) : real.call(this);
+    });
+    try {
+      await showHome();
+      expect(await screen.findByRole("dialog", { name: "Chat" })).toBeTruthy();
+      const user = userEvent.setup();
+      await user.click(screen.getByRole("button", { name: "Help menu" }));
+      await user.click(screen.getByRole("menuitem", { name: "Take the tour" }));
+      expect(await screen.findByText("Your career at a glance")).toBeTruthy();
+      // Floating chat would sit over the Schedule card, and show through the tour's highlight.
+      expect(screen.queryByRole("dialog", { name: "Chat" })).toBeNull();
+      await user.keyboard("{Escape}");
+      await waitFor(() => expect(screen.queryByText("Your career at a glance")).toBeNull());
+      expect(await screen.findByRole("dialog", { name: "Chat" })).toBeTruthy();
+    } finally {
+      rect.mockRestore();
+    }
+  }, 15_000);
+
   it("unfolds when another role is picked", async () => {
     await twoJobs();
     await showHome();

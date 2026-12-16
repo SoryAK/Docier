@@ -129,6 +129,8 @@ export function Home({
     };
   }, [careerRevision]);
   const [searchOpen, setSearchOpen] = useState(false);
+  // While the tour shows, a floating chat steps aside (see HomeProforna below).
+  const [touring, setTouring] = useState(false);
   const [centerView, setCenterView] = useState<{
     id: number;
     updates: boolean;
@@ -740,7 +742,8 @@ export function Home({
           />
         )}
         <HomeProforna
-          place={chatDocked ? "docked" : assistant.chat === "floating" ? "floating" : "closed"}
+          // Hidden, not closed, during the tour: it would cover the Schedule card. Its conversation and place come back after.
+          place={chatDocked ? "docked" : assistant.chat === "floating" && !touring ? "floating" : "closed"}
           float={assistant.float}
           size={assistant.size}
           overRail={chatOverRail}
@@ -816,6 +819,7 @@ export function Home({
         }}
       />
       <WelcomeTour
+        onTourShown={setTouring}
         firstName={profile.firstName}
         marks={profile}
         career={career}

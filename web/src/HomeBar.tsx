@@ -13,7 +13,7 @@ import { openExportBackup } from "./backup-age";
 import { useRequestsWaiting, type RequestsTab } from "./Requests";
 import { BarPillMenu } from "./BarPillMenu";
 import type { CareerHistorySectionKey } from "@core/career-history";
-import { ArrowLeft, ArrowRight, ChevronDown, Menu as MenuIcon, MessageSquareText, Share2 } from "lucide-react";
+import { ArrowLeft, ArrowRight, ChevronDown, Menu as MenuIcon, MessageSquareText, Plus, Share2 } from "lucide-react";
 import { AccessMenuSection, openAccess } from "./Access";
 import mark from "./branding/docier-mark.svg";
 import { readPreviewPlacement } from "./preview-placement";
@@ -1068,7 +1068,7 @@ function AddMenu({ onAdd, openRequest }: { onAdd: (kind: CareerHistorySectionKey
   return (
     <BarPillMenu
       name="Add"
-      mark="+"
+      mark={<Plus size={14} strokeWidth={2.2} aria-hidden="true" />}
       label="Add"
       tone="plain"
       openRequest={openRequest}

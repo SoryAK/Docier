@@ -58,7 +58,6 @@ export function HomeProforna({
   onAssist,
   onMove,
   onResize,
-  historyLabel = "History",
   width,
   roles = [],
   focusRoleId = null,
@@ -79,8 +78,6 @@ export function HomeProforna({
   /** Docked chat lies over History's place in the center, following its size. */
   overRail?: boolean;
   onResize: (box: { x: number; y: number; width: number; height: number }) => void;
-  /** The other side of the assistant panel's switch: "History" or "Updates". */
-  historyLabel?: string;
   width?: number;
   roles?: ChatRole[];
   focusRoleId?: string | null;
@@ -505,7 +502,7 @@ export function HomeProforna({
               {minimized ? null : <FloatingEdges onResize={floatBox.resize} />}
             </>
           ) : (
-            <AssistantPanelHead tab="chat" historyLabel={historyLabel} chatPopped={false} onAssist={onAssist} />
+            <AssistantPanelHead onAssist={onAssist} />
           )}
           <div className="home-chat-sessions">
             {sessionsOpen ? null : (

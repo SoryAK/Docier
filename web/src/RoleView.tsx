@@ -18,6 +18,7 @@ import { RoleDocuments } from "./RoleDocuments";
 import { RolePeople } from "./RolePeople";
 import { RoleSettings, type RoleSettingsPanel } from "./RoleSettings";
 import { RoleEvents } from "./RoleEvents";
+import { RoleHistoryCard, type HistoryTarget } from "./RoleHistoryCard";
 import { RoleReflectionSection } from "./RoleMoreSections";
 import { RolePaySection } from "./RolePaySection";
 import { RolePlaces } from "./RolePlaces";
@@ -41,7 +42,7 @@ const GLANCE_ICON: Record<GlanceKind, LucideIcon> = {
 
 /** A thing picked in the role's History, to show in the role. */
 /** What to show on a role: an achievement, a person, the start, or a tab (`id` is the tab). */
-export type RoleFocusRequest = { kind: "achievement" | "person" | "overview" | "tab" | "settings"; id: string; nonce: number };
+export type RoleFocusRequest = { kind: "achievement" | "person" | "overview" | "tab" | "settings" | "history"; id: string; nonce: number };
 
 /**
  * One role, opened from Career History: its photo as a banner (or a cream band),
@@ -132,6 +133,17 @@ export function RoleView({
     if (dialog && !dialog.open) dialog.showModal();
   }
   const [peopleRequest, setPeopleRequest] = useState<{ linkId: string; nonce: number } | null>(null);
+  const [historyRequest, setHistoryRequest] = useState<{ id: string; nonce: number } | null>(null);
+  // An entry in History asks to be shown in the job.
+  function showFromHistory(target: HistoryTarget) {
+    if (target.kind === "achievement") {
+      openTab("achievements");
+      openAchievementWindow(target.id);
+    } else if (target.kind === "person") {
+      openTab("colleagues");
+      setPeopleRequest({ linkId: target.id, nonce: Date.now() });
+    } else openTab("overview");
+  }
   // Something picked in History: show it here. An achievement opens on its own;
   // a person opens the list of people worked with.
   useEffect(() => {
@@ -147,6 +159,10 @@ export function RoleView({
     }
     if (focusRequest.kind === "settings") {
       setSettings(focusRequest.id as RoleSettingsPanel);
+      return;
+    }
+    if (focusRequest.kind === "history") {
+      setHistoryRequest({ id: focusRequest.id, nonce: focusRequest.nonce });
       return;
     }
     if (focusRequest.kind === "person") {
@@ -408,6 +424,8 @@ export function RoleView({
               />
             </div>
           </section>
+
+          <RoleHistoryCard role={role} onSaved={onSaved} onSelect={showFromHistory} openRequest={historyRequest} />
 
           <section className="role-ws-card" id={cardId("colleagues")} tabIndex={-1} aria-labelledby={`${role.id}-colleagues`}>
             <div className="role-view-section-head">

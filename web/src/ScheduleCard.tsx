@@ -131,6 +131,7 @@ export function ScheduleCard({
   canAddApplicationItems,
   onOpenOpportunities,
   onSetUpShifts,
+  onShiftsChanged,
 }: {
   today: Date;
   /** A change reloads the schedule; while a form is open the reload waits for it to close. */
@@ -139,6 +140,8 @@ export function ScheduleCard({
   onOpenOpportunities: () => void;
   /** Opens a role's named shifts in its settings, from the shift form. */
   onSetUpShifts?: (roleId: string) => void;
+  /** After a shift is added, changed or removed here, so other cards can show it. */
+  onShiftsChanged?: () => void;
 }) {
   const todayDay = localDay(today);
   const [feed, setFeed] = useState<ScheduleFeed | null>(null);
@@ -605,7 +608,10 @@ export function ScheduleCard({
             editing={form?.kind === "shift" && form.id ? { shiftId: form.id } : null}
             isOpen={form?.kind === "shift"}
             onClose={() => setForm(null)}
-            onSaved={() => void reload()}
+            onSaved={() => {
+              void reload();
+              onShiftsChanged?.();
+            }}
             onSetUpShifts={onSetUpShifts}
           />
           <TaskForm

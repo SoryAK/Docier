@@ -1,6 +1,6 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { CareerFile } from "@core/career-file";
 import { localDay } from "@core/home-schedule";
 import { Home } from "./Home";
@@ -88,6 +88,19 @@ async function repeatUntil(user: ReturnType<typeof userEvent.setup>, dialog: HTM
 const nightRows = (region: HTMLElement) => within(region).queryAllByRole("button", { name: /^Night, Penn Medicine, / });
 
 describe("Shift form on the Schedule card", () => {
+  it("says when a shift is saved, so Activity can show it", async () => {
+    await seedRole();
+    const onShiftsChanged = vi.fn();
+    render(<ScheduleCard today={TODAY} canAddApplicationItems={false} onOpenOpportunities={() => {}} onShiftsChanged={onShiftsChanged} />);
+    const region = await screen.findByRole("region", { name: "Schedule" });
+    const { user, dialog } = await openNewShift(region);
+    await choose(user, dialog, "Shift", "Night · 19:00–07:00");
+    setValue(dialog, "Date", "2026-12-15");
+    expect(onShiftsChanged).not.toHaveBeenCalled();
+    await user.click(within(dialog).getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(onShiftsChanged).toHaveBeenCalledTimes(1));
+  });
+
   it("adds a shift from a named shift", async () => {
     await seedRole();
     const region = await showCard();

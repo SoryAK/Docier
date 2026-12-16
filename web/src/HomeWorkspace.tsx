@@ -44,6 +44,10 @@ export function HomeWorkspace({
   onOpenRole,
   onOpenMap,
   onPlaced,
+  picked,
+  onPick,
+  unknownPlaces,
+  onUnknownPlaces,
 }: {
   roles: WorkMapRole[];
   now: Date;
@@ -58,11 +62,14 @@ export function HomeWorkspace({
   onOpenMap: () => void;
   /** After the place lookup, with the ids of the roles whose written place wasn't found. */
   onPlaced: (unknown: string[]) => void;
+  /** Home's own pick of a role. Kept by the page above, so the map and a role page don't clear it; it starts over on reload. */
+  picked: string | null;
+  onPick: (id: string) => void;
+  /** Places a lookup didn't find, as `unknownPlaceKey` gives them. Kept above for the same reason. */
+  unknownPlaces: string[];
+  onUnknownPlaces: (keys: string[]) => void;
 }) {
-  // Home's own pick: it never moves Career History's focus, and starts over on reload.
-  const [picked, setPicked] = useState<string | null>(null);
   const [folded, setFolded] = useState(readFolded);
-  const [unknownPlaces, setUnknownPlaces] = useState<string[]>([]);
   const selected = roles.find((role) => role.id === picked) ?? roles.find((role) => role.id === defaultInspectorRoleId(roles)) ?? null;
   const steps = useMemo(() => homeNextSteps(roles, unknownPlaces), [roles, unknownPlaces]);
   const laneLabel = useMemo(() => (selected ? laneLabelOf(roles, selected) : ""), [roles, selected]);
@@ -78,7 +85,7 @@ export function HomeWorkspace({
       <div className="home-ws-body">
         <div className="home-ws-main">
           <WorkspaceTimeline roles={roles} now={now} selectedId={selected?.id ?? null} onSelect={(id) => {
-              setPicked(id);
+              onPick(id);
               fold(false);
             }}
           />
@@ -86,7 +93,7 @@ export function HomeWorkspace({
             steps={steps}
             onSelect={onSelectRole}
             onPlaced={(unknown) => {
-              setUnknownPlaces(roles.filter((role) => unknown.includes(role.id)).map(unknownPlaceKey));
+              onUnknownPlaces(roles.filter((role) => unknown.includes(role.id)).map(unknownPlaceKey));
               onPlaced(unknown);
             }}
           />

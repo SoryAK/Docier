@@ -202,6 +202,12 @@ export function HomeCenter({
     return () => window.clearInterval(timer);
   }, []);
 
+  // Home's own pick of a role, and the places a lookup didn't find. They live here, not in the
+  // workspace, because the map and a role page replace the workspace and would start them over.
+  // Both start over on reload; the pick never moves Career History's focus.
+  const [homePick, setHomePick] = useState<string | null>(null);
+  const [unknownPlaces, setUnknownPlaces] = useState<string[]>([]);
+
   function chooseStage(next: CenterView) {
     setView(next);
     setUpdateId(null);
@@ -271,6 +277,10 @@ export function HomeCenter({
                 onOpenRole={(id, target) => onOpenRole?.(id, target)}
                 onOpenMap={() => chooseStage("map")}
                 onPlaced={() => onRoleSaved?.()}
+                picked={homePick}
+                onPick={setHomePick}
+                unknownPlaces={unknownPlaces}
+                onUnknownPlaces={setUnknownPlaces}
               />
               ) : (
                 error || !loaded || !onStart ? (

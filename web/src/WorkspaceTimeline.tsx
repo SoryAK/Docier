@@ -1,7 +1,7 @@
 import { useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { SegmentedControl, SegmentedControlItem } from "@astryxdesign/core/SegmentedControl";
 import { formatHistoryPeriod } from "@core/career-history";
-import { workspaceTimeline, type TimelineRange } from "@core/home-workspace";
+import { laneKeyOf, workspaceTimeline, type TimelineRange } from "@core/home-workspace";
 import type { WorkMapRole } from "@core/work-map";
 import "./home-workspace.css";
 
@@ -44,11 +44,23 @@ export function WorkspaceTimeline({
   now,
   selectedId,
   onSelect,
+  dimmed,
+  onMoveToGroup,
+  hiddenOnPage,
+  onTogglePage,
 }: {
   roles: WorkMapRole[];
   now: Date;
   selectedId: string | null;
   onSelect: (id: string) => void;
+  /** Bars this returns true for are drawn faded (Career History's kind filter). */
+  dimmed?: (role: WorkMapRole) => boolean;
+  /** When given, bars can be dragged onto another lane: a group lane gives its name, Work or School gives "". */
+  onMoveToGroup?: (roleId: string, group: string) => void;
+  /** Group keys kept off the published page. */
+  hiddenOnPage?: string[];
+  /** When given, each group lane has an eye that shows or hides it on the published page. */
+  onTogglePage?: (groupKey: string) => void;
 }) {
   const [range, setRange] = useState<TimelineRange>("all");
   const [hidden, setHidden] = useState<string[]>([]);
@@ -73,6 +85,17 @@ export function WorkspaceTimeline({
   const years: number[] = [];
   for (let year = firstYear; year <= lastYear; year += step) years.push(year);
   const percent = (month: number) => `${((month - first) / width) * 100}%`;
+
+  const groupKeyOf = (laneKey: string) => (laneKey.startsWith("group:") ? laneKey.slice("group:".length) : "");
+  const offPage = (lane: { key: string; kind: string }) => lane.kind === "group" && (hiddenOnPage ?? []).includes(groupKeyOf(lane.key));
+
+  function drop(lane: { key: string; kind: string; label: string }, roleId: string) {
+    const role = byId.get(roleId);
+    if (!role || !onMoveToGroup || laneKeyOf(role) === lane.key) return;
+    // Work and School both mean "no group": a role with none has nowhere to go between them.
+    if (lane.kind !== "group" && !laneKeyOf(role).startsWith("group:")) return;
+    onMoveToGroup(roleId, lane.kind === "group" ? lane.label : "");
+  }
 
   function move(id: string, event: KeyboardEvent<HTMLButtonElement>) {
     const at = order.indexOf(id);
@@ -131,8 +154,29 @@ export function WorkspaceTimeline({
       ) : (
         <div className="home-ws-plot">
           {lanes.map((lane) => (
-            <div key={lane.key} className="home-ws-lane">
-              <div className="home-ws-lane-label">{lane.label}</div>
+            <div
+              key={lane.key}
+              className={`home-ws-lane${offPage(lane) ? " is-off-page" : ""}`}
+              data-lane-key={lane.key}
+              data-lane-label={lane.label}
+              onDragOver={onMoveToGroup ? (event) => event.preventDefault() : undefined}
+              onDrop={onMoveToGroup ? (event) => drop(lane, event.dataTransfer.getData("text/plain")) : undefined}
+            >
+              <div className="home-ws-lane-label">
+                {lane.label}
+                {onTogglePage && lane.kind === "group" ? (
+                  <button
+                    type="button"
+                    className="home-ws-eye"
+                    aria-pressed={offPage(lane)}
+                    aria-label={offPage(lane) ? `Show ${lane.label} on your page` : `Hide ${lane.label} from your page`}
+                    title={offPage(lane) ? "Hidden from your page" : "Shown on your page"}
+                    onClick={() => onTogglePage(groupKeyOf(lane.key))}
+                  >
+                    <span aria-hidden="true">{offPage(lane) ? "◌" : "◉"}</span>
+                  </button>
+                ) : null}
+              </div>
               <div className="home-ws-rows" style={{ height: `${lane.rows.length * 22}px` }}>
                 {lane.rows.map((row, rowIndex) =>
                   row.map((item) => {
@@ -145,6 +189,7 @@ export function WorkspaceTimeline({
                     if (item.current) classes.push("is-current");
                     if (item.school) classes.push("is-school");
                     if (item.roleId === selectedId) classes.push("is-selected");
+                    if (dimmed?.(role)) classes.push("is-dimmed");
                     return (
                       <button
                         key={item.roleId}
@@ -167,6 +212,8 @@ export function WorkspaceTimeline({
                         aria-label={about}
                         aria-current={item.roleId === selectedId ? "true" : undefined}
                         tabIndex={item.roleId === tabStop ? 0 : -1}
+                        draggable={onMoveToGroup ? true : undefined}
+                        onDragStart={onMoveToGroup ? (event) => { event.dataTransfer.setData("text/plain", item.roleId); event.dataTransfer.effectAllowed = "move"; } : undefined}
                         onClick={() => onSelect(item.roleId)}
                         onKeyDown={(event) => move(item.roleId, event)}
                       >

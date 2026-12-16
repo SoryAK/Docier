@@ -53,6 +53,51 @@ describe("a job's page", () => {
   });
 });
 
+describe("a job's achievements", () => {
+  async function withSix() {
+    const roleId = await server.addRole("Giants Direct");
+    const roles = ((await (await fetch("/api/work-map")).json()) as { roles: WorkMapRole[] }).roles;
+    const base = roles.find((item) => item.id === roleId)!;
+    const lines = ["Cut downtime", "Rebuilt the line", "Trained six techs", "Wrote the PM plan", "Ran the audit", "Fixed the conveyor"];
+    const role = { ...base, achievements: lines, achievementIds: lines.map((_, index) => `a${index}`) };
+    return { role, roles };
+  }
+
+  it("the card keeps to four short rows and the rest open in a window", async () => {
+    const { role, roles } = await withSix();
+    const user = userEvent.setup();
+    render(<RoleView role={role} roles={roles} onSaved={() => {}} />);
+    const card = screen.getByRole("heading", { level: 2, name: "Achievements" }).closest("section")!;
+    expect(within(card).getAllByRole("listitem")).toHaveLength(4);
+    expect(within(card).queryByText("Fixed the conveyor")).toBeNull();
+    expect(within(card).getAllByRole("button", { name: /Add an achievement/ })).toHaveLength(1);
+    const dialog = document.querySelector<HTMLDialogElement>("dialog.role-achievements-window")!;
+    expect(dialog.open).toBe(false);
+    await user.click(within(card).getByRole("button", { name: "See all 6 achievements" }));
+    expect(dialog.open).toBe(true);
+    expect(within(dialog).getAllByRole("listitem")).toHaveLength(6);
+  });
+
+  it("opening an achievement shows it in the window, and the card stays the same size", async () => {
+    const { role, roles } = await withSix();
+    const user = userEvent.setup();
+    render(<RoleView role={role} roles={roles} onSaved={() => {}} />);
+    const card = screen.getByRole("heading", { level: 2, name: "Achievements" }).closest("section")!;
+    await user.click(within(card).getByRole("button", { name: /Rebuilt the line/ }));
+    const dialog = document.querySelector<HTMLDialogElement>("dialog.role-achievements-window")!;
+    expect(dialog.open).toBe(true);
+    expect(within(card).getAllByRole("listitem")).toHaveLength(4);
+  });
+
+  it("a job with four or fewer has no See all", async () => {
+    const { role, roles } = await withSix();
+    render(<RoleView role={{ ...role, achievements: role.achievements.slice(0, 3), achievementIds: role.achievementIds!.slice(0, 3) }} roles={roles} onSaved={() => {}} />);
+    const card = screen.getByRole("heading", { level: 2, name: "Achievements" }).closest("section")!;
+    expect(within(card).getAllByRole("listitem")).toHaveLength(3);
+    expect(within(card).queryByRole("button", { name: /See all/ })).toBeNull();
+  });
+});
+
 describe("a job you still hold", () => {
   it("doesn't ask why you left until it has ended", async () => {
     await fetch("/api/history", {

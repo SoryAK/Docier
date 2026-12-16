@@ -27,6 +27,9 @@ import { CareerMap } from "./CareerMap";
 import { SocialMark } from "./SocialMark";
 import "./role-view.css";
 
+// How many achievements the card lists before "See all".
+const SHORT_ACHIEVEMENTS = 4;
+
 type RoleTab = "overview" | "achievements" | "setup" | "pay" | "colleagues" | "documents";
 
 const GLANCE_ICON: Record<GlanceKind, LucideIcon> = {
@@ -117,9 +120,17 @@ export function RoleView({
     setUnfolded([]);
     setSettings(null);
     setOpenAchievement(null);
+    achievementsRef.current?.close();
   }, [role.id]);
 
   const [openAchievement, setOpenAchievement] = useState<string | null>(null);
+  // The card keeps to a few short rows; the whole list and each achievement open in a window.
+  const achievementsRef = useRef<HTMLDialogElement>(null);
+  function openAchievementWindow(id: string | null) {
+    setOpenAchievement(id);
+    const dialog = achievementsRef.current;
+    if (dialog && !dialog.open) dialog.showModal();
+  }
   const [peopleRequest, setPeopleRequest] = useState<{ linkId: string; nonce: number } | null>(null);
   // Something picked in History: show it here. An achievement opens on its own;
   // a person opens the list of people worked with.
@@ -144,7 +155,7 @@ export function RoleView({
       return;
     }
     openTab("achievements");
-    setOpenAchievement(focusRequest.id);
+    openAchievementWindow(focusRequest.id);
     // openTab is the same every render for what it does; only a new request should run this.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [focusRequest]);
@@ -285,58 +296,21 @@ export function RoleView({
               <h2 id={`${role.id}-achievements`}>Achievements</h2>
               {role.achievements.length > 0 ? <span className="role-ws-count">{role.achievements.length}</span> : null}
             </div>
-            {openAchievement ? (
-              <AchievementDetail role={role} achievementId={openAchievement} onBack={() => setOpenAchievement(null)} onSaved={onSaved} />
-            ) : role.achievements.length > 0 ? (
-              <ol className="achievement-rows">
-                {role.achievements.map((achievement, index) => {
+            {role.achievements.length > 0 ? (
+              <ol className="achievement-rows is-short">
+                {role.achievements.slice(0, SHORT_ACHIEVEMENTS).map((achievement, index) => {
                   const id = role.achievementIds?.[index];
-                  const links = role.achievementLinks?.[index];
-                  const counts = [
-                    { icon: UserRound, n: links?.people.length ?? 0, label: "people" },
-                    { icon: CalendarDays, n: links?.moments.length ?? 0, label: "events and milestones" },
-                    { icon: MapPin, n: links?.places.length ?? 0, label: "places" },
-                  ].filter((item) => item.n > 0);
+                  const label = role.achievementTitles?.[index] || achievement;
                   return (
-                    <li key={id ?? index} className="achievement-row" data-achievement-id={id}>
+                    <li key={id ?? index} className="achievement-row is-short" data-achievement-id={id}>
                       {id ? (
-                        <button type="button" className="achievement-row-open" onClick={() => setOpenAchievement(id)}>
-                          {role.achievementTitles?.[index] ? (
-                            <span className="achievement-row-titled">
-                              <b>{role.achievementTitles[index]}</b>
-                              <span className="achievement-row-text is-description" title={achievement}>
-                                {achievement}
-                              </span>
-                            </span>
-                          ) : (
-                            <span className="achievement-row-text" title={achievement}>
-                              {achievement}
-                            </span>
-                          )}
-                          <ChevronRight size={16} aria-hidden="true" className="achievement-row-chevron" />
+                        <button type="button" className="achievement-row-open" title={achievement} onClick={() => openAchievementWindow(id)}>
+                          <span className="achievement-row-text">{label}</span>
+                          <ChevronRight size={15} aria-hidden="true" className="achievement-row-chevron" />
                         </button>
                       ) : (
-                        <span className="achievement-row-text">{achievement}</span>
+                        <span className="achievement-row-text" title={achievement}>{label}</span>
                       )}
-                      {id ? (
-                        <div className="achievement-row-meta">
-                          <AchievementDate role={role} achievementId={id} date={role.achievementDates?.[index] ?? ""} onSaved={onSaved} />
-                          <AchievementProof role={role} achievementId={id} statement={achievement} onSaved={onSaved} />
-                          {counts.map(({ icon: CountIcon, n, label }) => (
-                            <span key={label} className="achievement-row-count" title={`Linked to ${n} ${label}`}>
-                              <CountIcon size={12} aria-hidden="true" /> {n}
-                            </span>
-                          ))}
-                          {(links?.skills ?? []).slice(0, 3).map((skill) => (
-                            <span key={skill} className="achievement-row-skill">
-                              {skill}
-                            </span>
-                          ))}
-                          {(links?.skills.length ?? 0) > 3 ? (
-                            <span className="achievement-row-count">+{(links?.skills.length ?? 0) - 3}</span>
-                          ) : null}
-                        </div>
-                      ) : null}
                     </li>
                   );
                 })}
@@ -346,10 +320,17 @@ export function RoleView({
                 + Add an achievement: what are you proud of from {name}?
               </button>
             )}
-            {openAchievement || role.achievements.length === 0 ? null : (
-              <button type="button" className="role-view-text role-inline-add" onClick={() => setSettings("achievements")}>
-                <Plus size={14} aria-hidden="true" /> Add an achievement
-              </button>
+            {role.achievements.length === 0 ? null : (
+              <div className="role-ws-card-foot">
+                <button type="button" className="role-view-text role-inline-add" onClick={() => setSettings("achievements")}>
+                  <Plus size={14} aria-hidden="true" /> Add an achievement
+                </button>
+                {role.achievements.length > SHORT_ACHIEVEMENTS ? (
+                  <button type="button" className="role-view-text" onClick={() => openAchievementWindow(null)}>
+                    See all {role.achievements.length} achievements
+                  </button>
+                ) : null}
+              </div>
             )}
           </section>
 
@@ -490,6 +471,93 @@ export function RoleView({
         hidden
         onChange={(event) => void addPhotos(event.target.files)}
       />
+      <dialog
+        ref={achievementsRef}
+        className="role-achievements-window"
+        aria-label={`${name} achievements`}
+        onClose={() => setOpenAchievement(null)}
+        onClick={(event) => {
+          if (event.target === event.currentTarget) event.currentTarget.close();
+        }}
+      >
+        <div className="role-view-gallery-head">
+          <b>{name} · Achievements</b>
+          <button type="button" className="role-view-round" aria-label="Close" onClick={() => achievementsRef.current?.close()}>
+            <X size={16} aria-hidden="true" />
+          </button>
+        </div>
+        <div className="role-achievements-window-body">
+          {openAchievement ? (
+            <AchievementDetail role={role} achievementId={openAchievement} onBack={() => setOpenAchievement(null)} onSaved={onSaved} />
+          ) : (
+            <>
+            <ol className="achievement-rows">
+              {role.achievements.map((achievement, index) => {
+                const id = role.achievementIds?.[index];
+                const links = role.achievementLinks?.[index];
+                const counts = [
+                  { icon: UserRound, n: links?.people.length ?? 0, label: "people" },
+                  { icon: CalendarDays, n: links?.moments.length ?? 0, label: "events and milestones" },
+                  { icon: MapPin, n: links?.places.length ?? 0, label: "places" },
+                ].filter((item) => item.n > 0);
+                return (
+                  <li key={id ?? index} className="achievement-row" data-achievement-id={id}>
+                    {id ? (
+                      <button type="button" className="achievement-row-open" onClick={() => openAchievementWindow(id)}>
+                        {role.achievementTitles?.[index] ? (
+                          <span className="achievement-row-titled">
+                            <b>{role.achievementTitles[index]}</b>
+                            <span className="achievement-row-text is-description" title={achievement}>
+                              {achievement}
+                            </span>
+                          </span>
+                        ) : (
+                          <span className="achievement-row-text" title={achievement}>
+                            {achievement}
+                          </span>
+                        )}
+                        <ChevronRight size={16} aria-hidden="true" className="achievement-row-chevron" />
+                      </button>
+                    ) : (
+                      <span className="achievement-row-text">{achievement}</span>
+                    )}
+                    {id ? (
+                      <div className="achievement-row-meta">
+                        <AchievementDate role={role} achievementId={id} date={role.achievementDates?.[index] ?? ""} onSaved={onSaved} />
+                        <AchievementProof role={role} achievementId={id} statement={achievement} onSaved={onSaved} />
+                        {counts.map(({ icon: CountIcon, n, label }) => (
+                          <span key={label} className="achievement-row-count" title={`Linked to ${n} ${label}`}>
+                            <CountIcon size={12} aria-hidden="true" /> {n}
+                          </span>
+                        ))}
+                        {(links?.skills ?? []).slice(0, 3).map((skill) => (
+                          <span key={skill} className="achievement-row-skill">
+                            {skill}
+                          </span>
+                        ))}
+                        {(links?.skills.length ?? 0) > 3 ? (
+                          <span className="achievement-row-count">+{(links?.skills.length ?? 0) - 3}</span>
+                        ) : null}
+                      </div>
+                    ) : null}
+                  </li>
+                );
+              })}
+            </ol>
+              <button
+                type="button"
+                className="role-view-text role-inline-add"
+                onClick={() => {
+                  achievementsRef.current?.close();
+                  setSettings("achievements");
+                }}
+              >
+                <Plus size={14} aria-hidden="true" /> Add an achievement
+              </button>
+            </>
+          )}
+        </div>
+      </dialog>
       <dialog
         ref={galleryRef}
         className="role-view-gallery"

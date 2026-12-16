@@ -2,7 +2,12 @@
 
 .ch-overview {
   display: grid;
+  /* One column as wide as the card; a long row wraps or truncates instead of widening it. */
+  grid-template-columns: minmax(0, 1fr);
   gap: 0.5rem;
+}
+.ch-overview > * {
+  min-width: 0;
 }
 
 .ch-overview-head {

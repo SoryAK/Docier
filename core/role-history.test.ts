@@ -164,4 +164,13 @@ describe("roleHistory", () => {
     expect(roleHistory(role({ edits }), { filter: "note", now: NOW })).toEqual([]);
     expect(roleHistory(role({ edits }), { filter: "edit", now: NOW }).flatMap((year) => year.items).map((item) => item.id)).toEqual(["e2", "e1"]);
   });
+
+  it("leaves a change that only added a note out of All, where the note itself shows", () => {
+    const edits = [{ id: "e3", at: "2026-11-20T15:00:00.000Z", area: "details" as const, summary: "Added a note: Nights", canUndo: true, blocked: null, keys: ["notes"] }];
+    const notes = [moment("n1", "2026-11-20", "Nights")];
+    const all = roleHistory(role({ edits, notes }), { now: NOW }).flatMap((year) => year.items.map((item) => item.id));
+    expect(all).toContain("n1");
+    expect(all).not.toContain("e3");
+    expect(roleHistory(role({ edits, notes }), { filter: "edit", now: NOW }).flatMap((year) => year.items.map((item) => item.id))).toEqual(["e3"]);
+  });
 });

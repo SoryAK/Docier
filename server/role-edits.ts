@@ -179,6 +179,7 @@ export function readRoleEdits(
       canUndo: blocked === null,
       blocked,
       changes: editChanges(edit.area, edit.keys, edit.before, edit.after),
+      keys: edit.keys,
     };
   });
 }

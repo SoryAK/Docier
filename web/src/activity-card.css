@@ -1,0 +1,172 @@
+/* Activity: the panel's Updates, as a card on Career History and Home. */
+.activity-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  height: 440px;
+  min-height: 0;
+}
+
+.activity-card .home-ws-title {
+  margin: 0;
+}
+
+.activity-lenses {
+  display: flex;
+  padding: 4px;
+  border-radius: 10px;
+  background: rgb(0 0 0 / 6%);
+}
+
+.activity-lenses button {
+  flex: 1;
+  height: 22px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: #474747;
+  font: inherit;
+  font-size: 0.75rem;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.activity-lenses button[aria-checked="true"] {
+  background: #fff;
+  color: #000;
+  font-weight: 600;
+  box-shadow: 0 1px 2px rgb(20 20 20 / 8%);
+}
+
+.activity-tools {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 6px;
+}
+
+.activity-search {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  height: 32px;
+  padding: 0 8px;
+  border: 1px solid #d9d9de;
+  border-radius: 10px;
+  color: #6b6b70;
+}
+
+.activity-search:focus-within {
+  border-color: #a1a1aa;
+}
+
+.activity-search input {
+  width: 100%;
+  min-width: 0;
+  border: 0;
+  outline: 0;
+  background: none;
+  color: #171717;
+  font: inherit;
+  font-size: 0.875rem;
+}
+
+.activity-tools select {
+  max-width: 9rem;
+  padding: 4px 2px;
+  border: 0;
+  background: none;
+  color: #171717;
+  font: inherit;
+  font-size: 0.875rem;
+  cursor: pointer;
+}
+
+.activity-list {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  border: 1px solid #e4e4e7;
+  border-radius: 8px;
+  scrollbar-width: thin;
+  scrollbar-color: transparent transparent;
+}
+
+.activity-list:hover,
+.activity-list:focus-within {
+  scrollbar-color: color-mix(in srgb, #cd9f5b 45%, transparent) transparent;
+}
+
+.activity-day {
+  margin: 0;
+  padding: 10px 13px 2px;
+  color: #6b6b70;
+  font-size: 0.6875rem;
+  font-weight: 650;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.activity-list section + section .activity-day {
+  border-top: 1px solid #f1f1f2;
+}
+
+.activity-list ul {
+  margin: 0;
+  padding: 4px 13px 9px;
+  list-style: none;
+}
+
+.activity-list li + li {
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid #f1f1f2;
+}
+
+.activity-list li button {
+  display: block;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: #171717;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.activity-list li strong {
+  display: block;
+  font-size: 0.85rem;
+  font-weight: 650;
+}
+
+.activity-stamp {
+  color: #6b6b70;
+  font-weight: 400;
+}
+
+.activity-text {
+  display: -webkit-box;
+  overflow: hidden;
+  color: #5b5b61;
+  font-size: 0.8125rem;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.activity-list li button:hover strong,
+.activity-list li button:focus-visible strong {
+  text-decoration: underline;
+  text-decoration-color: #e2b672;
+  text-underline-offset: 2px;
+}
+
+.activity-empty {
+  margin: 0;
+  padding: 14px;
+  color: #6b6b70;
+  font-size: 0.8125rem;
+}

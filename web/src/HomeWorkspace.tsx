@@ -11,6 +11,7 @@ import type { MapSettings } from "@core/map-settings";
 import type { RoleSearchTarget } from "@core/role-search";
 import type { WorkMapRole } from "@core/work-map";
 import { isHiddenArea } from "@core/release-areas";
+import { ActivityCard } from "./ActivityCard";
 import { RoleInspector } from "./RoleInspector";
 import { ScheduleCard } from "./ScheduleCard";
 import { WorkspaceSteps } from "./WorkspaceSteps";
@@ -146,6 +147,7 @@ export function HomeWorkspace({
             }}
             onSetUpShifts={(id) => onOpenRole(id, { settings: "shifts" })}
           />
+          <ActivityCard roles={roles} now={now} onOpen={(id, entry) => onOpenRole(id, entry ? { history: entry } : undefined)} />
           {selected ? (
             <RoleInspector
               role={selected}

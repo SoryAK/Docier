@@ -111,8 +111,13 @@ export function roleHistory(
     if (date) push(role.achievementIds?.[index] ?? `${role.id}:achievement:${index}`, "achievement", shown, date);
   });
 
+  // A change that only touched entries this history already lists (a note added,
+  // an achievement reworded) shows under Changes, not again under All.
+  const listed = new Set(["notes", "milestones", "events", "achievements"]);
+  const alreadyListed = (edit: RoleEdit) => Boolean(edit.keys?.length) && edit.keys!.every((key) => listed.has(key));
   {
     for (const edit of role.edits ?? []) {
+      if (filter !== "edit" && alreadyListed(edit)) continue;
       push(edit.id, "edit", edit.summary, edit.at);
       const last = all.at(-1);
       if (last?.id === edit.id) {

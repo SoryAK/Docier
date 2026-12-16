@@ -32,7 +32,7 @@
 2. **Schools only:** the title row's facts leave out "0 jobs", as today's header does.
 3. **Window refocus while the shift form is open:** the form keeps what you typed, and the schedule reloads after it closes.
 4. **Folded role panel, then a role picked on the timeline:** the panel unfolds to show the new role.
-5. **Tour with no current role:** the `schedule` step is dropped, not shown pointing at nothing.
+5. **Tour when Home draws no Schedule card:** the `schedule` step is dropped, not shown pointing at nothing. A schools-only or ended-roles-only Home still draws the card, so the step stays there.
 
 ---
 

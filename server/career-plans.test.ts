@@ -118,6 +118,14 @@ describe("tasks are added, changed and removed one at a time", () => {
     expect(blank.ok && blank.value.dueOn).toBeNull();
   });
 
+  it("refuses a status that isn't text instead of resetting it to todo", () => {
+    for (const status of [5, true, null, {}]) {
+      expect(prepareTask({ title: "x", status })).toEqual({ ok: false, error: "status-invalid" });
+    }
+    // Left out, a status still means todo.
+    expect(prepareTask({ title: "x" })).toMatchObject({ ok: true, value: { status: "todo" } });
+  });
+
   it("starts a new task as todo whatever status is sent", async () => {
     const { db, app, json, makePlan } = setup();
     try {

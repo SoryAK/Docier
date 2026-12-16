@@ -3088,10 +3088,18 @@ img.role-view-avatar {
   grid-template-columns: minmax(0, 1fr);
   gap: 12px;
   align-content: start;
-  margin-top: 16px;
   padding: 12px;
-  border-radius: 0 0 7px 7px;
+  border-radius: 7px;
   background: #f5f3f0;
+}
+
+/* The banner, name and glance as the main column's first card; the side column starts beside it. */
+.role-ws-card.role-ws-head {
+  overflow: hidden;
+  padding: 0 0 14px;
+}
+.role-ws-head .role-view-banner {
+  border-radius: 0;
 }
 
 .role-ws-main,

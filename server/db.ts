@@ -749,6 +749,10 @@ export function openDatabase(path: string): DatabaseSync {
   db.exec(
     "CREATE INDEX IF NOT EXISTS role_shifts_by_day ON role_shifts(occupant_id, day)",
   );
+  // Listing shifts counts each repeat's members; without this the count scans all of an occupant's shifts.
+  db.exec(
+    "CREATE INDEX IF NOT EXISTS role_shifts_by_series ON role_shifts(occupant_id, series_id)",
+  );
   // Documents kept with a role: a file in Documents linked to a role. One file
   // can sit on several roles; taking it off a role keeps it in Documents.
   db.exec(`

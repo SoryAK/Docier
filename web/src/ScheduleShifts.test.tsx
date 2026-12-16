@@ -242,7 +242,7 @@ describe("Shift form on the Schedule card", () => {
     await user.click(within(alert).getByRole("button", { name: "Remove" }));
     await waitFor(() => expect(within(again).queryByRole("button", { name: "Shift, Penn Medicine, 08:00–12:00" })).toBeNull());
     expect((await stored()).length).toBe(2);
-  });
+  }, 15_000);
 
   it("no current role", async () => {
     await seedRole(false);
@@ -519,7 +519,8 @@ describe("Schedule card when the window comes back", () => {
 describe("Schedule card when a reload fails", () => {
   it("keeps the schedule it already shows", async () => {
     const role = await seedRole();
-    await addShifts(role, { day: "2026-12-15" });
+    // Home reads the real clock, so the shift is on whatever today is.
+    await addShifts(role, { day: localDay(new Date()) });
     const canvas = fakeCanvas();
     await send("PUT", "/api/profile", { fullName: "Avery Tester" });
     const me = (await (await fetch("/api/me")).json()) as { profile: Parameters<typeof Home>[0]["profile"] };

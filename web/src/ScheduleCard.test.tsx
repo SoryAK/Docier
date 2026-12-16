@@ -130,6 +130,52 @@ describe("ScheduleCard", () => {
     render(card());
     await screen.findByText("Could not load your schedule.");
   });
+
+  it("waits to offer Add until the schedule has loaded, so a later refresh can load it", async () => {
+    server.failWhen((_m, p) => p.startsWith("/api/shifts"));
+    const view = render(<ScheduleCard today={TODAY} canAddApplicationItems={false} onOpenOpportunities={() => {}} refreshKey={0} />);
+    await screen.findByText("Could not load your schedule.");
+    expect((screen.getByRole("button", { name: "Add to schedule" }) as HTMLButtonElement).disabled).toBe(true);
+    server.failWhen(null);
+    view.rerender(<ScheduleCard today={TODAY} canAddApplicationItems={false} onOpenOpportunities={() => {}} refreshKey={1} />);
+    await screen.findByText("Nothing scheduled. Add a shift or a task with a due date.");
+    expect((screen.getByRole("button", { name: "Add to schedule" }) as HTMLButtonElement).disabled).toBe(false);
+  });
+
+  it("holds a reload that lands while a form is open until the form closes", async () => {
+    const view = render(<ScheduleCard today={TODAY} canAddApplicationItems={false} onOpenOpportunities={() => {}} refreshKey={0} />);
+    await screen.findByText("Nothing scheduled. Add a shift or a task with a due date.");
+    const plan = (await (await send("POST", "/api/plans", { title: "Search", outcome: "", horizon: "90 days" })).json()) as { plan: { id: string } };
+    await send("POST", `/api/plans/${plan.plan.id}/tasks`, { title: "Call the recruiter", dueOn: "2026-12-20" });
+    // The reload starts with no form open; its answer comes back after one opens.
+    const realFetch = globalThis.fetch;
+    let release!: () => void;
+    const held = new Promise<void>((done) => (release = done));
+    let holding = true;
+    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      const response = await realFetch(input, init);
+      if (holding && String(input) === "/api/career-management") {
+        holding = false;
+        await held;
+      }
+      return response;
+    }) as typeof fetch;
+    try {
+      view.rerender(<ScheduleCard today={TODAY} canAddApplicationItems={false} onOpenOpportunities={() => {}} refreshKey={1} />);
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      const user = userEvent.setup();
+      await user.click(screen.getByRole("button", { name: "Add to schedule" }));
+      await user.click(screen.getByRole("button", { name: "Task" }));
+      const dialog = await screen.findByRole("dialog");
+      release();
+      await new Promise((resolve) => setTimeout(resolve, 150));
+      expect(screen.queryByText("Call the recruiter")).toBeNull();
+      await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
+      await screen.findByText("Call the recruiter");
+    } finally {
+      globalThis.fetch = realFetch;
+    }
+  }, 15_000);
 });
 
 describe("ScheduleCard shifts", () => {

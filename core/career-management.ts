@@ -356,6 +356,8 @@ export function prepareTask(
   const record = recordOf(input);
   const title = trimmed(record.title);
   if (!title) return { ok: false, error: "title-required" };
+  // Left out, a status means todo. Sent, it must be one of the three, never quietly read as todo.
+  if (record.status !== undefined && typeof record.status !== "string") return { ok: false, error: "status-invalid" };
   const status = trimmed(record.status) || "todo";
   if (status !== "todo" && status !== "doing" && status !== "done") {
     return { ok: false, error: "status-invalid" };

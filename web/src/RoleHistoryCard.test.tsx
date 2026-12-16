@@ -1,4 +1,4 @@
-import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -161,5 +161,33 @@ describe("a job's History card", () => {
     await user.click(row);
     await user.click(within(entryWindow()).getByRole("button", { name: "Open shifts" }));
     expect(onSelect).toHaveBeenCalledWith({ kind: "shifts", id: `${id}:shift` });
+  });
+
+  it("keeps the shift line in time while the page stays open", async () => {
+    const created = await fetch("/api/work-map/roles", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ kind: "job", title: "Technician", organization: "Sharp Packaging", startDate: "2023-01-01", isCurrent: true }),
+    });
+    const id = ((await created.json()) as { role: { id: string } }).role.id;
+    await fetch(`/api/roles/${id}/shifts`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ day: "2026-12-14", start: "19:00", end: "07:00", name: "Night", note: "" }),
+    });
+    const role = await readRole(id);
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "Date"] });
+    try {
+      vi.setSystemTime(new Date(2026, 11, 14, 18, 58));
+      render(<Card first={role} />);
+      expect(await within(card()).findByRole("button", { name: "Night, today 19:00–07:00 · in 2 m" })).toBeTruthy();
+      await act(async () => {
+        vi.advanceTimersByTime(3 * 60_000);
+      });
+      const running = within(card()).getByRole("button", { name: "Night until 07:00" });
+      expect(running.closest("li")!.textContent).toContain("On shift");
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

@@ -64,6 +64,12 @@ export function RoleHistoryCard({
   const [open, setOpen] = useState<Entry | null>(null);
   const dialogRef = useRef<HTMLDialogElement>(null);
   const shifts = useShifts(role.id);
+  // The shift line counts down, and turns to On shift when the shift starts.
+  const [clock, setClock] = useState(() => new Date());
+  useEffect(() => {
+    const timer = window.setInterval(() => setClock(new Date()), 30_000);
+    return () => window.clearInterval(timer);
+  }, []);
 
   const years = useMemo(() => roleHistory(role, { filter, query, order }), [role, filter, query, order]);
   const total = useMemo(() => roleHistory(role).reduce((sum, year) => sum + year.items.length, 0), [role]);
@@ -71,7 +77,7 @@ export function RoleHistoryCard({
   const summary = role.details.summary?.trim() ?? "";
   const needle = query.trim().toLowerCase();
   // What is live: the job itself, then its shift running now or next within a week.
-  const nextShift = role.isCurrent ? roleNextShift(shifts, role.id, new Date()) : null;
+  const nextShift = role.isCurrent ? roleNextShift(shifts, role.id, clock) : null;
   const now: Entry[] =
     role.isCurrent && filter === "all"
       ? [

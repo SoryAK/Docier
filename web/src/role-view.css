@@ -3086,11 +3086,8 @@ img.role-view-avatar {
   display: grid;
   flex: 1;
   grid-template-columns: minmax(0, 1fr);
-  gap: 12px;
+  gap: 0.75rem;
   align-content: start;
-  padding: 12px;
-  border-radius: 7px;
-  background: #f5f3f0;
 }
 
 /* The banner, name and glance as the main column's first card; the side column starts beside it. */
@@ -3136,9 +3133,10 @@ img.role-view-avatar {
 .role-ws-card {
   min-width: 0;
   padding: 14px 16px;
-  border: 1px solid #e4e4e7;
-  border-radius: 8px;
+  border-radius: 10px;
   background: #fff;
+  /* The same card as Home's and Career History's. */
+  box-shadow: 0 1px 2px rgb(13 52 94 / 6%), 0 4px 14px rgb(13 52 94 / 6%);
   scroll-margin-top: 12px;
 }
 

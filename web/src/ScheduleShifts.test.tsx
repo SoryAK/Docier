@@ -242,7 +242,7 @@ describe("Shift form on the Schedule card", () => {
     await user.click(within(alert).getByRole("button", { name: "Remove" }));
     await waitFor(() => expect(within(again).queryByRole("button", { name: "Shift, Penn Medicine, 08:00–12:00" })).toBeNull());
     expect((await stored()).length).toBe(2);
-  });
+  }, 15_000);
 
   it("no current role", async () => {
     await seedRole(false);

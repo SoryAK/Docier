@@ -35,6 +35,12 @@
   color: #0d345e;
 }
 
+/* Until the schedule loads there is nothing to add to. */
+.sched-add:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
 .sched-nav {
   padding: 0.15rem;
   border-radius: 4px;

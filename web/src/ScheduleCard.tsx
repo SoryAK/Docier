@@ -131,6 +131,10 @@ export function ScheduleCard({
   const latest = useRef(0);
   const loaded = useRef(false);
   const [form, setForm] = useState<{ kind: ScheduleKind; id: string | null } | null>(null);
+  // Read by a reload as it lands: with a form open, the schedule on screen stays put until it closes.
+  const formOpenNow = useRef(false);
+  formOpenNow.current = form !== null;
+  const [stale, setStale] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const menuId = useId();
   const wrapRef = useRef<HTMLDivElement>(null);
@@ -163,6 +167,11 @@ export function ScheduleCard({
       const body = (await response.json()) as ScheduleFeed;
       const shiftBody = (await shiftResponse.json()) as { shifts: NonNullable<ScheduleFeed["shifts"]>; roles: ShiftRole[] };
       if (live.current && request === latest.current) {
+        if (formOpenNow.current && loaded.current) {
+          // Started before the form opened; load again once it closes.
+          setStale(true);
+          return;
+        }
         setFeed({ ...body, shifts: shiftBody.shifts });
         setRoles(shiftBody.roles);
         loaded.current = true;
@@ -183,7 +192,6 @@ export function ScheduleCard({
   }, [reload]);
 
   const seenKey = useRef(refreshKey);
-  const [stale, setStale] = useState(false);
   useEffect(() => {
     if (refreshKey === seenKey.current) return;
     seenKey.current = refreshKey;
@@ -380,6 +388,8 @@ export function ScheduleCard({
             type="button"
             className="sched-add"
             aria-label="Add to schedule"
+            // The forms need the schedule; until it loads, an opened form would never show.
+            disabled={!feed}
             aria-expanded={menuOpen}
             aria-controls={menuOpen ? menuId : undefined}
             onClick={() => setMenuOpen(!menuOpen)}

@@ -214,8 +214,8 @@ describe("Home as a workspace", () => {
     await user.click(await screen.findByRole("button", { name: "Put Harbor Foods on the map" }));
     const steps = () => screen.getByRole("region", { name: "Next steps" });
     await waitFor(() => expect(within(steps()).queryByRole("button", { name: "Put Harbor Foods on the map" })).toBeNull());
-    // Open another role from Next steps, then come back to Home.
-    await user.click(within(steps()).getByRole("button", { name: "Write what you did for 2 roles" }));
+    // Open a role in Career History, then come back to Home.
+    await user.click(within(screen.getByRole("complementary", { name: "Selected role" })).getByRole("button", { name: /Open in Career History/ }));
     await waitFor(() => expect(window.location.hash).toMatch(/^#\/history\//));
     await user.click(screen.getAllByRole("button", { name: "Home" })[0]!);
     await screen.findByRole("region", { name: "Next steps" });

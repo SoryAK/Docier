@@ -1,13 +1,5 @@
-import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
-import { Button } from "@astryxdesign/core/Button";
-import { Dialog, DialogHeader } from "@astryxdesign/core/Dialog";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { Icon } from "@astryxdesign/core/Icon";
-import { Layout, LayoutContent } from "@astryxdesign/core/Layout";
-import { ScrollableArea } from "@astryxdesign/core/ScrollableArea";
-import { SegmentedControl, SegmentedControlItem } from "@astryxdesign/core/SegmentedControl";
-import { Selector } from "@astryxdesign/core/Selector";
-import { TextInput } from "@astryxdesign/core/TextInput";
-import { MagnifyingGlassIcon } from "@heroicons/react/24/outline";
 import { formatHistoryPeriod, type CareerHistorySectionKey } from "@core/career-history";
 import { careerMonth } from "@core/career-timeline";
 import type { MapSettings } from "@core/map-settings";
@@ -19,13 +11,9 @@ import { CareerMap } from "./CareerMap";
 import { CareerHistoryWorkspace } from "./CareerHistoryWorkspace";
 import { HomeWorkspace } from "./HomeWorkspace";
 import type { MapFitMode } from "./map-camera";
-import { AchievementPopout } from "./AchievementPopout";
-import { RoleHistoryPanel } from "./RoleHistoryPanel";
 import { RoleView, type RoleFocusRequest } from "./RoleView";
 import { RoleScrollbar } from "./RoleScrollbar";
 import type { RoleSearchTarget } from "@core/role-search";
-import { AssistantPanelHead } from "./AssistantPanel";
-import type { AssistantAction } from "@core/assistant-panel";
 import "./home-center.css";
 
 /** The set-aside next steps, or null when they couldn't be read. */
@@ -52,7 +40,6 @@ export function HomeCenter({
   onStart,
   roleView = false,
   onRoleSaved,
-  assistant,
 }: {
   revision?: number;
   /** Bumps when Settings changes what the Schedule card shows. */
@@ -72,28 +59,20 @@ export function HomeCenter({
   /** On Career History, a focused role is shown here, with its History in place of Recent. */
   roleView?: boolean;
   onRoleSaved?: () => void;
-  /** The assistant panel's switch and close, at the top of History and Updates. */
-  assistant?: { chatPopped: boolean; onAssist: (action: AssistantAction) => void };
 }) {
   const [roles, setRoles] = useState<WorkMapRole[]>([]);
   const [settings, setSettings] = useState<MapSettings | null>(null);
   // null until the first load ends; a failed load counts as an empty list, and a failed reload keeps the last list.
   const [setAsides, setSetAsides] = useState<HomeStepSetAside[] | null>(null);
   const [view, setView] = useState<CenterView>("story");
-  const [updateId, setUpdateId] = useState<string | null>(null);
   const [error, setError] = useState("");
   // The roles have loaded once, so an empty story is really empty.
   const [loaded, setLoaded] = useState(false);
   const [now, setNow] = useState(() => new Date());
   // Bumps when Home comes back into view, so what changed elsewhere shows up.
   const [fresh, setFresh] = useState(0);
-  const [recentLens, setRecentLens] = useState<RecentLens>("recent");
-  const [recentQuery, setRecentQuery] = useState("");
-  const [recentFilter, setRecentFilter] = useState<RecentFilter>("all");
-  const [recentSort, setRecentSort] = useState<RecentSort>("date");
   // An entry picked in a role's History, shown in the role beside it.
   const [roleFocus, setRoleFocus] = useState<RoleFocusRequest | null>(null);
-  const [popoutAchievement, setPopoutAchievement] = useState<string | null>(null);
   // A request is for the role it came with: another role starts fresh.
   useEffect(() => setRoleFocus(null), [focusRoleId]);
   // Leaving the role drops its request too, so opening the role again doesn't replay it.
@@ -103,13 +82,10 @@ export function HomeCenter({
   useEffect(() => {
     if (roleRequest) setRoleFocus(roleRequest);
   }, [roleRequest]);
-  // A different role closes an achievement left open.
-  useEffect(() => setPopoutAchievement(null), [focusRoleId]);
 
   useEffect(() => {
     if (!viewRequest) return;
     setView(viewRequest.updates ? "story" : "map");
-    setUpdateId(viewRequest.updateId);
   }, [viewRequest]);
 
   // Both loaders below take a number from here, and only the latest one may change the roles:
@@ -208,24 +184,6 @@ export function HomeCenter({
 
   const focus = roles.find((role) => role.id === focusRoleId) ?? null;
   const showRole = roleView && Boolean(focus) && !pageContent;
-  const updates = useMemo(
-    () => liveUpdates(focus ? [focus] : roles.filter((role) => role.isCurrent), now),
-    [focus, roles, now],
-  );
-  const openUpdate = updates.find((item) => item.id === updateId) ?? null;
-  const recentItems = updates.filter((item) =>
-    recentLens === "notes" ? item.kind === "Note" : recentLens === "milestones" ? item.kind === "Milestone" : true,
-  );
-  const recentFiltered = recentItems.filter((item) => matchesRecentFilter(item, recentFilter));
-  const recentNeedle = recentQuery.trim().toLowerCase();
-  const recentShown = (recentNeedle
-    ? recentFiltered.filter((item) =>
-        [item.kind, item.organization, item.text, item.stamp].join(" ").toLowerCase().includes(recentNeedle),
-      )
-    : recentFiltered
-  )
-    .slice()
-    .sort((left, right) => compareRecent(left, right, recentSort));
   const placed = roles.filter(roleHasMapPlace);
   const mapFit: MapFitMode = focus && roleHasMapPlace(focus) ? "pin" : focus ? "hold" : "visible";
 
@@ -234,19 +192,12 @@ export function HomeCenter({
     return () => window.clearInterval(timer);
   }, []);
 
-  // Home's own pick of a role, and the places a lookup didn't find. They live here, not in the
-  // workspace, because the map and a role page replace the workspace and would start them over.
-  // Both start over on reload; the pick never moves Career History's focus.
-  const [homePick, setHomePick] = useState<string | null>(null);
+  // The places a lookup didn't find. They live here, not in the workspace, because the map
+  // and a role page replace the workspace and would start them over. They start over on reload.
   const [unknownPlaces, setUnknownPlaces] = useState<string[]>([]);
 
   function chooseStage(next: CenterView) {
     setView(next);
-    setUpdateId(null);
-  }
-
-  function openRecent(id: string) {
-    setUpdateId(id);
   }
 
   // The story and a role keep a column at the right (Recent, or the role's History);
@@ -315,7 +266,6 @@ export function HomeCenter({
                 roles={roles}
                 now={now}
                 refreshKey={fresh + scheduleRevision}
-                settings={settings}
                 setAsides={setAsides}
                 onReloadSetAsides={async () => {
                   const list = await fetchSetAsides();
@@ -323,11 +273,8 @@ export function HomeCenter({
                 }}
                 onSelectRole={onSelectRole}
                 onOpenRole={(id, target) => onOpenRole?.(id, target)}
-                onOpenMap={() => chooseStage("map")}
                 onPlaced={() => onRoleSaved?.()}
                 onRolesChanged={() => onRoleSaved?.()}
-                picked={homePick}
-                onPick={setHomePick}
                 unknownPlaces={unknownPlaces}
                 onUnknownPlaces={setUnknownPlaces}
               />
@@ -358,209 +305,14 @@ export function HomeCenter({
                   </section>
                 )
               )}
-                {showRole && focus ? (
-                  <section className="home-story-recent home-role-history">
-                    {assistant ? (
-                      <AssistantPanelHead tab="history" historyLabel="History" chatPopped={assistant.chatPopped} onAssist={assistant.onAssist} />
-                    ) : null}
-                    <RoleHistoryPanel
-                      role={focus}
-                      onSaved={() => onRoleSaved?.()}
-                      onSelect={(target) =>
-                        // For now an achievement opens in a popout; people and the start show in the role.
-                        target.kind === "achievement" ? setPopoutAchievement(target.id) : setRoleFocus({ ...target, nonce: Date.now() })
-                      }
-                    />
-                    {popoutAchievement && focus ? (
-                      <AchievementPopout
-                        role={focus}
-                        achievementId={popoutAchievement}
-                        onClose={() => setPopoutAchievement(null)}
-                        onSaved={() => onRoleSaved?.()}
-                      />
-                    ) : null}
-                  </section>
-                ) : (
-                <section className="home-story-recent" aria-label="Recent events">
-                  {assistant ? (
-                    <AssistantPanelHead tab="history" historyLabel="Updates" chatPopped={assistant.chatPopped} onAssist={assistant.onAssist} />
-                  ) : null}
-                  <div className="home-story-recent-switch">
-                    <SegmentedControl
-                      label="Recent views"
-                      size="sm"
-                      layout="fill"
-                      value={recentLens}
-                      onChange={(value) => {
-                        setRecentLens(value === "notes" || value === "milestones" ? value : "recent");
-                        setUpdateId(null);
-                      }}
-                    >
-                      <SegmentedControlItem value="recent" label="Recent" />
-                      <SegmentedControlItem value="notes" label="Notes" />
-                      <SegmentedControlItem value="milestones" label="Milestones" />
-                    </SegmentedControl>
-                  </div>
-                  <div className="home-story-recent-find">
-                    <TextInput
-                      label={`Search ${recentLensLabel(recentLens).toLowerCase()}`}
-                      isLabelHidden
-                      placeholder="Search..."
-                      size="sm"
-                      hasClear
-                      startIcon={MagnifyingGlassIcon}
-                      value={recentQuery}
-                      onChange={(value) => {
-                        setRecentQuery(value);
-                        setUpdateId(null);
-                      }}
-                    />
-                    <Selector
-                      label="Filter recent"
-                      isLabelHidden
-                      size="sm"
-                      variant="ghost"
-                      value={recentFilter}
-                      onChange={(value) => {
-                        setRecentFilter(
-                          value === "notes" || value === "milestones" || value === "updates" ? value : "all",
-                        );
-                        setUpdateId(null);
-                      }}
-                      options={[
-                        { value: "all", label: "All" },
-                        { value: "notes", label: "Notes" },
-                        { value: "milestones", label: "Milestones" },
-                        { value: "updates", label: "Updates" },
-                      ]}
-                    />
-                    <Selector
-                      label="Sort recent"
-                      isLabelHidden
-                      size="sm"
-                      variant="ghost"
-                      value={recentSort}
-                      onChange={(value) => {
-                        setRecentSort(
-                          value === "type" || value === "company" || value === "achievement" ? value : "date",
-                        );
-                      }}
-                      options={[
-                        { value: "date", label: "Date" },
-                        { value: "type", label: "Type" },
-                        { value: "company", label: "Company" },
-                        { value: "achievement", label: "Achievement" },
-                      ]}
-                    />
-                  </div>
-                  <ScrollableArea className="home-story-recent-scroll" label={recentLensLabel(recentLens)}>
-                    <div className="home-story-panel home-story-recent-card">
-                      {recentShown.length > 0 ? (
-                        <ul>
-                          {recentShown.map((item) => (
-                            <li key={item.id}>
-                              <button type="button" onClick={() => openRecent(item.id)}>
-                                <strong>{`${item.kind || "Update"} · ${item.organization}`}</strong>
-                                <span>{item.text}</span>
-                                {item.stamp ? <time dateTime={item.when}>{item.stamp}</time> : null}
-                              </button>
-                            </li>
-                          ))}
-                        </ul>
-                      ) : (
-                        <p>
-                          {recentNeedle || recentFilter !== "all"
-                            ? "No matches."
-                            : recentEmpty(recentLens, focus)}
-                        </p>
-                      )}
-                    </div>
-                  </ScrollableArea>
-                </section>
-                )}
           </div>
         </div>
       </main>
-      <Dialog
-        isOpen={openUpdate != null}
-        onOpenChange={(open) => {
-          if (!open) setUpdateId(null);
-        }}
-        purpose="info"
-        width={560}
-      >
-        {openUpdate ? (
-          <Layout
-            padding={4}
-            header={
-              <DialogHeader
-                title={openUpdate.organization || "Update"}
-                subtitle={[openUpdate.kind, openUpdate.frame].filter(Boolean).join(" · ") || undefined}
-                hasDivider={false}
-                startContent={
-                  <Button
-                    label="Back"
-                    variant="ghost"
-                    isIconOnly
-                    icon={<Icon icon={ArrowLeft} />}
-                    onClick={() => setUpdateId(null)}
-                  />
-                }
-                onOpenChange={() => setUpdateId(null)}
-              />
-            }
-            content={
-              <LayoutContent label="Recent detail">
-                <p className="home-recent-detail">{openUpdate.text}</p>
-              </LayoutContent>
-            }
-          />
-        ) : null}
-      </Dialog>
     </div>
   );
 }
 
 type CenterView = "story" | "map";
-type RecentLens = "recent" | "notes" | "milestones";
-type RecentFilter = "all" | "notes" | "milestones" | "updates";
-type RecentSort = "date" | "type" | "company" | "achievement";
-
-function matchesRecentFilter(item: LiveUpdate, filter: RecentFilter) {
-  if (filter === "notes") return item.kind === "Note";
-  if (filter === "milestones") return item.kind === "Milestone";
-  if (filter === "updates") return item.kind !== "Note" && item.kind !== "Milestone";
-  return true;
-}
-
-function compareRecent(left: LiveUpdate, right: LiveUpdate, sort: RecentSort) {
-  if (sort === "date") {
-    const ranked = (right.when || "").localeCompare(left.when || "");
-    if (ranked !== 0) return ranked;
-  } else {
-    const value =
-      sort === "type"
-        ? [left.kind, right.kind]
-        : sort === "company"
-          ? [left.organization, right.organization]
-          : [left.text, right.text];
-    const ranked = value[0].localeCompare(value[1], undefined, { sensitivity: "base" });
-    if (ranked !== 0) return ranked;
-  }
-  return left.id.localeCompare(right.id);
-}
-
-function recentLensLabel(lens: RecentLens) {
-  if (lens === "notes") return "Notes";
-  if (lens === "milestones") return "Milestones";
-  return "Recent";
-}
-
-function recentEmpty(lens: RecentLens, focus: WorkMapRole | null) {
-  if (lens === "notes") return "No notes yet.";
-  if (lens === "milestones") return "No milestones yet.";
-  return focus ? "Nothing recorded for this role yet." : "Nothing new from the jobs you're in.";
-}
 
 export function StoryTimeline({
   roles,

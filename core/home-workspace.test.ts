@@ -70,6 +70,12 @@ describe("home workspace", () => {
     expect(t.undated).toEqual(["x"]);
     expect(t.lanes.flatMap((lane) => lane.rows.flat()).map((bar) => bar.roleId)).toEqual(["y"]);
   });
+  it("keeps today inside All when every role starts later", () => {
+    // Now is December 2026; the only role runs January to June 2027.
+    const t = workspaceTimeline([role({ id: "next", startDate: "2027-01-01", endDate: "2027-06-01" })], { now, range: "all" });
+    expect(t.first).toBe(2026 * 12);
+    expect(t.first).toBeLessThanOrEqual(2026 * 12 + 11);
+  });
   it("shows the last five years, clipping roles that began earlier", () => {
     const t = workspaceTimeline([role({ id: "old", startDate: "2010-01-01", endDate: "2012-01-01" }), role({ id: "long", startDate: "2015-01-01", isCurrent: true })], { now, range: "5y" });
     expect(t.first).toBe(2026 * 12 + 11 - 59);

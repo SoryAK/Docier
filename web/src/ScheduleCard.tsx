@@ -405,6 +405,29 @@ export function ScheduleCard({
     );
   }
 
+  // Week or Month, at the end of the title row above the calendar.
+  const viewMenu = (
+    <DropdownMenu
+      button={{ label: VIEW_NAMES[mode], variant: "ghost", size: "sm", "aria-label": `View: ${VIEW_NAMES[mode]}` }}
+      alignment="end"
+      // Anchored on every device: the default loads a bottom sheet for touch on first open.
+      presentation="popover"
+    >
+      <DropdownMenuRadioGroup
+        label="View"
+        value={mode}
+        onChange={(value) => {
+          const chosen = value === "week" ? "week" : "month";
+          setMode(chosen);
+          writeView(chosen);
+        }}
+      >
+        <DropdownMenuRadioItem value="week" label="Week" />
+        <DropdownMenuRadioItem value="month" label="Month" />
+      </DropdownMenuRadioGroup>
+    </DropdownMenu>
+  );
+
   return (
     <section className="home-ws-card sched" aria-label="Schedule" data-tour="schedule">
       <header className="sched-head">
@@ -455,67 +478,54 @@ export function ScheduleCard({
           {next.text}
         </button>
       ) : null}
-      <div className="sched-controls">
-        {filters.length > 0 ? (
-          <SegmentedControl
-            label="Show"
-            size="sm"
-            value={shown}
-            onChange={(value) => {
-              const next: ScheduleFilter = value === "shifts" || value === "rest" ? value : "all";
-              setFilter(next);
-              writeFilter(next);
-            }}
-          >
-            {filters.map((item) => (
-              <SegmentedControlItem
-                key={item.value}
-                value={item.value}
-                label={item.label}
-                icon={
-                  item.value === "all" ? undefined : (
-                    <span aria-hidden="true" className={`sched-dot ${item.value === "shifts" ? "is-shift" : "is-task"}`} />
-                  )
-                }
-              />
-            ))}
-          </SegmentedControl>
-        ) : null}
-        <div className="sched-view">
-          <DropdownMenu
-            button={{ label: VIEW_NAMES[mode], variant: "ghost", size: "sm", "aria-label": `View: ${VIEW_NAMES[mode]}` }}
-            alignment="end"
-            presentation="popover"
-          >
-            <DropdownMenuRadioGroup
-              label="View"
-              value={mode}
-              onChange={(value) => {
-                const chosen = value === "week" ? "week" : "month";
-                setMode(chosen);
-                writeView(chosen);
-              }}
-            >
-              <DropdownMenuRadioItem value="week" label="Week" />
-              <DropdownMenuRadioItem value="month" label="Month" />
-            </DropdownMenuRadioGroup>
-          </DropdownMenu>
-        </div>
-      </div>
+      {filters.length > 0 ? (
+        <SegmentedControl
+          label="Show"
+          size="sm"
+          value={shown}
+          onChange={(value) => {
+            const next: ScheduleFilter = value === "shifts" || value === "rest" ? value : "all";
+            setFilter(next);
+            writeFilter(next);
+          }}
+        >
+          {filters.map((item) => (
+            <SegmentedControlItem
+              key={item.value}
+              value={item.value}
+              label={item.label}
+              icon={
+                item.value === "all" ? undefined : (
+                  <span aria-hidden="true" className={`sched-dot ${item.value === "shifts" ? "is-shift" : "is-task"}`} />
+                )
+              }
+            />
+          ))}
+        </SegmentedControl>
+      ) : null}
       {mode === "week" ? (
-        <ScheduleWeek items={items} today={todayDay} rest={rest} onOpen={(item) => setForm({ kind: item.kind, id: item.id })} />
+        <ScheduleWeek
+          items={items}
+          today={todayDay}
+          rest={rest}
+          onOpen={(item) => setForm({ kind: item.kind, id: item.id })}
+          viewMenu={viewMenu}
+        />
       ) : (
         <>
       <div className="sched-month">
-        <button type="button" className="sched-nav" aria-label="Previous month" onClick={() => step(-1)}>
-          <ChevronLeft size={16} aria-hidden="true" />
-        </button>
-        <span className="sched-month-title" aria-live="polite">
-          {navigation.monthYearLabel}
-        </span>
-        <button type="button" className="sched-nav" aria-label="Next month" onClick={() => step(1)}>
-          <ChevronRight size={16} aria-hidden="true" />
-        </button>
+        <div className="sched-month-nav">
+          <button type="button" className="sched-nav" aria-label="Previous month" onClick={() => step(-1)}>
+            <ChevronLeft size={16} aria-hidden="true" />
+          </button>
+          <span className="sched-month-title" aria-live="polite">
+            {navigation.monthYearLabel}
+          </span>
+          <button type="button" className="sched-nav" aria-label="Next month" onClick={() => step(1)}>
+            <ChevronRight size={16} aria-hidden="true" />
+          </button>
+        </div>
+        {viewMenu}
       </div>
       <div role="grid" className="sched-grid" aria-label={navigation.monthYearLabel}>
         <div role="row" className="sched-week">

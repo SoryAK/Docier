@@ -15,33 +15,41 @@ afterEach(() => {
   server.close();
 });
 
-describe("a role's tabs", () => {
-  it("move with the arrow keys, Home, and End, and name the panel they show", async () => {
+describe("a job's page", () => {
+  async function giants() {
     const roleId = await server.addRole("Giants Direct");
     const roles = ((await (await fetch("/api/work-map")).json()) as { roles: WorkMapRole[] }).roles;
+    return { role: roles.find((item) => item.id === roleId)!, roles };
+  }
+
+  it("shows a job's parts together", async () => {
+    const { role, roles } = await giants();
+    render(<RoleView role={role} roles={roles} onSaved={() => {}} />);
+    for (const name of ["Achievements", "Description", "Photos & events", "Map", "Colleagues", "Documents", "Places", "Setup", "Pay & benefits"]) {
+      expect(screen.getByRole("heading", { level: 2, name })).toBeTruthy();
+    }
+    expect(screen.queryByRole("tab")).toBeNull();
+    expect(screen.queryByRole("tablist")).toBeNull();
+  });
+
+  it("a request for a tab focuses its card", async () => {
+    const { role, roles } = await giants();
+    render(<RoleView role={role} roles={roles} onSaved={() => {}} focusRequest={{ kind: "tab", id: "colleagues", nonce: 1 }} />);
+    const card = screen.getByRole("heading", { level: 2, name: "Colleagues" }).closest("section")!;
+    expect(document.activeElement).toBe(card);
+  });
+
+  it("Pay opens in place and stays marked as yours alone", async () => {
+    const { role, roles } = await giants();
     const user = userEvent.setup();
-    render(<RoleView role={roles.find((item) => item.id === roleId)!} roles={roles} onSaved={() => {}} />);
-    const tabs = screen.getAllByRole("tab");
-    expect(tabs.length).toBeGreaterThan(2);
-    // Only the selected tab is in the Tab order.
-    expect(tabs.map((tab) => tab.tabIndex)).toEqual(tabs.map((_, index) => (index === 0 ? 0 : -1)));
-
-    tabs[0]!.focus();
-    await user.keyboard("{ArrowRight}");
-    expect(document.activeElement).toBe(tabs[1]);
-    expect(tabs[1]!.getAttribute("aria-selected")).toBe("true");
-    await user.keyboard("{End}");
-    expect(document.activeElement).toBe(tabs[tabs.length - 1]);
-    await user.keyboard("{ArrowRight}");
-    expect(document.activeElement).toBe(tabs[0]);
-    await user.keyboard("{ArrowLeft}");
-    expect(document.activeElement).toBe(tabs[tabs.length - 1]);
-    await user.keyboard("{Home}");
-    expect(document.activeElement).toBe(tabs[0]);
-
-    const panel = screen.getByRole("tabpanel");
-    expect(tabs[0]!.getAttribute("aria-controls")).toBe(panel.id);
-    expect(panel.getAttribute("aria-labelledby")).toBe(tabs[0]!.id);
+    render(<RoleView role={role} roles={roles} onSaved={() => {}} />);
+    const card = screen.getByRole("heading", { level: 2, name: "Pay & benefits" }).closest("section")!;
+    expect(within(card).getByLabelText("Only you see this")).toBeTruthy();
+    const open = within(card).getByRole("button", { name: /Open/ });
+    expect(open.getAttribute("aria-expanded")).toBe("false");
+    await user.click(open);
+    expect(open.getAttribute("aria-expanded")).toBe("true");
+    expect(card.querySelector(".role-ws-fold-body")).not.toBeNull();
   });
 });
 

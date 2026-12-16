@@ -414,30 +414,6 @@
   color: var(--rv-muted);
 }
 
-/* Two tabs, plain text with a gold underline. */
-.role-view-tabs {
-  display: flex;
-  gap: 4px;
-  margin-top: 8px;
-  padding: 0 18px;
-  border-bottom: 1px solid var(--rv-line);
-  overflow-x: auto;
-  scrollbar-width: none;
-}
-
-.role-view-tabs::-webkit-scrollbar {
-  display: none;
-}
-
-/* On a phone the tabs scroll; the far edge fades so the row reads as more than it shows. */
-@media (max-width: 560px) {
-  .role-view-tabs {
-    -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent);
-    mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent);
-    padding-right: 28px;
-  }
-}
-
 .role-events-empty {
   margin-top: 12px;
 }
@@ -446,38 +422,6 @@
   margin-left: 4px;
   color: var(--rv-muted);
   vertical-align: -1px;
-}
-
-.role-view-tabs button {
-  display: inline-flex;
-  align-items: center;
-  flex: none;
-  white-space: nowrap;
-  padding: 11px 4px;
-  border: 0;
-  border-bottom: 2px solid transparent;
-  background: none;
-  color: var(--rv-muted);
-  font: inherit;
-  font-size: 0.875rem;
-  cursor: pointer;
-}
-
-.role-view-tabs button[aria-selected="true"] {
-  border-bottom-color: var(--rv-gold);
-  color: var(--rv-ink);
-  font-weight: 600;
-}
-
-.role-view-tabs span {
-  margin-left: 6px;
-  color: var(--rv-gold-ink);
-  font-weight: 600;
-}
-
-.role-view-pane {
-  max-width: 54rem;
-  padding: 18px 22px 28px;
 }
 
 .role-view-story p {
@@ -516,13 +460,6 @@
   margin-top: 22px;
   padding-top: 16px;
   border-top: 1px solid var(--rv-line);
-}
-
-/* A section that opens its tab needs no line above it. */
-.role-view-pane > .role-view-section:first-child {
-  margin-top: 0;
-  padding-top: 0;
-  border-top: 0;
 }
 
 .role-view-section-head {
@@ -3141,34 +3078,111 @@ img.role-view-avatar {
 }
 
 /*
- * A wide role (a big screen): the Overview runs in two columns, so the width
- * holds content, not white space. Description, Photos & events, and Places stack
- * on the left; Looking back runs down the right. Narrower, or with no Looking
- * back (a school), it stays one column.
+ * A role's parts as cards on the work area under its banner, laid out as Home is:
+ * the story on the left, and on the right a narrower column with the map, the
+ * people, the papers and the places. Narrow, the two columns stack.
  */
-@container role-view (min-width: 54rem) {
-  .role-view-pane.is-overview:has(> .role-view-reflection) {
-    display: grid;
+.role-ws {
+  display: grid;
+  flex: 1;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  align-content: start;
+  margin-top: 16px;
+  padding: 12px;
+  border-radius: 0 0 7px 7px;
+  background: #f5f3f0;
+}
+
+.role-ws-main,
+.role-ws-side {
+  display: grid;
+  min-width: 0;
+  gap: 12px;
+  align-content: start;
+}
+
+.role-ws-pair {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  align-items: start;
+}
+
+@container role-view (min-width: 760px) {
+  .role-ws {
+    grid-template-columns: minmax(0, 1fr) 300px;
+  }
+}
+
+@container role-view (min-width: 1040px) {
+  .role-ws {
+    grid-template-columns: minmax(0, 1fr) 330px;
+  }
+
+  .role-ws-pair {
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-    grid-template-areas:
-      "about back"
-      "photos back"
-      "places back";
-    grid-template-rows: auto auto 1fr;
-    column-gap: 36px;
-    align-items: start;
-    max-width: none;
   }
+}
 
-  .role-view-pane.is-overview:has(> .role-view-reflection) > .role-view-about { grid-area: about; }
-  .role-view-pane.is-overview:has(> .role-view-reflection) > .role-view-photos { grid-area: photos; }
-  .role-view-pane.is-overview:has(> .role-view-reflection) > .role-view-places { grid-area: places; }
+.role-ws-card {
+  min-width: 0;
+  padding: 14px 16px;
+  border: 1px solid #e4e4e7;
+  border-radius: 8px;
+  background: #fff;
+  scroll-margin-top: 12px;
+}
 
-  /* Looking back starts the right column, so it needs no line above it. */
-  .role-view-pane.is-overview > .role-view-reflection {
-    grid-area: back;
-    margin-top: 0;
-    padding-top: 0;
-    border-top: 0;
-  }
+.role-ws-card:focus {
+  outline: none;
+}
+
+.role-ws-card:focus-visible {
+  outline: 2px solid #2d5e91;
+  outline-offset: 2px;
+}
+
+/* Inside a card, Looking back is part of the Description, set off by a line. */
+.role-ws-card .role-view-reflection {
+  margin-top: 16px;
+  padding-top: 14px;
+  border-top: 1px solid var(--rv-line);
+}
+
+.role-ws-count {
+  margin-right: auto;
+  margin-left: 6px;
+  color: var(--rv-gold-ink);
+  font-size: 0.8125rem;
+  font-weight: 600;
+}
+
+.role-ws-card .role-view-section-head {
+  justify-content: flex-start;
+  gap: 6px;
+}
+
+.role-ws-card .role-view-section-head > :last-child:not(h2) {
+  margin-left: auto;
+}
+
+.role-ws-count + :last-child {
+  margin-left: 0;
+}
+
+/* Setup and Pay fold to one line each; Open shows them in place. */
+.role-ws-fold .role-view-section-head {
+  margin-bottom: 0;
+}
+
+.role-ws-fold-body {
+  margin-top: 10px;
+}
+
+.role-ws-map-frame {
+  position: relative;
+  height: 160px;
+  overflow: hidden;
+  border-radius: 6px;
 }

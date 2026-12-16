@@ -41,44 +41,13 @@ async function twoJobs() {
 describe("Home as a workspace", () => {
 
 
-  it("opens on the current role and switches when a bar is picked", async () => {
+  it("has no job card; a bar on the timeline opens that job's page", async () => {
     await twoJobs();
     await showHome();
-    const panel = await screen.findByRole("complementary", { name: "Selected role" });
-    expect(within(panel).getByRole("heading", { level: 2 }).textContent).toBe("Registered Nurse");
-    const hash = window.location.hash;
-    const user = userEvent.setup();
-    const timeline = screen.getByRole("region", { name: "Career timeline" });
-    await user.click(within(timeline).getByRole("button", { name: /^Nursing Assistant/ }));
-    await waitFor(() =>
-      expect(
-        within(screen.getByRole("complementary", { name: "Selected role" })).getByRole("heading", { level: 2 }).textContent,
-      ).toBe("Nursing Assistant"),
-    );
-    expect(window.location.hash).toBe(hash);
-  });
-
-  it("folds the role panel to one line and keeps it folded", async () => {
-    await twoJobs();
-    await showHome();
-    const user = userEvent.setup();
-    const panel = await screen.findByRole("complementary", { name: "Selected role" });
-    const fold = within(panel).getByRole("button", { name: "Fold role panel" });
-    expect(fold.getAttribute("aria-expanded")).toBe("true");
-    await user.click(fold);
-    expect(within(panel).getByRole("heading", { level: 2 }).textContent).toBe("Registered Nurse · Penn Medicine");
-    expect(within(panel).queryByText(/Job$/)).toBeNull();
-    expect(within(panel).queryByText("Dates")).toBeNull();
-    expect(within(panel).queryByText("Open in Career History")).toBeNull();
-    const unfold = within(panel).getByRole("button", { name: "Unfold role panel" });
-    expect(unfold.getAttribute("aria-expanded")).toBe("false");
-    expect(window.localStorage.getItem("docier:home-role-folded")).toBe("1");
-
-    cleanup();
-    await showHome();
-    const again = await screen.findByRole("complementary", { name: "Selected role" });
-    expect(within(again).getByRole("button", { name: "Unfold role panel" })).toBeTruthy();
-    expect(within(again).queryByText("Dates")).toBeNull();
+    const timeline = await screen.findByRole("region", { name: "Career timeline" });
+    expect(screen.queryByRole("complementary", { name: "Selected role" })).toBeNull();
+    await userEvent.setup().click(within(timeline).getByRole("button", { name: /^Nursing Assistant/ }));
+    await waitFor(() => expect(window.location.hash).toMatch(/^#\/history\//));
   });
 
   it("closes the activity panel when the tour starts, so the Schedule card is not covered", async () => {
@@ -124,21 +93,6 @@ describe("Home as a workspace", () => {
     }
   }, 15_000);
 
-  it("unfolds when another role is picked", async () => {
-    await twoJobs();
-    await showHome();
-    const user = userEvent.setup();
-    const panel = await screen.findByRole("complementary", { name: "Selected role" });
-    await user.click(within(panel).getByRole("button", { name: "Fold role panel" }));
-    expect(within(panel).queryByText("Dates")).toBeNull();
-    const timeline = screen.getByRole("region", { name: "Career timeline" });
-    await user.click(within(timeline).getByRole("button", { name: /^Nursing Assistant/ }));
-    await waitFor(() => expect(within(screen.getByRole("complementary", { name: "Selected role" })).getByText("Dates")).toBeTruthy());
-    expect(within(screen.getByRole("complementary", { name: "Selected role" })).getByRole("heading", { level: 2 }).textContent).toBe(
-      "Nursing Assistant",
-    );
-  });
-
   it("each next step says why", async () => {
     await twoJobs();
     await showHome();
@@ -168,22 +122,6 @@ describe("Home as a workspace", () => {
     expect(await screen.findByRole("dialog", { name: "New job" })).toBeTruthy();
   }, 15_000);
 
-  it("keeps the role you picked after the map and back", async () => {
-    await twoJobs();
-    const roles = ((await (await fetch("/api/work-map")).json()) as { roles: Array<{ id: string; title: string }> }).roles;
-    const assistant = roles.find((role) => role.title === "Nursing Assistant")!;
-    await send("POST", `/api/work-map/roles/${assistant.id}/locations`, { kind: "primary", label: "Camden Clinic", address: "Camden, NJ", latitude: 39.94, longitude: -75.12 });
-    await showHome();
-    const user = userEvent.setup();
-    const timeline = await screen.findByRole("region", { name: "Career timeline" });
-    await user.click(within(timeline).getByRole("button", { name: /^Nursing Assistant/ }));
-    const panel = () => screen.getByRole("complementary", { name: "Selected role" });
-    await waitFor(() => expect(within(panel()).getByRole("heading", { level: 2 }).textContent).toBe("Nursing Assistant"));
-    await user.click(within(panel()).getByRole("button", { name: "Open map" }));
-    await user.click(await screen.findByRole("button", { name: "Story" }));
-    expect(within(await screen.findByRole("complementary", { name: "Selected role" })).getByRole("heading", { level: 2 }).textContent).toBe("Nursing Assistant");
-  }, 15_000);
-
   it("still knows a place wasn't found after opening a role and coming back", async () => {
     server.close();
     server = useRealApp({ places: { lookup: async () => null } });
@@ -196,7 +134,7 @@ describe("Home as a workspace", () => {
     const steps = () => screen.getByRole("region", { name: "Next steps" });
     await waitFor(() => expect(within(steps()).queryByRole("button", { name: "Put Harbor Foods on the map" })).toBeNull());
     // Open a role in Career History, then come back to Home.
-    await user.click(within(screen.getByRole("complementary", { name: "Selected role" })).getByRole("button", { name: /Open in Career History/ }));
+    await user.click(within(screen.getByRole("region", { name: "Career timeline" })).getByRole("button", { name: /^Mechanic/ }));
     await waitFor(() => expect(window.location.hash).toMatch(/^#\/history\//));
     await user.click(screen.getAllByRole("button", { name: "Home" })[0]!);
     await screen.findByRole("region", { name: "Next steps" });
@@ -229,27 +167,6 @@ describe("Home as a workspace", () => {
     expect(window.localStorage.getItem("proforna.navCollapsed")).toBe("1");
   });
 
-  it("doesn't reopen a role's settings when the role is opened again after going back", async () => {
-    await twoJobs();
-    await showHome();
-    const user = userEvent.setup();
-    let panel = await screen.findByRole("complementary", { name: "Selected role" });
-    await user.click(within(panel).getByRole("button", { name: "Edit role" }));
-    expect(await screen.findByRole("dialog")).toBeTruthy();
-    await user.keyboard("{Escape}");
-    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-    // Back to Home, as the browser's Back would.
-    window.location.hash = "";
-    window.dispatchEvent(new HashChangeEvent("hashchange"));
-    panel = await screen.findByRole("complementary", { name: "Selected role" });
-    await user.click(within(panel).getByRole("button", { name: "Open in Career History" }));
-    await waitFor(() => expect(window.location.hash).toMatch(/^#\/history\//));
-    // The role is shown again (a modal would hide it from the accessibility tree, so look in the page itself).
-    await waitFor(() => expect(document.querySelector(".home-role")).not.toBeNull());
-    await new Promise((resolve) => setTimeout(resolve, 50));
-    expect(screen.queryByRole("dialog")).toBeNull();
-  }, 15_000);
-
   it("opens a role's Shifts settings from the shift form", async () => {
     await twoJobs();
     await showHome();
@@ -265,12 +182,12 @@ describe("Home as a workspace", () => {
     expect(within(settings).getByRole("button", { name: "Add a shift" })).toBeTruthy();
   }, 15_000);
 
-  it("puts the schedule above the role", async () => {
+  it("puts Activity under the schedule", async () => {
     await twoJobs();
     await showHome();
-    const role = await screen.findByRole("complementary", { name: "Selected role" });
+    const activity = await screen.findByRole("region", { name: "Activity" });
     const schedule = await screen.findByRole("region", { name: "Schedule" });
-    expect(schedule.compareDocumentPosition(role) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(schedule.compareDocumentPosition(activity) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
   it("shows a role added elsewhere when the window comes back", async () => {

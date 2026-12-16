@@ -3151,8 +3151,7 @@ img.role-view-avatar {
 }
 
 .role-ws-count {
-  margin-right: auto;
-  margin-left: 6px;
+  margin-left: 2px;
   color: var(--rv-gold-ink);
   font-size: 0.8125rem;
   font-weight: 600;
@@ -3163,12 +3162,8 @@ img.role-view-avatar {
   gap: 6px;
 }
 
-.role-ws-card .role-view-section-head > :last-child:not(h2) {
+.role-ws-card .role-view-section-head > :last-child:not(h2):not(.role-ws-count):not(.role-view-tab-lock) {
   margin-left: auto;
-}
-
-.role-ws-count + :last-child {
-  margin-left: 0;
 }
 
 /* Setup and Pay fold to one line each; Open shows them in place. */

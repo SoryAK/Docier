@@ -190,93 +190,96 @@ export function RoleView({
           Career history
         </button>
       ) : null}
-      <header className={cover ? "role-view-banner" : "role-view-banner is-cream"}>
-        {cover ? <img className="role-view-cover" src={cover.url} alt="" /> : null}
-        <div className="role-view-heading">
-          <div className="role-view-actions">
-            {photos.length > 0 ? (
-              <button type="button" className="role-view-glass" onClick={() => galleryRef.current?.showModal()}>
-                <Images size={15} aria-hidden="true" />
-                {photos.length === 1 ? "1 photo" : `${photos.length} photos`}
-              </button>
-            ) : (
-              <button type="button" className="role-view-glass" disabled={photoBusy} onClick={() => fileRef.current?.click()}>
-                <ImagePlus size={15} aria-hidden="true" />
-                {photoBusy ? "Adding…" : "Add photos"}
-              </button>
-            )}
-            <button type="button" className="role-view-glass" onClick={() => setSettings("basics")}>
-              <Pencil size={14} aria-hidden="true" />
-              Edit
-            </button>
-          </div>
-        </div>
-      </header>
-
-      <div className="role-view-names">
-        <div className="role-view-name-row">
-          <h1>{name}</h1>
-          {isJob && details.workplaceRating ? (
-            <button
-              type="button"
-              className="role-view-rating"
-              title="Your overall rating, in Looking back"
-              aria-label={`Rated ${details.workplaceRating} out of 5 overall`}
-              onClick={() => openTab("overview")}
-            >
-              <Star size={15} aria-hidden="true" />
-              {details.workplaceRating}/5
-            </button>
-          ) : null}
-          {links.length > 0 ? (
-            <nav className="role-view-links" aria-label="Company links">
-              {links.map((link) =>
-                link.kind === "website" ? (
-                  // The website by a globe alone, like the networks; its address shows on hover and is read aloud.
-                  <a key={link.kind} className="is-logo is-site" href={link.url} target="_blank" rel="noreferrer" title={link.label} aria-label={`Website: ${link.label}`}>
-                    <SocialMark kind="site" />
-                  </a>
-                ) : (
-                  // A network's logo says what it is; its name shows on hover and is read aloud.
-                  <a key={link.kind} className="is-logo" href={link.url} target="_blank" rel="noreferrer" title={link.label} aria-label={link.label}>
-                    <BrandLogo kind={link.kind} />
-                  </a>
-                ),
-              )}
-            </nav>
-          ) : null}
-        </div>
-        <div className="role-view-title-row">
-          {subtitle ? <p>{subtitle}</p> : null}
-          {subtitle && (place || period) ? <span className="role-view-divider" aria-hidden="true" /> : null}
-          <p className="role-view-span">
-            {[place, period].filter(Boolean).join(" · ")}
-            {tenure ? <span className="role-view-tenure">({tenure})</span> : null}
-          </p>
-        </div>
-      </div>
-
-      {glance.length > 0 ? (
-        <ul className="role-view-glance" aria-label={`${name} at a glance`}>
-          {glance.map((item) => {
-            const Icon = GLANCE_ICON[item.kind];
-            return (
-              <li key={item.kind}>
-                <button type="button" onClick={() => openTab(item.tab)}>
-                  <Icon size={15} aria-hidden="true" />
-                  <span>{item.text}</span>
-                </button>
-              </li>
-            );
-          })}
-        </ul>
-      ) : null}
 
       {settings ? <RoleSettings role={role} panel={settings} onClose={() => setSettings(null)} onSaved={onSaved} /> : null}
 
-      {/* The role's parts as cards, all in view at once: its story on the left, its map and people on the right. */}
+      {/* The role's parts as cards, all in view at once: its banner and story on the left, and beside them from the top its map and people. */}
       <div className="role-ws">
         <div className="role-ws-main">
+          <div className="role-ws-card role-ws-head">
+            <header className={cover ? "role-view-banner" : "role-view-banner is-cream"}>
+              {cover ? <img className="role-view-cover" src={cover.url} alt="" /> : null}
+              <div className="role-view-heading">
+                <div className="role-view-actions">
+                  {photos.length > 0 ? (
+                    <button type="button" className="role-view-glass" onClick={() => galleryRef.current?.showModal()}>
+                      <Images size={15} aria-hidden="true" />
+                      {photos.length === 1 ? "1 photo" : `${photos.length} photos`}
+                    </button>
+                  ) : (
+                    <button type="button" className="role-view-glass" disabled={photoBusy} onClick={() => fileRef.current?.click()}>
+                      <ImagePlus size={15} aria-hidden="true" />
+                      {photoBusy ? "Adding…" : "Add photos"}
+                    </button>
+                  )}
+                  <button type="button" className="role-view-glass" onClick={() => setSettings("basics")}>
+                    <Pencil size={14} aria-hidden="true" />
+                    Edit
+                  </button>
+                </div>
+              </div>
+            </header>
+      
+            <div className="role-view-names">
+              <div className="role-view-name-row">
+                <h1>{name}</h1>
+                {isJob && details.workplaceRating ? (
+                  <button
+                    type="button"
+                    className="role-view-rating"
+                    title="Your overall rating, in Looking back"
+                    aria-label={`Rated ${details.workplaceRating} out of 5 overall`}
+                    onClick={() => openTab("overview")}
+                  >
+                    <Star size={15} aria-hidden="true" />
+                    {details.workplaceRating}/5
+                  </button>
+                ) : null}
+                {links.length > 0 ? (
+                  <nav className="role-view-links" aria-label="Company links">
+                    {links.map((link) =>
+                      link.kind === "website" ? (
+                        // The website by a globe alone, like the networks; its address shows on hover and is read aloud.
+                        <a key={link.kind} className="is-logo is-site" href={link.url} target="_blank" rel="noreferrer" title={link.label} aria-label={`Website: ${link.label}`}>
+                          <SocialMark kind="site" />
+                        </a>
+                      ) : (
+                        // A network's logo says what it is; its name shows on hover and is read aloud.
+                        <a key={link.kind} className="is-logo" href={link.url} target="_blank" rel="noreferrer" title={link.label} aria-label={link.label}>
+                          <BrandLogo kind={link.kind} />
+                        </a>
+                      ),
+                    )}
+                  </nav>
+                ) : null}
+              </div>
+              <div className="role-view-title-row">
+                {subtitle ? <p>{subtitle}</p> : null}
+                {subtitle && (place || period) ? <span className="role-view-divider" aria-hidden="true" /> : null}
+                <p className="role-view-span">
+                  {[place, period].filter(Boolean).join(" · ")}
+                  {tenure ? <span className="role-view-tenure">({tenure})</span> : null}
+                </p>
+              </div>
+            </div>
+      
+            {glance.length > 0 ? (
+              <ul className="role-view-glance" aria-label={`${name} at a glance`}>
+                {glance.map((item) => {
+                  const Icon = GLANCE_ICON[item.kind];
+                  return (
+                    <li key={item.kind}>
+                      <button type="button" onClick={() => openTab(item.tab)}>
+                        <Icon size={15} aria-hidden="true" />
+                        <span>{item.text}</span>
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            ) : null}
+          </div>
+
           <section className="role-ws-card" id={cardId("achievements")} tabIndex={-1} aria-labelledby={`${role.id}-achievements`}>
             <div className="role-view-section-head">
               <h2 id={`${role.id}-achievements`}>Achievements</h2>

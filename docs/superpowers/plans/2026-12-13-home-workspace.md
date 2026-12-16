@@ -59,7 +59,7 @@
 **Rules for `workspaceTimeline`:**
 - A role whose `startDate` gives no month goes in `undated` (its id) and gets no bar.
 - `end` is the current month for current roles, and otherwise the end month or else the start month. An end before the start becomes the start.
-- **Lane key.** `careerGroupKey(role.careerGroup)` when the role has a group. Otherwise `"work"` for job and internship, and `"school"` for school.
+- **Lane key.** `"group:" + careerGroupKey(role.careerGroup)` when the role has a group (`laneKeyOf(role)`). Otherwise `"work"` for job and internship, and `"school"` for school.
 - **Lane label.** The group's spelling on its most recently started role (as `careerGroupsInUse` spells it), or else "Work" or "School".
 - **Lane order.** Group lanes first, latest `max(end)` first, with ties broken by label A to Z. Then Work, then School.
 - **Lane colour.** Group lanes take the palette `["#0d345e", "#ead8b4", "#8fa98a", "#64748b", "#7c5a7a"]` in lane order, repeating. Work is `#2d5e91` and School is `#a78b71`. `allLanes` lists every lane, in order, with its colour, whatever is hidden.
@@ -115,7 +115,7 @@ it("shows the last five years, clipping roles that began earlier", () => {
 });
 it("leaves hidden lanes out without changing the others' colours", () => {
   const roles = [role({ id: "a", careerGroup: "Care", startDate: "2020-01-01", isCurrent: true }), role({ id: "b", careerGroup: "Tech", startDate: "2019-01-01", endDate: "2020-01-01" })];
-  const shown = workspaceTimeline(roles, { now, range: "all", hidden: [careerGroupKey("Care")] });
+  const shown = workspaceTimeline(roles, { now, range: "all", hidden: [laneKeyOf(roles[0]!)] });
   expect(shown.lanes.map((lane) => [lane.label, lane.color])).toEqual([["Tech", "#ead8b4"]]);
   expect(shown.allLanes).toHaveLength(2);
 });

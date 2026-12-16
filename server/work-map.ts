@@ -5,7 +5,7 @@ import { careerPageTools, publishesProfilePhoto } from "../core/career-page";
 import { isIsoDate } from "../core/home-next-steps";
 import { prepareRoleLinks, type RoleLinkKind } from "../core/role-links";
 import { prepareRoleGlance } from "../core/role-glance";
-import { planGroupRename, prepareCareerGroup } from "../core/career-groups";
+import { careerGroupKey, planGroupRename, prepareCareerGroup } from "../core/career-groups";
 import { planOrganizationRename } from "../core/organization-rename";
 import {
   logRoleEvent,
@@ -203,6 +203,16 @@ export async function renameCareerGroup(db: DatabaseSync, occupantId: string, fr
   const plan = planGroupRename(roles, text(from), typeof to === "string" ? to : "");
   if (!plan.ok) throw new WorkMapStoreError(plan.error);
   await applyRoleColumn(db, occupantId, "career_group", plan.changes.map((change) => ({ id: change.id, value: change.careerGroup })));
+  // A group kept off the published page stays off it under its new name.
+  const settings = readWorkMapSettings(db, occupantId);
+  const was = careerGroupKey(text(from));
+  const now = careerGroupKey(plan.changes[0]!.careerGroup);
+  if (was !== now && (settings.hiddenGroups ?? []).includes(was)) {
+    await saveWorkMapSettings(db, occupantId, {
+      ...settings,
+      hiddenGroups: (settings.hiddenGroups ?? []).map((key) => (key === was ? now : key)),
+    } as unknown as JsonObject);
+  }
   return readWorkMap(db, occupantId).roles;
 }
 
@@ -1337,7 +1347,8 @@ export function readWorkMapSettings(
     )
     .get(occupantId) as { settings_json: string } | undefined;
   if (row) {
-    const saved = JSON.parse(row.settings_json) as WorkMapPublicationSettings;
+    const parsed = JSON.parse(row.settings_json) as WorkMapPublicationSettings;
+    const saved = { ...parsed, hiddenGroups: Array.isArray(parsed.hiddenGroups) ? parsed.hiddenGroups : [] };
     // Saved before Tools was a section: the owner never chose to leave it out.
     // Each tool still has its own switch, so only the ones they picked show.
     if (!saved.toolsOffered && !saved.sections.includes("tools")) return { ...saved, sections: [...saved.sections, "tools"] };
@@ -1363,6 +1374,7 @@ export function readWorkMapSettings(
     hideCurrentEmployer: false,
     showExactLocations: false,
     expiresAt: null,
+    hiddenGroups: [],
   };
 }
 
@@ -1416,6 +1428,9 @@ export async function saveWorkMapSettings(
     expiresAt:
       "expiresAt" in input ? text(input.expiresAt) || null : current.expiresAt,
     toolsOffered: true,
+    hiddenGroups: Array.isArray(input.hiddenGroups)
+      ? [...new Set(input.hiddenGroups.filter((group): group is string => typeof group === "string").map(careerGroupKey).filter(Boolean))]
+      : (current.hiddenGroups ?? []),
   };
   if (!settings.slug) throw new WorkMapStoreError("slug-required");
   const storedUpdatedAt = readWorkMapSettingsUpdatedAt(db, occupantId);

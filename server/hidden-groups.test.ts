@@ -1,0 +1,59 @@
+import { describe, expect, it } from "vitest";
+import { createApp } from "./app";
+import { openDatabase } from "./db";
+
+async function setup() {
+  const db = openDatabase(":memory:");
+  const app = createApp(db, {});
+  const send = async (method: string, path: string, body?: unknown) => {
+    const response = await app.request(path, {
+      method,
+      headers: { "content-type": "application/json" },
+      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+    });
+    return { status: response.status, body: (await response.json()) as Record<string, any> };
+  };
+  const add = async (title: string, careerGroup: string) =>
+    (await send("POST", "/api/work-map/roles", { kind: "job", title, organization: "Org", careerGroup, startDate: "2020-01-01", endDate: "2021-01-01" }))
+      .body.role.id as string;
+  const nurse = await add("Nurse", "Care");
+  const cook = await add("Line Cook", "Food");
+  const settings = async () => (await send("GET", "/api/work-map/settings")).body.settings as Record<string, any>;
+  const shown = async () => ((await send("GET", "/api/work-map/preview")).body.snapshot.roles as Array<{ title: string }>).map((role) => role.title);
+  return { db, send, nurse, cook, settings, shown };
+}
+
+describe("a group kept off the published page", () => {
+  it("older settings read as no hidden groups", async () => {
+    const { db, settings } = await setup();
+    expect((await settings()).hiddenGroups).toEqual([]);
+    db.prepare("INSERT INTO work_map_publication_settings (occupant_id, settings_json, updated_at) SELECT id, ?, 'x' FROM occupants").run(
+      JSON.stringify({ slug: "sory", targetRole: "", theme: "dark", visibility: "unlisted", sections: ["history"], hideCurrentEmployer: false, showExactLocations: false, expiresAt: null, toolsOffered: true }),
+    );
+    expect((await settings()).hiddenGroups).toEqual([]);
+  });
+
+  it("leaves a hidden group's roles off the page", async () => {
+    const { send, settings, shown } = await setup();
+    const saved = await send("PUT", "/api/work-map/settings", { ...(await settings()), hiddenGroups: [" food ", "Food", 3, ""] });
+    expect(saved.status).toBe(200);
+    expect((await settings()).hiddenGroups).toEqual(["food"]);
+    expect(await shown()).toEqual(expect.arrayContaining(["Nurse"]));
+    expect(await shown()).not.toContain("Line Cook");
+  });
+
+  it("shows a role again once it leaves the hidden group", async () => {
+    const { send, settings, shown, cook } = await setup();
+    await send("PUT", "/api/work-map/settings", { ...(await settings()), hiddenGroups: ["food"] });
+    await send("PUT", `/api/work-map/roles/${cook}`, { careerGroup: "" });
+    expect(await shown()).toContain("Line Cook");
+  });
+
+  it("keeps a renamed group hidden", async () => {
+    const { send, settings, shown } = await setup();
+    await send("PUT", "/api/work-map/settings", { ...(await settings()), hiddenGroups: ["food"] });
+    expect((await send("POST", "/api/work-map/groups/rename", { from: "Food", to: "Kitchen" })).status).toBe(200);
+    expect((await settings()).hiddenGroups).toEqual(["kitchen"]);
+    expect(await shown()).not.toContain("Line Cook");
+  });
+});

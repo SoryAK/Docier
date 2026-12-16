@@ -4035,16 +4035,9 @@ button.home-status-item:hover {
   color: #a3a3a3;
 }
 
-/* The Upload icon beside your name; its menu opens upward from the row's end. */
+/* The Upload icon beside your name. Its menu opens upward over the whole row, as the account menu does, so the side menu's edge never cuts it. */
 .home-account-import {
-  position: relative;
   flex: none;
-}
-
-.home-import-menu {
-  right: 0;
-  left: auto;
-  width: 16rem;
 }
 
 .home-import-heading {
@@ -4064,4 +4057,10 @@ button.home-status-item:hover {
   color: #6b6b6b;
   font-size: 11px;
   line-height: 15px;
+}
+
+.home-import-item:hover .home-import-hint,
+.home-import-item:focus .home-import-hint {
+  color: inherit;
+  opacity: 0.85;
 }

@@ -61,3 +61,15 @@ export function planGroupRename(
   if (members.every((role) => role.careerGroup === next)) return { ok: false, error: "same-name" };
   return { ok: true, changes: members.map((role) => ({ id: role.id, careerGroup: next })) };
 }
+
+/**
+ * The published page's hidden groups after a group is renamed: the old key gives
+ * way to the new one. Null when nothing changes (the group wasn't hidden, or only
+ * its case changed).
+ */
+export function renamedHiddenGroups(hidden: string[], from: string, to: string): string[] | null {
+  const was = careerGroupKey(from);
+  const now = careerGroupKey(to);
+  if (was === now || !hidden.includes(was)) return null;
+  return [...new Set(hidden.map((key) => (key === was ? now : key)))];
+}

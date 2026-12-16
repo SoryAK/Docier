@@ -1440,3 +1440,14 @@ function formatSpan(startDate: string, endDate: string, current: boolean) {
   if (!end) return `${start} —`;
   return `${start} — ${end}`;
 }
+
+/**
+ * The publication settings as the published page's fingerprint counts them. No
+ * hidden groups is left out, so pages published before groups could be hidden
+ * aren't marked changed.
+ */
+export function publicationFingerprintSettings(settings: WorkMapPublicationSettings): WorkMapPublicationSettings {
+  if (settings.hiddenGroups?.length) return settings;
+  const { hiddenGroups: _none, ...rest } = settings;
+  return rest;
+}

@@ -29,6 +29,7 @@ import {
   workSitePublicationNote,
   type WorkMapPublicationSettings,
   type WorkMapRole,
+  publicationFingerprintSettings,
 } from "./work-map";
 
 describe("role cover photo", () => {
@@ -1356,5 +1357,27 @@ describe("overview fields", () => {
     ]);
     expect(normalizeWorkMapDetails({}).overviewFields).toBeNull();
     expect(normalizeWorkMapDetails({ overviewFields: [] }).overviewFields).toEqual([]);
+  });
+});
+
+describe("publicationFingerprintSettings", () => {
+  const base = {
+    slug: "sory",
+    targetRole: "",
+    theme: "dark" as const,
+    visibility: "unlisted" as const,
+    sections: ["history" as const],
+    hideCurrentEmployer: false,
+    showExactLocations: false,
+    expiresAt: null,
+    toolsOffered: true,
+  };
+
+  it("hashes settings with no hidden groups as pages published before the setting existed were", () => {
+    expect(publicationFingerprintSettings({ ...base, hiddenGroups: [] })).toEqual(base);
+  });
+
+  it("counts hidden groups once there are some", () => {
+    expect(publicationFingerprintSettings({ ...base, hiddenGroups: ["food"] })).toEqual({ ...base, hiddenGroups: ["food"] });
   });
 });

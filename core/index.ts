@@ -459,6 +459,7 @@ export {
   normalizeWorkMapDetails,
   planLinkedEvidenceFacts,
   planWorkMapPublicationSettings,
+  publicationFingerprintSettings,
   planWorkMapRoleFactSync,
   prepareLinkedEvidence,
   prepareLinkedEvidenceDelete,

@@ -209,29 +209,10 @@ export function itemsOn(items: ScheduleItem[], day: string): ScheduleItem[] {
   return items.filter((i) => i.day === day);
 }
 
-export function monthGrid(
-  year: number,
-  month: number,
-  items: ScheduleItem[],
-  today: string,
-): Array<{ day: string; inMonth: boolean; isToday: boolean; kinds: ScheduleKind[] }> {
-  const first = new Date(year, month, 1);
-  const start = new Date(year, month, 1 - first.getDay());
-  const last = new Date(year, month + 1, 0);
-  const weeks = Math.ceil((first.getDay() + last.getDate()) / 7);
-  const cells = [];
-  for (let n = 0; n < weeks * 7; n++) {
-    const date = new Date(start.getFullYear(), start.getMonth(), start.getDate() + n);
-    const day = localDay(date);
-    const present = new Set(itemsOn(items, day).map((i) => i.kind));
-    cells.push({
-      day,
-      inMonth: date.getMonth() === month && date.getFullYear() === year,
-      isToday: day === today,
-      kinds: KIND_ORDER.filter((k) => present.has(k)),
-    });
-  }
-  return cells;
+/** The kinds of item on a day, in the order the month's dots show them. */
+export function kindsOn(items: ScheduleItem[], day: string): ScheduleKind[] {
+  const present = new Set(itemsOn(items, day).map((i) => i.kind));
+  return KIND_ORDER.filter((k) => present.has(k));
 }
 
 function minutesOf(time: string): number {

@@ -570,3 +570,17 @@ h3.sched-month-title {
   margin: 0;
   font-size: inherit;
 }
+
+/* The filter on the left, the view menu on the right, on one row. */
+.sched-controls {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  min-width: 0;
+}
+
+.sched-view {
+  margin-inline-start: auto;
+  flex: none;
+}

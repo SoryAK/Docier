@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { useCalendarDays, useCalendarNavigation, type ISODateString } from "@astryxdesign/core/Calendar";
+import { DropdownMenu, DropdownMenuRadioGroup, DropdownMenuRadioItem } from "@astryxdesign/core/DropdownMenu";
 import { SegmentedControl, SegmentedControlItem } from "@astryxdesign/core/SegmentedControl";
 import { ChevronDown, ChevronLeft, ChevronRight, Plus, TriangleAlert } from "lucide-react";
 import {
@@ -7,7 +9,7 @@ import {
   hoursLabel,
   itemsOn,
   localDay,
-  monthGrid,
+  kindsOn,
   scheduleFilters,
   scheduleItems,
   shiftClashes,
@@ -62,6 +64,8 @@ function writeFilter(filter: ScheduleFilter) {
 /** Whether the card shows a week or a month, kept on this computer. */
 const VIEW_KEY = "docier:schedule-view";
 
+const VIEW_NAMES = { week: "Week", month: "Month" } as const;
+
 function readView(): "week" | "month" {
   try {
     return window.localStorage.getItem(VIEW_KEY) === "week" ? "week" : "month";
@@ -89,7 +93,7 @@ function writeFolded(folded: boolean) {
 
 const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 const WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
-const WEEKDAY_LETTERS = ["S", "M", "T", "W", "T", "F", "S"];
+
 
 function parseDay(day: string): Date {
   const [y, m, d] = day.split("-").map(Number) as [number, number, number];
@@ -99,6 +103,11 @@ function parseDay(day: string): Date {
 function shiftDay(day: string, by: number): string {
   const date = parseDay(day);
   return localDay(new Date(date.getFullYear(), date.getMonth(), date.getDate() + by));
+}
+
+/** "2026-12-15" → "2026-12-01", the first day of its month. */
+function monthOf(day: string): ISODateString {
+  return `${day.slice(0, 7)}-01` as ISODateString;
 }
 
 function dayName(day: string): string {
@@ -136,7 +145,11 @@ export function ScheduleCard({
   const [roles, setRoles] = useState<ShiftRole[]>([]);
   const [restMinimum, setRestMinimum] = useState<number | null>(null);
   const [failed, setFailed] = useState(false);
-  const [view, setView] = useState({ year: today.getFullYear(), month: today.getMonth() });
+  // The month on show, as its first day; Astryx lays out its weeks and names it.
+  const [shownMonth, setShownMonth] = useState<ISODateString>(() => monthOf(todayDay));
+  const navigation = useCalendarNavigation({ focusDate: shownMonth, onFocusDateChange: setShownMonth });
+  const calendarMonth = navigation.visibleCalendarMonths[0]!;
+  const { days, weeks, dayNames } = useCalendarDays({ year: calendarMonth.year, month: calendarMonth.month, hasVariableRowCount: true });
   const [picked, setPicked] = useState<string | null>(null);
   const [all, setAll] = useState(false);
   const [mode, setMode] = useState<"week" | "month">(readView);
@@ -237,7 +250,6 @@ export function ScheduleCard({
   // Until the minimum arrives there are no notes, so a wrong default never flashes.
   const rest = useMemo(() => (restMinimum === null ? new Map() : restGaps(allItems, restMinimum)), [allItems, restMinimum]);
   const weekMinutes = useMemo(() => (feed ? weekHours(feed, todayDay) : 0), [feed, todayDay]);
-  const grid = useMemo(() => monthGrid(view.year, view.month, items, todayDay), [view, items, todayDay]);
   const upcoming = useMemo(() => comingUp(items, todayDay), [items, todayDay]);
   const next = useMemo(() => nextShift(allItems, today), [allItems, today]);
 
@@ -248,16 +260,15 @@ export function ScheduleCard({
       node.focus();
       setFocusDay(null);
     }
-  }, [focusDay, grid]);
+  }, [focusDay, days]);
 
   function step(by: number) {
-    const date = new Date(view.year, view.month + by, 1);
-    setView({ year: date.getFullYear(), month: date.getMonth() });
+    navigation.navigateMonth(by);
     setStop(null);
   }
 
-  const inGrid = (day: string) => grid.some((cell) => cell.day === day);
-  const firstOfMonth = grid.find((cell) => cell.inMonth)?.day ?? grid[0]?.day ?? null;
+  const inGrid = (day: string) => days.some((cell) => cell.iso === day);
+  const firstOfMonth = days.find((cell) => !cell.isOutside)?.iso ?? days[0]?.iso ?? null;
   const tabStop = stop && inGrid(stop) ? stop : picked && inGrid(picked) ? picked : inGrid(todayDay) ? todayDay : firstOfMonth;
 
   function move(day: string, event: KeyboardEvent<HTMLButtonElement>) {
@@ -265,10 +276,7 @@ export function ScheduleCard({
     if (by === 0) return;
     event.preventDefault();
     const target = shiftDay(day, by);
-    if (!inGrid(target)) {
-      const date = parseDay(target);
-      setView({ year: date.getFullYear(), month: date.getMonth() });
-    }
+    if (!inGrid(target)) setShownMonth(monthOf(target));
     setStop(target);
     setFocusDay(target);
   }
@@ -397,9 +405,6 @@ export function ScheduleCard({
     );
   }
 
-  const weeks: (typeof grid)[] = [];
-  for (let i = 0; i < grid.length; i += 7) weeks.push(grid.slice(i, i + 7));
-
   return (
     <section className="home-ws-card sched" aria-label="Schedule" data-tour="schedule">
       <header className="sched-head">
@@ -450,44 +455,53 @@ export function ScheduleCard({
           {next.text}
         </button>
       ) : null}
-      {filters.length > 0 ? (
-        <SegmentedControl
-          label="Show"
-          size="sm"
-          value={shown}
-          onChange={(value) => {
-            const next: ScheduleFilter = value === "shifts" || value === "rest" ? value : "all";
-            setFilter(next);
-            writeFilter(next);
-          }}
-        >
-          {filters.map((item) => (
-            <SegmentedControlItem
-              key={item.value}
-              value={item.value}
-              label={item.label}
-              icon={
-                item.value === "all" ? undefined : (
-                  <span aria-hidden="true" className={`sched-dot ${item.value === "shifts" ? "is-shift" : "is-task"}`} />
-                )
-              }
-            />
-          ))}
-        </SegmentedControl>
-      ) : null}
-      <SegmentedControl
-        label="View"
-        size="sm"
-        value={mode}
-        onChange={(value) => {
-          const chosen = value === "week" ? "week" : "month";
-          setMode(chosen);
-          writeView(chosen);
-        }}
-      >
-        <SegmentedControlItem value="week" label="Week" />
-        <SegmentedControlItem value="month" label="Month" />
-      </SegmentedControl>
+      <div className="sched-controls">
+        {filters.length > 0 ? (
+          <SegmentedControl
+            label="Show"
+            size="sm"
+            value={shown}
+            onChange={(value) => {
+              const next: ScheduleFilter = value === "shifts" || value === "rest" ? value : "all";
+              setFilter(next);
+              writeFilter(next);
+            }}
+          >
+            {filters.map((item) => (
+              <SegmentedControlItem
+                key={item.value}
+                value={item.value}
+                label={item.label}
+                icon={
+                  item.value === "all" ? undefined : (
+                    <span aria-hidden="true" className={`sched-dot ${item.value === "shifts" ? "is-shift" : "is-task"}`} />
+                  )
+                }
+              />
+            ))}
+          </SegmentedControl>
+        ) : null}
+        <div className="sched-view">
+          <DropdownMenu
+            button={{ label: VIEW_NAMES[mode], variant: "ghost", size: "sm", "aria-label": `View: ${VIEW_NAMES[mode]}` }}
+            alignment="end"
+            presentation="popover"
+          >
+            <DropdownMenuRadioGroup
+              label="View"
+              value={mode}
+              onChange={(value) => {
+                const chosen = value === "week" ? "week" : "month";
+                setMode(chosen);
+                writeView(chosen);
+              }}
+            >
+              <DropdownMenuRadioItem value="week" label="Week" />
+              <DropdownMenuRadioItem value="month" label="Month" />
+            </DropdownMenuRadioGroup>
+          </DropdownMenu>
+        </div>
+      </div>
       {mode === "week" ? (
         <ScheduleWeek items={items} today={todayDay} rest={rest} onOpen={(item) => setForm({ kind: item.kind, id: item.id })} />
       ) : (
@@ -497,56 +511,58 @@ export function ScheduleCard({
           <ChevronLeft size={16} aria-hidden="true" />
         </button>
         <span className="sched-month-title" aria-live="polite">
-          {MONTHS[view.month]} {view.year}
+          {navigation.monthYearLabel}
         </span>
         <button type="button" className="sched-nav" aria-label="Next month" onClick={() => step(1)}>
           <ChevronRight size={16} aria-hidden="true" />
         </button>
       </div>
-      <div role="grid" className="sched-grid" aria-label={`${MONTHS[view.month]} ${view.year}`}>
+      <div role="grid" className="sched-grid" aria-label={navigation.monthYearLabel}>
         <div role="row" className="sched-week">
-          {WEEKDAY_LETTERS.map((letter, i) => (
+          {dayNames.map((name, i) => (
             <span key={i} role="columnheader" className="sched-weekday" aria-label={WEEKDAYS[i]}>
-              {letter}
+              {name}
             </span>
           ))}
         </div>
         {weeks.map((week) => (
-          <div key={week[0]!.day} role="row" className="sched-week">
+          <div key={week[0]!.iso} role="row" className="sched-week">
             {week.map((cell) => {
-              const onDay = itemsOn(items, cell.day);
+              const day = cell.iso;
+              const onDay = itemsOn(items, day);
               const count = onDay.length;
               const clash = onDay.some((item) => clashes.has(item.id));
-              const name = `${dayName(cell.day)}${count > 0 ? `, ${count} ${count === 1 ? "item" : "items"}` : ""}${clash ? ", shifts overlap" : ""}`;
+              const isToday = day === todayDay;
+              const name = `${dayName(day)}${count > 0 ? `, ${count} ${count === 1 ? "item" : "items"}` : ""}${clash ? ", shifts overlap" : ""}`;
               const classes = ["sched-day-cell"];
               if (clash) classes.push("is-clash");
-              if (!cell.inMonth) classes.push("is-outside");
-              if (cell.isToday) classes.push("is-today");
-              if (cell.day === picked) classes.push("is-picked");
+              if (cell.isOutside) classes.push("is-outside");
+              if (isToday) classes.push("is-today");
+              if (day === picked) classes.push("is-picked");
               return (
-                <span key={cell.day} role="gridcell" className="sched-cell">
+                <span key={day} role="gridcell" className="sched-cell">
                   <button
                     type="button"
                     className={classes.join(" ")}
                     ref={(node) => {
-                      if (node) cells.current.set(cell.day, node);
-                      else cells.current.delete(cell.day);
+                      if (node) cells.current.set(day, node);
+                      else cells.current.delete(day);
                     }}
                     aria-label={name}
-                    aria-pressed={cell.day === picked}
-                    aria-current={cell.isToday ? "date" : undefined}
-                    tabIndex={cell.day === tabStop ? 0 : -1}
+                    aria-pressed={day === picked}
+                    aria-current={isToday ? "date" : undefined}
+                    tabIndex={day === tabStop ? 0 : -1}
                     onClick={() => {
-                      setPicked(cell.day === picked ? null : cell.day);
-                      setStop(cell.day);
+                      setPicked(day === picked ? null : day);
+                      setStop(day);
                     }}
-                    onKeyDown={(event) => move(cell.day, event)}
+                    onKeyDown={(event) => move(day, event)}
                   >
                     <span className="sched-num" aria-hidden="true">
-                      {parseDay(cell.day).getDate()}
+                      {cell.dayNumber}
                     </span>
                     <span className="sched-dots" aria-hidden="true">
-                      {cell.kinds.slice(0, 3).map((kind) => (
+                      {kindsOn(items, day).slice(0, 3).map((kind) => (
                         <span key={kind} className={`sched-dot is-${kind}`} />
                       ))}
                     </span>

@@ -78,6 +78,13 @@ function valueOf(dialog: HTMLElement, label: string): string {
   return (within(dialog).getByLabelText(label) as HTMLInputElement).value;
 }
 
+/** Picks a weekly repeat that ends on a date. */
+async function repeatUntil(user: ReturnType<typeof userEvent.setup>, dialog: HTMLElement, until: string) {
+  await choose(user, dialog, "Repeat", "Every week");
+  await choose(user, dialog, "Ends", "On a date");
+  setValue(dialog, "Until", until);
+}
+
 const nightRows = (region: HTMLElement) => within(region).queryAllByRole("button", { name: /^Night, Penn Medicine, / });
 
 describe("Shift form on the Schedule card", () => {
@@ -105,7 +112,7 @@ describe("Shift form on the Schedule card", () => {
     const { user, dialog } = await openNewShift(region);
     await choose(user, dialog, "Shift", "Night · 19:00–07:00");
     setValue(dialog, "Date", "2026-12-15");
-    setValue(dialog, "Repeat weekly until", "2026-12-20");
+    await repeatUntil(user, dialog, "2026-12-20");
     expect(within(dialog).getByText("Adds 1 shift")).toBeTruthy();
   });
 
@@ -127,12 +134,51 @@ describe("Shift form on the Schedule card", () => {
     const { user, dialog } = await openNewShift(region);
     await choose(user, dialog, "Shift", "Night · 19:00–07:00");
     setValue(dialog, "Date", "2026-12-15");
-    setValue(dialog, "Repeat weekly until", "2026-12-29");
+    await repeatUntil(user, dialog, "2026-12-29");
     expect(within(dialog).getByText("Adds 3 shifts")).toBeTruthy();
     await user.click(within(dialog).getByRole("button", { name: "Save" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     await waitFor(() => expect(nightRows(region).length).toBe(3));
     expect((await stored()).map((s) => s.day)).toEqual(["2026-12-15", "2026-12-22", "2026-12-29"]);
+  });
+
+  it("a new shift happens once until you pick a repeat", async () => {
+    await seedRole();
+    const region = await showCard();
+    const { dialog } = await openNewShift(region);
+    expect(within(dialog).getByRole("combobox", { name: "Repeat" }).textContent).toContain("Doesn't repeat");
+    expect(within(dialog).queryByRole("combobox", { name: "Ends" })).toBeNull();
+    expect(within(dialog).queryByLabelText("Until")).toBeNull();
+  });
+
+  it("repeats every week with no end date", async () => {
+    await seedRole();
+    const region = await showCard();
+    const { user, dialog } = await openNewShift(region);
+    await choose(user, dialog, "Shift", "Night · 19:00–07:00");
+    setValue(dialog, "Date", "2026-12-15");
+    await choose(user, dialog, "Repeat", "Every week");
+    expect(within(dialog).getByRole("combobox", { name: "Ends" }).textContent).toContain("No end date");
+    expect(within(dialog).queryByLabelText("Until")).toBeNull();
+    expect(within(dialog).getByText("Every week, kept a year ahead")).toBeTruthy();
+    await user.click(within(dialog).getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    const days = (await stored()).map((s) => s.day);
+    expect(days[0]).toBe("2026-12-15");
+    expect(days.length).toBeGreaterThan(50);
+  });
+
+  it("a repeat that ends on a date asks for the date", async () => {
+    await seedRole();
+    const region = await showCard();
+    const { user, dialog } = await openNewShift(region);
+    await choose(user, dialog, "Shift", "Night · 19:00–07:00");
+    setValue(dialog, "Date", "2026-12-15");
+    await choose(user, dialog, "Repeat", "Every week");
+    await choose(user, dialog, "Ends", "On a date");
+    await user.click(within(dialog).getByRole("button", { name: "Save" }));
+    expect(await within(dialog).findByText("Choose the last day it repeats.")).toBeTruthy();
+    expect(await stored()).toEqual([]);
   });
 
   it("custom times ask for a name", async () => {
@@ -181,7 +227,7 @@ describe("Shift form on the Schedule card", () => {
     expect(valueOf(dialog, "Start")).toBe("19:00");
     expect(valueOf(dialog, "End")).toBe("07:00");
     expect(valueOf(dialog, "Note")).toBe("Charge");
-    expect(within(dialog).queryByLabelText("Repeat weekly until")).toBeNull();
+    expect(within(dialog).queryByRole("combobox", { name: "Repeat" })).toBeNull();
     setValue(dialog, "End", "08:00");
     await user.click(within(dialog).getByRole("button", { name: "Save" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
@@ -458,7 +504,7 @@ describe("The shift form warns about overlapping shifts", () => {
     setValue(dialog, "Date", "2026-12-15");
     setValue(dialog, "Start", "18:00");
     expect(within(dialog).queryByText(/^Overlaps/)).toBeNull();
-    setValue(dialog, "Repeat weekly until", "2026-12-29");
+    await repeatUntil(user, dialog, "2026-12-29");
     expect(within(dialog).getByText("Overlaps Day · Penn Medicine on Tue 22 Dec, 18:00–19:00")).toBeTruthy();
   });
 

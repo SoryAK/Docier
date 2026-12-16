@@ -131,3 +131,50 @@ describe("WorkspaceTimeline", () => {
     expect(bar(/BSc · Acme University/)!.style.getPropertyValue("--lane-edge")).toBe("#a78b71");
   });
 });
+
+describe("WorkspaceTimeline on Career History", () => {
+  const mixed = [...grouped, role({ id: "uni", kind: "school", title: "BSN", organization: "Drexel", startDate: "2006-09-01", endDate: "2010-05-01" })];
+  const lane = (name: string) => document.querySelector(`[data-lane-label="${name}"]`)!;
+
+  it("dims bars the filter leaves out", () => {
+    render(<WorkspaceTimeline roles={mixed} now={now} selectedId={null} onSelect={() => {}} dimmed={(item) => item.kind === "school"} />);
+    expect(bar(/BSN · Drexel/)!.classList.contains("is-dimmed")).toBe(true);
+    expect(bar(/Engineer · Acme/)!.classList.contains("is-dimmed")).toBe(false);
+  });
+
+  it("drops a bar on another group's lane", () => {
+    const onMoveToGroup = vi.fn();
+    render(<WorkspaceTimeline roles={mixed} now={now} selectedId={null} onSelect={() => {}} onMoveToGroup={onMoveToGroup} />);
+    const data = new Map<string, string>();
+    const dataTransfer = { setData: (type: string, value: string) => data.set(type, value), getData: (type: string) => data.get(type) ?? "", effectAllowed: "", dropEffect: "" };
+    const engineer = bar(/Engineer · Acme/)!;
+    expect(engineer.getAttribute("draggable")).toBe("true");
+    fireEvent.dragStart(engineer, { dataTransfer });
+    fireEvent.dragOver(lane("Care"), { dataTransfer });
+    fireEvent.drop(lane("Care"), { dataTransfer });
+    expect(onMoveToGroup).toHaveBeenCalledWith("now", "Care");
+    fireEvent.dragStart(bar(/Carer · Oak Court/)!, { dataTransfer });
+    fireEvent.drop(lane("Care"), { dataTransfer });
+    expect(onMoveToGroup).toHaveBeenCalledTimes(1);
+    fireEvent.dragStart(bar(/Carer · Oak Court/)!, { dataTransfer });
+    fireEvent.drop(lane("School"), { dataTransfer });
+    expect(onMoveToGroup).toHaveBeenLastCalledWith("mid", "");
+  });
+
+  it("the eye hides a group from your page", async () => {
+    const onTogglePage = vi.fn();
+    render(<WorkspaceTimeline roles={mixed} now={now} selectedId={null} onSelect={() => {}} hiddenOnPage={["tech"]} onTogglePage={onTogglePage} />);
+    const show = screen.getByRole("button", { name: "Show Tech on your page" });
+    expect(show.getAttribute("aria-pressed")).toBe("true");
+    expect(lane("Tech").classList.contains("is-off-page")).toBe(true);
+    await userEvent.click(screen.getByRole("button", { name: "Hide Care from your page" }));
+    expect(onTogglePage).toHaveBeenCalledWith("care");
+    expect(screen.queryByRole("button", { name: /School .*your page/ })).toBeNull();
+  });
+
+  it("Home's timeline has no eye and no dragging", () => {
+    render(<WorkspaceTimeline roles={mixed} now={now} selectedId={null} onSelect={() => {}} />);
+    expect(screen.queryByRole("button", { name: /your page/ })).toBeNull();
+    expect(bar(/Engineer · Acme/)!.getAttribute("draggable")).toBeNull();
+  });
+});

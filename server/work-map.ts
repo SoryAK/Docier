@@ -5,7 +5,7 @@ import { careerPageTools, publishesProfilePhoto } from "../core/career-page";
 import { isIsoDate } from "../core/home-next-steps";
 import { prepareRoleLinks, type RoleLinkKind } from "../core/role-links";
 import { prepareRoleGlance } from "../core/role-glance";
-import { careerGroupKey, planGroupRename, prepareCareerGroup } from "../core/career-groups";
+import { careerGroupKey, planGroupRename, prepareCareerGroup, renamedHiddenGroups } from "../core/career-groups";
 import { planOrganizationRename } from "../core/organization-rename";
 import {
   logRoleEvent,
@@ -45,6 +45,7 @@ import {
   normalizeSlug,
   planLinkedEvidenceFacts,
   planWorkMapPublicationSettings,
+  publicationFingerprintSettings,
   planWorkMapRoleFactSync,
   prepareLinkedEvidence,
   prepareLinkedEvidenceDelete,
@@ -202,17 +203,21 @@ export async function renameCareerGroup(db: DatabaseSync, occupantId: string, fr
   const roles = readWorkMap(db, occupantId).roles;
   const plan = planGroupRename(roles, text(from), typeof to === "string" ? to : "");
   if (!plan.ok) throw new WorkMapStoreError(plan.error);
-  await applyRoleColumn(db, occupantId, "career_group", plan.changes.map((change) => ({ id: change.id, value: change.careerGroup })));
-  // A group kept off the published page stays off it under its new name.
+  const changes = plan.changes.map((change) => ({ id: change.id, value: change.careerGroup }));
+  // A group kept off the published page stays off it under its new name. The page's
+  // settings change first, against the revision read here, so a failure leaves the
+  // group as it was; and if the roles then fail to save, the old list goes back.
   const settings = readWorkMapSettings(db, occupantId);
-  const was = careerGroupKey(text(from));
-  const now = careerGroupKey(plan.changes[0]!.careerGroup);
-  if (was !== now && (settings.hiddenGroups ?? []).includes(was)) {
-    await saveWorkMapSettings(db, occupantId, {
-      ...settings,
-      hiddenGroups: (settings.hiddenGroups ?? []).map((key) => (key === was ? now : key)),
-    } as unknown as JsonObject);
+  const hidden = renamedHiddenGroups(settings.hiddenGroups ?? [], text(from), plan.changes[0]!.careerGroup);
+  const revision = readWorkMapSettingsUpdatedAt(db, occupantId);
+  if (hidden) await saveWorkMapSettings(db, occupantId, { ...settings, hiddenGroups: hidden, updatedAt: revision } as unknown as JsonObject);
+  try {
+    commitRoleColumn(db, occupantId, "career_group", changes);
+  } catch (error) {
+    if (hidden) await saveWorkMapSettings(db, occupantId, settings as unknown as JsonObject);
+    throw error;
   }
+  await syncRolesFacts(db, occupantId, changes);
   return readWorkMap(db, occupantId).roles;
 }
 
@@ -221,12 +226,14 @@ export async function renameOrganization(db: DatabaseSync, occupantId: string, f
   const roles = readWorkMap(db, occupantId).roles;
   const plan = planOrganizationRename(roles, text(from), typeof to === "string" ? to : "");
   if (!plan.ok) throw new WorkMapStoreError(plan.error);
-  await applyRoleColumn(db, occupantId, "company", plan.changes.map((change) => ({ id: change.id, value: change.organization })));
+  const changes = plan.changes.map((change) => ({ id: change.id, value: change.organization }));
+  commitRoleColumn(db, occupantId, "company", changes);
+  await syncRolesFacts(db, occupantId, changes);
   return readWorkMap(db, occupantId).roles;
 }
 
-/** Sets one column on several roles in a single transaction, recording each role's edit, then brings their facts in step. */
-async function applyRoleColumn(
+/** Sets one column on several roles in a single transaction, recording each role's edit. */
+function commitRoleColumn(
   db: DatabaseSync,
   occupantId: string,
   column: "career_group" | "company",
@@ -244,6 +251,10 @@ async function applyRoleColumn(
     db.exec("ROLLBACK");
     throw error;
   }
+}
+
+/** Brings each changed role's facts in step, once its change is saved. */
+async function syncRolesFacts(db: DatabaseSync, occupantId: string, changes: Array<{ id: string }>) {
   for (const change of changes) await syncRoleFacts(db, occupantId, change.id);
 }
 
@@ -1522,9 +1533,11 @@ export function composeWorkMapSnapshot(
         roles: source.roles,
         skills: source.skills,
         // Likewise the Tools section itself, so it joining the defaults doesn't mark a page changed.
-        settings: shownTools.length
-          ? source.settings
-          : { ...source.settings, sections: source.settings.sections.filter((section) => section !== "tools") },
+        settings: publicationFingerprintSettings(
+          shownTools.length
+            ? source.settings
+            : { ...source.settings, sections: source.settings.sections.filter((section) => section !== "tools") },
+        ),
         ...(shownTools.length ? { tools: shownTools } : {}),
         // Counted only when shown, so a page published before it carried the photo is marked changed.
         ...(publishesProfilePhoto(source.settings, profile.avatarUrl) ? { profilePhoto: true } : {}),

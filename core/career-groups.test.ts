@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { careerGroupKey, careerGroupsInUse, mergedCareerGroup, planGroupRename, prepareCareerGroup } from "./career-groups";
+import { careerGroupKey, careerGroupsInUse, mergedCareerGroup, planGroupRename, prepareCareerGroup, renamedHiddenGroups } from "./career-groups";
 
 describe("prepareCareerGroup", () => {
   it("tidies spaces and keeps the spelling", () => {
@@ -87,5 +87,16 @@ describe("planGroupRename", () => {
 
   it("refuses a name longer than a group can be", () => {
     expect(planGroupRename(roles, "Care", "x".repeat(41))).toEqual({ ok: false, error: "group-too-long" });
+  });
+});
+
+describe("renamedHiddenGroups", () => {
+  it("carries a hidden group to its new name", () => {
+    expect(renamedHiddenGroups(["food", "care"], "Food ", "Kitchen")).toEqual(["kitchen", "care"]);
+  });
+
+  it("says nothing changed when the group wasn't hidden or only its case changed", () => {
+    expect(renamedHiddenGroups(["care"], "Food", "Kitchen")).toBeNull();
+    expect(renamedHiddenGroups(["food"], "food", "FOOD")).toBeNull();
   });
 });

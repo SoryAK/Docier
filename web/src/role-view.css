@@ -3293,6 +3293,9 @@ img.role-view-avatar {
 .role-history-kind.is-now {
   color: #0d345e;
 }
+.role-history-kind.is-shift {
+  color: #0d345e;
+}
 .role-history-empty {
   display: grid;
   gap: 6px;

@@ -1,4 +1,6 @@
 import { roleHistory, type RoleHistoryItem, type RoleHistoryKind } from "./role-history";
+import type { ScheduleFeed } from "./home-schedule";
+import { roleNextShift } from "./shift-week";
 import type { WorkMapRole } from "./work-map";
 
 /**
@@ -14,7 +16,9 @@ export type ActivityItem = {
   id: string;
   roleId: string;
   organization: string;
-  kind: RoleHistoryKind | "now";
+  kind: RoleHistoryKind | "now" | "shift";
+  /** The Now group's own words: "Now", or "Next shift" / "On shift". */
+  label?: string;
   text: string;
   /** "Mar 2025" under Earlier; "" elsewhere, where the heading says the day. */
   stamp: string;
@@ -61,7 +65,14 @@ function stampOf(date: string): string {
 
 export function careerActivity(
   roles: WorkMapRole[],
-  options: { lens?: ActivityLens; query?: string; roleId?: string | null; now?: Date } = {},
+  options: {
+    lens?: ActivityLens;
+    query?: string;
+    roleId?: string | null;
+    now?: Date;
+    /** The shifts, as /api/shifts gives them; a current job's next one shows under Now. */
+    shifts?: NonNullable<ScheduleFeed["shifts"]>;
+  } = {},
 ): ActivityDay[] {
   const lens = options.lens ?? "recent";
   const now = options.now ?? new Date();
@@ -82,7 +93,11 @@ export function careerActivity(
     if (lens === "recent" && role.isCurrent) {
       const summary = (role.details as Partial<WorkMapRole["details"]> | undefined)?.summary?.trim() ?? "";
       const text = summary || role.title.trim() || organization;
-      if (matches(organization, text)) add("Now", { id: `${role.id}:now`, roleId: role.id, organization, kind: "now", text, stamp: "", key: role.startDate });
+      if (matches(organization, text)) add("Now", { id: `${role.id}:now`, roleId: role.id, organization, kind: "now", label: "Now", text, stamp: "", key: role.startDate });
+      const shift = roleNextShift(options.shifts ?? [], role.id, now);
+      if (shift && matches(organization, shift.text)) {
+        add("Now", { id: `${role.id}:shift`, roleId: role.id, organization, kind: "shift", label: shift.label, text: shift.text, stamp: "", key: role.startDate });
+      }
     }
     for (const year of roleHistory(role, { now })) {
       for (const item of year.items) {

@@ -137,4 +137,29 @@ describe("a job's History card", () => {
     const now = within(card()).getByRole("button", { name: "Night shift team lead" });
     expect(now.closest("section")!.querySelector("b")!.textContent).toBe("Now");
   });
+
+  it("shows a current job's next shift under Now, and opens its shifts", async () => {
+    const user = userEvent.setup();
+    const onSelect = vi.fn();
+    const created = await fetch("/api/work-map/roles", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ kind: "job", title: "Technician", organization: "Sharp Packaging", startDate: "2023-01-01", isCurrent: true }),
+    });
+    const id = ((await created.json()) as { role: { id: string } }).role.id;
+    const t = new Date();
+    t.setDate(t.getDate() + 1);
+    const tomorrow = `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, "0")}-${String(t.getDate()).padStart(2, "0")}`;
+    await fetch(`/api/roles/${id}/shifts`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ day: tomorrow, start: "19:00", end: "07:00", name: "Night", note: "" }),
+    });
+    render(<Card first={await readRole(id)} onSelect={onSelect} />);
+    const row = await within(card()).findByRole("button", { name: /^Night, tomorrow 19:00–07:00 · in / });
+    expect(row.closest("li")!.textContent).toContain("Next shift");
+    await user.click(row);
+    await user.click(within(entryWindow()).getByRole("button", { name: "Open shifts" }));
+    expect(onSelect).toHaveBeenCalledWith({ kind: "shifts", id: `${id}:shift` });
+  });
 });

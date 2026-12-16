@@ -142,7 +142,8 @@ export function RoleView({
     } else if (target.kind === "person") {
       openTab("colleagues");
       setPeopleRequest({ linkId: target.id, nonce: Date.now() });
-    } else openTab("overview");
+    } else if (target.kind === "shifts") setSettings("shifts");
+    else openTab("overview");
   }
   // Something picked in History: show it here. An achievement opens on its own;
   // a person opens the list of people worked with.

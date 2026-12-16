@@ -111,7 +111,7 @@ export function HomeWorkspace({
             }}
             onSetUpShifts={(id) => onOpenRole(id, { settings: "shifts" })}
           />
-          <ActivityCard roles={roles} now={now} onOpen={(id, entry) => onOpenRole(id, entry ? { history: entry } : undefined)} />
+          <ActivityCard roles={roles} now={now} refreshKey={refreshKey} onOpen={onOpenRole} />
         </div>
       </div>
     </div>

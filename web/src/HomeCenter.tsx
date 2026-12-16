@@ -16,6 +16,7 @@ import type { HomeStepSetAside } from "@core/home-next-steps";
 import type { WorkMapRole } from "@core/work-map";
 import { ArrowLeft, BriefcaseBusiness, FileText, GraduationCap, type LucideIcon } from "lucide-react";
 import { CareerMap } from "./CareerMap";
+import { CareerHistoryWorkspace } from "./CareerHistoryWorkspace";
 import { HomeWorkspace } from "./HomeWorkspace";
 import type { MapFitMode } from "./map-camera";
 import { AchievementPopout } from "./AchievementPopout";
@@ -297,6 +298,17 @@ export function HomeCenter({
                   viewKey="home-center"
                 />
               </div>
+            ) : roleView && roles.length > 0 ? (
+              <CareerHistoryWorkspace
+                roles={roles}
+                now={now}
+                settings={settings}
+                setAsides={setAsides}
+                unknownPlaces={unknownPlaces}
+                onOpenRole={onSelectRole}
+                onOpenMap={() => chooseStage("map")}
+                onRolesChanged={() => onRoleSaved?.()}
+              />
             ) : roles.length > 0 ? (
               <HomeWorkspace
                 roles={roles}

@@ -1,4 +1,5 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { localDay } from "@core/home-schedule";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ScheduleCard } from "./ScheduleCard";
@@ -307,7 +308,8 @@ describe("Fixed rows and stored dates in the schedule forms", () => {
     const user = userEvent.setup();
     await user.click(await within(region).findByRole("button", { name: /^Send thank-you notes/ }));
     const dialog = await screen.findByRole("dialog");
-    expect((within(dialog).getByLabelText("Due date") as HTMLInputElement).value).toBe("2026-12-15");
+    // Its local day: the 15th in New York, the 16th in Auckland.
+    expect((within(dialog).getByLabelText("Due date") as HTMLInputElement).value).toBe(localDay(new Date("2026-12-15T12:00:00Z")));
   });
 
   it("reads the fixed plan as a term and its definition", async () => {

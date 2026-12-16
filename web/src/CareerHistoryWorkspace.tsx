@@ -199,6 +199,8 @@ export function CareerHistoryWorkspace({
           className="ch-rename"
           onSubmit={(event) => {
             event.preventDefault();
+            // An empty name would take the role out of its group; that is "No group" in the menu instead.
+            if (!draft.trim()) return;
             setNewGroupFor(null);
             void moveToGroup(role.id, draft);
           }}
@@ -213,6 +215,9 @@ export function CareerHistoryWorkspace({
             }}
           />
           <button type="submit" className="ch-link">Add</button>
+          <button type="button" className="ch-link" onClick={() => setNewGroupFor(null)}>
+            Cancel
+          </button>
         </form>
       );
     }

@@ -1,0 +1,375 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Career History prototype</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #e9e6e1; font: 13px/1.45 "Geist Variable", "Segoe UI", system-ui, sans-serif; color: #171717; }
+  .proto-note { max-width: 1180px; margin: 14px auto 8px; padding: 0 4px; color: #5b5b61; font-size: 12px; }
+  .proto-note b { color: #171717; }
+  .app { max-width: 1180px; height: 700px; margin: 0 auto 24px; background: #f5f3f0; border-radius: 12px; box-shadow: 0 1px 3px rgba(0,0,0,.08), 0 8px 24px rgba(0,0,0,.06); display: flex; overflow: hidden; position: relative; }
+  button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; padding: 0; }
+  input, select { font: inherit; }
+  a { color: #2d5e91; cursor: pointer; text-decoration: none; }
+  a:hover { text-decoration: underline; }
+
+  /* Sidebar */
+  .side { width: 236px; flex: none; background: #fff; border-right: 1px solid #ececee; display: flex; flex-direction: column; }
+  .side-head { padding: 16px 16px 8px; display: flex; align-items: center; justify-content: space-between; }
+  .side-head h1 { font-size: 15px; margin: 0; color: #0d345e; }
+  .side-filter { margin: 0 16px 6px; border: 1px solid #e4e4e7; border-radius: 6px; padding: 4px 6px; color: #171717; background: #fff; }
+  .side-list { overflow: auto; padding: 0 8px 12px; flex: 1; }
+  .side-sec { font-size: 11px; color: #6b6b72; text-transform: uppercase; letter-spacing: .05em; margin: 12px 8px 4px; }
+  .row { display: block; width: 100%; text-align: left; padding: 6px 8px; border-radius: 6px; transition: opacity .15s, background .15s; }
+  .row:hover { background: #f5f3f0; }
+  .row .t { display: block; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .row .o { display: block; color: #6b6b72; font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .row.on { background: #0d345e; color: #fff; }
+  .row.on .o { color: #c9d6e4; }
+  .row.dim { opacity: .35; }
+  .add-btn { color: #2d5e91; font-size: 13px; }
+
+  /* Main */
+  .main { flex: 1; min-width: 0; padding: 16px 18px; display: flex; flex-direction: column; gap: 14px; overflow: auto; }
+  .card { background: #fff; border-radius: 8px; border: 1px solid #ececee; }
+
+  .ov-head { display: flex; align-items: flex-start; justify-content: space-between; padding: 14px 16px 0; gap: 12px; }
+  .ov-head h2 { margin: 0; font-size: 15px; color: #0d345e; }
+  .summary { color: #6b6b72; margin-top: 2px; }
+  .summary button { color: #171717; font-weight: 600; border-bottom: 1px dotted #b8b8be; }
+  .summary button:hover { color: #0d345e; border-bottom-color: #0d345e; }
+  .summary button.on { color: #b4532a; border-bottom: 1px solid #b4532a; }
+  .filter-chip { display: inline-flex; align-items: center; gap: 6px; margin-left: 8px; font-size: 12px; color: #b4532a; }
+  .seg { display: inline-flex; background: #f5f3f0; border-radius: 7px; padding: 2px; flex: none; }
+  .seg button { padding: 4px 12px; border-radius: 5px; color: #5b5b61; }
+  .seg button.on { background: #fff; color: #0d345e; box-shadow: 0 1px 2px rgba(0,0,0,.08); font-weight: 500; }
+  .ov-body { padding: 12px 16px 14px; min-height: 196px; }
+
+  /* Timeline */
+  .lane { display: flex; align-items: stretch; gap: 10px; padding: 3px 0; border-radius: 6px; }
+  .lane.drop { background: #fbefe3; }
+  .lane-name { width: 98px; flex: none; display: flex; align-items: center; justify-content: space-between; color: #5b5b61; font-size: 12px; padding-left: 2px; }
+  .eye { width: 22px; height: 22px; border-radius: 5px; display: grid; place-items: center; color: #6b6b72; }
+  .eye:hover { background: #f5f3f0; }
+  .eye.off { color: #c4c4ca; }
+  .track { flex: 1; position: relative; background: #f7f6f4; border-radius: 6px; min-height: 26px; }
+  .bar { position: absolute; height: 18px; border-radius: 5px; background: #2d5e91; color: #fff; font-size: 11px; padding: 0 6px; line-height: 18px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: grab; transition: opacity .15s, box-shadow .15s; }
+  .bar.school { background: #0d345e; }
+  .bar.internship { background: #7a9cc0; }
+  .bar.on { box-shadow: 0 0 0 2px #fff, 0 0 0 4px #b4532a; z-index: 2; }
+  .bar.dim { opacity: .22; }
+  .lane.hidden .track { background: repeating-linear-gradient(135deg,#f7f6f4 0 6px,#f0eeea 6px 12px); }
+  .lane.hidden .bar { opacity: .45; }
+  .axis { display: flex; justify-content: space-between; margin-left: 108px; color: #8a8a90; font-size: 11px; padding-top: 4px; }
+  .tray { display: flex; align-items: center; gap: 8px; margin: 8px 0 0 108px; flex-wrap: wrap; font-size: 12px; color: #6b6b72; }
+  .chip { border: 1px dashed #c98b62; color: #9a4a22; border-radius: 999px; padding: 2px 10px; cursor: grab; background: #fffaf6; }
+  .chip.on { border-style: solid; background: #fbefe3; }
+  .hint { color: #8a8a90; font-size: 12px; margin: 8px 0 0 108px; }
+
+  /* Groups / Orgs */
+  .list-row { display: flex; align-items: center; gap: 10px; padding: 8px 4px; border-bottom: 1px solid #f0eeea; }
+  .list-row:last-child { border-bottom: 0; }
+  .list-row .name { font-weight: 600; min-width: 150px; }
+  .list-row .name input { width: 150px; border: 1px solid #c7d3e0; border-radius: 5px; padding: 2px 6px; }
+  .list-row .roles { flex: 1; color: #5b5b61; display: flex; flex-wrap: wrap; gap: 4px 12px; }
+  .list-row .roles a { color: #171717; }
+  .list-row .meta { color: #8a8a90; font-size: 12px; white-space: nowrap; }
+  .icon-btn { color: #6b6b72; padding: 2px 6px; border-radius: 5px; font-size: 12px; }
+  .icon-btn:hover { background: #f5f3f0; color: #0d345e; }
+
+  /* Lower row */
+  .lower { display: flex; gap: 14px; min-height: 0; }
+  .role { flex: 1.25; padding: 14px 16px; min-width: 0; }
+  .role-head { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; }
+  .role-head h3 { margin: 0; font-size: 15px; color: #0d345e; }
+  .role-org { color: #6b6b72; }
+  .sec-label { font-size: 11px; text-transform: uppercase; letter-spacing: .05em; color: #6b6b72; margin: 14px 0 4px; }
+  .hl { display: flex; align-items: center; gap: 8px; padding: 6px 0; border-bottom: 1px solid #f0eeea; }
+  .hl span { flex: 1; }
+  .hl .acts { opacity: 0; transition: opacity .12s; }
+  .hl:hover .acts { opacity: 1; }
+  .hl input, .field input, .field select { flex: 1; border: 1px solid #c7d3e0; border-radius: 5px; padding: 4px 7px; }
+  .empty { color: #8a8a90; padding: 6px 0; }
+  .facts { display: grid; grid-template-columns: 70px 1fr; gap: 5px 10px; color: #171717; }
+  .facts dt { color: #6b6b72; }
+  .facts dd { margin: 0; }
+  .field { display: flex; align-items: center; gap: 8px; margin: 4px 0; }
+  .field label { width: 60px; color: #6b6b72; }
+  .btn { border: 1px solid #e4e4e7; border-radius: 6px; padding: 3px 10px; background: #fff; }
+  .btn.primary { background: #0d345e; color: #fff; border-color: #0d345e; }
+
+  .mapcard { flex: 1; padding: 14px 16px; display: flex; flex-direction: column; min-width: 0; }
+  .mapcard .head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
+  .mapcard h3 { margin: 0; font-size: 15px; color: #0d345e; }
+  .map { position: relative; flex: 1; min-height: 200px; border-radius: 8px; overflow: hidden;
+    background: radial-gradient(circle at 70% 30%, #e7eef3 0 30%, transparent 31%), linear-gradient(160deg,#dde7ee,#eaefe4); }
+  .map .coast { position: absolute; inset: 0; }
+  .pin { position: absolute; transform: translate(-50%,-100%); display: flex; flex-direction: column; align-items: center; transition: opacity .15s; }
+  .pin i { width: 14px; height: 14px; border-radius: 50% 50% 50% 0; transform: rotate(-45deg); background: #0d345e; border: 2px solid #fff; box-shadow: 0 1px 3px rgba(0,0,0,.25); }
+  .pin span { font-size: 11px; background: rgba(255,255,255,.9); border-radius: 4px; padding: 0 5px; margin-top: 3px; white-space: nowrap; }
+  .pin.on i { background: #b4532a; }
+  .pin.dim { opacity: .25; }
+  .expand { position: absolute; top: 8px; right: 8px; background: #fff; border-radius: 6px; padding: 2px 8px; box-shadow: 0 1px 2px rgba(0,0,0,.1); font-size: 12px; z-index: 3; }
+
+  .fix { display: flex; justify-content: space-between; align-items: center; padding: 8px 14px; color: #5b5b61; }
+  .fix-list { padding: 0 14px 8px; }
+  .fix-item { display: flex; justify-content: space-between; padding: 6px 0; border-top: 1px solid #f0eeea; }
+
+  .overlay { position: absolute; inset: 0; background: rgba(13,52,94,.18); display: none; padding: 28px; z-index: 10; }
+  .overlay.open { display: block; }
+  .overlay .card { height: 100%; padding: 14px 16px; display: flex; flex-direction: column; }
+  .toast { position: absolute; bottom: 16px; left: 50%; transform: translateX(-50%); background: #171717; color: #fff; padding: 6px 12px; border-radius: 6px; font-size: 12px; opacity: 0; transition: opacity .2s; pointer-events: none; z-index: 20; }
+  .toast.show { opacity: 1; }
+</style>
+</head>
+<body>
+<p class="proto-note"><b>Clickable prototype.</b> Try: pick a role in the list, a bar or a pin · click a number in the Overview line to filter · switch Timeline / Groups / Organizations · drag a bar or an ungrouped role onto another lane · the eye shows or hides a group on your page · edit what you did · ⤢ opens the map · "things to finish" opens its list.</p>
+
+<div class="app" id="app">
+  <aside class="side">
+    <div class="side-head"><h1>Career History</h1><button class="add-btn" data-act="add-role">+ Add</button></div>
+    <select class="side-filter" id="kindSelect" aria-label="Show">
+      <option value="all">All roles</option><option value="job">Jobs</option><option value="internship">Internships</option><option value="school">Education</option>
+    </select>
+    <div class="side-list" id="sideList"></div>
+  </aside>
+
+  <main class="main">
+    <section class="card">
+      <div class="ov-head">
+        <div>
+          <h2>Overview</h2>
+          <div class="summary" id="summary"></div>
+        </div>
+        <div class="seg" id="viewSeg" role="tablist">
+          <button data-view="timeline" class="on">Timeline</button><button data-view="groups">Groups</button><button data-view="orgs">Organizations</button>
+        </div>
+      </div>
+      <div class="ov-body" id="ovBody"></div>
+    </section>
+
+    <div class="lower">
+      <section class="card role" id="roleCard"></section>
+      <section class="card mapcard">
+        <div class="head"><h3>Map</h3><span class="role-org" id="cityCount"></span></div>
+        <div class="map" id="map"><button class="expand" data-act="expand" aria-label="Open the map">⤢</button></div>
+      </section>
+    </div>
+
+    <section class="card" id="fixCard"></section>
+  </main>
+
+  <div class="overlay" id="overlay"><div class="card">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px"><h3 style="margin:0;color:#0d345e;font-size:15px">Map · every place you've worked</h3><button class="btn" data-act="close-map">Close</button></div>
+    <div class="map" id="bigMap" style="flex:1"></div>
+  </div></div>
+  <div class="toast" id="toast"></div>
+</div>
+
+<script>
+const NOW = 2026.95, START = 2014;
+const S = {
+  roles: [
+    { id:'cn',  title:'Charge Nurse',        org:'Penn Medicine',  kind:'job',        group:'Care',  start:2021.2, end:null,   city:'Philadelphia, PA', hl:['Cut night-shift handoff errors by a third','Led a unit of 14 through the 2023 move'] },
+    { id:'rn',  title:'Registered Nurse',    org:'Penn Medicine',  kind:'job',        group:'Care',  start:2018.5, end:2021.2, city:'Philadelphia, PA', hl:['Precepted 9 new graduate nurses'] },
+    { id:'na',  title:'Nursing Assistant',   org:'Temple Health',  kind:'job',        group:'Care',  start:2016.1, end:2018.4, city:'Cherry Hill, NJ',  hl:[] },
+    { id:'lc',  title:'Line Cook',           org:'Harbor Kitchen', kind:'job',        group:'Food',  start:2014.0, end:2016.0, city:'Baltimore, MD',    hl:['Ran the grill station on weekend doubles'] },
+    { id:'ci',  title:'Clinical Intern',     org:'Temple Health',  kind:'internship', group:null,    start:2017.4, end:2017.75,city:'Cherry Hill, NJ',  hl:[] },
+    { id:'bsn', title:'BSN',                 org:'Drexel University', kind:'school',  group:'School',start:2014.7, end:2018.4, city:'Philadelphia, PA', hl:["Dean's list, 5 terms"] },
+    { id:'cna', title:'CNA Certificate',     org:'Community College of Philadelphia', kind:'school', group:null, start:2015.5, end:2016.0, city:'Philadelphia, PA', hl:[] },
+  ],
+  groups: ['Care','Food','School'],
+  hiddenGroups: new Set(['Food']),
+  cities: { 'Philadelphia, PA':[56,40], 'Cherry Hill, NJ':[64,50], 'Baltimore, MD':[40,70] },
+  sel: 'cn', kind: 'all', view: 'timeline', fixOpen: false, editing: null, editDetails: false, dragId: null
+};
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const role = (id) => S.roles.find(r => r.id === id);
+const matches = (r) => S.kind === 'all' || r.kind === S.kind;
+const yr = (v) => v === null ? 'now' : String(Math.floor(v));
+const months = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+const md = (v) => v === null ? 'now' : months[Math.min(11, Math.round((v % 1) * 12))] + ' ' + Math.floor(v);
+const pct = (v) => ((v - START) / (NOW - START)) * 100;
+function toast(t){ const el=$('toast'); el.textContent=t; el.classList.add('show'); clearTimeout(toast.t); toast.t=setTimeout(()=>el.classList.remove('show'),1600); }
+
+function renderSide(){
+  const secs = [['job','Jobs'],['internship','Internships'],['school','Education']];
+  $('sideList').innerHTML = secs.map(([k,label]) => {
+    const rs = S.roles.filter(r => r.kind === k).sort((a,b)=> (b.end??NOW)-(a.end??NOW));
+    if (!rs.length) return '';
+    return `<div class="side-sec">${label}</div>` + rs.map(r =>
+      `<button class="row ${r.id===S.sel?'on':''} ${matches(r)?'':'dim'}" data-sel="${r.id}"><span class="t">${esc(r.title)}</span><span class="o">${esc(r.org)}</span></button>`).join('');
+  }).join('');
+  $('kindSelect').value = S.kind;
+}
+
+function renderSummary(){
+  const jobs = S.roles.filter(r=>r.kind==='job'), ints = S.roles.filter(r=>r.kind==='internship'), sch = S.roles.filter(r=>r.kind==='school');
+  const orgs = new Set(S.roles.map(r=>r.org)).size, cities = new Set(S.roles.map(r=>r.city)).size;
+  const first = Math.min(...jobs.map(r=>r.start)); const years = Math.floor(NOW - first);
+  const b = (k,n,word) => `<button class="${S.kind===k?'on':''}" data-kind="${k}">${n} ${word}</button>`;
+  $('summary').innerHTML = `${years} years working · ${b('job',jobs.length,'jobs')}, ${b('internship',ints.length,ints.length===1?'internship':'internships')} and ${b('school',sch.length,'schools')} · ${orgs} organizations · ${cities} cities`
+    + (S.kind!=='all' ? `<span class="filter-chip">Showing ${({job:'jobs',internship:'internships',school:'education'})[S.kind]} <a data-kind="all">Show all</a></span>` : '');
+  $('cityCount').textContent = cities + ' cities';
+}
+
+function laneRows(rs){
+  const rows = []; rs.sort((a,b)=>a.start-b.start).forEach(r => {
+    let i = rows.findIndex(end => end <= r.start); if (i<0){ i=rows.length; rows.push(0);} rows[i] = r.end ?? NOW; r._row = i; });
+  return Math.max(1, rows.length);
+}
+function renderTimeline(){
+  const eye = (g) => `<button class="eye ${S.hiddenGroups.has(g)?'off':''}" data-eye="${esc(g)}" title="${S.hiddenGroups.has(g)?'Hidden from your page — click to show':'Shown on your page — click to hide'}">${S.hiddenGroups.has(g)?'◌':'◉'}</button>`;
+  const lanes = S.groups.map(g => {
+    const rs = S.roles.filter(r => r.group === g); const n = laneRows(rs);
+    const bars = rs.map(r => `<div class="bar ${r.kind} ${r.id===S.sel?'on':''} ${matches(r)?'':'dim'}" draggable="true" data-drag="${r.id}" data-sel="${r.id}"
+        style="left:${pct(r.start)}%;width:calc(${pct(r.end??NOW)-pct(r.start)}% - 2px);top:${4 + r._row*22}px" title="${esc(r.title)} · ${esc(r.org)}">${esc(r.title)}</div>`).join('');
+    return `<div class="lane ${S.hiddenGroups.has(g)?'hidden':''}" data-lane="${esc(g)}"><div class="lane-name"><span>${esc(g)}</span>${eye(g)}</div><div class="track" style="height:${8+n*22}px">${bars}</div></div>`;
+  }).join('');
+  const loose = S.roles.filter(r => !r.group);
+  const ticks = []; for (let y = START; y <= 2026; y += 3) ticks.push(y); ticks.push('now');
+  $('ovBody').innerHTML = lanes + `<div class="axis">${ticks.map(t=>`<span>${t}</span>`).join('')}</div>`
+    + `<div class="tray">${loose.length ? `<span>No group yet:</span>` + loose.map(r=>`<span class="chip ${r.id===S.sel?'on':''}" draggable="true" data-drag="${r.id}" data-sel="${r.id}">${esc(r.title)}</span>`).join('') + `<span>— drag onto a lane</span>` : ''}
+       <a data-act="new-group">+ New group</a></div>`;
+}
+function renderGroups(){
+  const opts = (cur) => S.groups.map(g=>`<option ${g===cur?'selected':''}>${esc(g)}</option>`).join('') + `<option value="" ${cur?'':'selected'}>No group</option>`;
+  const rows = [...S.groups, null].map(g => {
+    const rs = S.roles.filter(r => r.group === g); if (g===null && !rs.length) return '';
+    const yrs = rs.reduce((s,r)=>s+((r.end??NOW)-r.start),0);
+    const name = g===null ? '<span style="color:#9a4a22">No group yet</span>'
+      : (S.editing==='g:'+g ? `<input value="${esc(g)}" data-rename-group="${esc(g)}" autofocus>` : esc(g));
+    return `<div class="list-row"><div class="name">${name}</div>
+      <div class="roles">${rs.map(r=>`<span><a data-sel="${r.id}">${esc(r.title)}</a> <select data-move="${r.id}" style="border:0;color:#8a8a90;background:transparent;font-size:12px">${opts(r.group)}</select></span>`).join('') || '<span class="empty">Empty — move a role here</span>'}</div>
+      <span class="meta">${rs.length} ${rs.length===1?'role':'roles'} · ${Math.round(yrs)} yrs</span>
+      ${g===null?'':`<button class="icon-btn" data-eye="${esc(g)}">${S.hiddenGroups.has(g)?'Hidden':'On your page'}</button><button class="icon-btn" data-edit="g:${esc(g)}">Rename</button>`}</div>`;
+  }).join('');
+  $('ovBody').innerHTML = rows + `<div style="margin-top:8px"><a data-act="new-group">+ New group</a></div>`;
+}
+function renderOrgs(){
+  const orgs = [...new Set(S.roles.map(r=>r.org))];
+  $('ovBody').innerHTML = orgs.map(o => {
+    const rs = S.roles.filter(r=>r.org===o); const s = Math.min(...rs.map(r=>r.start)); const e = rs.some(r=>r.end===null)?null:Math.max(...rs.map(r=>r.end));
+    const name = S.editing==='o:'+o ? `<input value="${esc(o)}" data-rename-org="${esc(o)}" autofocus>` : esc(o);
+    return `<div class="list-row"><div class="name" style="min-width:230px">${name}</div>
+      <div class="roles">${rs.map(r=>`<a data-sel="${r.id}">${esc(r.title)}</a>`).join('')}</div>
+      <span class="meta">${yr(s)} – ${yr(e)}</span><button class="icon-btn" data-edit="o:${esc(o)}">Rename</button></div>`;
+  }).join('') + `<div class="hint" style="margin-left:4px">Renaming an organization changes it on every role that names it.</div>`;
+}
+
+function renderRole(){
+  const r = role(S.sel);
+  const hl = r.hl.map((h,i) => S.editing===`h:${i}`
+      ? `<div class="hl"><input value="${esc(h)}" data-hl="${i}" autofocus><button class="btn primary" data-save-hl="${i}">Save</button></div>`
+      : `<div class="hl"><span>${esc(h)}</span><span class="acts"><button class="icon-btn" data-edit="h:${i}">Edit</button><button class="icon-btn" data-del-hl="${i}">Remove</button></span></div>`).join('');
+  const adding = S.editing==='h:new' ? `<div class="hl"><input placeholder="What did you do, and what changed because of it?" data-hl="new" autofocus><button class="btn primary" data-save-hl="new">Add</button></div>` : '';
+  const facts = S.editDetails
+    ? `<div class="field"><label>Place</label><select id="fCity">${Object.keys(S.cities).map(c=>`<option ${c===r.city?'selected':''}>${esc(c)}</option>`).join('')}</select></div>
+       <div class="field"><label>Group</label><select id="fGroup">${S.groups.map(g=>`<option ${g===r.group?'selected':''}>${esc(g)}</option>`).join('')}<option value="" ${r.group?'':'selected'}>No group</option></select></div>
+       <div class="field"><label></label><button class="btn primary" data-act="save-details">Save</button><button class="btn" data-act="cancel-details">Cancel</button></div>`
+    : `<dl class="facts"><dt>Dates</dt><dd>${md(r.start)} – ${md(r.end)}</dd><dt>Place</dt><dd>${esc(r.city)}</dd><dt>Group</dt><dd>${r.group?esc(r.group):'<span style="color:#9a4a22">No group yet</span>'}</dd></dl>
+       <div style="margin-top:6px"><a data-act="edit-details">Change details</a></div>`;
+  $('roleCard').innerHTML = `<div class="role-head"><h3>${esc(r.title)}</h3><a data-act="full">Open full page ↗</a></div>
+    <div class="role-org">${esc(r.org)}</div>
+    <div class="sec-label">What you did</div>${hl || (adding?'':'<div class="empty">Nothing yet.</div>')}${adding}
+    ${S.editing==='h:new'?'':'<div style="padding-top:6px"><a data-edit="h:new">+ Add what you did</a></div>'}
+    <div class="sec-label">Details</div>${facts}`;
+}
+
+function pinsHtml(big){
+  const byCity = {}; S.roles.forEach(r => (byCity[r.city] ||= []).push(r));
+  return Object.entries(byCity).map(([c,rs]) => { const [x,y] = S.cities[c];
+    const on = rs.some(r=>r.id===S.sel), dim = !rs.some(matches);
+    const pick = rs.find(r=>r.id===S.sel) || rs.find(matches) || rs[0];
+    return `<button class="pin ${on?'on':''} ${dim?'dim':''}" style="left:${x}%;top:${y}%" data-sel="${pick.id}" title="${rs.map(r=>esc(r.title)).join(', ')}"><i></i><span>${esc(c.split(',')[0])}${big?` · ${rs.length} ${rs.length===1?'role':'roles'}`:''}</span></button>`; }).join('');
+}
+const coast = `<svg class="coast" viewBox="0 0 100 100" preserveAspectRatio="none"><path d="M70 0 C66 18 74 30 68 44 C62 58 72 70 64 84 C60 92 62 100 62 100 L100 100 L100 0 Z" fill="#cfdde8"/><path d="M0 62 C14 58 26 66 38 60" stroke="#c9d3c0" fill="none" stroke-width=".6"/></svg>`;
+function renderMap(){
+  $('map').innerHTML = coast + `<button class="expand" data-act="expand" aria-label="Open the map">⤢</button>` + pinsHtml(false);
+  $('bigMap').innerHTML = coast + pinsHtml(true);
+}
+
+function renderFix(){
+  const items = [];
+  S.roles.filter(r=>!r.group).forEach(r=>items.push([r.id, `${r.title} has no group`, 'Choose one']));
+  S.roles.filter(r=>!r.hl.length).forEach(r=>items.push([r.id, `${r.title}: nothing yet on what you did`, 'Add it']));
+  $('fixCard').innerHTML = items.length
+    ? `<div class="fix"><span>${items.length} ${items.length===1?'thing':'things'} to finish in your record</span><a data-act="fix">${S.fixOpen?'Hide':'Show'}</a></div>`
+      + (S.fixOpen ? `<div class="fix-list">${items.map(([id,t,a])=>`<div class="fix-item"><span>${esc(t)}</span><a data-sel="${id}">${a}</a></div>`).join('')}</div>` : '')
+    : `<div class="fix"><span>Your record has everything it needs.</span></div>`;
+}
+
+function render(){
+  renderSide(); renderSummary();
+  document.querySelectorAll('#viewSeg button').forEach(b=>b.classList.toggle('on', b.dataset.view===S.view));
+  ({timeline:renderTimeline, groups:renderGroups, orgs:renderOrgs})[S.view]();
+  renderRole(); renderMap(); renderFix();
+  const f = document.querySelector('[autofocus]'); if (f) { f.focus(); if (f.select) f.select(); }
+}
+
+function saveHl(key){
+  const r = role(S.sel); const inp = document.querySelector(`[data-hl="${key}"]`); const v = inp ? inp.value.trim() : '';
+  if (key==='new'){ if (v) r.hl.push(v); } else if (v) r.hl[+key] = v; else r.hl.splice(+key,1);
+  S.editing = null; render();
+}
+function renameGroup(oldName, v){
+  v = v.trim(); S.editing = null;
+  if (v && v !== oldName && !S.groups.includes(v)){
+    S.groups = S.groups.map(g=>g===oldName?v:g); S.roles.forEach(r=>{ if(r.group===oldName) r.group=v; });
+    if (S.hiddenGroups.delete(oldName)) S.hiddenGroups.add(v);
+  } render();
+}
+function renameOrg(oldName, v){ v=v.trim(); S.editing=null; if (v) S.roles.forEach(r=>{ if(r.org===oldName) r.org=v; }); render(); }
+
+document.addEventListener('click', (e) => {
+  const t = e.target.closest('[data-sel],[data-kind],[data-view],[data-eye],[data-act],[data-edit],[data-del-hl],[data-save-hl]'); if (!t) return;
+  const d = t.dataset;
+  if (d.eye !== undefined){ S.hiddenGroups.has(d.eye) ? S.hiddenGroups.delete(d.eye) : S.hiddenGroups.add(d.eye); toast(`${d.eye} ${S.hiddenGroups.has(d.eye)?'is hidden from':'now shows on'} your page`); return render(); }
+  if (d.saveHl !== undefined) return saveHl(d.saveHl);
+  if (d.delHl !== undefined){ role(S.sel).hl.splice(+d.delHl,1); return render(); }
+  if (d.edit !== undefined){ S.editing = d.edit; return render(); }
+  if (d.sel){ if (S.sel!==d.sel){ S.editing=null; S.editDetails=false; } S.sel = d.sel; if (e.target.closest('.overlay')) $('overlay').classList.remove('open'); return render(); }
+  if (d.kind){ S.kind = (S.kind===d.kind && t.closest('#summary') && d.kind!=='all') ? 'all' : d.kind; return render(); }
+  if (d.view){ S.view = d.view; S.editing = null; return render(); }
+  switch (d.act){
+    case 'expand': $('overlay').classList.add('open'); break;
+    case 'close-map': $('overlay').classList.remove('open'); break;
+    case 'fix': S.fixOpen = !S.fixOpen; render(); break;
+    case 'edit-details': S.editDetails = true; render(); break;
+    case 'cancel-details': S.editDetails = false; render(); break;
+    case 'save-details': { const r = role(S.sel); r.city = $('fCity').value; r.group = $('fGroup').value || null; S.editDetails=false; render(); break; }
+    case 'new-group': { let n = 1, name = 'New group'; while (S.groups.includes(name)) name = 'New group ' + (++n); S.groups.push(name); S.view==='groups' ? (S.editing='g:'+name) : 0; render(); toast('Added "' + name + '" — rename it under Groups'); break; }
+    case 'full': toast('Opens the role\'s full page'); break;
+    case 'add-role': toast('Opens the Add a role form'); break;
+  }
+});
+document.addEventListener('keydown', (e) => {
+  const t = e.target;
+  if (e.key === 'Escape'){ if ($('overlay').classList.contains('open')) $('overlay').classList.remove('open'); else if (S.editing||S.editDetails){ S.editing=null; S.editDetails=false; render(); } return; }
+  if (e.key !== 'Enter') return;
+  if (t.dataset.hl !== undefined) saveHl(t.dataset.hl);
+  else if (t.dataset.renameGroup !== undefined) renameGroup(t.dataset.renameGroup, t.value);
+  else if (t.dataset.renameOrg !== undefined) renameOrg(t.dataset.renameOrg, t.value);
+});
+document.addEventListener('focusout', (e) => {
+  const t = e.target;
+  if (t.dataset && t.dataset.renameGroup !== undefined) renameGroup(t.dataset.renameGroup, t.value);
+  else if (t.dataset && t.dataset.renameOrg !== undefined) renameOrg(t.dataset.renameOrg, t.value);
+});
+document.addEventListener('change', (e) => {
+  if (e.target.id === 'kindSelect'){ S.kind = e.target.value; render(); }
+  if (e.target.dataset.move){ role(e.target.dataset.move).group = e.target.value || null; render(); }
+});
+document.addEventListener('dragstart', (e) => { const t = e.target.closest('[data-drag]'); if (!t) return; S.dragId = t.dataset.drag; e.dataTransfer.setData('text/plain', S.dragId); e.dataTransfer.effectAllowed = 'move'; });
+document.addEventListener('dragover', (e) => { const l = e.target.closest('[data-lane]'); if (!l || !S.dragId) return; e.preventDefault(); document.querySelectorAll('.lane.drop').forEach(x=>x!==l&&x.classList.remove('drop')); l.classList.add('drop'); });
+document.addEventListener('dragleave', (e) => { const l = e.target.closest('[data-lane]'); if (l && !l.contains(e.relatedTarget)) l.classList.remove('drop'); });
+document.addEventListener('drop', (e) => { const l = e.target.closest('[data-lane]'); if (!l || !S.dragId) return; e.preventDefault(); const r = role(S.dragId); const g = l.dataset.lane;
+  if (r.group !== g){ r.group = g; S.sel = r.id; toast(`${r.title} moved to ${g}`); } S.dragId = null; render(); });
+document.addEventListener('dragend', () => { S.dragId = null; document.querySelectorAll('.lane.drop').forEach(x=>x.classList.remove('drop')); });
+
+render();
+</script>
+</body>
+</html>

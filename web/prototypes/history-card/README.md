@@ -10,6 +10,7 @@ Career History's page, so neither fights Chat for room.
 
 | File | What it tries | Verdict |
 |------|---------------|---------|
-| 01 | History card under Map on a job's page: filters, the latest five by year and month, add a note or milestone; "See all" opens the full list with search and Undo. Activity card under Map on Career History's page: every job's records by Today, Yesterday and This week, each naming its job, and a row opens its job. Chat-only panel. | Waiting for review |
+| 01 | History card under Map on a job's page: filters, the latest five by year and month, add a note or milestone; "See all" opens the full list with search and Undo. Activity card under Map on Career History's page: every job's records by Today, Yesterday and This week, each naming its job, and a row opens its job. Chat-only panel. | Didn't keep the panel's look: no switch at the top, no list scrolling inside the card. |
+| 02 | The cards are the panel itself. Job card: History \| Updates switch, search with two quiet menus, years that fold with months down the side, a list that scrolls inside the card, and Note \| Milestone at the bottom; Undo shows when you hover a change. Career History card: Activity \| Updates switch, the full-width Recent \| Changes \| Notes \| Milestones switch, search with Job and Sort menus, and the boxed scrolling list from Updates; a row opens its job. | Waiting for review |
 
 No round is approved yet, so there is no `index.html`.

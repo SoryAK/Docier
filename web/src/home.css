@@ -4034,3 +4034,34 @@ button.home-status-item:hover {
 .home-user-name.is-empty {
   color: #a3a3a3;
 }
+
+/* The Upload icon beside your name; its menu opens upward from the row's end. */
+.home-account-import {
+  position: relative;
+  flex: none;
+}
+
+.home-import-menu {
+  right: 0;
+  left: auto;
+  width: 16rem;
+}
+
+.home-import-heading {
+  margin: 0;
+  padding: 4px 8px 2px;
+  color: #6b6b6b;
+  font-size: 11px;
+}
+
+.home-import-item {
+  display: grid;
+  gap: 1px;
+  text-align: left;
+}
+
+.home-import-hint {
+  color: #6b6b6b;
+  font-size: 11px;
+  line-height: 15px;
+}

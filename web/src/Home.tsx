@@ -484,6 +484,7 @@ export function Home({
       }}
       onTour={() => setTourRequest((count) => count + 1)}
       onRestore={() => setRestoreOpen(true)}
+      onImport={() => setImportOpen(true)}
     />
   );
 

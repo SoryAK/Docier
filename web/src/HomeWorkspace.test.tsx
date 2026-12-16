@@ -278,3 +278,42 @@ describe("the top bar", () => {
     expect(add.compareDocumentPosition(requests) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 });
+
+describe("Import in the avatar row", () => {
+  it("imports from the avatar row", async () => {
+    await twoJobs();
+    await showHome();
+    const user = userEvent.setup();
+    const button = await screen.findByRole("button", { name: "Import" });
+    expect(button.getAttribute("title")).toBe("Import");
+    await user.click(button);
+    const menu = screen.getByRole("menu", { name: "Import" });
+    const items = within(menu).getAllByRole("menuitem");
+    expect(items.map((item) => item.getAttribute("aria-label"))).toEqual(["Read a resume…", "Restore a backup…"]);
+    expect(within(menu).getByText("Adds new roles and updates saved ones")).toBeTruthy();
+    await user.click(items[0]!);
+    expect(await screen.findByRole("dialog", { name: "Import your resumes" })).toBeTruthy();
+    // The resume import is a large window; its first opening in a run is slow on a loaded machine.
+  }, 15_000);
+
+  it("restores a backup from the avatar row", async () => {
+    await twoJobs();
+    await showHome();
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("button", { name: "Import" }));
+    await user.click(screen.getByRole("menuitem", { name: "Restore a backup…" }));
+    expect(await screen.findByRole("dialog", { name: "Restore backup" })).toBeTruthy();
+  });
+
+  it("closes the Import menu on Escape, back on its button", async () => {
+    await twoJobs();
+    await showHome();
+    const user = userEvent.setup();
+    const button = await screen.findByRole("button", { name: "Import" });
+    await user.click(button);
+    await waitFor(() => expect(document.activeElement?.getAttribute("role")).toBe("menuitem"));
+    await user.keyboard("{Escape}");
+    expect(screen.queryByRole("menu", { name: "Import" })).toBeNull();
+    expect(document.activeElement).toBe(button);
+  });
+});

@@ -151,14 +151,23 @@ function FormDialog({
       <Dialog
         isOpen={isOpen}
         onOpenChange={(next) => {
-          if (!next) onClose();
+          // Like Cancel, closing waits for a save or removal under way: its answer would land on the next form.
+          if (!next && !saving) onClose();
         }}
         width={440}
         purpose="form"
       >
         <Layout
           padding={4}
-          header={<DialogHeader title={title} onOpenChange={onClose} hasDivider={false} />}
+          header={
+            <DialogHeader
+              title={title}
+              onOpenChange={() => {
+                if (!saving) onClose();
+              }}
+              hasDivider={false}
+            />
+          }
           content={<LayoutContent label={label}>{children}</LayoutContent>}
           footer={
             <LayoutFooter>

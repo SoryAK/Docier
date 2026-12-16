@@ -57,6 +57,41 @@ describe("Task form on the Schedule card", () => {
     expect(heading.compareDocumentPosition(within(region).getByText("Call Mercy HR")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
+  it("stays open while a save is still on its way", async () => {
+    await seedPlan();
+    render(card());
+    const region = await screen.findByRole("region", { name: "Schedule" });
+    await within(region).findByText("Follow up with Jefferson");
+    const user = userEvent.setup();
+    await user.click(within(region).getByRole("button", { name: "Add to schedule" }));
+    await user.click(within(region).getByRole("button", { name: "Task" }));
+    const dialog = await screen.findByRole("dialog");
+    await user.type(within(dialog).getByLabelText(/^Title/), "Call Mercy HR");
+    await user.type(within(dialog).getByLabelText("Due date"), "2026-12-16");
+    // The save's answer is held back.
+    const realFetch = globalThis.fetch;
+    let release!: () => void;
+    const held = new Promise<void>((done) => (release = done));
+    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      if ((init?.method ?? "GET") === "POST") await held;
+      return realFetch(input, init);
+    }) as typeof fetch;
+    try {
+      await user.click(within(dialog).getByRole("button", { name: "Save" }));
+      await user.keyboard("{Escape}");
+      expect(screen.queryByRole("dialog")).not.toBeNull();
+      const close = within(dialog).getAllByRole("button").find((button) => /close/i.test(button.getAttribute("aria-label") ?? button.textContent ?? ""));
+      expect(close).toBeTruthy();
+      fireEvent.click(close!);
+      expect(screen.queryByRole("dialog")).not.toBeNull();
+      release();
+      await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+      await within(region).findByText("Call Mercy HR");
+    } finally {
+      globalThis.fetch = realFetch;
+    }
+  });
+
   it("adds a task to a new plan", async () => {
     render(card());
     const region = await screen.findByRole("region", { name: "Schedule" });

@@ -1,0 +1,85 @@
+import { describe, expect, it } from "vitest";
+import { careerActivity } from "./career-activity";
+import type { WorkMapMoment, WorkMapRole } from "./work-map";
+
+const moment = (id: string, date: string, title: string): WorkMapMoment => ({ id, date, title, detail: "", isPublic: false });
+
+function role(over: Partial<WorkMapRole> & { notes?: WorkMapMoment[]; milestones?: WorkMapMoment[]; summary?: string } = {}): WorkMapRole {
+  const { notes = [], milestones = [], summary = "", ...rest } = over;
+  return {
+    id: "r1",
+    kind: "job",
+    title: "Technician",
+    organization: "Sharp Packaging",
+    locationLabel: "",
+    careerGroup: "",
+    startDate: "2023-01-01",
+    endDate: "",
+    isCurrent: true,
+    description: "",
+    achievements: [],
+    factId: null,
+    factVersion: null,
+    evidenceIds: [],
+    claims: [],
+    locations: [],
+    media: [],
+    linkedEvidence: [],
+    details: { notes, milestones, events: [], summary } as unknown as WorkMapRole["details"],
+    ...rest,
+  };
+}
+
+// Wednesday, December 16, 2026, at noon.
+const NOW = new Date(2026, 11, 16, 12);
+const at = (day: number, hour = 10) => new Date(2026, 11, day, hour).toISOString();
+
+describe("careerActivity", () => {
+  const sharp = role({
+    summary: "Night shift team lead",
+    notes: [moment("n1", "2026-12-15", "Asked about days")],
+    milestones: [moment("m1", "2025-03", "Moved to night lead")],
+    edits: [{ id: "e1", at: at(16), area: "role", summary: "Changed the group", canUndo: true, blocked: null }],
+  });
+  const waters = role({
+    id: "r2",
+    organization: "Waters Corp.",
+    isCurrent: false,
+    endDate: "2022-06",
+    startDate: "2021-01",
+    edits: [{ id: "e2", at: at(12), area: "role", summary: "Changed the title to Tech", canUndo: true, blocked: null }],
+  });
+
+  it("puts what's live first, then each record under the day it happened, newest first", () => {
+    const days = careerActivity([sharp, waters], { now: NOW });
+    expect(days.map((day) => [day.day, day.items.map((item) => item.text)])).toEqual([
+      ["Now", ["Night shift team lead"]],
+      ["Today", ["Changed the group"]],
+      ["Yesterday", ["Asked about days"]],
+      ["This week", ["Changed the title to Tech"]],
+      ["Earlier", ["Moved to night lead"]],
+    ]);
+    expect(days[1]!.items[0]).toMatchObject({ roleId: "r1", organization: "Sharp Packaging", kind: "edit", id: "e1" });
+    expect(days[4]!.items[0]!.stamp).toBe("Mar 2025");
+  });
+
+  it("leaves out starts, endings and people, which the job's own page tells", () => {
+    const days = careerActivity([waters], { now: NOW });
+    expect(days.flatMap((day) => day.items).map((item) => item.kind)).toEqual(["edit"]);
+  });
+
+  it("shows one kind under its own lens, without what's live", () => {
+    expect(careerActivity([sharp, waters], { lens: "change", now: NOW }).flatMap((day) => day.items.map((item) => item.id))).toEqual(["e1", "e2"]);
+    expect(careerActivity([sharp], { lens: "note", now: NOW }).map((day) => day.day)).toEqual(["Yesterday"]);
+  });
+
+  it("narrows to one job, and searches the text and the job's name", () => {
+    expect(careerActivity([sharp, waters], { roleId: "r2", now: NOW }).flatMap((day) => day.items.map((item) => item.id))).toEqual(["e2"]);
+    expect(careerActivity([sharp, waters], { query: "waters", now: NOW }).flatMap((day) => day.items.map((item) => item.id))).toEqual(["e2"]);
+  });
+
+  it("names a current job's title as what's live when it has no summary", () => {
+    const days = careerActivity([role()], { now: NOW });
+    expect(days[0]).toMatchObject({ day: "Now", items: [{ kind: "now", text: "Technician" }] });
+  });
+});

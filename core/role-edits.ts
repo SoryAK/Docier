@@ -36,7 +36,11 @@ export type RoleEdit = {
   summary: string;
   canUndo: boolean;
   blocked: RoleEditBlock | null;
+  /** Each plain field the save changed, as it was and as it is now. Lists and pay read from the summary. */
+  changes?: EditFieldChange[];
 };
+
+export type EditFieldChange = { label: string; was: string; now: string };
 
 /** What changed, as the keys that changed and how it reads. Null when nothing did. */
 export type EditChange = { keys: string[]; summary: string };
@@ -225,4 +229,31 @@ export function undoBlock(
     if (!sameValue((current as Record<string, unknown>)[key], edit.after[key])) return "changed-since";
   }
   return null;
+}
+
+/** Each plain field one save changed, as it was and as it is now. */
+export function editChanges(
+  area: RoleEditArea,
+  keys: string[],
+  before: Record<string, unknown> | null,
+  after: Record<string, unknown> | null,
+): EditFieldChange[] {
+  if (!before || !after || (area !== "role" && area !== "details")) return [];
+  const shown = (value: unknown): string | null =>
+    typeof value === "string" ? value : typeof value === "boolean" ? (value ? "Yes" : "No") : typeof value === "number" ? String(value) : null;
+  const changes: EditFieldChange[] = [];
+  for (const key of keys) {
+    // Pay stays out: it reads as "Changed pay", and its amounts show only in the job.
+    if (key === "compensation" || key === "payHistory") continue;
+    const was = shown(before[key] ?? (typeof after[key] === "string" ? "" : undefined));
+    const now = shown(after[key] ?? (typeof before[key] === "string" ? "" : undefined));
+    if (was === null || now === null) continue;
+    const name =
+      area === "role"
+        ? FIELD_LABEL[key as keyof typeof FIELD_LABEL]
+        : DETAIL_LABEL[key as keyof WorkMapRoleDetails]?.replace(/^the /, "") ?? key;
+    if (!name) continue;
+    changes.push({ label: name[0]!.toUpperCase() + name.slice(1), was, now });
+  }
+  return changes;
 }

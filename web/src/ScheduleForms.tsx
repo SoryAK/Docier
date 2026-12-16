@@ -127,6 +127,7 @@ export function FormDialog({
   onRemoving,
   onRemove,
   onSave,
+  width = 440,
   children,
 }: {
   title: string;
@@ -144,6 +145,8 @@ export function FormDialog({
   onRemoving: (next: boolean) => void;
   onRemove: () => void;
   onSave: () => void;
+  /** How wide the window is; a form with fields side by side asks for more. */
+  width?: number;
   children: ReactNode;
 }) {
   return (
@@ -154,7 +157,7 @@ export function FormDialog({
           // Like Cancel, closing waits for a save or removal under way: its answer would land on the next form.
           if (!next && !saving) onClose();
         }}
-        width={440}
+        width={width}
         purpose="form"
       >
         <Layout
@@ -168,7 +171,12 @@ export function FormDialog({
               hasDivider={false}
             />
           }
-          content={<LayoutContent label={label}>{children}</LayoutContent>}
+          content={
+            <LayoutContent label={label}>
+              {/* Room at the edges, so the last field's outline isn't cut off where the form scrolls. */}
+              <div className="sched-form-body">{children}</div>
+            </LayoutContent>
+          }
           footer={
             <LayoutFooter>
               <HStack gap={2} vAlign="center">

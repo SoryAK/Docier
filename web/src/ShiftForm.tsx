@@ -202,14 +202,17 @@ export function ShiftForm({
       onRemoving={setRemoving}
       onRemove={() => void remove("one")}
       onSave={() => void save()}
+      width={620}
     >
       {noRoles ? (
         <p>Shifts belong to a role you're in now. Mark a role as current to add shifts.</p>
       ) : (
         <VStack gap={3}>
           <FormError message={message} />
-          <Selector label="Role" placeholder="Choose a role" value={role} onChange={pickRole} options={roleChoices} />
-          <Selector label="Shift" value={named} onChange={pickShift} options={shiftOptions} />
+          <div className="sched-form-row">
+            <Selector label="Role" placeholder="Choose a role" value={role} onChange={pickRole} options={roleChoices} />
+            <Selector label="Shift" value={named} onChange={pickShift} options={shiftOptions} />
+          </div>
           {role && namedShifts.length === 0 && onSetUpShifts ? (
             <p className="sched-note">
               This role has no named shifts yet.{" "}
@@ -225,26 +228,32 @@ export function ShiftForm({
               </button>
             </p>
           ) : null}
-          {named === CUSTOM_TIMES ? <TextInput label="Name" value={name} onChange={setName} /> : null}
-          <div className="sched-field">
-            <label htmlFor="shift-day">Date</label>
-            <input id="shift-day" type="date" required value={day} onChange={(event) => setDay(event.target.value)} />
-          </div>
-          <div className="sched-field">
-            <label htmlFor="shift-start">Start</label>
-            <input id="shift-start" type="time" required value={start} onChange={(event) => setStart(event.target.value)} />
-          </div>
-          <div className="sched-field">
-            <label htmlFor="shift-end">End</label>
-            <input id="shift-end" type="time" required value={end} aria-describedby={overnight ? "shift-end-note" : undefined} onChange={(event) => setEnd(event.target.value)} />
-            {overnight ? <small id="shift-end-note">Ends the next day</small> : null}
-          </div>
-          <TextInput label="Note" value={note} onChange={setNote} />
-          {found ? null : (
+          <div className="sched-form-row is-three">
             <div className="sched-field">
-              <label htmlFor="shift-repeat">Repeat weekly until</label>
-              <input id="shift-repeat" type="date" value={repeatUntil} aria-describedby={adds > 0 ? "shift-repeat-note" : undefined} onChange={(event) => setRepeatUntil(event.target.value)} />
-              {adds > 0 ? <small id="shift-repeat-note">{`Adds ${adds} ${adds === 1 ? "shift" : "shifts"}`}</small> : null}
+              <label htmlFor="shift-day">Date</label>
+              <input id="shift-day" type="date" required value={day} onChange={(event) => setDay(event.target.value)} />
+            </div>
+            <div className="sched-field">
+              <label htmlFor="shift-start">Start</label>
+              <input id="shift-start" type="time" required value={start} onChange={(event) => setStart(event.target.value)} />
+            </div>
+            <div className="sched-field">
+              <label htmlFor="shift-end">End</label>
+              <input id="shift-end" type="time" required value={end} aria-describedby={overnight ? "shift-end-note" : undefined} onChange={(event) => setEnd(event.target.value)} />
+              {overnight ? <small id="shift-end-note">Ends the next day</small> : null}
+            </div>
+          </div>
+          <div className={named === CUSTOM_TIMES ? "sched-form-row" : undefined}>
+            {named === CUSTOM_TIMES ? <TextInput label="Name" value={name} onChange={setName} /> : null}
+            <TextInput label="Note" value={note} onChange={setNote} />
+          </div>
+          {found ? null : (
+            <div className="sched-form-row">
+              <div className="sched-field">
+                <label htmlFor="shift-repeat">Repeat weekly until</label>
+                <input id="shift-repeat" type="date" value={repeatUntil} aria-describedby={adds > 0 ? "shift-repeat-note" : undefined} onChange={(event) => setRepeatUntil(event.target.value)} />
+                {adds > 0 ? <small id="shift-repeat-note">{`Adds ${adds} ${adds === 1 ? "shift" : "shifts"}`}</small> : null}
+              </div>
             </div>
           )}
           {overlaps.length > 0 ? (

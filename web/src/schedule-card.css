@@ -585,3 +585,45 @@ h3.sched-month-title {
   gap: 0.25rem;
   min-width: 0;
 }
+
+/* A schedule form's fields, with room at the edges so no outline is cut off where it scrolls. */
+.sched-form-body {
+  padding: 2px 2px 4px;
+}
+
+/* Fields side by side in the wider shift form; they stack again when there isn't room. */
+.sched-form-row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.75rem;
+  align-items: start;
+}
+
+.sched-form-row.is-three {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+@media (max-width: 560px) {
+  .sched-form-row,
+  .sched-form-row.is-three {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* Date and time boxes drawn like the form's other fields. */
+.sched-field input {
+  box-sizing: border-box;
+  height: 32px;
+  padding: 4px 8px;
+  border: 1px solid #d4d4d4;
+  border-radius: 10px;
+  background: #fff;
+  color: inherit;
+  font: inherit;
+  font-size: 14px;
+}
+
+.sched-field input:focus-visible {
+  outline: 2px solid #2d5e91;
+  outline-offset: 1px;
+}

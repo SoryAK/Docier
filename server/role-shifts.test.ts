@@ -242,3 +242,14 @@ describe("work shifts", () => {
     expect(JSON.stringify(map.body)).not.toContain("Night shift note");
   });
 });
+
+describe("counting a repeat's shifts", () => {
+  it("looks a series up by its own index, not by scanning every shift", () => {
+    const db = openDatabase(":memory:");
+    const plan = db
+      .prepare("EXPLAIN QUERY PLAN SELECT COUNT(*) FROM role_shifts x WHERE x.occupant_id = ? AND x.series_id = ?")
+      .all("occupant", "series") as Array<{ detail: string }>;
+    expect(plan.map((step) => step.detail).join(" ")).toMatch(/USING (COVERING )?INDEX role_shifts_by_series/);
+    db.close();
+  });
+});

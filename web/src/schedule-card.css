@@ -578,16 +578,10 @@ h3.sched-month-title {
   font-size: inherit;
 }
 
-/* The filter on the left, the view menu on the right, on one row. */
-.sched-controls {
+/* ‹ December 2026 › on the left, the Week/Month menu at the row's end. */
+.sched-month-nav {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 0.5rem;
+  gap: 0.25rem;
   min-width: 0;
-}
-
-.sched-view {
-  margin-inline-start: auto;
-  flex: none;
 }

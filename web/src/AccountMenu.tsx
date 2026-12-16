@@ -2,7 +2,6 @@ import { useEffect, useId, useRef, useState } from "react";
 import { ChevronsUpDown, Settings, User } from "lucide-react";
 import { openExportBackup } from "./backup-age";
 import { FIRST_RUN_LATER } from "./HomeNav";
-import { useRequestsWaiting, type RequestsTab } from "./Requests";
 
 /**
  * Your photo, name and headline at the foot of the left menu. It opens the
@@ -238,23 +237,3 @@ function initials(name: string): string {
     .join("");
 }
 
-/** "Rq" in a circle, with a count of requests waiting on you. Opens the Requests window. */
-export function RequestsButton({ onRequests }: { onRequests: (tab: RequestsTab) => void }) {
-  const waiting = useRequestsWaiting();
-  return (
-    <button
-      type="button"
-      className="home-account-requests home-bar-requests"
-      aria-label={waiting ? `Requests, ${waiting} waiting on you` : "Requests"}
-      title={waiting ? `Requests: ${waiting} waiting on you` : "Requests"}
-      onClick={() => onRequests(waiting ? "received" : "sent")}
-    >
-      <span className="home-account-rq" aria-hidden="true">Rq</span>
-      {waiting ? (
-        <span className="home-notice-count" aria-hidden="true">
-          {waiting > 9 ? "9+" : waiting}
-        </span>
-      ) : null}
-    </button>
-  );
-}

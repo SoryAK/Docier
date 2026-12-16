@@ -108,6 +108,8 @@ export function Home({
   const [relayRequest, setRelayRequest] = useState(0);
   // A first job or school started from the empty Home opens in Career History.
   const [addRequest, setAddRequest] = useState<{ kind: CareerHistorySectionKey; nonce: number } | null>(null);
+  /** Goes up by one each time the Add menu in the bar is asked to open. */
+  const [addMenuRequest, setAddMenuRequest] = useState(0);
   const [careerRevision, setCareerRevision] = useState(0);
   // Whether there's any job or school yet; follows adds and removals made here.
   const [hasCareer, setHasCareer] = useState(career.jobs.length + career.schools.length > 0);
@@ -290,6 +292,13 @@ export function Home({
 
   function openRequests(tab: RequestsTab, focusId?: string) {
     setRequests({ tab, focusId: focusId ?? null });
+  }
+
+  /** Opens Career history on the add form for a job, internship or school: the form that changes one too. */
+  function startAdd(kind: CareerHistorySectionKey) {
+    setFocusJobId(null);
+    goPage("history");
+    setAddRequest({ kind, nonce: Date.now() });
   }
 
   useEffect(() => {
@@ -563,6 +572,8 @@ export function Home({
           assistant={assistant}
           onAssist={assist}
           onRequests={openRequests}
+          onAdd={startAdd}
+          addRequest={addMenuRequest}
           bioMode={bioMode}
           onBioMode={chooseBioMode}
           notice={previewNote}
@@ -736,9 +747,7 @@ export function Home({
                 setImportOpen(true);
                 return;
               }
-              setFocusJobId(null);
-              goPage("history");
-              setAddRequest({ kind: action, nonce: Date.now() });
+              startAdd(action);
             }}
           />
         )}

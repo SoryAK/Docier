@@ -39,24 +39,7 @@ async function twoJobs() {
 }
 
 describe("Home as a workspace", () => {
-  it("shows Home's facts and names no role", async () => {
-    await twoJobs();
-    await showHome();
-    const header = await screen.findByRole("banner", { name: "Home" });
-    expect(within(header).getByText("2 jobs")).toBeTruthy();
-    expect(within(header).queryByText("Now")).toBeNull();
-    expect(within(header).queryByText("Registered Nurse · Penn Medicine")).toBeNull();
-  });
 
-  it("names no role with two current roles", async () => {
-    await twoJobs();
-    await send("POST", "/api/history", {
-      experience: [{ company: "CodeBridge", title: "Volunteer Web Tutor", startDate: "2021-01-01", isCurrent: true }],
-    });
-    await showHome();
-    const header = await screen.findByRole("banner", { name: "Home" });
-    expect(within(header).queryByText(/more current/)).toBeNull();
-  });
 
   it("opens on the current role and switches when a bar is picked", async () => {
     await twoJobs();
@@ -141,23 +124,19 @@ describe("Home as a workspace", () => {
     expect(within(steps).getByText("No skills listed yet.")).toBeTruthy();
   });
 
-  it("adds a role from the header", async () => {
+
+  it("has no title row but keeps a page title", async () => {
     await twoJobs();
     await showHome();
-    const header = await screen.findByRole("banner", { name: "Home" });
-    const user = userEvent.setup();
-    await user.click(within(header).getByRole("button", { name: "Add role" }));
-    await user.click(within(header).getByRole("button", { name: "School" }));
-    // The school form is titled with its section, Education.
-    expect(await screen.findByRole("dialog", { name: "New education" })).toBeTruthy();
+    await screen.findByRole("region", { name: "Next steps" });
+    expect(screen.queryByRole("banner", { name: "Home" })).toBeNull();
+    expect(screen.queryByText("2 jobs")).toBeNull();
+    expect(screen.getAllByRole("heading", { level: 1, name: "Home" })).toHaveLength(1);
   });
 
-  it("keeps a page title", async () => {
-    await twoJobs();
+  it("still offers Read a resume on an empty Home", async () => {
     await showHome();
-    await screen.findByRole("banner", { name: "Home" });
-    expect(screen.getByRole("heading", { level: 1, name: "Home" })).toBeTruthy();
-    expect(screen.getAllByRole("heading", { level: 1, name: "Home" })).toHaveLength(1);
+    expect(await screen.findByRole("button", { name: /Read a resume/ })).toBeTruthy();
   });
 
   it("keeps the status note in place before it has anything to say", async () => {
@@ -167,25 +146,7 @@ describe("Home as a workspace", () => {
     expect(within(steps).getByRole("status")).toBeTruthy();
   });
 
-  it("closes the Add role list when focus leaves it", async () => {
-    await twoJobs();
-    await showHome();
-    const header = await screen.findByRole("banner", { name: "Home" });
-    const user = userEvent.setup();
-    await user.click(within(header).getByRole("button", { name: "Add role" }));
-    expect(within(header).getByRole("button", { name: "Internship" })).toBeTruthy();
-    // Tab through Job, Internship and School, and on out of the list.
-    for (let step = 0; step < 4; step += 1) await user.tab();
-    await waitFor(() => expect(within(header).queryByRole("button", { name: "Internship" })).toBeNull());
-  });
 
-  it("leaves out jobs when there are only schools", async () => {
-    await send("POST", "/api/work-map/roles", { kind: "school", title: "BSN", organization: "Drexel University", startDate: "2012-09", endDate: "2016-06" });
-    await showHome();
-    const header = await screen.findByRole("banner", { name: "Home" });
-    expect(within(header).getByText("1 school")).toBeTruthy();
-    expect(within(header).queryByText(/jobs?$/)).toBeNull();
-  });
 
   it("opens a next step's role without opening a folded sidebar", async () => {
     await twoJobs();
@@ -246,7 +207,7 @@ describe("Home as a workspace", () => {
   it("shows a role added elsewhere when the window comes back", async () => {
     await twoJobs();
     await showHome();
-    await screen.findByRole("banner", { name: "Home" });
+    await screen.findByRole("region", { name: "Career timeline" });
     await send("POST", "/api/work-map/roles", { kind: "job", title: "Travel Nurse", organization: "Cooper", startDate: "2010-01", endDate: "2011-01" });
     document.dispatchEvent(new Event("visibilitychange"));
     const timeline = await screen.findByRole("region", { name: "Career timeline" });
@@ -256,14 +217,64 @@ describe("Home as a workspace", () => {
   it("shows a role added elsewhere when you come back from a tool page", async () => {
     await twoJobs();
     await showHome();
-    await screen.findByRole("banner", { name: "Home" });
+    await screen.findByRole("region", { name: "Career timeline" });
     const user = userEvent.setup();
     const nav = screen.getByRole("navigation", { name: "Main" });
     await user.click(within(nav).getByRole("button", { name: /My Tools/ }));
-    await waitFor(() => expect(screen.queryByRole("banner", { name: "Home" })).toBeNull());
+    await waitFor(() => expect(screen.queryByRole("region", { name: "Career timeline" })).toBeNull());
     await send("POST", "/api/work-map/roles", { kind: "job", title: "Travel Nurse", organization: "Cooper", startDate: "2010-01", endDate: "2011-01" });
     await user.click(within(nav).getByRole("button", { name: /^Home/ }));
     const timeline = await screen.findByRole("region", { name: "Career timeline" });
     await within(timeline).findByRole("button", { name: /^Travel Nurse/ });
+  });
+});
+
+describe("the top bar", () => {
+  it("adds a school from the top bar", async () => {
+    await twoJobs();
+    await showHome();
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("button", { name: "Add" }));
+    await user.click(screen.getByRole("menuitem", { name: "School" }));
+    // The school form is titled with its section, Education.
+    expect(await screen.findByRole("dialog", { name: "New education" })).toBeTruthy();
+  });
+
+  it("opens Requests on the tab picked", async () => {
+    await twoJobs();
+    await showHome();
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("button", { name: /^Requests/ }));
+    await user.click(screen.getByRole("menuitem", { name: "History" }));
+    const requests = await screen.findByRole("dialog", { name: "Requests" });
+    // The window's tabs are its own navigation: the one showing is marked current.
+    await waitFor(() => expect(within(requests).getByRole("button", { name: "History" }).getAttribute("aria-current")).toBe("true"));
+  });
+
+  it("shows how many requests wait", async () => {
+    // A received request needs the Relay to arrive; the count the app reports stands in for one.
+    const real = globalThis.fetch;
+    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      const response = await real(input, init);
+      if (String(input) !== "/api/requests" || (init?.method ?? "GET") !== "GET") return response;
+      const body = (await response.json()) as Record<string, unknown>;
+      return new Response(JSON.stringify({ ...body, waiting: 1 }), { headers: { "content-type": "application/json" } });
+    }) as typeof fetch;
+    try {
+      await twoJobs();
+      await showHome();
+      const button = await screen.findByRole("button", { name: "Requests, 1 waiting on you" });
+      expect(button.querySelector(".bar-pill-badge")?.textContent).toBe("1");
+    } finally {
+      globalThis.fetch = real;
+    }
+  });
+
+  it("puts Add before Requests", async () => {
+    await twoJobs();
+    await showHome();
+    const add = await screen.findByRole("button", { name: "Add" });
+    const requests = screen.getByRole("button", { name: /^Requests/ });
+    expect(add.compareDocumentPosition(requests) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 });

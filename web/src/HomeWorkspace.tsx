@@ -1,5 +1,4 @@
 import { useMemo, useState } from "react";
-import type { CareerHistorySectionKey } from "@core/career-history";
 import { defaultInspectorRoleId, laneLabelOf } from "@core/home-workspace";
 import {
   homeNextSteps,
@@ -14,7 +13,6 @@ import type { WorkMapRole } from "@core/work-map";
 import { isHiddenArea } from "@core/release-areas";
 import { RoleInspector } from "./RoleInspector";
 import { ScheduleCard } from "./ScheduleCard";
-import { WorkspaceHeader } from "./WorkspaceHeader";
 import { WorkspaceSteps } from "./WorkspaceSteps";
 import { WorkspaceTimeline } from "./WorkspaceTimeline";
 import "./home-workspace.css";
@@ -53,7 +51,6 @@ export function HomeWorkspace({
   settings,
   setAsides,
   onReloadSetAsides,
-  onStart,
   onSelectRole,
   onOpenRole,
   onOpenMap,
@@ -68,7 +65,6 @@ export function HomeWorkspace({
   /** The set-aside next steps; null until they have loaded, and the steps card waits for them. */
   setAsides: HomeStepSetAside[] | null;
   onReloadSetAsides: () => Promise<void>;
-  onStart: (action: CareerHistorySectionKey | "import") => void;
   /** Opens a role in Career History, as any pick of a role does. */
   onSelectRole: (id: string) => void;
   /** Opens a role in Career History at a section. Used by the panel and the header. */
@@ -110,7 +106,8 @@ export function HomeWorkspace({
 
   return (
     <div className="home-workspace">
-      <WorkspaceHeader roles={roles} now={now} onStart={onStart} />
+      {/* The page has no title row; its name is still there for screen readers. */}
+      <h1 className="sr-only">Home</h1>
       <div className="home-ws-body">
         <div className="home-ws-main">
           <WorkspaceTimeline roles={roles} now={now} selectedId={selected?.id ?? null} onSelect={(id) => {

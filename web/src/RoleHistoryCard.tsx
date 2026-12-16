@@ -1,10 +1,12 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { roleHistory, type RoleHistoryFilter, type RoleHistoryItem, type RoleHistoryKind } from "@core/role-history";
+import { roleNextShift } from "@core/shift-week";
 import type { WorkMapMoment, WorkMapRole } from "@core/work-map";
 import { ChevronDown, Search, X } from "lucide-react";
+import { useShifts } from "./use-shifts";
 import "./role-view.css";
 
-const KIND_LABEL: Record<RoleHistoryKind | "now", string> = {
+const KIND_LABEL: Record<RoleHistoryKind | "now" | "shift", string> = {
   start: "Start",
   end: "Left",
   milestone: "Milestone",
@@ -14,6 +16,7 @@ const KIND_LABEL: Record<RoleHistoryKind | "now", string> = {
   person: "People",
   edit: "Change",
   now: "Now",
+  shift: "Next shift",
 };
 
 const BLOCK_LABEL: Record<string, string> = {
@@ -22,8 +25,10 @@ const BLOCK_LABEL: Record<string, string> = {
   "log-only": "This change is only recorded here; it can't be undone from here.",
 };
 
-type Entry = RoleHistoryItem | { kind: "now"; id: string; text: string; date: string; month: string };
-export type HistoryTarget = { kind: "achievement" | "person" | "overview"; id: string };
+type Entry = RoleHistoryItem | { kind: "now" | "shift"; id: string; text: string; date: string; month: string; label?: string };
+export type HistoryTarget = { kind: "achievement" | "person" | "overview" | "shifts"; id: string };
+
+const labelOf = (entry: Entry) => ("label" in entry && entry.label) || KIND_LABEL[entry.kind];
 
 function editTime(at: string): string {
   const date = new Date(at);
@@ -58,17 +63,21 @@ export function RoleHistoryCard({
   const [message, setMessage] = useState("");
   const [open, setOpen] = useState<Entry | null>(null);
   const dialogRef = useRef<HTMLDialogElement>(null);
+  const shifts = useShifts(role.id);
 
   const years = useMemo(() => roleHistory(role, { filter, query, order }), [role, filter, query, order]);
   const total = useMemo(() => roleHistory(role).reduce((sum, year) => sum + year.items.length, 0), [role]);
   const name = role.organization.trim() || role.title.trim() || "Untitled";
   const summary = role.details.summary?.trim() ?? "";
   const needle = query.trim().toLowerCase();
+  // What is live: the job itself, then its shift running now or next within a week.
+  const nextShift = role.isCurrent ? roleNextShift(shifts, role.id, new Date()) : null;
   const now: Entry[] =
     role.isCurrent && filter === "all"
-      ? [{ kind: "now" as const, id: `${role.id}:now`, text: summary || role.title.trim() || name, date: "", month: "" }].filter(
-          (item) => !needle || item.text.toLowerCase().includes(needle),
-        )
+      ? [
+          { kind: "now" as const, id: `${role.id}:now`, text: summary || role.title.trim() || name, date: "", month: "" },
+          ...(nextShift ? [{ kind: "shift" as const, id: `${role.id}:shift`, label: nextShift.label, text: nextShift.text, date: "", month: "" }] : []),
+        ].filter((item) => !needle || item.text.toLowerCase().includes(needle))
       : [];
 
   // A different job starts fresh, every year open.
@@ -95,7 +104,7 @@ export function RoleHistoryCard({
 
   // The open entry follows saves, so an undone change says so.
   const shown: Entry | null = open
-    ? open.kind === "now"
+    ? open.kind === "now" || open.kind === "shift"
       ? open
       : (roleHistory(role).flatMap((year) => year.items).find((item) => item.id === open.id) ?? open)
     : null;
@@ -369,7 +378,7 @@ function Row({ entry, onOpen }: { entry: Entry; onOpen: (entry: Entry) => void }
   return (
     <li>
       <small>{entry.month}</small>
-      <span className={`role-history-kind is-${entry.kind}`}>{KIND_LABEL[entry.kind]}</span>
+      <span className={`role-history-kind is-${entry.kind}`}>{labelOf(entry)}</span>
       <button type="button" className="role-history-text role-history-go" title={entry.text} onClick={() => onOpen(entry)}>
         {entry.text}
       </button>
@@ -405,7 +414,7 @@ function EntryWindow({
   const [text, setText] = useState(entry.text);
   const when = "edit" in entry && entry.edit ? editTime(entry.edit.at) : [entry.month, entry.date.slice(0, 4)].filter(Boolean).join(" ");
   const editable = own === "note" || own === "milestone";
-  const heading = editable ? (kind === "note" ? "Note" : "Milestone") : KIND_LABEL[entry.kind];
+  const heading = editable ? (kind === "note" ? "Note" : "Milestone") : labelOf(entry);
 
   let body: React.ReactNode;
   let actions: React.ReactNode;
@@ -491,7 +500,9 @@ function EntryWindow({
         ? { kind: "achievement", id: entry.id }
         : entry.kind === "person"
           ? { kind: "person", id: entry.id.replace(/:confirmed$/, "") }
-          : { kind: "overview", id: entry.id };
+          : entry.kind === "shift"
+            ? { kind: "shifts", id: entry.id }
+            : { kind: "overview", id: entry.id };
     body = <p className="role-history-window-text">{entry.text}</p>;
     actions = (
       <>
@@ -505,7 +516,13 @@ function EntryWindow({
         <span className="role-history-window-buttons">
           <button type="button" className="role-view-ghost" onClick={onClose}>Close</button>
           <button type="button" className="role-history-primary" onClick={() => onShow(target)}>
-            {entry.kind === "achievement" ? "Open in Achievements" : entry.kind === "person" ? "Show in Colleagues" : "Show in the job"}
+            {entry.kind === "achievement"
+              ? "Open in Achievements"
+              : entry.kind === "person"
+                ? "Show in Colleagues"
+                : entry.kind === "shift"
+                  ? "Open shifts"
+                  : "Show in the job"}
           </button>
         </span>
       </>

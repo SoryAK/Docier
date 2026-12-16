@@ -43,7 +43,7 @@ describe("the Activity card", () => {
     const user = userEvent.setup();
     render(<ActivityCard roles={roles} now={NOW} onOpen={onOpen} />);
     await user.click(screen.getByRole("button", { name: /Asked about days/ }));
-    expect(onOpen).toHaveBeenCalledWith(sharp, "n1");
+    expect(onOpen).toHaveBeenCalledWith(sharp, { history: "n1" });
   });
 
   it("shows one kind at a time, and narrows to one job", async () => {
@@ -56,5 +56,27 @@ describe("the Activity card", () => {
     expect(screen.getByRole("button", { name: /Asked about days/ })).toBeTruthy();
     await user.selectOptions(screen.getByRole("combobox", { name: "Job" }), giants);
     expect(screen.getByText("Nothing matches.")).toBeTruthy();
+  });
+
+  it("shows a current job's next shift under Now, and opens its shifts", async () => {
+    const created = await fetch("/api/work-map/roles", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ kind: "job", title: "Technician", organization: "Sharp Packaging", startDate: "2023-01-01", isCurrent: true }),
+    });
+    const sharp = ((await created.json()) as { role: { id: string } }).role.id;
+    await fetch(`/api/roles/${sharp}/shifts`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ day: "2026-12-17", start: "19:00", end: "07:00", name: "Night", note: "" }),
+    });
+    const onOpen = vi.fn();
+    const user = userEvent.setup();
+    const roles = ((await (await fetch("/api/work-map")).json()) as { roles: WorkMapRole[] }).roles;
+    render(<ActivityCard roles={roles} now={NOW} onOpen={onOpen} />);
+    const now = await screen.findByRole("region", { name: "Now" });
+    const row = await within(now).findByRole("button", { name: /Next shift · Sharp Packaging.*Night, tomorrow 19:00–07:00/ });
+    await user.click(row);
+    expect(onOpen).toHaveBeenCalledWith(sharp, { settings: "shifts" });
   });
 });

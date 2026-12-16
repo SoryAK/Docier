@@ -1,7 +1,9 @@
 import { useMemo, useState } from "react";
+import type { RoleSearchTarget } from "@core/role-search";
 import { careerActivity, type ActivityItem, type ActivityLens } from "@core/career-activity";
 import type { WorkMapRole } from "@core/work-map";
 import { Search } from "lucide-react";
+import { useShifts } from "./use-shifts";
 import "./activity-card.css";
 
 const LENSES: Array<{ value: ActivityLens; label: string }> = [
@@ -13,6 +15,7 @@ const LENSES: Array<{ value: ActivityLens; label: string }> = [
 
 const KIND_LABEL: Record<ActivityItem["kind"], string> = {
   now: "Now",
+  shift: "Next shift",
   start: "Start",
   end: "Left",
   milestone: "Milestone",
@@ -23,24 +26,39 @@ const KIND_LABEL: Record<ActivityItem["kind"], string> = {
   edit: "Change",
 };
 
+/** Where a row leads: a job's shifts, its History entry, or the job itself. */
+function targetOf(item: ActivityItem): RoleSearchTarget | undefined {
+  if (item.kind === "shift") return { settings: "shifts" };
+  if (item.kind === "now") return undefined;
+  return { history: item.id };
+}
+
 /**
  * Every job's records in one list: what's live now, then each change, note and
- * milestone under the day it happened. A row opens its job, and the entry in it.
+ * milestone under the day it happened. A current job's next shift shows under Now.
+ * A row opens its job, and the entry in it.
  */
 export function ActivityCard({
   roles,
   now,
+  refreshKey,
   onOpen,
 }: {
   roles: WorkMapRole[];
   now: Date;
-  /** Opens the job, and the entry in its History when there is one. */
-  onOpen: (roleId: string, entryId: string | null) => void;
+  /** Changes when shifts may have changed; they load again. */
+  refreshKey?: unknown;
+  /** Opens the job: at an entry of its History, at its shifts, or at the top. */
+  onOpen: (roleId: string, target: RoleSearchTarget | undefined) => void;
 }) {
+  const shifts = useShifts(refreshKey);
   const [lens, setLens] = useState<ActivityLens>("recent");
   const [query, setQuery] = useState("");
   const [roleId, setRoleId] = useState("");
-  const days = useMemo(() => careerActivity(roles, { lens, query, roleId: roleId || null, now }), [roles, lens, query, roleId, now]);
+  const days = useMemo(
+    () => careerActivity(roles, { lens, query, roleId: roleId || null, now, shifts }),
+    [roles, lens, query, roleId, now, shifts],
+  );
   const named = roles.filter((role) => role.organization.trim() || role.title.trim());
 
   return (
@@ -79,9 +97,9 @@ export function ActivityCard({
               <ul>
                 {day.items.map((item) => (
                   <li key={`${item.roleId}:${item.id}`}>
-                    <button type="button" onClick={() => onOpen(item.roleId, item.kind === "now" ? null : item.id)}>
+                    <button type="button" onClick={() => onOpen(item.roleId, targetOf(item))}>
                       <strong>
-                        {KIND_LABEL[item.kind]} · {item.organization}
+                        {item.label ?? KIND_LABEL[item.kind]} · {item.organization}
                         {item.stamp ? <span className="activity-stamp"> · {item.stamp}</span> : null}
                       </strong>
                       <span className="activity-text">{item.text}</span>

@@ -257,7 +257,7 @@ export function HomeCenter({
                 setAsides={setAsides}
                 unknownPlaces={unknownPlaces}
                 onOpenRole={onSelectRole}
-                onOpenEntry={(id, entry) => onOpenRole?.(id, { history: entry })}
+                onOpenAt={(id, target) => onOpenRole?.(id, target)}
                 onOpenMap={() => chooseStage("map")}
                 onRolesChanged={() => onRoleSaved?.()}
               />

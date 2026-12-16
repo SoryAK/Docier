@@ -1,6 +1,6 @@
 /** Shift timing for the Schedule card's week: the Next line. */
 
-import { hoursLabel, localDay, shiftClashes, shiftSpan, wallMinutes, type ScheduleItem } from "./home-schedule";
+import { hoursLabel, localDay, scheduleItems, shiftClashes, shiftSpan, wallMinutes, type ScheduleFeed, type ScheduleItem } from "./home-schedule";
 
 export type NextShift = { item: ScheduleItem; now: boolean; text: string };
 
@@ -214,4 +214,27 @@ export function weekRows(
     rows.push({ day, isToday: day === today, bars, dots });
   }
   return rows;
+}
+
+/** A job's shift for its Now group: the one running, or the next within 7 days. */
+export type RoleShiftLine = { id: string; label: "On shift" | "Next shift"; text: string };
+
+/**
+ * One job's shift running now, or else its next one within 7 days, worded for the
+ * job's own History and for Activity, where the job is already named.
+ */
+export function roleNextShift(shifts: NonNullable<ScheduleFeed["shifts"]>, roleId: string, now: Date): RoleShiftLine | null {
+  const own = shifts.filter((shift) => shift.role_id === roleId);
+  if (!own.length) return null;
+  const items = scheduleItems({ opportunities: [], applications: [], interviews: [], offers: [], plans: [], shifts: own });
+  const next = nextShift(items, now);
+  if (!next) return null;
+  const { item } = next;
+  if (next.now) return { id: item.id, label: "On shift", text: `${item.title} until ${item.until}` };
+  const start = shiftSpan(item)!.start;
+  return {
+    id: item.id,
+    label: "Next shift",
+    text: `${item.title}, ${dayWord(localDay(now), item.day)} ${item.time}–${item.until} · in ${inWord(start - wallMinutes(now))}`,
+  };
 }

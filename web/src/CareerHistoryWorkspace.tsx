@@ -1,3 +1,4 @@
+import type { RoleSearchTarget } from "@core/role-search";
 import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react";
 import { SegmentedControl, SegmentedControlItem } from "@astryxdesign/core/SegmentedControl";
 import { formatHistoryPeriod } from "@core/career-history";
@@ -62,7 +63,7 @@ export function CareerHistoryWorkspace({
   setAsides,
   unknownPlaces,
   onOpenRole,
-  onOpenEntry,
+  onOpenAt,
   onOpenMap,
   onRolesChanged,
 }: {
@@ -73,8 +74,8 @@ export function CareerHistoryWorkspace({
   unknownPlaces: string[];
   /** Opens a role's page. Every pick of a role on this page does this. */
   onOpenRole: (id: string) => void;
-  /** Opens a role's page with an entry of its History open. */
-  onOpenEntry?: (id: string, entryId: string) => void;
+  /** Opens a role's page at a place in it: an entry of its History, or its shifts. */
+  onOpenAt?: (id: string, target: RoleSearchTarget) => void;
   onOpenMap: () => void;
   /** After roles were changed here, so the page reloads them. */
   onRolesChanged: () => void;
@@ -428,7 +429,7 @@ export function CareerHistoryWorkspace({
           <ActivityCard
             roles={roles}
             now={now}
-            onOpen={(id, entry) => (entry && onOpenEntry ? onOpenEntry(id, entry) : onOpenRole(id))}
+            onOpen={(id, target) => (target && onOpenAt ? onOpenAt(id, target) : onOpenRole(id))}
           />
         </aside>
       </div>

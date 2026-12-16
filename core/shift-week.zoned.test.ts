@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 // Runs in America/New_York (the core-zoned project in vitest.config.ts).
 import {
   nextShift,
+  roleNextShift,
   restAmount,
   restGapFor,
   restGaps,
@@ -247,5 +248,37 @@ describe("rest under an hour", () => {
     const night = shift("n", "2026-12-15", "19:00", "07:00");
     expect(restAmount(30)).toBe("30 m");
     expect(restLabel({ after: night, minutes: 45 })).toBe("30 m rest after Night");
+  });
+});
+
+describe("roleNextShift", () => {
+  const row = (id: string, role_id: string, day: string, start: string, end: string, name = "Night") => ({
+    id,
+    role_id,
+    day,
+    start,
+    end,
+    name,
+    note: "",
+    series_id: null,
+    role_title: "Technician",
+    organization: "Sharp Packaging",
+    role_current: true,
+    series_size: 1,
+  });
+
+  it("gives a job's next shift without repeating the job", () => {
+    const got = roleNextShift([row("a", "r1", "2026-12-15", "19:00", "07:00")], "r1", new Date(2026, 11, 14, 15, 0));
+    expect(got).toEqual({ id: "a", label: "Next shift", text: "Night, tomorrow 19:00–07:00 · in 28 h" });
+  });
+
+  it("says when the job's shift is running now", () => {
+    const got = roleNextShift([row("a", "r1", "2026-12-14", "07:00", "15:00", "Day")], "r1", new Date(2026, 11, 14, 9, 0));
+    expect(got).toEqual({ id: "a", label: "On shift", text: "Day until 15:00" });
+  });
+
+  it("leaves out other jobs' shifts and has nothing when none is near", () => {
+    const shifts = [row("a", "r2", "2026-12-15", "19:00", "07:00"), row("b", "r1", "2027-01-30", "19:00", "07:00")];
+    expect(roleNextShift(shifts, "r1", new Date(2026, 11, 14, 15, 0))).toBeNull();
   });
 });

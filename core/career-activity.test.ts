@@ -82,4 +82,16 @@ describe("careerActivity", () => {
     const days = careerActivity([role()], { now: NOW });
     expect(days[0]).toMatchObject({ day: "Now", items: [{ kind: "now", text: "Technician" }] });
   });
+
+  it("puts a job's next shift under Now, after the job, and opens nothing else", () => {
+    const shifts = [
+      { id: "s1", role_id: "r1", day: "2026-12-17", start: "19:00", end: "07:00", name: "Night", note: "", series_id: null, role_title: "Technician", organization: "Sharp Packaging", role_current: true, series_size: 1 },
+    ];
+    const now = careerActivity([sharp, waters], { now: NOW, shifts })[0]!;
+    expect(now.items.map((item) => [item.kind, item.label, item.text])).toEqual([
+      ["now", "Now", "Night shift team lead"],
+      ["shift", "Next shift", "Night, tomorrow 19:00–07:00 · in 31 h"],
+    ]);
+    expect(careerActivity([sharp], { now: NOW, shifts, lens: "note" }).some((day) => day.day === "Now")).toBe(false);
+  });
 });

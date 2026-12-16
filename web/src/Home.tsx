@@ -418,7 +418,9 @@ export function Home({
           ? { kind: "settings", id: target.settings, nonce }
           : "achievement" in target
             ? { kind: "achievement", id: target.achievement, nonce }
-            : { kind: "person", id: target.person, nonce },
+            : "history" in target
+              ? { kind: "history", id: target.history, nonce }
+              : { kind: "person", id: target.person, nonce },
     );
   }
 

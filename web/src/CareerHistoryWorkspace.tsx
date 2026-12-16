@@ -7,6 +7,7 @@ import { homeNextSteps, type HomeStepSetAside } from "@core/home-next-steps";
 import { roleHasMapPlace } from "@core/home-workspace";
 import type { MapSettings } from "@core/map-settings";
 import type { WorkMapRole } from "@core/work-map";
+import { ActivityCard } from "./ActivityCard";
 import { CareerMap } from "./CareerMap";
 import { WorkspaceTimeline } from "./WorkspaceTimeline";
 import "./home-workspace.css";
@@ -61,6 +62,7 @@ export function CareerHistoryWorkspace({
   setAsides,
   unknownPlaces,
   onOpenRole,
+  onOpenEntry,
   onOpenMap,
   onRolesChanged,
 }: {
@@ -71,6 +73,8 @@ export function CareerHistoryWorkspace({
   unknownPlaces: string[];
   /** Opens a role's page. Every pick of a role on this page does this. */
   onOpenRole: (id: string) => void;
+  /** Opens a role's page with an entry of its History open. */
+  onOpenEntry?: (id: string, entryId: string) => void;
   onOpenMap: () => void;
   /** After roles were changed here, so the page reloads them. */
   onRolesChanged: () => void;
@@ -421,6 +425,11 @@ export function CareerHistoryWorkspace({
               />
             </div>
           </section>
+          <ActivityCard
+            roles={roles}
+            now={now}
+            onOpen={(id, entry) => (entry && onOpenEntry ? onOpenEntry(id, entry) : onOpenRole(id))}
+          />
         </aside>
       </div>
     </div>

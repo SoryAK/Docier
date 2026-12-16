@@ -38,6 +38,8 @@ export type RoleEdit = {
   blocked: RoleEditBlock | null;
   /** Each plain field the save changed, as it was and as it is now. Lists and pay read from the summary. */
   changes?: EditFieldChange[];
+  /** The fields or lists the save changed. */
+  keys?: string[];
 };
 
 export type EditFieldChange = { label: string; was: string; now: string };

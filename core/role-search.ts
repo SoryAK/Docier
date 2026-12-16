@@ -5,7 +5,9 @@ export type RoleSearchTarget =
   | { tab: "setup" | "documents" | "overview" | "achievements" }
   | { settings: "basics" | "shifts" }
   | { achievement: string }
-  | { person: string };
+  | { person: string }
+  /** An entry in the role's History, by its id. */
+  | { history: string };
 
 export type RoleSearchEntry = {
   /** Unique across all roles. */

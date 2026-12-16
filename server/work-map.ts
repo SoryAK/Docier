@@ -5,7 +5,8 @@ import { careerPageTools, publishesProfilePhoto } from "../core/career-page";
 import { isIsoDate } from "../core/home-next-steps";
 import { prepareRoleLinks, type RoleLinkKind } from "../core/role-links";
 import { prepareRoleGlance } from "../core/role-glance";
-import { prepareCareerGroup } from "../core/career-groups";
+import { planGroupRename, prepareCareerGroup } from "../core/career-groups";
+import { planOrganizationRename } from "../core/organization-rename";
 import {
   logRoleEvent,
   markUndone,
@@ -194,6 +195,46 @@ export async function updateWorkMapRole(
   recordFieldsEdit(db, occupantId, roleId, beforeFields, readRoleFields(db, occupantId, roleId)!);
   await syncRoleFacts(db, occupantId, roleId);
   return readWorkMap(db, occupantId).roles.find((item) => item.id === roleId);
+}
+
+/** Renames a group on every role in it, in one go. Refuses with the plan's error code. */
+export async function renameCareerGroup(db: DatabaseSync, occupantId: string, from: unknown, to: unknown) {
+  const roles = readWorkMap(db, occupantId).roles;
+  const plan = planGroupRename(roles, text(from), typeof to === "string" ? to : "");
+  if (!plan.ok) throw new WorkMapStoreError(plan.error);
+  await applyRoleColumn(db, occupantId, "career_group", plan.changes.map((change) => ({ id: change.id, value: change.careerGroup })));
+  return readWorkMap(db, occupantId).roles;
+}
+
+/** Renames an organization on every role that names it, in one go. */
+export async function renameOrganization(db: DatabaseSync, occupantId: string, from: unknown, to: unknown) {
+  const roles = readWorkMap(db, occupantId).roles;
+  const plan = planOrganizationRename(roles, text(from), typeof to === "string" ? to : "");
+  if (!plan.ok) throw new WorkMapStoreError(plan.error);
+  await applyRoleColumn(db, occupantId, "company", plan.changes.map((change) => ({ id: change.id, value: change.organization })));
+  return readWorkMap(db, occupantId).roles;
+}
+
+/** Sets one column on several roles in a single transaction, recording each role's edit, then brings their facts in step. */
+async function applyRoleColumn(
+  db: DatabaseSync,
+  occupantId: string,
+  column: "career_group" | "company",
+  changes: Array<{ id: string; value: string }>,
+) {
+  db.exec("BEGIN");
+  try {
+    for (const change of changes) {
+      const before = readRoleFields(db, occupantId, change.id)!;
+      db.prepare(`UPDATE work_history SET ${column} = ? WHERE id = ? AND occupant_id = ?`).run(change.value, change.id, occupantId);
+      recordFieldsEdit(db, occupantId, change.id, before, readRoleFields(db, occupantId, change.id)!);
+    }
+    db.exec("COMMIT");
+  } catch (error) {
+    db.exec("ROLLBACK");
+    throw error;
+  }
+  for (const change of changes) await syncRoleFacts(db, occupantId, change.id);
 }
 
 /** Remembers (date) or forgets (null) that the occupant said the role is still current. */

@@ -153,3 +153,18 @@ describe("Career History's own page", () => {
     await waitFor(() => expect(window.location.hash).toBe(`#/history/${nurse}`));
   }, 15_000);
 });
+
+describe("a new group from the Move menu", () => {
+  it("won't take a role out of its group when no name is given, and can be cancelled", async () => {
+    const { cook } = await seed();
+    const overview = await showHistory();
+    const user = userEvent.setup();
+    await user.click(within(overview).getByRole("radio", { name: "Groups" }));
+    await user.selectOptions(within(overview).getByRole("combobox", { name: "Move Line Cook to" }), "New group…");
+    await user.click(within(overview).getByRole("button", { name: "Add" }));
+    expect(within(overview).getByRole("textbox", { name: "New group for Line Cook" })).not.toBeNull();
+    await user.click(within(overview).getByRole("button", { name: "Cancel" }));
+    expect(within(overview).queryByRole("textbox", { name: "New group for Line Cook" })).toBeNull();
+    expect((await roles()).find((role) => role.id === cook)!.careerGroup).toBe("Food");
+  }, 15_000);
+});

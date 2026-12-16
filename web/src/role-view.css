@@ -3252,3 +3252,189 @@ img.role-view-avatar {
 .role-achievements-window .role-view-gallery-head .role-view-round {
   box-shadow: inset 0 0 0 1px #e4e4e7;
 }
+
+/* History as a card on a job's page: the panel's History, under Map. */
+.role-ws-card.role-ws-history {
+  display: flex;
+  flex-direction: column;
+  height: 480px;
+  padding: 14px 16px 0;
+}
+.role-ws-history .role-view-section-head {
+  margin-bottom: 0;
+}
+.role-ws-history .role-history-tools {
+  padding: 10px 0;
+}
+.role-ws-history .role-history-list {
+  flex: 1;
+  min-height: 0;
+  padding: 0 0 12px;
+  scrollbar-width: thin;
+  scrollbar-color: transparent transparent;
+}
+.role-ws-history .role-history-list:hover,
+.role-ws-history .role-history-list:focus-within {
+  scrollbar-color: color-mix(in srgb, #cd9f5b 45%, transparent) transparent;
+}
+.role-ws-history .role-history-compose {
+  margin: 0 -16px;
+  padding: 10px 16px 14px;
+}
+.role-history-year li:has(.role-history-go) {
+  cursor: pointer;
+}
+.role-history-kind.is-edit {
+  color: #2d5e91;
+}
+.role-history-kind.is-note {
+  color: #4d7a52;
+}
+.role-history-kind.is-now {
+  color: #0d345e;
+}
+.role-history-empty {
+  display: grid;
+  gap: 6px;
+  align-content: center;
+  justify-items: center;
+  height: 100%;
+  padding: 20px 12px;
+  color: #6b6b70;
+  font-size: 0.8125rem;
+  text-align: center;
+}
+.role-history-empty b {
+  color: #171717;
+  font-size: 0.875rem;
+}
+
+/* The window an entry opens in. */
+.role-history-window {
+  width: min(480px, 92vw);
+  padding: 0;
+  border: 0;
+  border-radius: 16px;
+  box-shadow: 0 20px 60px rgb(0 0 0 / 25%);
+  color: #171717;
+}
+.role-history-window::backdrop {
+  background: rgb(0 0 0 / 40%);
+}
+.role-history-window-body {
+  padding: 18px 20px;
+}
+.role-history-window-head {
+  display: flex;
+  align-items: start;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+.role-history-window-head h3 {
+  margin: 2px 0 0;
+  font-size: 1rem;
+}
+.role-history-window-x {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: #6b6b70;
+  cursor: pointer;
+}
+.role-history-window-x:hover {
+  background: #f6f5f3;
+  color: #171717;
+}
+.role-history-window-text {
+  margin: 0 0 10px;
+  font-size: 0.875rem;
+  line-height: 1.5;
+}
+.role-history-window-note {
+  color: #6b6b70;
+  font-size: 0.75rem;
+}
+.role-history-window-label {
+  display: block;
+  margin: 10px 0 4px;
+  color: #6b6b70;
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+.role-history-window textarea {
+  box-sizing: border-box;
+  width: 100%;
+  padding: 8px 10px;
+  border: 1px solid #d4d4d8;
+  border-radius: 8px;
+  font: inherit;
+  font-size: 0.875rem;
+  resize: vertical;
+}
+.role-history-diff {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.8125rem;
+}
+.role-history-diff thead th {
+  padding: 4px;
+  color: #6b6b70;
+  font-size: 0.6875rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-align: left;
+  text-transform: uppercase;
+}
+.role-history-diff tbody th,
+.role-history-diff td {
+  padding: 7px 4px;
+  border-top: 1px solid #f1eee9;
+  font-weight: 400;
+  text-align: left;
+  vertical-align: top;
+}
+.role-history-diff .is-was {
+  color: #6b6b70;
+  text-decoration: line-through;
+}
+.role-history-window-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 16px;
+}
+.role-history-window-buttons {
+  display: flex;
+  gap: 6px;
+  margin-left: auto;
+}
+.role-history-primary,
+.role-history-danger {
+  padding: 7px 14px;
+  border-radius: 999px;
+  font: inherit;
+  font-size: 0.8125rem;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.role-history-primary {
+  border: 0;
+  background: #0d345e;
+  color: #fff;
+}
+.role-history-primary:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.role-history-danger {
+  border: 1px solid #f0d4d4;
+  background: #fff;
+  color: #a33;
+}

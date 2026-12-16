@@ -238,7 +238,8 @@ describe("the top bar", () => {
     await user.click(screen.getByRole("menuitem", { name: "School" }));
     // The school form is titled with its section, Education.
     expect(await screen.findByRole("dialog", { name: "New education" })).toBeTruthy();
-  });
+    // It opens Career history, a large page; slow on a loaded machine.
+  }, 15_000);
 
   it("opens Requests on the tab picked", async () => {
     await twoJobs();

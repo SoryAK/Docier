@@ -182,6 +182,29 @@ describe("Home as a workspace", () => {
     expect(within(settings).getByRole("button", { name: "Add a shift" })).toBeTruthy();
   }, 15_000);
 
+  it("shows a shift added on the Schedule card in Activity right away", async () => {
+    const added = await send("POST", "/api/work-map/roles", { kind: "job", title: "Nurse", organization: "Penn Medicine", startDate: "2022-03-01", isCurrent: true });
+    const role = ((await added.json()) as { role: { id: string } }).role.id;
+    await send("PUT", `/api/work-map/roles/${role}/work-setup`, { shifts: [{ name: "Night", start: "19:00", end: "07:00" }] });
+    await showHome();
+    const user = userEvent.setup();
+    const schedule = await screen.findByRole("region", { name: "Schedule" });
+    await waitFor(() => expect(within(schedule).queryByText(/^Nothing scheduled|Coming up/)).toBeTruthy());
+    expect(within(screen.getByRole("region", { name: "Activity" })).queryByText(/Next shift/)).toBeNull();
+    await user.click(within(schedule).getByRole("button", { name: "Add to schedule" }));
+    await user.click(within(schedule).getByRole("button", { name: "Shift" }));
+    const dialog = await screen.findByRole("dialog");
+    await user.click(within(dialog).getByRole("combobox", { name: "Shift" }));
+    await user.click(await screen.findByRole("option", { name: "Night · 19:00–07:00" }));
+    const t = new Date();
+    t.setDate(t.getDate() + 1);
+    const tomorrow = `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, "0")}-${String(t.getDate()).padStart(2, "0")}`;
+    fireEvent.change(within(dialog).getByLabelText("Date"), { target: { value: tomorrow } });
+    await user.click(within(dialog).getByRole("button", { name: "Save" }));
+    const activity = screen.getByRole("region", { name: "Activity" });
+    expect(await within(activity).findByRole("button", { name: /Next shift · Penn Medicine.*Night, tomorrow 19:00–07:00/ })).toBeTruthy();
+  }, 15_000);
+
   it("puts Activity under the schedule", async () => {
     await twoJobs();
     await showHome();

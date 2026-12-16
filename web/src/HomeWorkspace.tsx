@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import {
   homeNextSteps,
   setAsideSteps,
@@ -55,6 +55,8 @@ export function HomeWorkspace({
   unknownPlaces: string[];
   onUnknownPlaces: (keys: string[]) => void;
 }) {
+  // Counts shifts saved on the Schedule card, so Activity loads them again.
+  const [shiftSaves, setShiftSaves] = useState(0);
   const today = localIsoDate(now);
   const steps = useMemo(() => homeNextSteps(roles, unknownPlaces, setAsides ?? [], today), [roles, unknownPlaces, setAsides, today]);
   const asideSteps = useMemo(() => setAsideSteps(roles, unknownPlaces, setAsides ?? [], today), [roles, unknownPlaces, setAsides, today]);
@@ -110,8 +112,9 @@ export function HomeWorkspace({
               window.location.hash = "#opportunities";
             }}
             onSetUpShifts={(id) => onOpenRole(id, { settings: "shifts" })}
+            onShiftsChanged={() => setShiftSaves((count) => count + 1)}
           />
-          <ActivityCard roles={roles} now={now} refreshKey={refreshKey} onOpen={onOpenRole} />
+          <ActivityCard roles={roles} now={now} refreshKey={`${refreshKey ?? 0}:${shiftSaves}`} onOpen={onOpenRole} />
         </div>
       </div>
     </div>

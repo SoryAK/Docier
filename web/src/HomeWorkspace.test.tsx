@@ -1,4 +1,4 @@
-import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { CareerFile } from "@core/career-file";
@@ -316,5 +316,38 @@ describe("Import in the avatar row", () => {
     await user.keyboard("{Escape}");
     expect(screen.queryByRole("menu", { name: "Import" })).toBeNull();
     expect(document.activeElement).toBe(button);
+  });
+});
+
+describe("the Add shortcut", () => {
+  it("Alt+N opens the Add menu", async () => {
+    await twoJobs();
+    await showHome();
+    await screen.findByRole("button", { name: "Add" });
+    fireEvent.keyDown(document.body, { key: "n", code: "KeyN", altKey: true });
+    expect(await screen.findByRole("menu", { name: "Add" })).toBeTruthy();
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("menuitem", { name: "Job" })));
+  });
+
+  it("Alt+N leaves typing alone", async () => {
+    await twoJobs();
+    await showHome();
+    await screen.findByRole("button", { name: "Add" });
+    const field = document.createElement("input");
+    document.body.append(field);
+    field.focus();
+    fireEvent.keyDown(field, { key: "n", code: "KeyN", altKey: true });
+    expect(screen.queryByRole("menu", { name: "Add" })).toBeNull();
+    field.remove();
+  });
+
+  it("Ctrl+N is not taken", async () => {
+    await twoJobs();
+    await showHome();
+    await screen.findByRole("button", { name: "Add" });
+    const event = new KeyboardEvent("keydown", { key: "n", code: "KeyN", ctrlKey: true, bubbles: true, cancelable: true });
+    document.body.dispatchEvent(event);
+    expect(event.defaultPrevented).toBe(false);
+    expect(screen.queryByRole("menu", { name: "Add" })).toBeNull();
   });
 });

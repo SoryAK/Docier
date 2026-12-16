@@ -198,6 +198,13 @@ export function Home({
 
   useEffect(() => {
     function onKey(event: KeyboardEvent) {
+      // Alt+N (⌥N on a Mac) opens the Add menu. Ctrl+N is left to the browser, which keeps it.
+      if (event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey && event.code === "KeyN") {
+        if (typingIn(event.target) || document.querySelector("dialog[open], [role='dialog'][aria-modal='true']")) return;
+        event.preventDefault();
+        setAddMenuRequest((count) => count + 1);
+        return;
+      }
       const mod = event.metaKey || event.ctrlKey;
       if (!mod || event.shiftKey || event.key.toLowerCase() !== "k") return;
       if (document.querySelector("dialog.home-settings-dialog[open]")) return;
@@ -497,6 +504,7 @@ export function Home({
         onPlace={openSearchPlace}
         onRole={openSearchRole}
         onUpdate={openSearchUpdate}
+        onAdd={startAdd}
         onTool={(id) => {
           setEditing(false);
           window.location.hash = `#/tools/${encodeURIComponent(id)}`;
@@ -1396,4 +1404,10 @@ function PreviewIdentity({ onRequestPlace }: { onRequestPlace: () => void }) {
 function httpUrl(value: string): string | null {
   const url = value.trim();
   return /^https?:\/\//i.test(url) ? url : null;
+}
+
+/** Whether a key press lands in somewhere text is typed, where a shortcut letter is a letter. */
+function typingIn(target: EventTarget | null): boolean {
+  if (!(target instanceof HTMLElement)) return false;
+  return target.isContentEditable || Boolean(target.closest("input, textarea, select"));
 }

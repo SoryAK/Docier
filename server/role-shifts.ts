@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
-import { prepareRepeat, prepareShift } from "../core/role-shifts";
+import { localDay } from "../core/home-schedule";
+import { openRepeatDays, openRepeatTopUp, prepareRepeat, prepareShift } from "../core/role-shifts";
 import { normalizeWorkMapDetails, type WorkMapRoleDetails } from "../core/work-map";
 import { CareerManagementStoreError } from "./career-management";
 
@@ -96,7 +97,49 @@ function namedShifts(db: DatabaseSync, occupantId: string, roleId: string) {
 }
 
 /** Every shift, by day then start, and the roles a shift can be put on. */
+/**
+ * Keeps each repeat with no end date a year ahead: adds the weeks past the last day it was
+ * filled to, from its latest shift. A repeat on a role that has ended stops filling.
+ */
+function fillOpenRepeats(db: DatabaseSync, occupantId: string): void {
+  const today = localDay(new Date());
+  const open = db
+    .prepare(
+      `SELECT s.series_id, s.role_id, s.repeat_through, s.start_time, s.end_time, s.name, s.note
+         FROM role_shifts s JOIN work_history w ON w.id = s.role_id AND w.occupant_id = s.occupant_id
+        WHERE s.occupant_id = ? AND s.repeat_through IS NOT NULL AND w.is_current = 1
+          AND s.day = (SELECT MAX(x.day) FROM role_shifts x WHERE x.occupant_id = s.occupant_id AND x.series_id = s.series_id)`,
+    )
+    .all(occupantId) as Array<{ series_id: string; role_id: string; repeat_through: string; start_time: string; end_time: string; name: string; note: string }>;
+  const seen = new Set<string>();
+  for (const series of open) {
+    if (seen.has(series.series_id)) continue;
+    seen.add(series.series_id);
+    const days = openRepeatTopUp(series.repeat_through, today);
+    if (days.length === 0) continue;
+    const through = days[days.length - 1];
+    const now = new Date().toISOString();
+    db.exec("BEGIN");
+    try {
+      const insert = db.prepare(
+        `INSERT INTO role_shifts
+           (id, occupant_id, role_id, day, start_time, end_time, name, note, series_id, repeat_through, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      );
+      for (const day of days) {
+        insert.run(randomUUID(), occupantId, series.role_id, day, series.start_time, series.end_time, series.name, series.note, series.series_id, through, now);
+      }
+      db.prepare("UPDATE role_shifts SET repeat_through = ? WHERE occupant_id = ? AND series_id = ?").run(through, occupantId, series.series_id);
+      db.exec("COMMIT");
+    } catch (error) {
+      db.exec("ROLLBACK");
+      throw error;
+    }
+  }
+}
+
 export function listShifts(db: DatabaseSync, occupantId: string): { shifts: ShiftRow[]; roles: ShiftRole[] } {
+  fillOpenRepeats(db, occupantId);
   const shifts = (
     db
       .prepare(
@@ -140,23 +183,28 @@ export function addShifts(db: DatabaseSync, occupantId: string, roleId: string, 
   if (!role.is_current) throw new CareerManagementStoreError("role-not-current");
   const prepared = prepareShift(input);
   if (!prepared.ok) throw new CareerManagementStoreError(prepared.error);
-  const repeat = prepareRepeat(prepared.value.day, input.repeatUntil);
+  // No end date: a year of weeks now, and more as time passes (see fillOpenRepeats).
+  const openEnded = input.repeatOpen === true;
+  const repeat = openEnded
+    ? ({ ok: true, days: openRepeatDays(prepared.value.day, localDay(new Date())) } as const)
+    : prepareRepeat(prepared.value.day, input.repeatUntil);
   if (!repeat.ok) throw new CareerManagementStoreError(repeat.error);
   if (repeat.days.length === 0) throw new CareerManagementStoreError("shift-repeat-invalid");
-  const seriesId = repeat.days.length > 1 ? randomUUID() : null;
+  const seriesId = repeat.days.length > 1 || openEnded ? randomUUID() : null;
+  const through = openEnded ? repeat.days[repeat.days.length - 1] : null;
   const now = new Date().toISOString();
   const ids: string[] = [];
   db.exec("BEGIN");
   try {
     const insert = db.prepare(
       `INSERT INTO role_shifts
-         (id, occupant_id, role_id, day, start_time, end_time, name, note, series_id, created_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+         (id, occupant_id, role_id, day, start_time, end_time, name, note, series_id, repeat_through, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     );
     for (const day of repeat.days) {
       const id = randomUUID();
       ids.push(id);
-      insert.run(id, occupantId, roleId, day, prepared.value.start, prepared.value.end, prepared.value.name, prepared.value.note, seriesId, now);
+      insert.run(id, occupantId, roleId, day, prepared.value.start, prepared.value.end, prepared.value.name, prepared.value.note, seriesId, through, now);
     }
     db.exec("COMMIT");
   } catch (error) {
@@ -183,9 +231,10 @@ export function changeShift(db: DatabaseSync, occupantId: string, shiftId: strin
   const seriesId = roleId === current.role_id ? current.series_id : null;
   db.prepare(
     `UPDATE role_shifts
-        SET role_id = ?, day = ?, start_time = ?, end_time = ?, name = ?, note = ?, series_id = ?
+        SET role_id = ?, day = ?, start_time = ?, end_time = ?, name = ?, note = ?, series_id = ?,
+            repeat_through = CASE WHEN ? IS NULL THEN NULL ELSE repeat_through END
       WHERE id = ? AND occupant_id = ?`,
-  ).run(roleId, prepared.value.day, prepared.value.start, prepared.value.end, prepared.value.name, prepared.value.note, seriesId, shiftId, occupantId);
+  ).run(roleId, prepared.value.day, prepared.value.start, prepared.value.end, prepared.value.name, prepared.value.note, seriesId, seriesId, shiftId, occupantId);
   return readShift(db, occupantId, shiftId);
 }
 
@@ -201,6 +250,8 @@ export function removeShift(
     const result = db
       .prepare("DELETE FROM role_shifts WHERE occupant_id = ? AND series_id = ? AND day >= ?")
       .run(occupantId, current.series_id, current.day);
+    // Removing the later ones ends a repeat with no end date.
+    db.prepare("UPDATE role_shifts SET repeat_through = NULL WHERE occupant_id = ? AND series_id = ?").run(occupantId, current.series_id);
     return Number(result.changes);
   }
   db.prepare("DELETE FROM role_shifts WHERE id = ? AND occupant_id = ?").run(shiftId, occupantId);

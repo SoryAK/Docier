@@ -763,6 +763,8 @@ export function openDatabase(path: string): DatabaseSync {
   db.exec(
     "CREATE INDEX IF NOT EXISTS role_shifts_by_series ON role_shifts(occupant_id, series_id)",
   );
+  // A repeat with no end date: the last day its weeks are filled to. Docier keeps it a year ahead.
+  addColumnIfMissing(db, "role_shifts", "repeat_through", "TEXT");
   // Documents kept with a role: a file in Documents linked to a role. One file
   // can sit on several roles; taking it off a role keeps it in Documents.
   db.exec(`

@@ -1,7 +1,7 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { createApp } from "./app";
 import { openDatabase } from "./db";
 import { ensureOccupant } from "./occupant";
@@ -251,5 +251,68 @@ describe("counting a repeat's shifts", () => {
       .all("occupant", "series") as Array<{ detail: string }>;
     expect(plan.map((step) => step.detail).join(" ")).toMatch(/USING (COVERING )?INDEX role_shifts_by_series/);
     db.close();
+  });
+});
+
+describe("a repeat with no end date", () => {
+  afterEach(() => vi.useRealTimers());
+
+  function at(day: string) {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date(`${day}T12:00:00`));
+  }
+
+  it("fills a year of weeks ahead", async () => {
+    at("2026-12-16");
+    const { send, id, shift } = await setup();
+    const added = await send("POST", `/api/roles/${id}/shifts`, shift({ repeatOpen: true }));
+    expect(added.status).toBe(201);
+    const days = added.body.shifts.map((s: any) => s.day);
+    expect(days[0]).toBe("2026-12-15");
+    expect(days.at(-1)).toBe("2027-12-14");
+    expect(new Set(added.body.shifts.map((s: any) => s.series_id)).size).toBe(1);
+  });
+
+  it("keeps filling a year ahead as time passes", async () => {
+    at("2026-12-16");
+    const { send, id, shift, list } = await setup();
+    await send("POST", `/api/roles/${id}/shifts`, shift({ repeatOpen: true }));
+    at("2027-03-17");
+    const { shifts } = await list();
+    expect(shifts.at(-1).day).toBe("2028-03-14");
+    expect(new Set(shifts.map((s) => s.series_id)).size).toBe(1);
+    expect(shifts.at(-1).name).toBe("Night");
+  });
+
+  it("removing this and the later ones ends it", async () => {
+    at("2026-12-16");
+    const { send, id, shift, list } = await setup();
+    await send("POST", `/api/roles/${id}/shifts`, shift({ repeatOpen: true }));
+    const target = (await list()).shifts.find((s) => s.day === "2027-01-05")!;
+    await send("DELETE", `/api/shifts/${target.id}?scope=following`);
+    at("2027-06-16");
+    expect((await list()).shifts.map((s) => s.day)).toEqual(["2026-12-15", "2026-12-22", "2026-12-29"]);
+  });
+
+  it("a week removed on its own stays removed", async () => {
+    at("2026-12-16");
+    const { send, id, shift, list } = await setup();
+    await send("POST", `/api/roles/${id}/shifts`, shift({ repeatOpen: true }));
+    const last = (await list()).shifts.at(-1)!;
+    await send("DELETE", `/api/shifts/${last.id}?scope=one`);
+    expect((await list()).shifts.some((s) => s.day === last.day)).toBe(false);
+  });
+
+  it("stops filling once the role has ended", async () => {
+    at("2026-12-16");
+    const { send, id, shift, list } = await setup();
+    await send("POST", `/api/roles/${id}/shifts`, shift({ repeatOpen: true }));
+    const before = (await list()).shifts.length;
+    const role = (await send("GET", "/api/work-map")).body.roles.find((r: any) => r.id === id);
+    const ended = await send("PUT", `/api/work-map/roles/${id}`, { ...role, isCurrent: false, endDate: "2027-01-31" });
+    expect(ended.status).toBe(200);
+    expect((await send("GET", "/api/work-map")).body.roles.find((r: any) => r.id === id).isCurrent).toBe(false);
+    at("2027-06-16");
+    expect((await list()).shifts.length).toBe(before);
   });
 });

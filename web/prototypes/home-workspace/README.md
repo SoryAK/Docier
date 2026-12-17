@@ -94,6 +94,8 @@ Round 4, with Activity's controls moved up into its header line, next to Schedul
 - **Rounded cards:** every panel is a card with 10px corners on the page colour. The workspace keeps the same 8px on every side, so no card sits against the top bar, the sidebar or the window's edge. This replaces the seamless look and the "Compare" button.
 - **Tighter Schedule toolbar:** ‹ Today › now sit together as one small bordered control, instead of three loose buttons where Today ran into the arrows.
 - **Rounded dropdowns:** Schedule's view picker and the shift form's Job and Shift fields open a rounded menu, like the design kit's Selector (12px corners, 6px options), not the browser's square list. The other menus use the same 12px corners. In the app these are the kit's `Selector` and `DropdownMenu`.
+- **One scroll area in Activity:** the panel no longer scrolls around the feed. If the panel is shorter than the feed, the feed shrinks to fit and only its list scrolls.
+- **New shift types:** shift types belong to a job. In the add-a-shift form, the Shift list ends with "＋ New shift type…", which asks for a name and times and keeps the type for that job (a box you can untick). A job with no types yet (Giants Direct) opens straight to that, with a line saying so. The picked type can be changed ("Change …", same fields) or removed ("Remove it").
 - **Next steps rows as in the app today:** top-aligned rows with a 28px rounded tile (blue, or gold for current and story) and a thin line between. A first try gave each step its own rounded row; that wasn't what was asked, so it was undone.
 
 The search row being open, the order, and the filters are remembered.

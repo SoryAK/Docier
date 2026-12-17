@@ -264,6 +264,14 @@
   .fmenu .foot button { border: 0; background: none; padding: 2px 0; color: var(--navy); font-weight: 600; }
   .fmenu .foot button:disabled { color: #c2c2c6; cursor: default; }
   .af .feed-box { position: relative; margin: 8px 10px 12px; }
+  /* One scroll area: the panel never scrolls around the feed. When the panel is shorter than the
+     feed's height, the feed shrinks to fit, and only the list inside it scrolls. */
+  .body:has(> .af) { display: flex; flex-direction: column; overflow: hidden; }
+  .body > .af { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
+  .af .split, .af .feed-side { flex: 1 1 auto; min-height: 0; }
+  .af .feed-box { flex: 0 1 auto; min-height: 64px; display: flex; flex-direction: column; }
+  .af .feed { flex: 0 1 auto; min-height: 0; }
+  .af .feed-foot { flex: none; }
   .af .feed { height: var(--feed-h, 340px); overflow: auto; border: 1px solid #e4e4e7; border-radius: 8px; scrollbar-width: thin; scrollbar-color: transparent transparent; }
   .af .feed:hover { scrollbar-color: color-mix(in srgb, var(--gold) 45%, transparent) transparent; }
   .af .day { border-bottom: 1px solid #f2f1ef; }
@@ -370,6 +378,18 @@
   .shift-form .btns button { height: 28px; padding: 0 10px; border: 1px solid #d9d9de; border-radius: 7px; background: #fff; }
   .shift-form .btns .primary { border-color: var(--navy); background: var(--navy); color: #fff; }
   .shift-form .btns .danger { margin-right: auto; color: #9b2c2c; }
+  .shift-form .type-box { margin: 0 0 8px; padding: 8px 10px 2px; border: 1px solid #ececef; border-radius: 10px; background: #fafafa; }
+  .shift-form .type-box legend { padding: 0 4px; color: var(--ink); font-size: 12px; font-weight: 600; }
+  .shift-form .hint { margin: 0 0 8px; color: var(--muted); font-size: 11.5px; line-height: 1.4; }
+  .shift-form .linkish { padding: 0; border: 0; background: none; color: var(--navy); font-size: 11.5px; font-weight: 600; cursor: pointer; }
+  .shift-form .linkish:hover { text-decoration: underline; }
+  .shift-form .type-links { display: flex; gap: 12px; margin: -4px 0 8px; }
+  .shift-form .type-links .danger { color: #9b2c2c; }
+  .shift-form label.check { display: flex; align-items: center; gap: 6px; color: var(--ink); font-weight: 400; }
+  .shift-form label.check input { height: auto; }
+  .shift-form .type-btns { display: flex; justify-content: flex-end; gap: 6px; margin-bottom: 8px; }
+  .shift-form .type-btns button { height: 26px; padding: 0 9px; border: 1px solid #d9d9de; border-radius: 7px; background: #fff; font-size: 12px; }
+  .shift-form .type-btns .primary { border-color: var(--navy); background: var(--navy); color: #fff; }
 
   /* ---------- Activity toolbar ---------- */
   .gh .a-filter { position: relative; }
@@ -769,8 +789,11 @@
   // Where you have stepped to starts at today on each visit: a calendar that opens on an old month would read as if that were now.
   let schedOffset = 0;
   let schedPick = null;
-  const SCHED_DEFAULT = { view: "week", added: [] };
+  // Shift types belong to a job. Sharp Packaging starts with three; the others start with none,
+  // so their first shift names a new type, which is kept for next time.
+  const SCHED_DEFAULT = { view: "week", added: [], types: { "Sharp Packaging": [{ name: "Night", start: "19:00", end: "07:00" }, { name: "Day", start: "07:00", end: "15:00" }, { name: "Evening", start: "15:00", end: "23:00" }] } };
   const S = () => (state.sched ??= clone(SCHED_DEFAULT));
+  const T = () => (S().types ??= clone(SCHED_DEFAULT.types));
   function itemsOn(d) {
     const out = [];
     const wd = d.getDay();
@@ -886,17 +909,73 @@
     form.id = "shift-form";
     form.innerHTML = `<h4>${was ? "Change this shift" : "Add a shift"}</h4>
       <label>Job<select name="job">${SHIFT_JOBS.map((j) => `<option ${was?.job === j ? "selected" : ""}>${esc(j)}</option>`).join("")}</select></label>
-      <div class="two"><label>Day<input type="date" name="day" value="${day}" required></label>
-      <label>Shift<select name="name">${Object.keys(NAMED).map((n) => `<option ${(was?.name ?? "Night") === n ? "selected" : ""}>${n}</option>`).join("")}<option ${was && !NAMED[was.name] ? "selected" : ""}>Other</option></select></label></div>
-      <div class="two"><label>Starts<input type="time" name="start" value="${was?.start ?? "19:00"}" required></label><label>Ends<input type="time" name="end" value="${was?.end ?? "07:00"}" required></label></div>
+      <label>Day<input type="date" name="day" value="${day}" required></label>
+      <div data-shiftpart></div>
       <div class="btns">${was ? '<button type="button" class="danger" data-del>Remove</button>' : ""}<span style="flex:1"></span><button type="button" data-cancel>Cancel</button><button type="submit" class="primary">${was ? "Save" : "Add"}</button></div>`;
     document.body.append(form);
-    form.name.addEventListener("change", () => { const t = NAMED[form.name.value]; if (t) { form.start.value = t[0]; form.end.value = t[1]; } });
+    // mode: "pick" a saved type, make a "new" one, or "edit" the picked one.
+    let mode = "pick";
+    let pick = was?.name ?? null;
+    let times = was ? [was.start, was.end] : null;
+    const part = form.querySelector("[data-shiftpart]");
+    const submitBtn = form.querySelector('button[type="submit"]');
+    const drawPart = () => {
+      const job = form.job.value;
+      const types = T()[job] ?? [];
+      if (!types.length && mode !== "new") mode = "new";
+      const cur = types.find((t) => t.name === pick) ?? types[0];
+      submitBtn.disabled = mode === "edit";
+      if (mode === "pick") {
+        const [st, en] = times ?? [cur.start, cur.end];
+        const extra = was && !types.some((t) => t.name === was.name) && pick === was.name ? `<option selected>${esc(was.name)}</option>` : "";
+        part.innerHTML = `<label>Shift<select name="name">${extra}${types.map((t) => `<option ${!extra && t === cur ? "selected" : ""}>${esc(t.name)}</option>`).join("")}<option value="__new">＋ New shift type…</option></select></label>
+          ${extra ? "" : `<div class="type-links"><button type="button" class="linkish" data-tedit>Change “${esc(cur.name)}”</button><button type="button" class="linkish danger" data-tdel>Remove it</button></div>`}
+          <div class="two"><label>Starts<input type="time" name="start" value="${st}" required></label><label>Ends<input type="time" name="end" value="${en}" required></label></div>`;
+        part.querySelector("select").addEventListener("change", (e) => {
+          if (e.target.value === "__new") { mode = "new"; times = null; drawPart(); part.querySelector("[name=tname]").focus(); return; }
+          pick = e.target.value; times = null; drawPart();
+        });
+        part.querySelector("[data-tedit]")?.addEventListener("click", () => { mode = "edit"; pick = cur.name; drawPart(); part.querySelector("[name=tname]").select(); });
+        part.querySelector("[data-tdel]")?.addEventListener("click", () => {
+          T()[job] = types.filter((t) => t !== cur);
+          persist(); toast(`Removed “${cur.name}” from ${job}'s shift types`, false);
+          pick = null; times = null; drawPart();
+        });
+      } else {
+        const editing = mode === "edit" ? cur : null;
+        part.innerHTML = `<fieldset class="type-box"><legend>${editing ? `Change “${esc(editing.name)}”` : "New shift type"}</legend>
+          ${!types.length ? `<p class="hint">${esc(job)} has no shift types yet. Name this one, and it is there next time.</p>` : ""}
+          <label>Name<input name="tname" placeholder="e.g. Weekend, Overtime, Split" value="${esc(editing?.name ?? "")}" required></label>
+          <div class="two"><label>Starts<input type="time" name="start" value="${editing?.start ?? "09:00"}" required></label><label>Ends<input type="time" name="end" value="${editing?.end ?? "17:00"}" required></label></div>
+          ${editing ? `<div class="type-btns"><button type="button" data-tcancel>Cancel</button><button type="button" class="primary" data-tsave>Save type</button></div>`
+            : `<label class="check"><input type="checkbox" name="keep" checked> Keep it in ${esc(job)}'s shift types</label>${types.length ? '<div class="type-links"><button type="button" class="linkish" data-tcancel>Back to the list</button></div>' : ""}`}
+        </fieldset>`;
+        part.querySelector("[data-tcancel]")?.addEventListener("click", () => { mode = "pick"; drawPart(); });
+        part.querySelector("[data-tsave]")?.addEventListener("click", () => {
+          const name = form.tname.value.trim();
+          if (!name) return form.tname.focus();
+          Object.assign(editing, { name, start: form.start.value, end: form.end.value });
+          persist(); toast(`Saved “${name}” for ${job}`, false);
+          mode = "pick"; pick = name; times = null; drawPart();
+        });
+      }
+    };
+    form.job.addEventListener("change", () => { mode = "pick"; pick = null; times = null; drawPart(); });
+    drawPart();
     form.querySelector("[data-cancel]").addEventListener("click", closeShiftForm);
     form.querySelector("[data-del]")?.addEventListener("click", () => { S().added = S().added.filter((a) => a.id !== id); persist(); closeShiftForm(); paint(); toast("Removed the shift", false); });
     form.addEventListener("submit", (e) => {
       e.preventDefault();
-      const entry = { id: id ?? uid(), job: form.job.value, day: form.day.value, name: form.name.value === "Other" ? "Shift" : form.name.value, start: form.start.value, end: form.end.value };
+      if (mode === "edit") return;
+      let name = form.name?.value;
+      if (mode === "new") {
+        name = form.tname.value.trim();
+        if (form.keep.checked) {
+          (T()[form.job.value] ??= []).push({ name, start: form.start.value, end: form.end.value });
+          toast(`“${name}” is kept in ${form.job.value}'s shift types`, false);
+        }
+      }
+      const entry = { id: id ?? uid(), job: form.job.value, day: form.day.value, name, start: form.start.value, end: form.end.value };
       S().added = id ? S().added.map((a) => (a.id === id ? entry : a)) : [...S().added, entry];
       const [y, m, d] = entry.day.split("-").map(Number);
       schedPick = new Date(y, m - 1, d);

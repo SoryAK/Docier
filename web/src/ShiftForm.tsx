@@ -1,6 +1,6 @@
 import { clock, clockRange } from "@core/clock";
 import { useTimeFormat } from "./time-format";
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Button } from "@astryxdesign/core/Button";
 import { CheckboxInput } from "@astryxdesign/core/CheckboxInput";
 import { Selector } from "@astryxdesign/core/Selector";
@@ -116,6 +116,22 @@ export function ShiftForm({
   /** Each job's types as this form last saved them, ahead of the next reload. */
   const [kept, setKept] = useState<Record<string, ShiftType[]>>({});
   const [notice, setNotice] = useState<string | null>(null);
+  const shiftRow = useRef<HTMLDivElement>(null);
+  const typeArea = useRef<HTMLDivElement>(null);
+  /** Where the keyboard goes once the type box has opened or closed: its links and fields come and go under it. */
+  const focusNext = useRef<"name" | "shift" | "change" | null>(null);
+
+  useEffect(() => {
+    const target = focusNext.current;
+    if (!target) return;
+    focusNext.current = null;
+    // After the list has closed and handed the keyboard back to itself.
+    setTimeout(() => {
+      if (target === "name") typeArea.current?.querySelector<HTMLInputElement>("fieldset input")?.focus();
+      if (target === "change") typeArea.current?.querySelector<HTMLButtonElement>(".sched-type-links button")?.focus();
+      if (target === "shift") shiftRow.current?.querySelectorAll<HTMLElement>("[role=\"combobox\"]")[1]?.focus();
+    }, 0);
+  });
   const [name, setName] = useState("");
   const [day, setDay] = useState("");
   const [start, setStart] = useState("");
@@ -190,6 +206,7 @@ export function ShiftForm({
     setMessage(null);
     if (next === NEW_TYPE) {
       setMode("new");
+      focusNext.current = "name";
       setName("");
       setKeep(true);
       return;
@@ -208,6 +225,7 @@ export function ShiftForm({
     setMode("pick");
     setMessage(null);
     takeType(picked ?? namedShifts[0]);
+    focusNext.current = "shift";
   }
 
   function changeType() {
@@ -218,12 +236,14 @@ export function ShiftForm({
     setNotice(null);
     setMessage(null);
     setMode("edit");
+    focusNext.current = "name";
   }
 
   function cancelChange() {
     setMode("pick");
     setMessage(null);
     takeType(picked);
+    focusNext.current = "change";
   }
 
   /** Whether the job has another type by this name, case ignored. */
@@ -262,6 +282,7 @@ export function ShiftForm({
         setMessage(null);
         setName(next);
         setNotice(`Saved “${next}” in ${job}'s shift types`);
+        focusNext.current = "change";
       },
     );
   }
@@ -276,6 +297,7 @@ export function ShiftForm({
         const left = await saveTypes(namedShifts.filter((item) => item.id !== picked.id));
         takeType(left[0]);
         if (!left[0]) setName("");
+        focusNext.current = left[0] ? "change" : "name";
       },
       () => {
         guard.release();
@@ -415,7 +437,7 @@ export function ShiftForm({
       ) : (
         <VStack gap={3}>
           <FormError message={message} />
-          <div className="sched-form-row">
+          <div ref={shiftRow} className="sched-form-row">
             <Selector label="Role" placeholder="Choose a role" value={role} onChange={pickRole} options={roleChoices} />
             <Selector
               label="Shift"
@@ -426,6 +448,7 @@ export function ShiftForm({
               isDisabled={shown === "edit"}
             />
           </div>
+          <div ref={typeArea} className="sched-type-area">
           {shown === "pick" && picked ? (
             <div className="sched-type-links">
               <button type="button" className="sched-link" onClick={changeType}>{`Change “${picked.name}”`}</button>
@@ -447,7 +470,10 @@ export function ShiftForm({
                   <p className="sched-note">{`${job} has no shift types yet. Name this one, and it is there next time.`}</p>
                 ) : null}
                 {shown === "edit" ? (
-                  <TextInput label="Name" placeholder="e.g. Weekend, Overtime, Split" value={typeName} onChange={setTypeName} />
+                  <>
+                    <TextInput label="Name" placeholder="e.g. Weekend, Overtime, Split" value={typeName} onChange={setTypeName} />
+                    <p className="sched-note">Its times are the Start and End below.</p>
+                  </>
                 ) : (
                   <TextInput label="Name" placeholder="e.g. Weekend, Overtime, Split" value={name} onChange={setName} />
                 )}
@@ -471,6 +497,7 @@ export function ShiftForm({
               </VStack>
             </fieldset>
           ) : null}
+          </div>
           <TextInput label="Note" value={note} onChange={setNote} />
           <div className="sched-form-row is-three">
             <div className="sched-field">

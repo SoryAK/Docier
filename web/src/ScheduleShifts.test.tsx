@@ -420,6 +420,7 @@ describe("Shift types from the shift form", () => {
     await user.click(within(dialog).getByRole("button", { name: "Change “Night”" }));
     const box = within(dialog).getByRole("group", { name: "Change “Night”" });
     expect((within(box).getByLabelText("Name") as HTMLInputElement).value).toBe("Night");
+    expect(within(box).getByText("Its times are the Start and End below.")).toBeTruthy();
     expect(within(dialog).getByRole("button", { name: "Save" }).getAttribute("aria-disabled")).toBe("true");
     await user.clear(within(box).getByLabelText("Name"));
     await user.type(within(box).getByLabelText("Name"), "Nights");
@@ -470,6 +471,21 @@ describe("Shift types from the shift form", () => {
     await choose(user, dialog, "Role", "Nurse · Penn Medicine");
     expect(within(dialog).queryByRole("group", { name: "New shift type" })).toBeNull();
     expect(within(dialog).getByRole("combobox", { name: "Shift" }).textContent).toContain("Night · 19:00–07:00");
+  });
+
+  it("keeps the keyboard in the form as the type box opens and closes", async () => {
+    await seedRole();
+    const region = await showCard();
+    const { user, dialog } = await openNewShift(region);
+    await choose(user, dialog, "Shift", "Night · 19:00–07:00");
+    await user.click(within(dialog).getByRole("button", { name: "Change “Night”" }));
+    await waitFor(() => expect(document.activeElement).toBe(within(dialog).getByLabelText("Name")));
+    await user.click(within(within(dialog).getByRole("group", { name: "Change “Night”" })).getByRole("button", { name: "Cancel" }));
+    await waitFor(() => expect(document.activeElement).toBe(within(dialog).getByRole("button", { name: "Change “Night”" })));
+    await choose(user, dialog, "Shift", "＋ New shift type…");
+    await waitFor(() => expect(document.activeElement).toBe(within(dialog).getByLabelText("Name")));
+    await user.click(within(dialog).getByRole("button", { name: "Back to the list" }));
+    await waitFor(() => expect(document.activeElement).toBe(within(dialog).getByRole("combobox", { name: "Shift" })));
   });
 
   it("keeps the type when the shift itself can't be saved", async () => {

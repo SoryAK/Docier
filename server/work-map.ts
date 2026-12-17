@@ -19,7 +19,7 @@ import {
   removeRoleEdits,
   type StoredEdit,
 } from "./role-edits";
-import { prepareWorkSetup, type WorkSetupError } from "../core/role-work-setup";
+import { prepareShiftTypes, prepareWorkSetup, type RoleShift, type WorkSetupError } from "../core/role-work-setup";
 import { undoBlock, type RoleEditBlock, type RoleFields } from "../core/role-edits";
 import { preparePayAndBenefits, type PayError } from "../core/role-pay";
 import { equipmentFromNames, prepareGear, type EquipmentItem, type GearError } from "../core/role-gear";
@@ -550,9 +550,9 @@ export function saveWorkSetup(
   input: JsonObject,
 ): { ok: true; details: WorkMapRoleDetails } | { ok: false; error: WorkSetupError } {
   requireRole(db, occupantId, roleId);
-  const prepared = prepareWorkSetup(input, randomUUID);
-  if (!prepared.ok) return prepared;
   const current = readDetails(db, occupantId, roleId);
+  const prepared = prepareWorkSetup(input, randomUUID, current.shifts);
+  if (!prepared.ok) return prepared;
   const { share, ...setup } = prepared.value;
   const details: WorkMapRoleDetails = {
     ...current,
@@ -561,6 +561,21 @@ export function saveWorkSetup(
   };
   writeDetails(db, occupantId, roleId, details);
   return { ok: true, details };
+}
+
+/** Saves a job's named shifts, its shift types, and nothing else of its work setup. */
+export function saveShiftTypes(
+  db: DatabaseSync,
+  occupantId: string,
+  roleId: string,
+  input: JsonObject,
+): { ok: true; shifts: RoleShift[] } | { ok: false; error: WorkSetupError } {
+  requireRole(db, occupantId, roleId);
+  const current = readDetails(db, occupantId, roleId);
+  const prepared = prepareShiftTypes(input.shifts, randomUUID, current.shifts);
+  if (!prepared.ok) return prepared;
+  writeDetails(db, occupantId, roleId, { ...current, shifts: prepared.value });
+  return { ok: true, shifts: prepared.value };
 }
 
 /** Saves a role's pay and benefits. Whether pay is published is left as it was. */

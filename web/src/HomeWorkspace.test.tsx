@@ -168,20 +168,6 @@ describe("Home as a workspace", () => {
     expect(window.localStorage.getItem("proforna.navCollapsed")).toBe("1");
   });
 
-  it("opens a role's Shifts settings from the shift form", async () => {
-    await twoJobs();
-    await showHome();
-    const user = userEvent.setup();
-    const schedule = await screen.findByRole("region", { name: "Schedule" });
-    await scheduleLoaded(schedule);
-    await addKind(user, schedule, "Shift");
-    const form = await screen.findByRole("dialog", { name: "New shift" });
-    await user.click(within(form).getByRole("button", { name: "Set up shifts for this role" }));
-    await waitFor(() => expect(window.location.hash).toMatch(/^#\/history\//));
-    const settings = await screen.findByRole("dialog");
-    expect(within(settings).getByRole("button", { name: "Add a shift" })).toBeTruthy();
-  }, 15_000);
-
   it("shows a shift added on the Schedule card in Activity right away", async () => {
     const added = await send("POST", "/api/work-map/roles", { kind: "job", title: "Nurse", organization: "Penn Medicine", startDate: "2022-03-01", isCurrent: true });
     const role = ((await added.json()) as { role: { id: string } }).role.id;

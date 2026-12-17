@@ -316,3 +316,70 @@ describe("a repeat with no end date", () => {
     expect((await list()).shifts.length).toBe(before);
   });
 });
+
+describe("a job's shift types", () => {
+  const details = (db: ReturnType<typeof openDatabase>, id: string) =>
+    JSON.parse(
+      (db.prepare("SELECT details_json FROM work_history_details WHERE work_history_id = ?").get(id) as { details_json: string }).details_json,
+    ) as { team: { department: string }; shifts: Array<{ name: string }> };
+
+  it("saves a job's shift types and leaves the rest of its work setup", async () => {
+    const { db, send, id, list } = await setup();
+    await send("PUT", `/api/work-map/roles/${id}/work-setup`, {
+      shifts: [{ name: "Night", start: "19:00", end: "07:00" }],
+      team: { department: "ICU" },
+    });
+    const night = (await list()).roles[0].namedShifts[0];
+    const saved = await send("PUT", `/api/work-map/roles/${id}/shift-types`, {
+      shifts: [night, { name: "Weekend", start: "08:00", end: "20:00" }],
+    });
+    expect(saved.status).toBe(200);
+    expect(saved.body.shifts.map((s: any) => s.name)).toEqual(["Night", "Weekend"]);
+    expect(saved.body.shifts[0].id).toBe(night.id);
+    expect((await list()).roles[0].namedShifts.map((s: any) => s.name)).toEqual(["Night", "Weekend"]);
+    expect(details(db, id).team.department).toBe("ICU");
+  });
+
+  it("refuses a repeated name", async () => {
+    const { send, id } = await setup();
+    const saved = await send("PUT", `/api/work-map/roles/${id}/shift-types`, {
+      shifts: [
+        { name: "Night", start: "19:00", end: "07:00" },
+        { name: "night", start: "20:00", end: "08:00" },
+      ],
+    });
+    expect(saved.status).toBe(400);
+    expect(saved.body.error).toBe("shift-name-taken");
+  });
+
+  it("refuses a new type whose start and end are the same", async () => {
+    const { send, id } = await setup();
+    const saved = await send("PUT", `/api/work-map/roles/${id}/shift-types`, { shifts: [{ name: "Odd", start: "08:00", end: "08:00" }] });
+    expect(saved.status).toBe(400);
+    expect(saved.body.error).toBe("shift-time-invalid");
+  });
+
+  it("still saves a job whose stored types already repeat a name, refusing only new repeats", async () => {
+    const { db, send, id, list } = await setup();
+    const row = db.prepare("SELECT details_json FROM work_history_details WHERE work_history_id = ?").get(id) as { details_json: string };
+    const stored = JSON.parse(row.details_json) as Record<string, unknown>;
+    stored.shifts = [
+      { id: "a", name: "Night", start: "19:00", end: "07:00" },
+      { id: "b", name: "night", start: "20:00", end: "08:00" },
+    ];
+    db.prepare("UPDATE work_history_details SET details_json = ? WHERE work_history_id = ?").run(JSON.stringify(stored), id);
+    const types = (await list()).roles[0].namedShifts;
+    const setupSaved = await send("PUT", `/api/work-map/roles/${id}/work-setup`, { shifts: types, team: { department: "ICU" } });
+    expect(setupSaved.status).toBe(200);
+    const added = await send("PUT", `/api/work-map/roles/${id}/shift-types`, { shifts: [...types, { name: "On call", start: "08:00", end: "12:00" }] });
+    expect(added.status).toBe(200);
+    const again = await send("PUT", `/api/work-map/roles/${id}/shift-types`, { shifts: [...types, { name: "NIGHT", start: "08:00", end: "12:00" }] });
+    expect(again.body.error).toBe("shift-name-taken");
+  });
+
+  it("refuses an unknown role", async () => {
+    const { send } = await setup();
+    const saved = await send("PUT", "/api/work-map/roles/nope/shift-types", { shifts: [] });
+    expect(saved.status).toBe(404);
+  });
+});

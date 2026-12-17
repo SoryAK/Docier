@@ -1160,3 +1160,32 @@
   outline: 2px solid #0d345e;
   outline-offset: 1px;
 }
+
+/* Shift types, in the shift form: Change and Remove under the list, and the box a new or changed type is named in. */
+.sched-type-links {
+  display: flex;
+  gap: 1rem;
+  margin-top: -0.25rem;
+}
+
+.sched-link.is-danger {
+  color: #a3352b;
+}
+
+.sched-type-box {
+  margin: 0;
+  padding: 0.5rem 0.75rem 0.75rem;
+  border: 1px solid #dcdce0;
+  border-radius: 8px;
+}
+
+.sched-type-box legend {
+  padding: 0 0.25rem;
+  font-weight: 600;
+}
+
+.sched-type-btns {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.5rem;
+}

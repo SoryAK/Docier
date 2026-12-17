@@ -120,6 +120,7 @@ import {
   updateCommandSession,
 } from "./command-session";
 import { addShifts, changeShift, listShifts, removeShift } from "./role-shifts";
+import { addEvent, changeEvent, listEvents, removeEvent } from "./schedule-events";
 import { ensureOccupant, readProfile, type ProfileRow } from "./occupant";
 import {
   ModelConnectionError,
@@ -3290,6 +3291,41 @@ export function createApp(db: DatabaseSync, options: AppOptions = {}): Hono {
         c.req.query("scope") === "following" ? "following" : "one",
       );
       return c.json({ ok: true, removed });
+    } catch (error) {
+      return careerError(c, error);
+    }
+  });
+
+  app.get("/api/schedule-events", (c) => {
+    const occupant = ensureOccupant(db);
+    return c.json({ events: listEvents(db, occupant.id) });
+  });
+
+  app.post("/api/schedule-events", async (c) => {
+    const occupant = ensureOccupant(db);
+    try {
+      const event = addEvent(db, occupant.id, (await c.req.json()) as Record<string, unknown>);
+      return c.json({ event }, 201);
+    } catch (error) {
+      return careerError(c, error);
+    }
+  });
+
+  app.put("/api/schedule-events/:id", async (c) => {
+    const occupant = ensureOccupant(db);
+    try {
+      const event = changeEvent(db, occupant.id, c.req.param("id"), (await c.req.json()) as Record<string, unknown>);
+      return c.json({ event });
+    } catch (error) {
+      return careerError(c, error);
+    }
+  });
+
+  app.delete("/api/schedule-events/:id", (c) => {
+    const occupant = ensureOccupant(db);
+    try {
+      removeEvent(db, occupant.id, c.req.param("id"));
+      return c.json({ ok: true });
     } catch (error) {
       return careerError(c, error);
     }

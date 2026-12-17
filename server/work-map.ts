@@ -738,6 +738,10 @@ export function removeWorkMapRole(
     db.prepare(
       `DELETE FROM role_shifts WHERE role_id = ? AND occupant_id = ?`,
     ).run(id, occupantId);
+    // An event outlives its job: it stays on Schedule, without the job.
+    db.prepare(
+      `UPDATE schedule_events SET role_id = NULL WHERE role_id = ? AND occupant_id = ?`,
+    ).run(id, occupantId);
     forgetRoleDocumentLinks(db, occupantId, id);
     forgetToolRoleLinks(db, occupantId, id);
     removeRoleEdits(db, occupantId, id);

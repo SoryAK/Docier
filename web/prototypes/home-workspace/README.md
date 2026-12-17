@@ -90,7 +90,7 @@ Round 4, with Activity's controls moved up into its header line, next to Schedul
 - **Newest / Oldest** flips the order of days and entries. The "Seen before this" line only shows when reading newest first.
 - **✓** marks everything as seen, and greys out when nothing is new.
 - When search is closed and nothing is filtered, the list starts right under the header.
-- **One gap everywhere:** every split between panels is the same 8px gap. That covers columns, stacked panels, the bottom panel and chat. Before, only stacked panels had it and the rest had a thin line. The sidebar keeps its thin line, because it is the frame rather than a panel.
+- **One gap everywhere:** every split between panels is the same 8px gap. That covers the sidebar, columns, stacked panels, the bottom panel and chat. Before, only stacked panels had it and the rest had a thin line.
 
 The search row being open, the order, and the filters are remembered.
 

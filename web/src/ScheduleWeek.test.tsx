@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { ScheduleCard } from "./ScheduleCard";
 import { send } from "./test/career-page";
 import { stubBrowser, useRealApp } from "./test/app-fetch";
-import { chooseView } from "./test/schedule-view";
+import { chooseView, scheduleLoaded } from "./test/schedule-view";
 
 let server: ReturnType<typeof useRealApp>;
 beforeEach(() => {
@@ -46,7 +46,7 @@ async function showWeek() {
   render(<ScheduleCard today={TODAY} canAddApplicationItems={false} onOpenOpportunities={() => {}} />);
   const region = await screen.findByRole("region", { name: "Schedule" });
   await within(region).findByRole("heading", { name: "Schedule" });
-  await waitFor(() => expect(within(region).queryByText(/^Nothing scheduled|Coming up/)).toBeTruthy());
+  await scheduleLoaded(region);
   await chooseView(region, "Week");
   return region;
 }
@@ -57,7 +57,7 @@ describe("the view menu", () => {
   it("is one button that names the view, with Week and Month in its menu", async () => {
     render(<ScheduleCard today={TODAY} canAddApplicationItems={false} onOpenOpportunities={() => {}} />);
     const region = await screen.findByRole("region", { name: "Schedule" });
-    await waitFor(() => expect(within(region).queryByText(/^Nothing scheduled|Coming up/)).toBeTruthy());
+    await scheduleLoaded(region);
     expect(within(region).queryByRole("radiogroup", { name: "View" })).toBeNull();
     const trigger = within(region).getByRole("button", { name: "View: Month" });
     expect(trigger.textContent).toContain("Month");
@@ -190,7 +190,7 @@ describe("the Week view", () => {
     await seedRole();
     const view = render(<ScheduleCard today={TODAY} canAddApplicationItems={false} onOpenOpportunities={() => {}} />);
     const region = await screen.findByRole("region", { name: "Schedule" });
-    await waitFor(() => expect(within(region).queryByText(/^Nothing scheduled|Coming up/)).toBeTruthy());
+    await scheduleLoaded(region);
     await chooseView(region, "Week");
     view.rerender(<ScheduleCard today={new Date(2026, 11, 20)} canAddApplicationItems={false} onOpenOpportunities={() => {}} />);
     expect(await within(region).findByRole("heading", { name: "20 – 26 Dec" })).toBeTruthy();

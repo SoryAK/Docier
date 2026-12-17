@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { ScheduleCard } from "./ScheduleCard";
 import { send } from "./test/career-page";
 import { stubBrowser, useRealApp } from "./test/app-fetch";
-import { chooseView } from "./test/schedule-view";
+import { chooseView, scheduleLoaded } from "./test/schedule-view";
 
 let server: ReturnType<typeof useRealApp>;
 beforeEach(() => {
@@ -23,7 +23,7 @@ const TODAY = new Date(2026, 11, 14);
 async function showCard(applying = false) {
   render(<ScheduleCard today={TODAY} canAddApplicationItems={applying} onOpenOpportunities={() => {}} />);
   const region = await screen.findByRole("region", { name: "Schedule" });
-  await waitFor(() => expect(within(region).queryByText(/^Nothing scheduled|Coming up/)).toBeTruthy());
+  await scheduleLoaded(region);
   return region;
 }
 

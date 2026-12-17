@@ -323,10 +323,6 @@ export function ScheduleCard({
     setFocusDay(target);
   }
 
-  const emptyText = canAddApplicationItems
-    ? "Nothing scheduled. Add a shift, an interview, an offer decision or a task."
-    : "Nothing scheduled. Add a shift or a task with a due date.";
-
   function row(item: ScheduleItem) {
     const range = item.kind === "shift" && item.time && item.until ? shiftTimes(item.time, item.until, timeFormat) : null;
     const shown = item.time ? clock(item.time, timeFormat) : null;
@@ -382,16 +378,9 @@ export function ScheduleCard({
         </>
       );
     }
-    if (items.length === 0) return <p className="sched-note">{emptyText}</p>;
+    // With nothing ahead, the calendar says enough on its own.
     const total = upcoming.overdue.length + upcoming.days.reduce((n, d) => n + d.items.length, 0);
-    if (total === 0) {
-      return (
-        <>
-          <h3 className="sched-heading">Coming up</h3>
-          <p className="sched-note">Nothing coming up.</p>
-        </>
-      );
-    }
+    if (total === 0) return null;
     const overdueCount = upcoming.overdue.length;
     const foldedLabel = `Coming up · ${total}${overdueCount > 0 ? ` · ${overdueCount} overdue` : ""}`;
     const head = (
@@ -447,6 +436,8 @@ export function ScheduleCard({
       </>
     );
   }
+
+  const listed = list();
 
   // Week, Month or Year, in the panel's header.
   const viewMenu = (
@@ -637,7 +628,7 @@ export function ScheduleCard({
       </div>
         </>
       )}
-      <div className="sched-list">{list()}</div>
+      {listed ? <div className="sched-list">{listed}</div> : null}
       {feed ? (
         <>
           <ShiftForm

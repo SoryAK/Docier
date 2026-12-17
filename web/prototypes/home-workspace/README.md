@@ -11,7 +11,8 @@ brings back the default.
 | Round | File | What it tried | Decided |
 | --- | --- | --- | --- |
 | 1 | `01-seamless-panels.html` | See round 1 below. | Seamless look kept over soft cards; dragging kept. Activity lost its own design, so it comes back. |
-| 2 | `02-drag-anywhere.html` | See round 2 below. | Waiting for review. |
+| 2 | `02-drag-anywhere.html` | See round 2 below. | Dragging kept. Activity should not scroll twice, and stacked panels need a little room between them (both fixed in this round). |
+| 3 | `03-with-activity-feed.html` | See round 3 below. | Waiting for review. |
 
 ## Round 1
 
@@ -46,6 +47,22 @@ Round 1 plus seven ideas, all in one file to try:
 - **Fit to content:** a panel is as tall as what it holds. When a column runs out of room, the last panel scrolls. A dragged size is kept. "Fill the column" is the other choice.
 - **Undo:** each move, resize, close or add shows an Undo note; Ctrl+Z works too.
 - **Every page works the same:** Home, Career History and a job's page each keep their own layout and their own saved layouts.
+
+## Round 3
+
+Round 2 with the approved Activity feed (`../activity-feed/index.html`) in place of the old Activity card, to see the two designs together:
+
+- The feed works as in its own prototype:
+  - one line per entry;
+  - days that fold;
+  - the Filter button with a menu of kinds and jobs;
+  - the list's own scrolling box, which you can drag taller or shorter;
+  - "new since your last visit".
+- **The reading pane fits where the panel is:**
+  - in a narrow column it slides over the list, with Back;
+  - when the panel is wide, for example with "fill the space", it opens beside the list.
+- The filter menu floats above the workspace, so a short panel never cuts it off.
+- **Each page keeps its own Activity choices:** filters, search, folded days, the open entry and the list's height.
 
 Each file opens on its own in a browser. Choices are kept in the browser's
 storage; "Forget my choices" clears them.

@@ -9,6 +9,9 @@ import {
 import type { RoleSearchTarget } from "@core/role-search";
 import type { WorkMapRole } from "@core/work-map";
 import { isHiddenArea } from "@core/release-areas";
+import { closePanel, fillPanel, toggleFold, type HomePanelId } from "@core/home-panels";
+import type { PanelControls } from "./HomePanel";
+import { useHomePanels } from "./home-panels-store";
 import { ActivityCard } from "./ActivityCard";
 import { ScheduleCard } from "./ScheduleCard";
 import { WorkspaceSteps } from "./WorkspaceSteps";
@@ -60,6 +63,19 @@ export function HomeWorkspace({
   const steps = useMemo(() => homeNextSteps(roles, unknownPlaces, setAsides ?? [], today), [roles, unknownPlaces, setAsides, today]);
   const asideSteps = useMemo(() => setAsideSteps(roles, unknownPlaces, setAsides ?? [], today), [roles, unknownPlaces, setAsides, today]);
 
+  const [panels, changePanels] = useHomePanels();
+  const shows = (id: HomePanelId) => !panels.closed.includes(id) && (panels.filled === null || panels.filled === id);
+  function controls(id: HomePanelId): PanelControls {
+    return {
+      id,
+      folded: panels.folded.includes(id),
+      filled: panels.filled === id,
+      onFold: () => changePanels((state) => toggleFold(state, id)),
+      onFill: () => changePanels((state) => fillPanel(state, state.filled === id ? null : id)),
+      onClose: () => changePanels((state) => closePanel(state, id)),
+    };
+  }
+
   async function setAside(kind: HomeNextStepKind, until: string | null) {
     await fetch(`/api/home-step-set-asides/${kind}`, {
       method: "PUT",
@@ -74,42 +90,74 @@ export function HomeWorkspace({
     await onReloadSetAsides();
   }
 
+  const timeline = shows("timeline") ? (
+    // Picking a job on the timeline opens its page, as on Career History.
+    <WorkspaceTimeline roles={roles} now={now} selectedId={null} onSelect={onSelectRole} panel={controls("timeline")} />
+  ) : null;
+  const nextSteps = shows("steps") ? (
+    <WorkspaceSteps
+      steps={setAsides === null ? [] : steps}
+      roles={roles}
+      onRolesChanged={onRolesChanged}
+      setAside={setAsides === null ? [] : asideSteps}
+      onSetAside={setAside}
+      onBringBack={bringBack}
+      onSelect={onSelectRole}
+      onPlaced={(unknown) => {
+        onUnknownPlaces(roles.filter((role) => unknown.includes(role.id)).map(unknownPlaceKey));
+        onPlaced(unknown);
+      }}
+      panel={controls("steps")}
+    />
+  ) : null;
+  const schedule = shows("schedule") ? (
+    <ScheduleCard
+      today={now}
+      refreshKey={refreshKey}
+      canAddApplicationItems={!isHiddenArea("opportunities")}
+      onOpenOpportunities={() => {
+        window.location.hash = "#opportunities";
+      }}
+      onSetUpShifts={(id) => onOpenRole(id, { settings: "shifts" })}
+      onShiftsChanged={() => setShiftSaves((count) => count + 1)}
+      panel={controls("schedule")}
+    />
+  ) : null;
+  const activity = shows("activity") ? (
+    <ActivityCard roles={roles} now={now} refreshKey={`${refreshKey ?? 0}:${shiftSaves}`} onOpen={onOpenRole} panel={controls("activity")} />
+  ) : null;
+  const main = timeline || nextSteps;
+  const side = schedule || activity;
+
   return (
     <div className="home-workspace">
       {/* The page has no title row; its name is still there for screen readers. */}
       <h1 className="sr-only">Home</h1>
-      <div className="home-ws-body">
-        <div className="home-ws-main">
-          {/* Picking a job on the timeline opens its page, as on Career History. */}
-          <WorkspaceTimeline roles={roles} now={now} selectedId={null} onSelect={onSelectRole} />
-          <WorkspaceSteps
-            steps={setAsides === null ? [] : steps}
-            roles={roles}
-            onRolesChanged={onRolesChanged}
-            setAside={setAsides === null ? [] : asideSteps}
-            onSetAside={setAside}
-            onBringBack={bringBack}
-            onSelect={onSelectRole}
-            onPlaced={(unknown) => {
-              onUnknownPlaces(roles.filter((role) => unknown.includes(role.id)).map(unknownPlaceKey));
-              onPlaced(unknown);
-            }}
-          />
+      {panels.filled !== null && !panels.closed.includes(panels.filled) ? (
+        <div className="home-ws-filled">
+          {timeline}
+          {nextSteps}
+          {schedule}
+          {activity}
         </div>
-        <div className="home-ws-side">
-          <ScheduleCard
-            today={now}
-            refreshKey={refreshKey}
-            canAddApplicationItems={!isHiddenArea("opportunities")}
-            onOpenOpportunities={() => {
-              window.location.hash = "#opportunities";
-            }}
-            onSetUpShifts={(id) => onOpenRole(id, { settings: "shifts" })}
-            onShiftsChanged={() => setShiftSaves((count) => count + 1)}
-          />
-          <ActivityCard roles={roles} now={now} refreshKey={`${refreshKey ?? 0}:${shiftSaves}`} onOpen={onOpenRole} />
+      ) : main || side ? (
+        <div className={`home-ws-body${main && side ? "" : " is-one-column"}`}>
+          {main ? (
+            <div className="home-ws-main">
+              {timeline}
+              {nextSteps}
+            </div>
+          ) : null}
+          {side ? (
+            <div className="home-ws-side">
+              {schedule}
+              {activity}
+            </div>
+          ) : null}
         </div>
-      </div>
+      ) : (
+        <p className="home-ws-all-closed">All of Home's panels are closed. Bring them back from View.</p>
+      )}
     </div>
   );
 }

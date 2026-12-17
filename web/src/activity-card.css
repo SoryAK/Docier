@@ -1,10 +1,24 @@
 /* Activity: the panel's Updates, as a card on Career History and Home. */
 .activity-card {
+  height: 440px;
+}
+
+/* Only the list scrolls: the panel's body never scrolls around it. */
+.activity-card .home-panel-body {
   display: flex;
+  flex: 1;
   flex-direction: column;
   gap: 10px;
-  height: 440px;
   min-height: 0;
+  overflow: hidden;
+}
+
+.activity-card.is-folded {
+  height: auto;
+}
+
+.activity-card.is-filled {
+  height: auto;
 }
 
 .activity-card .home-ws-title {

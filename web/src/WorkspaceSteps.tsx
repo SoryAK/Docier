@@ -12,6 +12,7 @@ import {
 } from "lucide-react";
 import type { WorkMapRole } from "@core/work-map";
 import { DIALOG_KINDS, StepDialog } from "./StepDialog";
+import { HomePanel, type PanelControls } from "./HomePanel";
 import "./home-workspace.css";
 
 /** How many next steps show before "Show all". */
@@ -37,6 +38,7 @@ export function WorkspaceSteps({
   onBringBack,
   onSelect,
   onPlaced,
+  panel,
 }: {
   steps: HomeNextStep[];
   roles: WorkMapRole[];
@@ -48,6 +50,8 @@ export function WorkspaceSteps({
   onBringBack: (kind: HomeNextStepKind) => Promise<void>;
   onSelect: (id: string) => void;
   onPlaced: (unknown: string[]) => void;
+  /** On Home: fold, fill and close. */
+  panel?: PanelControls;
 }) {
   const [all, setAll] = useState(false);
   const [placing, setPlacing] = useState(false);
@@ -128,18 +132,22 @@ export function WorkspaceSteps({
 
   if (steps.length === 0 && setAside.length === 0) return null;
   return (
-    <section className="home-ws-card home-ws-steps" aria-label="Next steps">
-      <header className="home-ws-steps-head">
-        <h2 className="home-ws-title" ref={headingRef} tabIndex={-1}>
-          Next steps
-        </h2>
-        {steps.length > 0 ? <span className="home-ws-count">{steps.length}</span> : null}
-        {steps.length > FIRST_STEPS ? (
-          <button type="button" className="home-ws-link" aria-expanded={all} aria-controls={listId} onClick={() => setAll(!all)}>
-            {all ? "Show fewer" : `Show all ${steps.length}`}
-          </button>
-        ) : null}
-      </header>
+    <HomePanel
+      title="Next steps"
+      className="home-ws-steps"
+      panel={panel}
+      headingRef={headingRef}
+      tools={
+        <>
+          {steps.length > 0 ? <span className="home-ws-count">{steps.length}</span> : null}
+          {steps.length > FIRST_STEPS ? (
+            <button type="button" className="home-ws-link" aria-expanded={all} aria-controls={listId} onClick={() => setAll(!all)}>
+              {all ? "Show fewer" : `Show all ${steps.length}`}
+            </button>
+          ) : null}
+        </>
+      }
+    >
       <ul id={listId} className="home-ws-steps-list">
         {(all ? steps : steps.slice(0, FIRST_STEPS)).map((step) => {
           const Mark = KIND_ICON[step.kind];
@@ -262,6 +270,6 @@ export function WorkspaceSteps({
             setDialogStep(null);
           }} />
       ) : null}
-    </section>
+    </HomePanel>
   );
 }

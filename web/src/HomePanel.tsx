@@ -1,4 +1,4 @@
-import { useEffect, type ReactNode } from "react";
+import { useEffect, type ReactNode, type Ref } from "react";
 import { ChevronDown, Maximize2, Minimize2, X } from "lucide-react";
 import type { HomePanelId } from "@core/home-panels";
 
@@ -29,6 +29,7 @@ export function HomePanel({
   className = "",
   tour,
   ariaLabel,
+  headingRef,
   children,
 }: {
   title: string;
@@ -38,6 +39,8 @@ export function HomePanel({
   className?: string;
   tour?: string;
   ariaLabel?: string;
+  /** For a card that moves focus to its heading (Next steps, after bringing a step back). */
+  headingRef?: Ref<HTMLHeadingElement>;
   children: ReactNode;
 }) {
   const filled = panel?.filled ?? false;
@@ -74,7 +77,7 @@ export function HomePanel({
             <ChevronDown size={15} aria-hidden="true" />
           </button>
         ) : null}
-        <h2 id={titleId} className="home-ws-title" onDoubleClick={panel ? panel.onFill : undefined}>
+        <h2 id={titleId} ref={headingRef} tabIndex={headingRef ? -1 : undefined} className="home-ws-title" onDoubleClick={panel ? panel.onFill : undefined}>
           {title}
         </h2>
         {tools ? <div className="home-panel-tools">{tools}</div> : null}

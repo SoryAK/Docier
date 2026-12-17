@@ -1,7 +1,16 @@
-.sched {
+.sched .home-panel-body {
   display: flex;
   flex-direction: column;
   gap: 0.5rem;
+}
+
+/* Add sits at the end of Schedule's header, before fill and close. */
+.sched .home-panel-tools {
+  flex: 1;
+}
+
+.sched .sched-add-wrap {
+  margin-left: auto;
 }
 
 .sched-head,

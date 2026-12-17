@@ -392,10 +392,10 @@
   box-sizing: border-box;
   display: flex;
   flex-direction: column;
-  gap: 0.75rem;
+  gap: 8px;
   min-width: 0;
   min-height: 0;
-  padding: 0.75rem;
+  padding: 8px;
   overflow: auto;
   border-radius: 8px;
   background: #f5f3f0;
@@ -407,21 +407,21 @@
 .home-ws-body {
   display: grid;
   grid-template-columns: minmax(0, 1fr) var(--home-ws-side);
-  gap: 0.75rem;
+  gap: 8px;
   align-items: start;
 }
 
 .home-ws-side {
   display: flex;
   flex-direction: column;
-  gap: 0.75rem;
+  gap: 8px;
   min-width: 0;
 }
 
 .home-ws-main {
   display: flex;
   flex-direction: column;
-  gap: 0.75rem;
+  gap: 8px;
   min-width: 0;
 }
 
@@ -442,7 +442,8 @@
 }
 
 /* Next steps */
-.home-ws-steps {
+/* Next steps' rows run to the panel's edges. */
+.home-ws-steps .home-panel-body {
   padding: 0;
 }
 
@@ -800,4 +801,37 @@
 .home-panel-body {
   min-height: 0;
   padding: 0.75rem 1rem;
+}
+
+/* One panel fills Home's space; Escape or Restore brings the others back. */
+.home-ws-filled {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.home-ws-filled > .home-panel {
+  flex: 1;
+}
+
+.home-ws-filled > .home-panel > .home-panel-body {
+  flex: 1;
+  overflow: auto;
+}
+
+.home-ws-filled > .activity-card > .home-panel-body {
+  overflow: hidden;
+}
+
+.home-ws-all-closed {
+  margin: 0;
+  padding: 1.5rem 1rem;
+  color: #6b6b72;
+  text-align: center;
+}
+
+/* With one column's panels all closed, the other takes the width. */
+.home-ws-body.is-one-column {
+  grid-template-columns: minmax(0, 1fr);
 }

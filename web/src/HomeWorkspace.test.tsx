@@ -376,3 +376,66 @@ describe("the avatar row's two menus", () => {
     expect(screen.queryByRole("menu", { name: "Import" })).toBeNull();
   }, 15_000);
 });
+
+describe("Home's panels", () => {
+  const PANELS: Array<[string, string]> = [
+    ["Career timeline", "Timeline"],
+    ["Next steps", "Next steps"],
+    ["Schedule", "Schedule"],
+    ["Activity", "Activity"],
+  ];
+
+  it("each panel folds, fills and closes", async () => {
+    await twoJobs();
+    await showHome();
+    for (const [region, title] of PANELS) {
+      const panel = await screen.findByRole("region", { name: region });
+      expect(within(panel).getByRole("button", { name: `Fold ${title}` })).toBeTruthy();
+      expect(within(panel).getByRole("button", { name: "Fill the space" })).toBeTruthy();
+      expect(within(panel).getByRole("button", { name: `Close ${title}` })).toBeTruthy();
+    }
+  });
+
+  it("a closed panel stays closed the next time", async () => {
+    await twoJobs();
+    await showHome();
+    const schedule = await screen.findByRole("region", { name: "Schedule" });
+    await userEvent.setup().click(within(schedule).getByRole("button", { name: "Close Schedule" }));
+    expect(screen.queryByRole("region", { name: "Schedule" })).toBeNull();
+    cleanup();
+    await showHome();
+    await screen.findByRole("region", { name: "Activity" });
+    expect(screen.queryByRole("region", { name: "Schedule" })).toBeNull();
+  });
+
+  it("with every panel closed, says where they come back from", async () => {
+    await twoJobs();
+    await showHome();
+    const user = userEvent.setup();
+    for (const [region, title] of PANELS) {
+      const panel = await screen.findByRole("region", { name: region });
+      await user.click(within(panel).getByRole("button", { name: `Close ${title}` }));
+    }
+    expect(await screen.findByText("All of Home's panels are closed. Bring them back from View.")).toBeTruthy();
+  });
+
+  it("filling one panel hides the others until Restore", async () => {
+    await twoJobs();
+    await showHome();
+    const user = userEvent.setup();
+    const activity = await screen.findByRole("region", { name: "Activity" });
+    await user.click(within(activity).getByRole("button", { name: "Fill the space" }));
+    expect(screen.queryByRole("region", { name: "Schedule" })).toBeNull();
+    expect(screen.queryByRole("region", { name: "Next steps" })).toBeNull();
+    expect(screen.queryByRole("region", { name: "Career timeline" })).toBeNull();
+    await user.click(within(screen.getByRole("region", { name: "Activity" })).getByRole("button", { name: "Restore" }));
+    expect(await screen.findByRole("region", { name: "Schedule" })).toBeTruthy();
+  });
+
+  it("keeps the tour's anchors on their panels", async () => {
+    await twoJobs();
+    await showHome();
+    expect((await screen.findByRole("region", { name: "Career timeline" })).getAttribute("data-tour")).toBe("overview");
+    expect((await screen.findByRole("region", { name: "Schedule" })).getAttribute("data-tour")).toBe("schedule");
+  });
+});

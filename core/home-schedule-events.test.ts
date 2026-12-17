@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { comingUp, filterSchedule, itemsOn, kindsOn, scheduleFilters, scheduleItems, type ScheduleFeed } from "./home-schedule";
+import { comingUp, filterSchedule, itemsOn, kindsOn, scheduleKinds, scheduleItems, type ScheduleFeed } from "./home-schedule";
 import { pickTarget, yearMonths } from "./schedule-periods";
 
 const empty: ScheduleFeed = { opportunities: [], applications: [], interviews: [], offers: [], plans: [] };
@@ -75,13 +75,12 @@ describe("events on Schedule", () => {
 
   it("filters events on their own, and offers a choice only for kinds that are there", () => {
     const items = scheduleItems({ ...empty, events: [event()], shifts: [shift] });
-    expect(filterSchedule(items, "events").every((i) => i.kind === "event")).toBe(true);
-    expect(filterSchedule(items, "rest")).toEqual([]);
-    expect(scheduleFilters(items, true).map((f) => f.value)).toEqual(["all", "shifts", "events"]);
-    expect(scheduleFilters(scheduleItems({ ...empty, events: [event()] }), true)).toEqual([]);
+    expect(filterSchedule(items, { kinds: ["events"], job: "" }).every((i) => i.kind === "event")).toBe(true);
+    expect(filterSchedule(items, { kinds: ["rest"], job: "" })).toEqual([]);
+    expect(scheduleKinds(items, true).map((f) => f.value)).toEqual(["shifts", "events"]);
+    expect(scheduleKinds(scheduleItems({ ...empty, events: [event()] }), true).map((f) => f.value)).toEqual(["events"]);
     const task = { id: "p1", title: "Plan", status: "active", tasks: [{ id: "t1", plan_id: "p1", title: "Send references", due_on: "2026-12-18", status: "open" }] };
-    expect(scheduleFilters(scheduleItems({ ...empty, events: [event()], plans: [task] }), false)).toEqual([
-      { value: "all", label: "All" },
+    expect(scheduleKinds(scheduleItems({ ...empty, events: [event()], plans: [task] }), false)).toEqual([
       { value: "events", label: "Events" },
       { value: "rest", label: "Tasks" },
     ]);

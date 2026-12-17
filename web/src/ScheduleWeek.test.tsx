@@ -1,4 +1,5 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { ScheduleCard } from "./ScheduleCard";
 import { send } from "./test/career-page";
@@ -155,11 +156,18 @@ describe("the Week view", () => {
     await addShifts(role, { day: "2026-12-15" });
     await addTask("Renew licence", "2026-12-16");
     const region = await showWeek();
+    const user = userEvent.setup();
     const inWeek = () => within(region).getAllByRole("group");
-    fireEvent.click(within(region).getByRole("radio", { name: "Tasks" }));
+    const only = async (kind: string, unticking?: string) => {
+      await user.click(within(region).getByRole("button", { name: /^Filter/ }));
+      if (unticking) await user.click(await screen.findByRole("menuitemcheckbox", { name: new RegExp(`^${unticking}`) }));
+      await user.click(await screen.findByRole("menuitemcheckbox", { name: new RegExp(`^${kind}`) }));
+      await user.keyboard("{Escape}");
+    };
+    await only("Tasks");
     expect(inWeek().flatMap((g) => within(g).queryAllByRole("button", { name: /Night/ }))).toHaveLength(0);
     expect(inWeek().flatMap((g) => within(g).queryAllByRole("button", { name: "Renew licence" }))).toHaveLength(1);
-    fireEvent.click(within(region).getByRole("radio", { name: "Shifts" }));
+    await only("Shifts", "Tasks");
     expect(inWeek().flatMap((g) => within(g).queryAllByRole("button", { name: "Renew licence" }))).toHaveLength(0);
     expect(inWeek().flatMap((g) => within(g).queryAllByRole("button", { name: /Night/ })).length).toBeGreaterThan(0);
   });

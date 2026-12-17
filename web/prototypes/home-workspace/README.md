@@ -10,9 +10,12 @@ brings back the default.
 
 | Round | File | What it tried | Decided |
 | --- | --- | --- | --- |
-| 1 | `01-seamless-panels.html` | See the list below. | Waiting for review. |
+| 1 | `01-seamless-panels.html` | See round 1 below. | Seamless look kept over soft cards; dragging kept. Activity lost its own design, so it comes back. |
+| 2 | `02-drag-anywhere.html` | See round 2 below. | Waiting for review. |
 
-What round 1 tried:
+## Round 1
+
+What it tried:
 
 - **Look:** Home as seamless panels with thin dividers and one background. A switch compares it with soft cards.
 - **Schedule:** compact (the next shift, the week and the next items) and expands to the month in place.
@@ -28,5 +31,21 @@ What round 1 tried:
   - what to show: sidebar, timeline, chat.
 - **Status bar:** shows the density and the layout.
 
-The file opens on its own in a browser. Choices are kept in the browser's
+## Round 2
+
+Round 1 plus seven ideas, all in one file to try:
+
+- **Activity keeps its own design:** the Recent / Changes / Notes / Milestones switch, the search box with "All jobs", and the boxed list grouped by day. What you pick there is remembered.
+- **Drop anywhere:**
+  - on the left or right edge, or between columns, for a new column;
+  - above or below a panel to split;
+  - on the bottom strip to keep it along the bottom.
+- **Tabs:** drop a panel on another panel's name to stack them as tabs.
+- **Fill the space:** double-click a panel's name, or use □, and Escape puts it back.
+- **Close and add:** ✕ closes a panel, and + in the title bar lists the closed ones to bring back.
+- **Fit to content:** a panel is as tall as what it holds. When a column runs out of room, the last panel scrolls. A dragged size is kept. "Fill the column" is the other choice.
+- **Undo:** each move, resize, close or add shows an Undo note; Ctrl+Z works too.
+- **Every page works the same:** Home, Career History and a job's page each keep their own layout and their own saved layouts.
+
+Each file opens on its own in a browser. Choices are kept in the browser's
 storage; "Forget my choices" clears them.

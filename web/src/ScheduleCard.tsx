@@ -22,8 +22,10 @@ import {
   type ScheduleKind,
 } from "@core/home-schedule";
 import { shiftTimes } from "@core/role-shifts";
-import { nextShift, restGaps, restLabel } from "@core/shift-week";
+import { nextShift, restGaps, restLabel, weekTitle } from "@core/shift-week";
 import { ScheduleWeek } from "./ScheduleWeek";
+import { ScheduleYear } from "./ScheduleYear";
+import { holdsToday, periodStart, stepPeriod, type ScheduleView } from "@core/schedule-periods";
 import { InterviewForm, OfferForm, TaskForm } from "./ScheduleForms";
 import { ShiftForm, type ShiftRole } from "./ShiftForm";
 import { HomePanel, type PanelControls } from "./HomePanel";
@@ -64,20 +66,22 @@ function writeFilter(filter: ScheduleFilter) {
   }
 }
 
-/** Whether the card shows a week or a month, kept on this computer. */
+/** Whether the card shows a week, a month or a year, kept on this computer: how Schedule opens. */
 const VIEW_KEY = "docier:schedule-view";
 
-const VIEW_NAMES = { week: "Week", month: "Month" } as const;
+const VIEW_NAMES: Record<ScheduleView, string> = { week: "Week", month: "Month", year: "Year" };
+const STEP_NAMES: Record<ScheduleView, string> = { week: "week", month: "month", year: "year" };
 
-function readView(): "week" | "month" {
+function readView(): ScheduleView {
   try {
-    return window.localStorage.getItem(VIEW_KEY) === "week" ? "week" : "month";
+    const saved = window.localStorage.getItem(VIEW_KEY);
+    return saved === "week" || saved === "year" ? saved : "month";
   } catch {
     return "month";
   }
 }
 
-function writeView(view: "week" | "month") {
+function writeView(view: ScheduleView) {
   try {
     window.localStorage.setItem(VIEW_KEY, view);
   } catch {
@@ -155,14 +159,24 @@ export function ScheduleCard({
   const [roles, setRoles] = useState<ShiftRole[]>([]);
   const [restMinimum, setRestMinimum] = useState<number | null>(null);
   const [failed, setFailed] = useState(false);
+  const [mode, setMode] = useState<ScheduleView>(readView);
+  // The first day of the week, month or year on show. Not remembered: Schedule opens on today's period.
+  const [start, setStart] = useState(() => periodStart(mode, todayDay));
+  // Home left open past midnight: a period that held today follows it into the next one.
+  const seenToday = useRef(todayDay);
+  useEffect(() => {
+    const before = seenToday.current;
+    seenToday.current = todayDay;
+    if (before !== todayDay) setStart((current) => (holdsToday(mode, current, before) ? periodStart(mode, todayDay) : current));
+  }, [todayDay, mode]);
   // The month on show, as its first day; Astryx lays out its weeks and names it.
-  const [shownMonth, setShownMonth] = useState<ISODateString>(() => monthOf(todayDay));
+  const shownMonth = monthOf(start) as ISODateString;
+  const setShownMonth = (month: string) => setStart(monthOf(month));
   const navigation = useCalendarNavigation({ focusDate: shownMonth, onFocusDateChange: setShownMonth });
   const calendarMonth = navigation.visibleCalendarMonths[0]!;
   const { days, weeks, dayNames } = useCalendarDays({ year: calendarMonth.year, month: calendarMonth.month, hasVariableRowCount: true });
   const [picked, setPicked] = useState<string | null>(null);
   const [all, setAll] = useState(false);
-  const [mode, setMode] = useState<"week" | "month">(readView);
   const [folded, setFolded] = useState(readFolded);
   const listId = useId();
 
@@ -281,9 +295,19 @@ export function ScheduleCard({
   }, [focusDay, days]);
 
   function step(by: number) {
-    navigation.navigateMonth(by);
+    setStart((current) => stepPeriod(mode, current, by));
     setStop(null);
   }
+
+  /** Shows another view, at the period that holds what was on show (or today, when that held today). */
+  function choose(view: ScheduleView, at?: string) {
+    const anchor = at ?? (holdsToday(mode, start, todayDay) ? todayDay : start);
+    setMode(view);
+    writeView(view);
+    setStart(periodStart(view, anchor));
+    setStop(null);
+  }
+  const atToday = holdsToday(mode, start, todayDay);
 
   const inGrid = (day: string) => days.some((cell) => cell.iso === day);
   const firstOfMonth = days.find((cell) => !cell.isOutside)?.iso ?? days[0]?.iso ?? null;
@@ -424,10 +448,16 @@ export function ScheduleCard({
     );
   }
 
-  // Week or Month, at the end of the title row above the calendar.
+  // Week, Month or Year, in the panel's header.
   const viewMenu = (
     <DropdownMenu
-      button={{ label: VIEW_NAMES[mode], variant: "ghost", size: "sm", "aria-label": `View: ${VIEW_NAMES[mode]}` }}
+      // A compact picker that fits Schedule's header beside ‹ Today › and ＋.
+      renderTrigger={(props) => (
+        <button {...props} type="button" className="sched-view" aria-label={`View: ${VIEW_NAMES[mode]}`} title="How Schedule opens">
+          {VIEW_NAMES[mode]}
+          <ChevronDown size={12} aria-hidden="true" />
+        </button>
+      )}
       alignment="end"
       // Anchored on every device: the default loads a bottom sheet for touch on first open.
       presentation="popover"
@@ -435,14 +465,11 @@ export function ScheduleCard({
       <DropdownMenuRadioGroup
         label="View"
         value={mode}
-        onChange={(value) => {
-          const chosen = value === "week" ? "week" : "month";
-          setMode(chosen);
-          writeView(chosen);
-        }}
+        onChange={(value) => choose(value === "week" || value === "year" ? value : "month")}
       >
         <DropdownMenuRadioItem value="week" label="Week" />
         <DropdownMenuRadioItem value="month" label="Month" />
+        <DropdownMenuRadioItem value="year" label="Year" />
       </DropdownMenuRadioGroup>
     </DropdownMenu>
   );
@@ -455,7 +482,19 @@ export function ScheduleCard({
       panel={panel}
       tools={
         <>
-          {weekMinutes > 0 ? <span className="sched-week-hours">{`${hoursLabel(weekMinutes)} this week`}</span> : null}
+          <span className="sched-step" role="group" aria-label="Move through the calendar">
+            <button type="button" className="sched-step-btn" aria-label={`Previous ${STEP_NAMES[mode]}`} title={`Previous ${STEP_NAMES[mode]}`} onClick={() => step(-1)}>
+              <ChevronLeft size={14} aria-hidden="true" />
+            </button>
+            <button type="button" className="sched-step-btn sched-today" aria-label="Back to today" title="Back to today" disabled={atToday} onClick={() => choose(mode, todayDay)}>
+              Today
+            </button>
+            <button type="button" className="sched-step-btn" aria-label={`Next ${STEP_NAMES[mode]}`} title={`Next ${STEP_NAMES[mode]}`} onClick={() => step(1)}>
+              <ChevronRight size={14} aria-hidden="true" />
+            </button>
+          </span>
+          {/* The menu's hidden parts sit inside, so they take no gap in the header. */}
+          <span className="sched-view-wrap">{viewMenu}</span>
           <div
             className="sched-add-wrap"
             ref={wrapRef}
@@ -475,7 +514,7 @@ export function ScheduleCard({
               aria-controls={menuOpen ? menuId : undefined}
               onClick={() => setMenuOpen(!menuOpen)}
             >
-              <Plus size={14} aria-hidden="true" /> Add
+              <Plus size={15} aria-hidden="true" />
             </button>
             {menuOpen ? (
               // Pressing a choice doesn't move focus first, so the list stays open for the click.
@@ -528,30 +567,18 @@ export function ScheduleCard({
           ))}
         </SegmentedControl>
       ) : null}
+      <div className="sched-period-row">
+        <h3 className="sched-period" aria-live="polite">
+          {mode === "week" ? weekTitle(start) : mode === "year" ? start.slice(0, 4) : navigation.monthYearLabel}
+        </h3>
+        {weekMinutes > 0 ? <span className="sched-week-hours">{`${hoursLabel(weekMinutes)} this week`}</span> : null}
+      </div>
       {mode === "week" ? (
-        <ScheduleWeek
-          items={items}
-          today={todayDay}
-          rest={rest}
-          onOpen={(item) => setForm({ kind: item.kind, id: item.id })}
-          viewMenu={viewMenu}
-        />
+        <ScheduleWeek items={items} today={todayDay} start={start} rest={rest} onOpen={(item) => setForm({ kind: item.kind, id: item.id })} />
+      ) : mode === "year" ? (
+        <ScheduleYear items={items} today={todayDay} year={Number(start.slice(0, 4))} onOpenMonth={(first) => choose("month", first)} />
       ) : (
         <>
-      <div className="sched-month">
-        <div className="sched-month-nav">
-          <button type="button" className="sched-nav" aria-label="Previous month" onClick={() => step(-1)}>
-            <ChevronLeft size={16} aria-hidden="true" />
-          </button>
-          <span className="sched-month-title" aria-live="polite">
-            {navigation.monthYearLabel}
-          </span>
-          <button type="button" className="sched-nav" aria-label="Next month" onClick={() => step(1)}>
-            <ChevronRight size={16} aria-hidden="true" />
-          </button>
-        </div>
-        {viewMenu}
-      </div>
       <div role="grid" className="sched-grid" aria-label={navigation.monthYearLabel}>
         <div role="row" className="sched-week">
           {dayNames.map((name, i) => (

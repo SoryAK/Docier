@@ -1,7 +1,6 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { ScheduleCard } from "./ScheduleCard";
-import { ScheduleWeek } from "./ScheduleWeek";
 import { send } from "./test/career-page";
 import { stubBrowser, useRealApp } from "./test/app-fetch";
 import { chooseView } from "./test/schedule-view";
@@ -176,15 +175,24 @@ describe("the Week view", () => {
     expect(rowOf(region, /^Tuesday, December 15/).className).not.toContain("is-today");
   });
 
-  it("moves to the new week when the day changes, and goes back to this week", () => {
-    const rest = new Map();
-    const view = render(<ScheduleWeek items={[]} today="2026-12-14" rest={rest} onOpen={() => {}} />);
-    fireEvent.click(screen.getByRole("button", { name: "Next week" }));
-    expect(screen.getByRole("heading", { name: "20 – 26 Dec" })).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Back to this week" }));
-    expect(screen.getByRole("heading", { name: "13 – 19 Dec" })).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "Back to this week" })).toBeNull();
-    view.rerender(<ScheduleWeek items={[]} today="2026-12-21" rest={rest} onOpen={() => {}} />);
-    expect(screen.getByRole("heading", { name: "20 – 26 Dec" })).toBeTruthy();
+  it("moves to the new week when the day changes", async () => {
+    await seedRole();
+    const region = await showWeek();
+    expect(within(region).getByRole("heading", { name: "13 – 19 Dec" })).toBeTruthy();
+    cleanup();
+    // The same Home a week on: the week holding the new today shows.
+    render(<ScheduleCard today={new Date(2026, 11, 21)} canAddApplicationItems={false} onOpenOpportunities={() => {}} />);
+    const later = await screen.findByRole("region", { name: "Schedule" });
+    expect(await within(later).findByRole("heading", { name: "20 – 26 Dec" })).toBeTruthy();
+  });
+
+  it("follows today past midnight when it was showing today's week", async () => {
+    await seedRole();
+    const view = render(<ScheduleCard today={TODAY} canAddApplicationItems={false} onOpenOpportunities={() => {}} />);
+    const region = await screen.findByRole("region", { name: "Schedule" });
+    await waitFor(() => expect(within(region).queryByText(/^Nothing scheduled|Coming up/)).toBeTruthy());
+    await chooseView(region, "Week");
+    view.rerender(<ScheduleCard today={new Date(2026, 11, 20)} canAddApplicationItems={false} onOpenOpportunities={() => {}} />);
+    expect(await within(region).findByRole("heading", { name: "20 – 26 Dec" })).toBeTruthy();
   });
 });

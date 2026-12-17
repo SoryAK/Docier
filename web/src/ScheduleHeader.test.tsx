@@ -1,0 +1,112 @@
+import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { ScheduleCard } from "./ScheduleCard";
+import { send } from "./test/career-page";
+import { stubBrowser, useRealApp } from "./test/app-fetch";
+import { chooseView } from "./test/schedule-view";
+
+let server: ReturnType<typeof useRealApp>;
+beforeEach(() => {
+  stubBrowser();
+  server = useRealApp();
+  window.localStorage.clear();
+});
+afterEach(() => {
+  cleanup();
+  server.close();
+});
+
+// A Monday.
+const TODAY = new Date(2026, 11, 14);
+
+async function showCard(applying = false) {
+  render(<ScheduleCard today={TODAY} canAddApplicationItems={applying} onOpenOpportunities={() => {}} />);
+  const region = await screen.findByRole("region", { name: "Schedule" });
+  await waitFor(() => expect(within(region).queryByText(/^Nothing scheduled|Coming up/)).toBeTruthy());
+  return region;
+}
+
+async function seedShift(day: string) {
+  const added = await send("POST", "/api/work-map/roles", { kind: "job", title: "Nurse", organization: "Penn Medicine", startDate: "2022-03-01", isCurrent: true });
+  const role = ((await added.json()) as { role: { id: string } }).role.id;
+  await send("POST", `/api/roles/${role}/shifts`, { day, start: "07:00", end: "19:00", name: "Day", note: "" });
+}
+
+const today = (region: HTMLElement) => within(region).getByRole("button", { name: "Back to today" }) as HTMLButtonElement;
+
+describe("Schedule's header", () => {
+  it("steps a month, and Today brings it back", async () => {
+    const region = await showCard();
+    expect(today(region).disabled).toBe(true);
+    const user = userEvent.setup();
+    await user.click(within(region).getByRole("button", { name: "Next month" }));
+    expect(within(region).getByRole("heading", { name: "January 2027" })).toBeTruthy();
+    expect(today(region).disabled).toBe(false);
+    await user.click(today(region));
+    expect(within(region).getByRole("heading", { name: "December 2026" })).toBeTruthy();
+    expect(today(region).disabled).toBe(true);
+  });
+
+  it("steps a week, and Today brings it back", async () => {
+    const region = await showCard();
+    await chooseView(region, "Week");
+    const user = userEvent.setup();
+    await user.click(within(region).getByRole("button", { name: "Next week" }));
+    expect(within(region).getByRole("heading", { name: "20 – 26 Dec" })).toBeTruthy();
+    await user.click(today(region));
+    expect(within(region).getByRole("heading", { name: "13 – 19 Dec" })).toBeTruthy();
+  });
+
+  it("steps a year, and Today brings it back", async () => {
+    const region = await showCard();
+    await chooseView(region, "Year");
+    const user = userEvent.setup();
+    expect(within(region).getByRole("heading", { name: "2026" })).toBeTruthy();
+    await user.click(within(region).getByRole("button", { name: "Next year" }));
+    expect(within(region).getByRole("heading", { name: "2027" })).toBeTruthy();
+    await user.click(today(region));
+    expect(within(region).getByRole("heading", { name: "2026" })).toBeTruthy();
+  });
+
+  it("offers Week, Month and Year, and remembers the pick", async () => {
+    const region = await showCard();
+    await userEvent.setup().click(within(region).getByRole("button", { name: "View: Month" }));
+    expect((await screen.findAllByRole("menuitemradio")).map((item) => item.textContent)).toEqual(["Week", "Month", "Year"]);
+    await userEvent.setup().click(screen.getByRole("menuitemradio", { name: "Year" }));
+    expect(window.localStorage.getItem("docier:schedule-view")).toBe("year");
+  });
+
+  it("Add offers Shift and Task, and Interview and Offer decision while applying", async () => {
+    let region = await showCard();
+    const user = userEvent.setup();
+    const add = within(region).getByRole("button", { name: "Add to schedule" });
+    await waitFor(() => expect((add as HTMLButtonElement).disabled).toBe(false));
+    await user.click(add);
+    expect(within(region).getByRole("button", { name: "Shift" })).toBeTruthy();
+    expect(within(region).getByRole("button", { name: "Task" })).toBeTruthy();
+    expect(within(region).queryByRole("button", { name: "Interview" })).toBeNull();
+    cleanup();
+    region = await showCard(true);
+    const again = within(region).getByRole("button", { name: "Add to schedule" });
+    await waitFor(() => expect((again as HTMLButtonElement).disabled).toBe(false));
+    await user.click(again);
+    expect(within(region).getByRole("button", { name: "Interview" })).toBeTruthy();
+    expect(within(region).getByRole("button", { name: "Offer decision" })).toBeTruthy();
+  });
+});
+
+describe("the Year view", () => {
+  it("shows twelve months, counts shift days, and opens a month in Month view", async () => {
+    await seedShift("2026-12-15");
+    const region = await showCard();
+    await chooseView(region, "Year");
+    const months = within(region).getAllByRole("button", { name: /^Open \w+ 2026/ });
+    expect(months).toHaveLength(12);
+    expect(within(region).getByRole("button", { name: "Open December 2026, 1 day with shifts" })).toBeTruthy();
+    await userEvent.setup().click(within(region).getByRole("button", { name: "Open March 2026" }));
+    expect(within(region).getByRole("heading", { name: "March 2026" })).toBeTruthy();
+    expect(within(region).getByRole("button", { name: "View: Month" })).toBeTruthy();
+    expect(window.localStorage.getItem("docier:schedule-view")).toBe("month");
+  });
+});

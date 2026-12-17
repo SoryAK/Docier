@@ -276,3 +276,42 @@ Expected: PASS.
   - reload, and the layout stays.
 - [ ] Run a fresh opus review of the branch. Fix the Important findings test-first.
 - [ ] Push `feat/workspace-layouts` and open a PR on `feat/schedule-filter`.
+
+## After the browser check and the review
+
+**Rulings changed while building:**
+
+- **Ruling 7, the grip.**
+  - The grip sits in the 8px gap at the header's left edge and shows on hover and keyboard focus, so Schedule's toolbar keeps one line.
+  - Only the title (or a tab) drags. The grip only opens the Move menu, because the kit opens a menu on a mouse press, and a drag from the grip left it open.
+- **Ruling 8, tabs.** A stack's tabs have no ✕ of their own. The header's ✕ closes the shown tab, so no two buttons share a name.
+  - Left, Right, Home and End move between tabs.
+  - The keyboard follows the shown tab.
+- **Columns.**
+  - The main column stretches.
+  - Each other column keeps the side width (360px) but gives some back when the row runs short, down to 240px.
+  - Sizes you drag yourself come in 5b.
+
+**Fixed after the review, each test-first:**
+
+- a filled panel in a side column took only 360px;
+- a filled panel on the bottom strip didn't fill;
+- dragging by the grip left the Move menu open;
+- keyboard users couldn't switch tabs;
+- a drop at a lone panel's own column edge counted as a move;
+- a dragged panel typed its id into a search box it was dropped on.
+
+**Deferred minors:**
+
+- A panel moved into another group remounts, so what was typed in it is lost (Activity's search, for one).
+- A filled Activity may scroll its panel body as well as its list.
+- The note's Undo does nothing once another window has changed the layout.
+- Stored columns with the same id aren't renamed.
+- Migration:
+  - it reads storage on every snapshot;
+  - a failed write still removes the old key;
+  - a later write of the old key by an old build would be read again after Reset.
+- On narrow widths the main column keeps a 360px basis.
+- A folded group has no above or below zones.
+- "Show" from View while a panel fills shows nothing new.
+- The Move menu offers Next steps while it is empty and hidden.

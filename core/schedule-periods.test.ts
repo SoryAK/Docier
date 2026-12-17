@@ -40,9 +40,9 @@ describe("the year's months", () => {
     expect(december.isNow).toBe(true);
     expect(december.shiftDays).toBe(1);
     // 1 December 2026 is a Tuesday: Sunday and Monday are blank.
-    expect(december.cells.slice(0, 3)).toEqual([null, null, { day: "2026-12-01", isShift: false, isToday: false }]);
+    expect(december.cells.slice(0, 3)).toEqual([null, null, { day: "2026-12-01", isShift: false, isEvent: false, isToday: false }]);
     expect(december.cells.filter((c) => c !== null)).toHaveLength(31);
-    expect(december.cells.find((c) => c?.day === "2026-12-16")).toEqual({ day: "2026-12-16", isShift: true, isToday: true });
+    expect(december.cells.find((c) => c?.day === "2026-12-16")).toEqual({ day: "2026-12-16", isShift: true, isEvent: false, isToday: true });
     expect(december.cells.find((c) => c?.day === "2026-12-17")?.isShift).toBe(false);
     expect(months[0]!.isNow).toBe(false);
     expect(months[0]!.shiftDays).toBe(0);

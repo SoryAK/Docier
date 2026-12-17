@@ -39,23 +39,14 @@ export function workspaceFacts(
   };
 }
 
-/** The role you are in now: the latest-started current one, or else the last one ended. */
-export function nowLine(
-  roles: WorkMapRole[],
-): { role: WorkMapRole; current: boolean; moreCurrent: number } | null {
+/** The role the detail panel opens on: the latest-started current one, else the last one ended. */
+export function defaultInspectorRoleId(roles: WorkMapRole[]): string | null {
   const current = roles
     .filter((role) => role.isCurrent)
     .sort((a, b) => b.startDate.localeCompare(a.startDate));
-  if (current.length) return { role: current[0]!, current: true, moreCurrent: current.length - 1 };
-  const ended = [...roles].sort((a, b) =>
-    (b.endDate || b.startDate).localeCompare(a.endDate || a.startDate),
-  );
-  return ended[0] ? { role: ended[0], current: false, moreCurrent: 0 } : null;
-}
-
-/** The role the detail panel opens on. */
-export function defaultInspectorRoleId(roles: WorkMapRole[]): string | null {
-  return nowLine(roles)?.role.id ?? null;
+  if (current[0]) return current[0].id;
+  const ended = [...roles].sort((a, b) => (b.endDate || b.startDate).localeCompare(a.endDate || a.startDate));
+  return ended[0]?.id ?? null;
 }
 
 function monthIndex(value: string): number | null {

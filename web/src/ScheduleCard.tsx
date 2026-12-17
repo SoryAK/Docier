@@ -96,11 +96,14 @@ function kindName(kind: ScheduleKind): string {
 /** The month, and what is coming up, from shifts, interviews, offer decisions and dated tasks. */
 export function ScheduleCard({
   today,
+  refreshKey = 0,
   canAddApplicationItems,
   onOpenOpportunities,
   onSetUpShifts,
 }: {
   today: Date;
+  /** A change reloads the schedule; while a form is open the reload waits for it to close. */
+  refreshKey?: number;
   canAddApplicationItems: boolean;
   onOpenOpportunities: () => void;
   /** Opens a role's named shifts in its settings, from the shift form. */
@@ -126,7 +129,12 @@ export function ScheduleCard({
   const cells = useRef(new Map<string, HTMLButtonElement>());
   const live = useRef(true);
   const latest = useRef(0);
+  const loaded = useRef(false);
   const [form, setForm] = useState<{ kind: ScheduleKind; id: string | null } | null>(null);
+  // Read by a reload as it lands: with a form open, the schedule on screen stays put until it closes.
+  const formOpenNow = useRef(false);
+  formOpenNow.current = form !== null;
+  const [stale, setStale] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const menuId = useId();
   const wrapRef = useRef<HTMLDivElement>(null);
@@ -159,12 +167,19 @@ export function ScheduleCard({
       const body = (await response.json()) as ScheduleFeed;
       const shiftBody = (await shiftResponse.json()) as { shifts: NonNullable<ScheduleFeed["shifts"]>; roles: ShiftRole[] };
       if (live.current && request === latest.current) {
+        if (formOpenNow.current && loaded.current) {
+          // Started before the form opened; load again once it closes.
+          setStale(true);
+          return;
+        }
         setFeed({ ...body, shifts: shiftBody.shifts });
         setRoles(shiftBody.roles);
+        loaded.current = true;
         setFailed(false);
       }
     } catch {
-      if (live.current && request === latest.current) setFailed(true);
+      // A schedule already on screen stays; the failure shows only when nothing has loaded.
+      if (live.current && request === latest.current) setFailed(!loaded.current);
     }
   }, []);
 
@@ -175,6 +190,20 @@ export function ScheduleCard({
       live.current = false;
     };
   }, [reload]);
+
+  const seenKey = useRef(refreshKey);
+  useEffect(() => {
+    if (refreshKey === seenKey.current) return;
+    seenKey.current = refreshKey;
+    setStale(true);
+  }, [refreshKey]);
+  // Several changes while a form is open make one reload, after it closes.
+  const formOpen = form !== null;
+  useEffect(() => {
+    if (!stale || formOpen) return;
+    setStale(false);
+    void reload();
+  }, [stale, formOpen, reload]);
 
   const [filter, setFilter] = useState<ScheduleFilter>(readFilter);
   const allItems = useMemo(() => (feed ? scheduleItems(feed) : []), [feed]);
@@ -340,7 +369,7 @@ export function ScheduleCard({
   for (let i = 0; i < grid.length; i += 7) weeks.push(grid.slice(i, i + 7));
 
   return (
-    <section className="home-ws-card sched" aria-label="Schedule">
+    <section className="home-ws-card sched" aria-label="Schedule" data-tour="schedule">
       <header className="sched-head">
         <div className="sched-title">
           <h2 className="home-ws-title">Schedule</h2>
@@ -359,6 +388,8 @@ export function ScheduleCard({
             type="button"
             className="sched-add"
             aria-label="Add to schedule"
+            // The forms need the schedule; until it loads, an opened form would never show.
+            disabled={!feed}
             aria-expanded={menuOpen}
             aria-controls={menuOpen ? menuId : undefined}
             onClick={() => setMenuOpen(!menuOpen)}

@@ -63,7 +63,7 @@
 
 **Files:**
 - Create: `core/home-schedule.ts`
-- Test: `core/home-schedule.test.ts`
+- Test: `core/home-schedule.zoned.test.ts`
 
 **Interfaces:**
 - Produces (all exported from `core/home-schedule.ts`):
@@ -87,7 +87,7 @@ Rules (from the spec):
 - `comingUp`: `overdue` holds tasks not done and open offers with `day < today`, oldest first. Past interviews are never overdue. `days` holds items with `day >= today`, leaving out done tasks and closed offers, grouped by day, soonest first.
 - `readScheduleDate` accepts `YYYY-MM-DD`, and `YYYY-MM-DD[T ]HH:mm[:ss[.fff]]`, optionally ending with `Z` or `±HH:mm` / `±HHmm`. With a zone, convert through `Date` to the local day and time. Rejects impossible calendar dates and hours or minutes out of range. Returns `null` for anything else.
 
-- [ ] **Step 1: Write the failing tests** in `core/home-schedule.test.ts`, with a small `feed()` builder:
+- [ ] **Step 1: Write the failing tests** in `core/home-schedule.zoned.test.ts`, with a small `feed()` builder:
   - `reads plain dates and times`: `"2026-12-15"` → `{day:"2026-12-15", time:null}`; `"2026-12-15T10:00"` → `{day:"2026-12-15", time:"10:00"}`; `"2026-12-15 10:00:30"` → time `"10:00"`.
   - `converts a zoned time to the local day`: for `const v = "2026-12-15T23:30:00Z"`, the result equals `{day: localDay(new Date(v)), time: <local HH:mm of new Date(v)>}`.
   - `skips impossible dates`: `"2026-02-30"`, `"2026-13-01"`, `"2026-12-15T25:00"`, `"next Tuesday"`, `""` and `null` → `null`.
@@ -98,7 +98,7 @@ Rules (from the spec):
   - `groups what's coming by day`: items on `12-14`, `12-15` and `12-15` give `days` `[{day:"2026-12-14", items:[1]}, {day:"2026-12-15", items:[2]}]`; a done task on `12-16` is left out.
   - `lays out December 2026`: `monthGrid(2026, 11, items, "2026-12-14")` has length 35. The first cell is `2026-11-29` with `inMonth` false; `2026-12-01` is index 2; the last cell is `2027-01-02`. Only `2026-12-14` has `isToday`. A day with a task and an interview has `kinds` `["interview","task"]`.
   - `interviewKindLabel`: `"phone-screen"` → `"Phone screen"`, `"Coffee chat"` → `"Coffee chat"`.
-- [ ] **Step 2: Run them to see them fail.** `pnpm vitest run core/home-schedule.test.ts`. Expected: FAIL (module not found).
+- [ ] **Step 2: Run them to see them fail.** `pnpm vitest run core/home-schedule.zoned.test.ts`. Expected: FAIL (module not found).
 - [ ] **Step 3: Implement `core/home-schedule.ts`** with the signatures and rules above. No dependencies; local dates come from `Date` getters, never `toISOString()`.
 - [ ] **Step 4: Run them to see them pass.** The same command. Expected: PASS.
 - [ ] **Step 5: Commit** both files: "Core reads the schedule: interviews, offer decisions and dated tasks, what's overdue and coming up, and a month to show them on."

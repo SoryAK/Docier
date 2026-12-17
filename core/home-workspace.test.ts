@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { laneKeyOf, laneLabelOf, nowLine, roleHasMapPlace, workspaceFacts, workspaceTimeline } from "./home-workspace";
+import { laneKeyOf, laneLabelOf, defaultInspectorRoleId, roleHasMapPlace, workspaceFacts, workspaceTimeline } from "./home-workspace";
 import type { WorkMapLocation, WorkMapRole } from "./work-map";
 
 function role(over: Partial<WorkMapRole> = {}): WorkMapRole {
@@ -37,13 +37,12 @@ describe("home workspace", () => {
     expect(roleHasMapPlace(role({ locations: [placed] }))).toBe(true);
     expect(roleHasMapPlace(role())).toBe(false);
   });
-  it("names the latest-started current role, and how many others are current", () => {
-    const line = nowLine([role({ id: "a", isCurrent: true, startDate: "2021-05-01" }), role({ id: "b", isCurrent: true, startDate: "2016-01-01" })]);
-    expect(line).toMatchObject({ role: { id: "a" }, current: true, moreCurrent: 1 });
+  it("opens on the latest-started current role", () => {
+    expect(defaultInspectorRoleId([role({ id: "a", isCurrent: true, startDate: "2021-05-01" }), role({ id: "b", isCurrent: true, startDate: "2016-01-01" })])).toBe("a");
   });
   it("falls back to the last role ended when none is current", () => {
-    expect(nowLine([role({ id: "old", endDate: "2019-01-01" }), role({ id: "late", endDate: "2023-06-01" })])).toMatchObject({ role: { id: "late" }, current: false });
-    expect(nowLine([])).toBeNull();
+    expect(defaultInspectorRoleId([role({ id: "old", endDate: "2019-01-01" }), role({ id: "late", endDate: "2023-06-01" })])).toBe("late");
+    expect(defaultInspectorRoleId([])).toBeNull();
   });
   it("puts each group in its own lane, newest activity first, then Work, then School", () => {
     const t = workspaceTimeline([

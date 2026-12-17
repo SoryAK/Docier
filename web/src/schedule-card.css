@@ -35,6 +35,12 @@
   color: #0d345e;
 }
 
+/* Until the schedule loads there is nothing to add to. */
+.sched-add:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
 .sched-nav {
   padding: 0.15rem;
   border-radius: 4px;
@@ -344,8 +350,9 @@
   }
 }
 
-/* Hours of shifts this week, beside the card's title. */
-.sched-title {
+/* Hours of shifts this week, beside the card's title. Only the heading's title: an item's title
+   keeps its ellipsis, which a flex box would lose. */
+.sched-head > .sched-title {
   display: flex;
   align-items: baseline;
   gap: 0.5rem;

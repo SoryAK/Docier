@@ -6,7 +6,6 @@ export const PRODUCT = {
 
 export {
   defaultInspectorRoleId,
-  nowLine,
   roleHasMapPlace,
   workspaceFacts,
   workspaceTimeline,

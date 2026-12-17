@@ -49,7 +49,17 @@ describe("an empty career", () => {
     await showHome();
     const start = await screen.findByRole("region", { name: "Start your story" });
     expect(within(start).getByRole("button", { name: "Add your first job" })).toBeTruthy();
-    expect(within(start).getByText("Your timeline and map fill in here as you add jobs.")).toBeTruthy();
+    expect(within(start).getByText("Your timeline, map and schedule fill in here as you add jobs.")).toBeTruthy();
+  });
+
+  it("says the job you're in now gets a schedule", async () => {
+    await showHome();
+    const start = await screen.findByRole("region", { name: "Start your story" });
+    expect(
+      within(start).getByText(
+        "Add the jobs and schools you've had. Each one becomes part of your story, your map and, for the job you're in now, your schedule.",
+      ),
+    ).toBeTruthy();
   });
 
   it("puts the add buttons in the middle of the empty Career History list, once", async () => {

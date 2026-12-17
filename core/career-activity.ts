@@ -168,11 +168,11 @@ export function careerActivity(
       const summary = (role.details as Partial<WorkMapRole["details"]> | undefined)?.summary?.trim() ?? "";
       const text = summary || role.title.trim() || organization;
       if (kinds.length === 0 && matches(organization, text)) {
-        add("Now", { id: `${role.id}:now`, roleId: role.id, organization, kind: "now", label: "Now", text, stamp: "", at: "", when: "now", key: role.startDate });
+        add("Now", { id: `${role.id}:now`, roleId: role.id, organization, kind: "now", label: "Now", text, stamp: "", at: "", when: "", key: role.startDate });
       }
       const shift = roleNextShift(options.shifts ?? [], role.id, now, options.timeFormat);
       if (shift && picks("shift") && matches(organization, shift.text)) {
-        add("Now", { id: `${role.id}:shift`, roleId: role.id, organization, kind: "shift", label: shift.label, text: shift.text, stamp: "", at: "", when: "next", key: role.startDate });
+        add("Now", { id: `${role.id}:shift`, roleId: role.id, organization, kind: "shift", label: shift.label, text: shift.text, stamp: "", at: "", when: "", key: role.startDate });
       }
     }
     for (const year of roleHistory(role, { now })) {

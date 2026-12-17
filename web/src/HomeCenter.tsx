@@ -308,7 +308,6 @@ export function HomeCenter({
                   const list = await fetchSetAsides();
                   if (list) setSetAsides(list);
                 }}
-                onStart={(action) => onStart?.(action)}
                 onSelectRole={onSelectRole}
                 onOpenRole={(id, target) => onOpenRole?.(id, target)}
                 onOpenMap={() => chooseStage("map")}

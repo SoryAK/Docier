@@ -91,7 +91,8 @@ Round 4, with Activity's controls moved up into its header line, next to Schedul
 - **✓** marks everything as seen, and greys out when nothing is new.
 - When search is closed and nothing is filtered, the list starts right under the header.
 - **One gap everywhere:** every split between panels is the same 8px gap. That covers the sidebar, columns, stacked panels, the bottom panel and chat. Before, only stacked panels had it and the rest had a thin line.
-- **Rounder Next steps:** each step is its own rounded row (12px corners) with a 6px gap between steps, instead of a ruled list. The icons are rounded squares, and hovering lifts the row a little.
+- **Rounded cards:** every panel is a card with 10px corners on the page colour. The workspace keeps the same 8px on every side, so no card sits against the top bar, the sidebar or the window's edge. This replaces the seamless look and the "Compare" button.
+- **Next steps rows as in the app today:** top-aligned rows with a 28px rounded tile (blue, or gold for current and story) and a thin line between. A first try gave each step its own rounded row; that wasn't what was asked, so it was undone.
 
 The search row being open, the order, and the filters are remembered.
 

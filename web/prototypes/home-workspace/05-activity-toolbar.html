@@ -54,13 +54,18 @@
   /* One gap between panels everywhere in the workspace: between columns, stacked panels,
      the bottom panel, chat and the sidebar. */
   :root { --gap: 8px; }
-  .col > .gutter.h, #bottom-gutter { height: var(--gap); background: var(--page); border-block: 1px solid var(--line); }
-  #columns > .gutter.v, #chat-gutter, #nav-gutter { width: var(--gap); background: var(--page); border-inline: 1px solid var(--line); }
+  /* Panels are rounded cards on the page colour. The workspace keeps the same gap on every side,
+     so no card touches the top bar, the sidebar, chat or the window's edge. */
+  .columns { padding: var(--gap); }
+  .col > .gutter.h { height: var(--gap); background: transparent; }
+  #columns > .gutter.v { width: var(--gap); background: transparent; }
+  #bottom-gutter { height: 0; }
+  #nav-gutter, #chat-gutter { width: 1px; background: var(--line); }
+  .group, .bottom { border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 1px 2px rgb(13 52 94 / 5%); }
+  .bottom { margin: 0 var(--gap) var(--gap); overflow: hidden; }
+  .max-host { padding: var(--gap); }
   .col > .gutter.h:hover, .col > .gutter.h.is-dragging, #bottom-gutter:hover, #bottom-gutter.is-dragging,
-  #columns > .gutter.v:hover, #columns > .gutter.v.is-dragging, #chat-gutter:hover, #chat-gutter.is-dragging, #nav-gutter:hover, #nav-gutter.is-dragging { background: color-mix(in srgb, var(--gold) 35%, var(--page)); box-shadow: none; }
-  body.is-cards .col > .gutter.h, body.is-cards #bottom-gutter, body.is-cards #columns > .gutter.v, body.is-cards #chat-gutter, body.is-cards #nav-gutter { height: auto; width: auto; border: 0; background: transparent; }
-  body.is-cards .col > .gutter.h, body.is-cards #bottom-gutter { height: 1px; }
-  body.is-cards #columns > .gutter.v, body.is-cards #chat-gutter, body.is-cards #nav-gutter { width: 1px; }
+  #columns > .gutter.v:hover, #columns > .gutter.v.is-dragging { background: color-mix(in srgb, var(--gold) 35%, var(--page)); box-shadow: none; }
 
   /* A group: one panel, or several as tabs. */
   .group { display: flex; flex-direction: column; min-height: var(--head); background: var(--panel); overflow: hidden; }
@@ -96,13 +101,6 @@
   .drop-hint span { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); padding: 3px 8px; border-radius: 6px; background: var(--ink); color: #fff; font-size: 11.5px; white-space: nowrap; }
   body.is-dragging .gh, body.is-dragging .tab { cursor: grabbing; }
 
-  /* Soft cards, to compare. */
-  body.is-cards .columns { gap: 10px; padding: 10px; }
-  body.is-cards .col { gap: 10px; }
-  body.is-cards .gutter { background: transparent; box-shadow: none; }
-  body.is-cards .group, body.is-cards .bottom { border-radius: 10px; box-shadow: 0 1px 2px rgb(13 52 94 / 6%), 0 4px 14px rgb(13 52 94 / 6%); }
-  body.is-cards .bottom { margin: 0 10px 10px; }
-
   /* Sidebar. */
   .nav { display: flex; flex-direction: column; background: var(--panel); }
   .nav .body { padding: 6px; }
@@ -119,17 +117,18 @@
   .bottom-empty { flex: 1; display: grid; place-items: center; color: var(--muted); }
 
   /* ---------- Panel contents ---------- */
-  /* Next steps: each step is its own soft, rounded row rather than a cell in a ruled table. */
-  .steps { margin: 0; padding: 10px; list-style: none; display: grid; gap: 6px; }
-  .steps li { display: flex; align-items: center; gap: 12px; padding: calc(var(--row) + 2px) 12px; border: 1px solid #ecebe8; border-radius: 12px; background: #fff; cursor: pointer; transition: border-color .15s, box-shadow .15s, transform .15s; }
-  .steps li:hover { border-color: #d9d7d2; box-shadow: 0 2px 10px rgba(20, 30, 50, .07); transform: translateY(-1px); }
-  .steps li:hover .go { color: var(--navy); transform: translateX(2px); }
-  .steps .dot { flex: none; width: 30px; height: 30px; border-radius: 10px; background: #fbf1df; color: var(--gold-ink); display: grid; place-items: center; font-size: 13px; }
-  .steps .go { transition: transform .15s, color .15s; }
-  .steps b { display: block; color: #1f4d7e; font-weight: 600; }
-  .steps small { color: var(--muted); }
+  /* Next steps: as in the app today. Top-aligned rows, a rounded tile, a thin line between. */
+  .steps { margin: 0; padding: 0; list-style: none; }
+  .steps li { display: flex; align-items: flex-start; gap: 10px; padding: 9px 14px; cursor: pointer; }
+  .steps li + li { border-top: 1px solid #f0ebe2; }
+  .steps li:hover b { text-decoration: underline; }
+  .steps .dot { flex: none; width: 28px; height: 28px; border-radius: 7px; background: #e8eef5; color: #0d345e; display: grid; place-items: center; font-size: 13px; }
+  .steps .dot.is-current { background: #f6eedf; color: #7a5c2e; }
+  .steps .dot.is-story { background: #fdf3e6; color: #9a5b1e; }
+  .steps b { display: block; color: #0d345e; font-weight: 500; }
+  .steps small { display: block; margin-top: 1px; color: #6b6b72; font-size: 12px; }
   body.is-compact .steps small { display: none; }
-  .steps .go { margin-left: auto; color: var(--muted); }
+  .steps .go { margin-left: auto; color: #2d5e91; }
 
   .sched { padding: 8px 12px 10px; }
   .next { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; padding: 6px 8px; border-radius: 7px; background: #eef3f9; color: var(--navy); font-weight: 600; }
@@ -383,7 +382,6 @@
   <div class="proto-note">
     <b>Round 5 · Home workspace</b>
     <span class="tip">New: Activity's header is a toolbar too: ⌕ search, Filter, ⇅ newest or oldest first, ✓ mark all seen. Schedule's header: Pick Week, Month or Year (remembered), step with ‹ ›, jump to Today, add a shift with +. Drag a panel by its name: drop it on an edge for a new column, on another panel's name to stack them as tabs, above or below a panel to split, or on the bottom strip. Double-click a name to fill the space. ✕ closes; + brings it back. Ctrl+Z undoes. Try the three pages in the sidebar.</span>
-    <button type="button" id="look">Compare: soft cards</button>
     <button type="button" id="forget">Forget my choices</button>
   </div>
 
@@ -513,8 +511,8 @@
   const PANELS = {
     steps: { title: "Next steps", count: "7", sum: "7 to do", html: () => `
       <ol class="steps">
-        <li><span class="dot">!</span><span><b>Check Values into Action – Media, PA is still current</b><small>Marked as ongoing since Mar 2016.</small></span><span class="go">›</span></li>
-        <li><span class="dot">✎</span><span><b>Write what you did for Untitled role</b><small>Nothing written yet about what you did there.</small></span><span class="go">›</span></li>
+        <li><span class="dot is-current">!</span><span><b>Check Values into Action – Media, PA is still current</b><small>Marked as ongoing since Mar 2016.</small></span><span class="go">›</span></li>
+        <li><span class="dot is-story">✎</span><span><b>Write what you did for Untitled role</b><small>Nothing written yet about what you did there.</small></span><span class="go">›</span></li>
         <li><span class="dot">⌖</span><span><b>Put 4 roles on the map</b><small>Their places are written down, so one click finds them.</small></span><span class="go">›</span></li>
         <li><span class="dot">★</span><span><b>Add an achievement to Rowa Group LLC</b><small>What you are proud of there.</small></span><span class="go">›</span></li>
         <li><span class="dot">◷</span><span><b>Set the shifts you work at Giants Direct</b><small>Then the schedule fills itself.</small></span><span class="go">›</span></li>
@@ -1166,8 +1164,7 @@
 
   function paintChrome() {
     document.body.classList.toggle("is-compact", state.density === "compact");
-    document.body.classList.toggle("is-cards", state.look === "cards");
-    $("#look").textContent = state.look === "cards" ? "Compare: seamless" : "Compare: soft cards";
+
     $("#nav").hidden = !state.nav;
     $("#nav-gutter").hidden = !state.nav;
     $("#nav").style.width = `${state.navW}px`;
@@ -1360,7 +1357,6 @@
   $("#t-chat").addEventListener("click", () => commit(null, () => { state.chat = !state.chat; }));
   $("#chat-close").addEventListener("click", () => commit(null, () => { state.chat = false; }));
   document.querySelectorAll("[data-page]").forEach((a) => a.addEventListener("click", (e) => { e.preventDefault(); state.page = a.dataset.page; persist(); paint(); }));
-  $("#look").addEventListener("click", () => { state.look = state.look === "cards" ? "seamless" : "cards"; persist(); paintChrome(); requestAnimationFrame(fit); });
   $("#forget").addEventListener("click", () => { try { localStorage.removeItem(KEY); } catch {} state = fresh(); undoStack.length = 0; schedOffset = 0; schedPick = null; paint(); toast("Choices forgotten: back to how Docier starts", false); });
   document.addEventListener("keydown", (e) => {
     const mod = e.ctrlKey || e.metaKey;

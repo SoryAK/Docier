@@ -7,7 +7,8 @@ your place, and tell at once what is new.
 | Round | File | What it tried | Decided |
 | --- | --- | --- | --- |
 | 1 | `01-feed.html` | See round 1 below. | One-line entries and the reading pane are better. The stacked pills are not: filters belong behind one filter button. |
-| 2 | `02-filter-menu.html` | See round 2 below. | Waiting for review. |
+| 2 | `02-filter-menu.html` | See round 2 below. | Filter button kept, with the job choice inside its menu. The panel should not be a fixed, page-filling size: bring back the scrolling box from the card in the app. |
+| 3 | `03-scroll-box.html` | See round 3 below. | Waiting for review. |
 
 ## Round 1
 
@@ -36,5 +37,13 @@ Round 1, with the pills replaced by one **Filter** button beside the search box:
 - The button shows how many filters are on.
 - A plain line under the search says what is filtered ("Showing Changes, Notes · Giants Direct") with Clear, so nothing is hidden by surprise.
 - The menu closes with Done, Escape, or a click outside. What you pick is remembered.
+
+## Round 3
+
+Round 2, with the list back in a scrolling box like the Activity card in the app:
+
+- The panel is only as tall as its content. The entries scroll inside a bordered box with a thin scroll bar that turns gold on hover.
+- Drag the grip on the box's bottom edge to make the list taller or shorter. Double-click the grip for the usual size, or use ↑ and ↓ on it. The height is remembered.
+- Under the box: how many entries show ("14 of 14 entries"), and "Back to the top" once you have scrolled down.
 
 Each file opens on its own in a browser.

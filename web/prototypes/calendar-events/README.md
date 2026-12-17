@@ -2,6 +2,8 @@
 
 Schedule's add flow, reworked so the list of kinds stays small and an event can run across days (two weeks of training, say).
 
+**Approved:** `index.html`, which is round 4 (`04-read-first.html`).
+
 ## Rounds
 
 1. **`01-add-form-and-ranges.html`.**

@@ -1,3 +1,4 @@
+import { useTimeFormat } from "./time-format";
 import type { WorkMapRole } from "@core/work-map";
 import { EQUIPMENT_CATEGORY_LABEL, type EquipmentCategory, type EquipmentItem } from "@core/role-gear";
 import { SCHEDULE_TYPE_LABEL, shiftLabel, workModeText } from "@core/role-work-setup";
@@ -21,6 +22,7 @@ const GEAR_ICON: Record<EquipmentCategory, LucideIcon> = {
  * opens its own part of the role's settings.
  */
 export function RoleWorkSetup({ role, onEdit }: { role: WorkMapRole; onEdit: (panel: RoleSettingsPanel) => void }) {
+  const timeFormat = useTimeFormat();
   const d = role.details;
   const { schedule, team } = d;
   const hasSchedule = Boolean(schedule.type || schedule.hoursPerWeek || schedule.workMode !== "onsite" || schedule.shift);
@@ -54,7 +56,7 @@ export function RoleWorkSetup({ role, onEdit }: { role: WorkMapRole; onEdit: (pa
             {d.shifts.map((shift) => (
               <li key={shift.id}>
                 <span>
-                  <b>{shift.name}</b> {shiftLabel(shift)}
+                  <b>{shift.name}</b> {shiftLabel(shift, timeFormat)}
                 </span>
                 <ShiftDay start={shift.start} end={shift.end} />
               </li>

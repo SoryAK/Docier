@@ -1,3 +1,4 @@
+import { useTimeFormat } from "./time-format";
 import { useMemo, useState } from "react";
 import type { RoleSearchTarget } from "@core/role-search";
 import { careerActivity, type ActivityItem, type ActivityLens } from "@core/career-activity";
@@ -52,12 +53,13 @@ export function ActivityCard({
   onOpen: (roleId: string, target: RoleSearchTarget | undefined) => void;
 }) {
   const shifts = useShifts(refreshKey);
+  const timeFormat = useTimeFormat();
   const [lens, setLens] = useState<ActivityLens>("recent");
   const [query, setQuery] = useState("");
   const [roleId, setRoleId] = useState("");
   const days = useMemo(
-    () => careerActivity(roles, { lens, query, roleId: roleId || null, now, shifts }),
-    [roles, lens, query, roleId, now, shifts],
+    () => careerActivity(roles, { lens, query, roleId: roleId || null, now, shifts, timeFormat }),
+    [roles, lens, query, roleId, now, shifts, timeFormat],
   );
   const named = roles.filter((role) => role.organization.trim() || role.title.trim());
 

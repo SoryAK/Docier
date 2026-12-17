@@ -1,3 +1,4 @@
+import { useTimeFormat } from "./time-format";
 import { createPortal } from "react-dom";
 import { useId, useState, type ComponentType, type ReactNode, type SVGProps } from "react";
 import { Button } from "@astryxdesign/core/Button";
@@ -244,6 +245,7 @@ export function RoleSettings({
   onClose: () => void;
   onSaved: () => void;
 }) {
+  const timeFormat = useTimeFormat();
   const titleId = useId();
   const isNarrow = useMediaQuery(NARROW_VIEWPORT);
   const groups = groupsFor(role);
@@ -659,7 +661,7 @@ export function RoleSettings({
                     key={shift.key}
                     title={shift.name || "New shift"}
                     icon={ClockIcon}
-                    description={shift.start && shift.end ? shiftLabel(shift) : "Set a start and an end."}
+                    description={shift.start && shift.end ? shiftLabel(shift, timeFormat) : "Set a start and an end."}
                     control={
                       <IconButton
                         label={`Remove ${shift.name || "this shift"}`}
@@ -672,8 +674,8 @@ export function RoleSettings({
                     detail={
                       <HStack gap={2} wrap="wrap">
                         <TextInput label="Name" size="sm" width={160} placeholder="Nights" value={shift.name} onChange={(value) => change({ name: value })} />
-                        <TimeInput label="Starts" size="sm" width={130} hourFormat="12h" value={(shift.start || undefined) as never} onChange={(value) => change({ start: value ?? "" })} />
-                        <TimeInput label="Ends" size="sm" width={130} hourFormat="12h" value={(shift.end || undefined) as never} onChange={(value) => change({ end: value ?? "" })} />
+                        <TimeInput label="Starts" size="sm" width={130} hourFormat={timeFormat} value={(shift.start || undefined) as never} onChange={(value) => change({ start: value ?? "" })} />
+                        <TimeInput label="Ends" size="sm" width={130} hourFormat={timeFormat} value={(shift.end || undefined) as never} onChange={(value) => change({ end: value ?? "" })} />
                       </HStack>
                     }
                   />

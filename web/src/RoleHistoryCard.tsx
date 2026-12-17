@@ -1,3 +1,5 @@
+import { hour12, type TimeFormat } from "@core/clock";
+import { useTimeFormat } from "./time-format";
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { roleHistory, type RoleHistoryFilter, type RoleHistoryItem, type RoleHistoryKind } from "@core/role-history";
 import { roleNextShift } from "@core/shift-week";
@@ -30,10 +32,10 @@ export type HistoryTarget = { kind: "achievement" | "person" | "overview" | "shi
 
 const labelOf = (entry: Entry) => ("label" in entry && entry.label) || KIND_LABEL[entry.kind];
 
-function editTime(at: string): string {
+function editTime(at: string, format: TimeFormat): string {
   const date = new Date(at);
   if (Number.isNaN(date.getTime())) return "";
-  return date.toLocaleString("en-US", { month: "short", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit" });
+  return date.toLocaleString("en-US", { month: "short", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit", hour12: hour12(format) });
 }
 
 /**
@@ -64,6 +66,7 @@ export function RoleHistoryCard({
   const [open, setOpen] = useState<Entry | null>(null);
   const dialogRef = useRef<HTMLDialogElement>(null);
   const shifts = useShifts(role.id);
+  const timeFormat = useTimeFormat();
   // The shift line counts down, and turns to On shift when the shift starts.
   const [clock, setClock] = useState(() => new Date());
   useEffect(() => {
@@ -77,7 +80,7 @@ export function RoleHistoryCard({
   const summary = role.details.summary?.trim() ?? "";
   const needle = query.trim().toLowerCase();
   // What is live: the job itself, then its shift running now or next within a week.
-  const nextShift = role.isCurrent ? roleNextShift(shifts, role.id, clock) : null;
+  const nextShift = role.isCurrent ? roleNextShift(shifts, role.id, clock, timeFormat) : null;
   const now: Entry[] =
     role.isCurrent && filter === "all"
       ? [
@@ -416,9 +419,10 @@ function EntryWindow({
   onRemove: (which: "note" | "milestone" | "event", id: string) => void;
   onShow: (target: HistoryTarget) => void;
 }) {
+  const timeFormat = useTimeFormat();
   const [kind, setKind] = useState<"note" | "milestone">(own === "milestone" ? "milestone" : "note");
   const [text, setText] = useState(entry.text);
-  const when = "edit" in entry && entry.edit ? editTime(entry.edit.at) : [entry.month, entry.date.slice(0, 4)].filter(Boolean).join(" ");
+  const when = "edit" in entry && entry.edit ? editTime(entry.edit.at, timeFormat) : [entry.month, entry.date.slice(0, 4)].filter(Boolean).join(" ");
   const editable = own === "note" || own === "milestone";
   const heading = editable ? (kind === "note" ? "Note" : "Milestone") : labelOf(entry);
 

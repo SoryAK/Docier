@@ -122,7 +122,7 @@ const GROUPS: { label: string; panels: PanelConfig[] }[] = [
       {
         id: "home",
         label: "Home",
-        description: "Warnings on your Schedule card.",
+        description: "Time format, and warnings on your Schedule card.",
         icon: ClockIcon,
       },
       {
@@ -200,6 +200,11 @@ const SEARCHABLE_SETTINGS: SearchableSetting[] = [
     panel: "models",
     title: "Model connection",
     description: "Base URL, model, and key.",
+  },
+  {
+    panel: "home",
+    title: "Time format",
+    description: "24-hour or 12-hour times.",
   },
   {
     panel: "home",

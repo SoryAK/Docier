@@ -964,6 +964,7 @@ export function createApp(db: DatabaseSync, options: AppOptions = {}): Hono {
       if (err instanceof HomeSettingsError) {
         const messages: Record<string, string> = {
           "rest-minimum-invalid": "Choose whole hours from 0 to 24.",
+          "time-format-invalid": "Choose 24-hour or 12-hour.",
         };
         return c.json({ error: messages[err.code] ?? "Could not save." }, 400);
       }

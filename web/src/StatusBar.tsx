@@ -1,3 +1,5 @@
+import { hour12 } from "@core/clock";
+import { useTimeFormat } from "./time-format";
 import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import { FIRST_RUN_LATER } from "./HomeNav";
 import { Check, Radio } from "lucide-react";
@@ -29,6 +31,7 @@ export function StatusBar({
   onRelay?: () => void;
   onNotice: (href: OccupantNoticeHref) => void;
 }) {
+  const timeFormat = useTimeFormat();
   const relay = useRelayStatus(revision);
   const publishLead =
     hasCareer &&
@@ -125,7 +128,7 @@ export function StatusBar({
           backupFailed
             ? "The last backup couldn't be made. Click to try again."
             : lastBackup
-              ? `Last backup ${lastBackup.toLocaleString()}. Click to export a new one.`
+              ? `Last backup ${lastBackup.toLocaleString(undefined, { hour12: hour12(timeFormat) })}. Click to export a new one.`
               : "Export a backup of your career"
         }
         onClick={openExportBackup}

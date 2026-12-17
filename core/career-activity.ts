@@ -1,4 +1,5 @@
 import { roleHistory, type RoleHistoryItem, type RoleHistoryKind } from "./role-history";
+import type { TimeFormat } from "./clock";
 import type { ScheduleFeed } from "./home-schedule";
 import { roleNextShift } from "./shift-week";
 import type { WorkMapRole } from "./work-map";
@@ -72,6 +73,8 @@ export function careerActivity(
     now?: Date;
     /** The shifts, as /api/shifts gives them; a current job's next one shows under Now. */
     shifts?: NonNullable<ScheduleFeed["shifts"]>;
+    /** How the shift's times read. */
+    timeFormat?: TimeFormat;
   } = {},
 ): ActivityDay[] {
   const lens = options.lens ?? "recent";
@@ -94,7 +97,7 @@ export function careerActivity(
       const summary = (role.details as Partial<WorkMapRole["details"]> | undefined)?.summary?.trim() ?? "";
       const text = summary || role.title.trim() || organization;
       if (matches(organization, text)) add("Now", { id: `${role.id}:now`, roleId: role.id, organization, kind: "now", label: "Now", text, stamp: "", key: role.startDate });
-      const shift = roleNextShift(options.shifts ?? [], role.id, now);
+      const shift = roleNextShift(options.shifts ?? [], role.id, now, options.timeFormat);
       if (shift && matches(organization, shift.text)) {
         add("Now", { id: `${role.id}:shift`, roleId: role.id, organization, kind: "shift", label: shift.label, text: shift.text, stamp: "", key: role.startDate });
       }

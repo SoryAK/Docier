@@ -5,6 +5,7 @@ import type { CareerFile } from "@core/career-file";
 import { localDay } from "@core/home-schedule";
 import { Home } from "./Home";
 import { ScheduleCard } from "./ScheduleCard";
+import { TimeFormatProvider } from "./time-format";
 import { send } from "./test/career-page";
 import { stubBrowser, useRealApp } from "./test/app-fetch";
 import { chooseView } from "./test/schedule-view";
@@ -99,6 +100,21 @@ describe("Shift form on the Schedule card", () => {
     expect(onShiftsChanged).not.toHaveBeenCalled();
     await user.click(within(dialog).getByRole("button", { name: "Save" }));
     await waitFor(() => expect(onShiftsChanged).toHaveBeenCalledTimes(1));
+  });
+
+  it("writes shift times in 12-hour time when that is the setting", async () => {
+    const role = await seedRole();
+    await addShifts(role, { day: "2026-12-15" });
+    await send("PUT", "/api/home-settings", { timeFormat: "12h" });
+    render(
+      <TimeFormatProvider>
+        <ScheduleCard today={TODAY} canAddApplicationItems={false} onOpenOpportunities={() => {}} />
+      </TimeFormatProvider>,
+    );
+    const region = await screen.findByRole("region", { name: "Schedule" });
+    const row = await within(region).findByRole("button", { name: "Night, Penn Medicine, 7 PM–7 AM" });
+    expect(row.textContent).toContain("7 PM–7 AM");
+    expect(within(region).getByText(/Next: Night, tomorrow 7 PM–7 AM/)).toBeTruthy();
   });
 
   it("adds a shift from a named shift", async () => {

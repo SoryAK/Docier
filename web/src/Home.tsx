@@ -1,3 +1,4 @@
+import { TimeFormatProvider } from "./time-format";
 import { useEffect, useRef, useState } from "react";
 import { CareerPreviewProvider, useCareerPreview } from "./CareerPreviewData";
 import { CareerPreviewCenter } from "./CareerPreviewCenter";
@@ -69,7 +70,16 @@ const PANEL_OPEN_KEY = "proforna.panelOpen";
 const ASSISTANT_KEY = "proforna.assistant";
 const WORKBENCH = "(min-width: 760px)";
 
-export function Home({
+/** Home, with the occupant's time format shared to every view in it. */
+export function Home(props: Parameters<typeof HomeScreen>[0]) {
+  return (
+    <TimeFormatProvider>
+      <HomeScreen {...props} />
+    </TimeFormatProvider>
+  );
+}
+
+function HomeScreen({
   initialFocusJobId = null,
   initialFocusTab,
   profile,

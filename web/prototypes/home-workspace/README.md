@@ -13,7 +13,8 @@ brings back the default.
 | 1 | `01-seamless-panels.html` | See round 1 below. | Seamless look kept over soft cards; dragging kept. Activity lost its own design, so it comes back. |
 | 2 | `02-drag-anywhere.html` | See round 2 below. | Dragging kept. Activity should not scroll twice, and stacked panels need a little room between them (both fixed in this round). |
 | 3 | `03-with-activity-feed.html` | See round 3 below. | Liked much better. Next: each panel's header line can carry its own controls, starting with Schedule's. |
-| 4 | `04-panel-toolbars.html` | See round 4 below. | Waiting for review. |
+| 4 | `04-panel-toolbars.html` | See round 4 below. | Toolbar kept. Activity's header should get useful controls too. |
+| 5 | `05-activity-toolbar.html` | See round 5 below. | Waiting for review. |
 
 ## Round 1
 
@@ -79,6 +80,18 @@ Round 3, with Schedule's header line turned into its toolbar. The old expand but
 - **+** adds a shift: job, day, Night / Day / Evening (which fills the times) or Other, and start and end.
   - The calendar jumps to the new shift.
   - A shift you added shows ✎ to change it in the same form, and ✕ to remove it.
+
+## Round 5
+
+Round 4, with Activity's controls moved up into its header line, next to Schedule's:
+
+- **⌕** opens a search row above the list (and closes it again). Escape in the box clears the search and closes the row.
+- The **Filter** icon opens the same menu as before. A count on the icon shows how many filters are on, and the "Showing …" line stays under the header.
+- **Newest / Oldest** flips the order of days and entries. The "Seen before this" line only shows when reading newest first.
+- **✓** marks everything as seen, and greys out when nothing is new.
+- When search is closed and nothing is filtered, the list starts right under the header.
+
+The search row being open, the order, and the filters are remembered.
 
 Each file opens on its own in a browser. Choices are kept in the browser's
 storage; "Forget my choices" clears them.

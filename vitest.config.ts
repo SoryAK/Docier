@@ -35,6 +35,7 @@ export default defineConfig({
           // Web screens in a browser-like page that talks to the real server code.
           name: "web",
           environment: "./web/src/test/jsdom-node.ts",
+          setupFiles: ["./web/src/test/setup-menus.ts"],
           include: ["web/src/**/*.test.tsx"],
         },
       },

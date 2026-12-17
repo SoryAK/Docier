@@ -577,3 +577,11 @@ h3.sched-month-title {
   margin: 0;
   font-size: inherit;
 }
+
+/* ‹ December 2026 › on the left, the Week/Month menu at the row's end. */
+.sched-month-nav {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  min-width: 0;
+}

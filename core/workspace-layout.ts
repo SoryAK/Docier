@@ -226,3 +226,15 @@ export function readLayout<P extends string>(raw: unknown, all: readonly P[], de
   const layout: WorkspaceLayout<P> = { columns, bottom: readGroup(body.bottom), filled: typeof body.filled === "string" ? body.filled : null };
   return clean(layout);
 }
+
+/** Whether two layouts show the same: the same columns, groups, tabs, folds and fill. */
+export function sameLayout<P extends string>(a: WorkspaceLayout<P>, b: WorkspaceLayout<P>): boolean {
+  if (a === b) return true;
+  const key = (layout: WorkspaceLayout<P>) =>
+    JSON.stringify({
+      columns: layout.columns.map((col) => [col.id, col.groups.map((grp) => [grp.id, grp.tabs, grp.active, grp.folded])]),
+      bottom: layout.bottom ? [layout.bottom.id, layout.bottom.tabs, layout.bottom.active, layout.bottom.folded] : null,
+      filled: layout.filled,
+    });
+  return key(a) === key(b);
+}

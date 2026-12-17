@@ -467,7 +467,8 @@ describe("Home's panels", () => {
       await showHome();
       const user = userEvent.setup();
       await user.click(within(await screen.findByRole("region", { name: "Career timeline" })).getByRole("button", { name: "Close Timeline" }));
-      expect(document.querySelector(".home-ws-main")).toBeNull();
+      // The first column, holding only the empty Next steps, takes no room.
+      expect(document.querySelectorAll(".home-ws-col:not([hidden])")).toHaveLength(1);
       await user.click(within(screen.getByRole("region", { name: "Schedule" })).getByRole("button", { name: "Close Schedule" }));
       await user.click(within(screen.getByRole("region", { name: "Activity" })).getByRole("button", { name: "Close Activity" }));
       expect(screen.getByText(/Bring them back from View\./)).toBeTruthy();
@@ -522,5 +523,98 @@ describe("View and Home's panels", () => {
     await user.click(screen.getByRole("button", { name: "View menu" }));
     await user.click(screen.getByRole("menuitem", { name: "Reset Home's panels" }));
     expect(within(screen.getByRole("region", { name: "Schedule" })).getByRole("button", { name: "Fold Schedule" }).getAttribute("aria-expanded")).toBe("true");
+  });
+});
+
+describe("Moving Home's panels", () => {
+  const regionNames = (column: Element) =>
+    Array.from(column.querySelectorAll("section.home-panel:not([hidden])")).map((panel) => panel.getAttribute("aria-label") ?? panel.querySelector("h2")?.textContent);
+  const columns = () => Array.from(document.querySelectorAll(".home-ws-col:not([hidden])"));
+
+  async function move(user: ReturnType<typeof userEvent.setup>, panel: string, to: string) {
+    await user.click(screen.getByRole("button", { name: `Move ${panel}` }));
+    await user.click(await screen.findByRole("menuitem", { name: to }));
+  }
+
+  it("stacks Schedule with Activity from its Move menu, as tabs", async () => {
+    await twoJobs();
+    await showHome();
+    const user = userEvent.setup();
+    await screen.findByRole("region", { name: "Schedule" });
+    await move(user, "Schedule", "Stack with Activity");
+    const tabs = await screen.findByRole("tablist");
+    expect(within(tabs).getAllByRole("tab").map((tab) => tab.textContent)).toEqual(["Activity", "Schedule"]);
+    expect(within(tabs).getByRole("tab", { name: "Schedule" }).getAttribute("aria-selected")).toBe("true");
+    expect(screen.getByRole("button", { name: "Add to schedule" })).toBeTruthy();
+    expect(screen.queryByRole("region", { name: "Activity" })).toBeNull();
+    await user.click(within(tabs).getByRole("tab", { name: "Activity" }));
+    expect(await screen.findByRole("region", { name: "Activity" })).toBeTruthy();
+    expect(screen.queryByRole("region", { name: "Schedule" })).toBeNull();
+  });
+
+  it("puts Activity below Timeline", async () => {
+    await twoJobs();
+    await showHome();
+    const user = userEvent.setup();
+    await screen.findByRole("region", { name: "Next steps" });
+    await move(user, "Activity", "Below Timeline");
+    await waitFor(() => expect(regionNames(columns()[0])).toEqual(["Career timeline", "Activity", "Next steps"]));
+    expect(regionNames(columns()[1])).toEqual(["Schedule"]);
+  });
+
+  it("makes a new column, and keeps the layout the next time Home opens", async () => {
+    await twoJobs();
+    await showHome();
+    const user = userEvent.setup();
+    await screen.findByRole("region", { name: "Next steps" });
+    await move(user, "Schedule", "New column on the left");
+    await waitFor(() => expect(columns()).toHaveLength(3));
+    expect(regionNames(columns()[0])).toEqual(["Schedule"]);
+    cleanup();
+    await showHome();
+    await screen.findByRole("region", { name: "Next steps" });
+    expect(columns()).toHaveLength(3);
+    expect(regionNames(columns()[0])).toEqual(["Schedule"]);
+  });
+
+  it("drops a dragged panel where the gold outline shows", async () => {
+    await twoJobs();
+    await showHome();
+    const schedule = await screen.findByRole("region", { name: "Schedule" });
+    fireEvent.dragStart(within(schedule).getByRole("heading", { name: "Schedule" }), { dataTransfer: { setData() {}, effectAllowed: "" } });
+    const zone = await waitFor(() => {
+      const found = document.querySelector('[data-drop="tab:g-activity"]');
+      if (!found) throw new Error("no drop zone yet");
+      return found;
+    });
+    fireEvent.dragOver(zone);
+    await waitFor(() => expect(zone.textContent).toBe("Stack with Activity"));
+    expect(zone.classList.contains("is-over")).toBe(true);
+    fireEvent.drop(zone);
+    const tabs = await screen.findByRole("tablist");
+    expect(within(tabs).getAllByRole("tab").map((tab) => tab.textContent)).toEqual(["Activity", "Schedule"]);
+    expect(document.querySelector("[data-drop]")).toBeNull();
+  });
+
+  it("reads Home's panels kept before layouts", async () => {
+    window.localStorage.setItem("docier:home-panels", JSON.stringify({ closed: ["timeline"], folded: ["schedule"] }));
+    await twoJobs();
+    await showHome();
+    const schedule = await screen.findByRole("region", { name: "Schedule" });
+    expect(within(schedule).getByRole("button", { name: "Unfold Schedule" })).toBeTruthy();
+    expect(screen.queryByRole("region", { name: "Career timeline" })).toBeNull();
+    expect(window.localStorage.getItem("docier:home-panels")).toBeNull();
+  });
+
+  it("View → Show Timeline puts it back at the end of its column", async () => {
+    await twoJobs();
+    await showHome();
+    const user = userEvent.setup();
+    const timeline = await screen.findByRole("region", { name: "Career timeline" });
+    await screen.findByRole("region", { name: "Next steps" });
+    await user.click(within(timeline).getByRole("button", { name: "Close Timeline" }));
+    await user.click(screen.getByRole("button", { name: "View menu" }));
+    await user.click(screen.getByRole("menuitem", { name: "Show Timeline" }));
+    await waitFor(() => expect(regionNames(columns()[0])).toEqual(["Next steps", "Career timeline"]));
   });
 });

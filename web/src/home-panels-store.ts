@@ -1,45 +1,119 @@
 import { useCallback, useSyncExternalStore } from "react";
-import { DEFAULT_HOME_PANELS, isChanged, readHomePanels, type HomePanelsState } from "@core/home-panels";
+import { DEFAULT_HOME_LAYOUT, HOME_PANELS, fromPanelsState, type HomePanelId } from "@core/home-panels";
+import { readLayout, sameLayout, type WorkspaceLayout } from "@core/workspace-layout";
 
-/** Which of Home's panels are folded, closed or filling the space, kept on this computer. */
-const KEY = "docier:home-panels";
+/** Home's layout, kept on this computer: where each panel is, and which are folded, stacked or filling the space. */
+const KEY = "docier:workspace:home";
+/** Before layouts, Home kept only which panels were folded, closed or filling the space. */
+const OLD_KEY = "docier:home-panels";
+
+export type HomeLayout = WorkspaceLayout<HomePanelId>;
+/** A note after a change, with Undo. `id` tells one note from the next with the same words. */
+export type LayoutNote = { id: number; text: string };
 
 const listeners = new Set<() => void>();
-let cache: { raw: string | null; state: HomePanelsState } | null = null;
+let cache: { raw: string | null; layout: HomeLayout } | null = null;
+// Each change keeps the layout before it, and the text it wrote, so Undo can tell a stale entry
+// (the layout changed somewhere else since) and drop the history instead of undoing into it.
+let history: Array<{ before: HomeLayout; after: string | null }> = [];
+let note: LayoutNote | null = null;
+let noteCount = 0;
+const HISTORY = 40;
 
-function stored(): string | null {
+function read(key: string): string | null {
   try {
-    return window.localStorage.getItem(KEY);
+    return window.localStorage.getItem(key);
   } catch {
     return null;
   }
 }
 
-function snapshot(): HomePanelsState {
-  const raw = stored();
-  // The same text gives the same object, so React sees no change.
-  if (cache && cache.raw === raw) return cache.state;
-  let parsed: unknown = null;
+function parse(raw: string | null): unknown {
   try {
-    parsed = raw === null ? null : JSON.parse(raw);
+    return raw === null ? null : JSON.parse(raw);
   } catch {
-    parsed = null;
+    return null;
   }
-  cache = { raw, state: raw === null ? DEFAULT_HOME_PANELS : readHomePanels(parsed) };
-  return cache.state;
 }
 
-function write(next: HomePanelsState) {
-  const raw = isChanged(next) ? JSON.stringify(next) : null;
+function textOf(layout: HomeLayout): string | null {
+  return sameLayout(layout, DEFAULT_HOME_LAYOUT) ? null : JSON.stringify(layout);
+}
+
+function store(raw: string | null): boolean {
   try {
     if (raw === null) window.localStorage.removeItem(KEY);
     else window.localStorage.setItem(KEY, raw);
-    cache = null;
+    return true;
   } catch {
-    // Storage can be unavailable; the panels then keep their state while Home is open.
-    cache = { raw: stored(), state: next };
+    return false;
   }
+}
+
+/** Home's panels kept before layouts become a layout, once. */
+function migrate() {
+  const old = read(OLD_KEY);
+  if (old === null || read(KEY) !== null) return;
+  const layout = fromPanelsState(parse(old));
+  if (layout) store(textOf(layout));
+  try {
+    window.localStorage.removeItem(OLD_KEY);
+  } catch {
+    // Left for the next time storage can be written.
+  }
+}
+
+function snapshot(): HomeLayout {
+  migrate();
+  const raw = read(KEY);
+  // The same text gives the same object, so React sees no change.
+  if (cache && cache.raw === raw) return cache.layout;
+  cache = { raw, layout: raw === null ? DEFAULT_HOME_LAYOUT : readLayout(parse(raw), HOME_PANELS, DEFAULT_HOME_LAYOUT) };
+  return cache.layout;
+}
+
+function notify() {
   for (const listener of listeners) listener();
+}
+
+function write(next: HomeLayout): string | null {
+  const raw = textOf(next);
+  if (store(raw)) cache = null;
+  // Storage can be unavailable; the layout then lasts while Home is open.
+  else cache = { raw: read(KEY), layout: next };
+  return cache ? cache.raw : raw;
+}
+
+/** Changes the layout. A change that changes nothing is not kept, and shows no note. */
+function change(fn: (layout: HomeLayout) => HomeLayout, text?: string) {
+  const current = snapshot();
+  const next = fn(current);
+  if (next === current || sameLayout(next, current)) return;
+  const after = write(next);
+  history = [...history.slice(-(HISTORY - 1)), { before: current, after }];
+  note = text ? { id: ++noteCount, text } : null;
+  notify();
+}
+
+function undo(): boolean {
+  const last = history[history.length - 1];
+  if (!last) return false;
+  // The layout changed somewhere else (another window, or Reset): what was kept no longer leads here.
+  if (last.after !== read(KEY) && !(cache && cache.raw === last.after)) {
+    history = [];
+    return false;
+  }
+  history = history.slice(0, -1);
+  write(last.before);
+  note = null;
+  notify();
+  return true;
+}
+
+function dismiss() {
+  if (!note) return;
+  note = null;
+  notify();
 }
 
 function subscribe(listener: () => void) {
@@ -54,9 +128,25 @@ function subscribe(listener: () => void) {
   };
 }
 
-/** Home's panel state, shared by Home and the top bar's View menu. */
-export function useHomePanels(): [HomePanelsState, (change: (state: HomePanelsState) => HomePanelsState) => void] {
-  const state = useSyncExternalStore(subscribe, snapshot, () => DEFAULT_HOME_PANELS);
-  const change = useCallback((fn: (state: HomePanelsState) => HomePanelsState) => write(fn(snapshot())), []);
-  return [state, change];
+const getNote = () => note;
+
+/** Home's layout, shared by Home and the top bar's View menu. */
+export function useHomeLayout(): {
+  layout: HomeLayout;
+  change: (fn: (layout: HomeLayout) => HomeLayout, note?: string) => void;
+  undo: () => boolean;
+  note: LayoutNote | null;
+  dismissNote: () => void;
+} {
+  const layout = useSyncExternalStore(subscribe, snapshot, () => DEFAULT_HOME_LAYOUT);
+  const current = useSyncExternalStore(subscribe, getNote, () => null);
+  const changeLayout = useCallback((fn: (layout: HomeLayout) => HomeLayout, text?: string) => change(fn, text), []);
+  return { layout, change: changeLayout, undo, note: current, dismissNote: dismiss };
+}
+
+let groupCount = 0;
+/** A new group's or column's id, unique on this page. */
+export function newGroupId(): string {
+  groupCount += 1;
+  return `g-${Date.now().toString(36)}-${groupCount}`;
 }

@@ -8,6 +8,7 @@ import {
   openPanels,
   place,
   readLayout,
+  sameLayout,
   selectTab,
   showPanel,
   toggleFold,
@@ -188,5 +189,15 @@ describe("readLayout", () => {
     expect(groupOf(layout, "timeline")).toMatchObject({ id: "x", active: "timeline", folded: true });
     expect(groupOf(layout, "schedule")!.active).toBe("schedule");
     expect(layout.filled).toBeNull();
+  });
+});
+
+describe("sameLayout", () => {
+  it("tells layouts apart by what shows, not by how they were made", () => {
+    expect(sameLayout(defaults(), defaults())).toBe(true);
+    expect(sameLayout(defaults(), toggleFold(defaults(), "g-steps"))).toBe(false);
+    expect(sameLayout(defaults(), fillGroup(defaults(), "g-steps"))).toBe(false);
+    const back = showPanel(closePanel(defaults(), "activity"), "activity", defaults(), ids());
+    expect(sameLayout(defaults(), back)).toBe(true);
   });
 });

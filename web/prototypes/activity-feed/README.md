@@ -6,7 +6,8 @@ your place, and tell at once what is new.
 
 | Round | File | What it tried | Decided |
 | --- | --- | --- | --- |
-| 1 | `01-feed.html` | See round 1 below. | Waiting for review. |
+| 1 | `01-feed.html` | See round 1 below. | One-line entries and the reading pane are better. The stacked pills are not: filters belong behind one filter button. |
+| 2 | `02-filter-menu.html` | See round 2 below. | Waiting for review. |
 
 ## Round 1
 
@@ -27,4 +28,13 @@ The chips, job, search, folded days, the open entry and the width are
 remembered. "Pretend I left and came back" and "Forget my choices" are
 prototype controls only.
 
-The file opens on its own in a browser.
+## Round 2
+
+Round 1, with the pills replaced by one **Filter** button beside the search box:
+
+- It opens a menu with a **Show** list (Shifts, Changes, Notes, Milestones, Achievements) and a **Job** list. Both have counts, the kinds tick together, and you pick one job.
+- The button shows how many filters are on.
+- A plain line under the search says what is filtered ("Showing Changes, Notes · Giants Direct") with Clear, so nothing is hidden by surprise.
+- The menu closes with Done, Escape, or a click outside. What you pick is remembered.
+
+Each file opens on its own in a browser.

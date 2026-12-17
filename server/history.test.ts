@@ -549,6 +549,63 @@ describe("POST /api/history retry", () => {
     }
   });
 
+  it("clears the still-current confirmation when a re-import or an applied comparison ends the role", async () => {
+    const ctx = setupUploads();
+    try {
+      const upload = async (name: string) => {
+        const form = new FormData();
+        form.append("file", new File([`%PDF-1.4 ${name}`], `${name}.pdf`, { type: "application/pdf" }));
+        const res = await ctx.app.request("/api/resumes", { method: "POST", body: form });
+        return ((await res.json()) as { resume: { id: string } }).resume.id;
+      };
+      const post = (path: string, body: unknown) =>
+        ctx.app.request(path, {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify(body),
+        });
+      const confirmed = (id: string) =>
+        (ctx.db.prepare("SELECT current_confirmed_at AS at FROM work_history WHERE id = ?").get(id) as {
+          at: string | null;
+        }).at;
+      const first = await upload("first");
+      const lead = { company: "Acme", title: "Lead", startDate: "2024-01-01", isCurrent: true, achievements: [] };
+      expect((await post("/api/history", { resumeId: first, roleIds: ["file-0-job-0"], experience: [lead], education: [], skills: [] })).status).toBe(201);
+      const jobs = ((await (await ctx.app.request("/api/history")).json()) as { jobs: Array<{ id: string }> }).jobs;
+      const id = jobs[0]!.id;
+      const confirm = () =>
+        ctx.app.request(`/api/work-map/roles/${id}/current-confirmed`, {
+          method: "PUT",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ date: "2026-12-14" }),
+        });
+      expect((await confirm()).status).toBe(200);
+      expect(confirmed(id)).toBe("2026-12-14");
+      // Re-importing the same resume with the role ended.
+      const ended = { ...lead, isCurrent: false, endDate: "2025-06-01" };
+      expect((await post("/api/history", { resumeId: first, roleIds: ["file-0-job-0"], experience: [ended], education: [], skills: [] })).status).toBe(201);
+      expect(confirmed(id)).toBeNull();
+      // A role that stays current keeps its confirmation through an applied comparison.
+      ctx.db.prepare("UPDATE work_history SET is_current = 1, end_date = '', current_confirmed_at = '2026-12-14' WHERE id = ?").run(id);
+      const second = await upload("second");
+      const apply = (role: Record<string, unknown>) =>
+        post("/api/resumes/apply", {
+          resumeId: second,
+          updates: [
+            { id, kind: "job", title: "Lead", organization: "Acme", location: "", startDate: "2024-01-01", description: "", achievements: [], ...role },
+          ],
+          created: { experience: [], education: [], skills: [] },
+          asides: [],
+        });
+      expect((await apply({ isCurrent: true, endDate: "" })).status).toBe(201);
+      expect(confirmed(id)).toBe("2026-12-14");
+      expect((await apply({ isCurrent: false, endDate: "2025-06-01" })).status).toBe(201);
+      expect(confirmed(id)).toBeNull();
+    } finally {
+      ctx.close();
+    }
+  });
+
   it("inserts a role the resume has not imported yet", async () => {
     const ctx = setupUploads();
     try {

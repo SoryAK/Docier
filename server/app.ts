@@ -132,6 +132,12 @@ import type { WorkMapPlace } from "../core/work-map";
 import { lookupGooglePlaces, reverseGooglePlace } from "./google-geocode";
 import { placeRoles } from "./role-places";
 import { MapSettingsError, readMapSettings, saveMapSettings } from "./map-settings";
+import {
+  HomeStepSetAsideError,
+  readStepSetAsides,
+  removeStepSetAside,
+  saveStepSetAside,
+} from "./home-step-set-asides";
 import { HomeSettingsError, readHomeSettings, saveHomeSettings } from "./home-settings";
 import { VaultKeyError } from "./vault-key";
 import { prepareProfile } from "../core/profile";
@@ -342,6 +348,7 @@ import {
   saveWorkMapSettings,
   updateWorkMapLocation,
   updateWorkMapRole,
+  confirmRoleCurrent,
   updateRoleAchievement,
   addLinkedEvidence,
   lookupLinkedPage,
@@ -962,6 +969,29 @@ export function createApp(db: DatabaseSync, options: AppOptions = {}): Hono {
     }
   });
 
+  app.get("/api/home-step-set-asides", (c) => {
+    const occupant = ensureOccupant(db);
+    return c.json({ setAsides: readStepSetAsides(db, occupant.id) });
+  });
+
+  app.put("/api/home-step-set-asides/:kind", async (c) => {
+    const occupant = ensureOccupant(db);
+    const body = (await c.req.json().catch(() => ({}))) as Record<string, unknown>;
+    try {
+      const setAside = saveStepSetAside(db, occupant.id, c.req.param("kind"), body.until);
+      return c.json({ setAside });
+    } catch (err) {
+      if (err instanceof HomeStepSetAsideError) return c.json({ error: "Choose a step and a date." }, 400);
+      throw err;
+    }
+  });
+
+  app.delete("/api/home-step-set-asides/:kind", (c) => {
+    const occupant = ensureOccupant(db);
+    removeStepSetAside(db, occupant.id, c.req.param("kind"));
+    return c.json({ ok: true });
+  });
+
   app.post("/api/resumes", async (c) => {
     const occupant = ensureOccupant(db);
     const form = await c.req.formData();
@@ -1420,6 +1450,37 @@ export function createApp(db: DatabaseSync, options: AppOptions = {}): Hono {
     try {
       removeWorkMapRole(db, occupant.id, c.req.param("id"), uploadsDir);
       return c.json({ ok: true });
+    } catch (error) {
+      if (error instanceof WorkMapStoreError) {
+        return c.json({ error: error.code }, error.code === "role-missing" ? 404 : 400);
+      }
+      throw error;
+    }
+  });
+
+  app.put("/api/work-map/roles/:id/current-confirmed", async (c) => {
+    const occupant = ensureOccupant(db);
+    try {
+      const body = (await c.req.json().catch(() => ({}))) as { date?: unknown };
+      const role = confirmRoleCurrent(
+        db,
+        occupant.id,
+        c.req.param("id"),
+        typeof body.date === "string" ? body.date : "",
+      );
+      return c.json({ role });
+    } catch (error) {
+      if (error instanceof WorkMapStoreError) {
+        return c.json({ error: error.code }, error.code === "role-missing" ? 404 : 400);
+      }
+      throw error;
+    }
+  });
+
+  app.delete("/api/work-map/roles/:id/current-confirmed", (c) => {
+    const occupant = ensureOccupant(db);
+    try {
+      return c.json({ role: confirmRoleCurrent(db, occupant.id, c.req.param("id"), null) });
     } catch (error) {
       if (error instanceof WorkMapStoreError) {
         return c.json({ error: error.code }, error.code === "role-missing" ? 404 : 400);

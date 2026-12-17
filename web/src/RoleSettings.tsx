@@ -29,6 +29,7 @@ import {
   ChartBarIcon,
   BuildingOffice2Icon,
   CalendarDaysIcon,
+  CheckCircleIcon,
   ClockIcon,
   DocumentTextIcon,
   EyeIcon,
@@ -51,6 +52,7 @@ import {
   WrenchScrewdriverIcon,
 } from "@heroicons/react/24/outline";
 import { formatHistoryPlace } from "@core/career-history";
+import { formatConfirmedOn } from "@core/home-next-steps";
 import { ROLE_LINK_KINDS, ROLE_LINK_LABEL, type RoleLinkKind, type RoleLinks } from "@core/role-links";
 import {
   SCHEDULE_TYPES,
@@ -282,6 +284,20 @@ export function RoleSettings({
   const edit = (patch: Partial<typeof draft>) => setDraft((current) => ({ ...current, ...patch }));
   const editSetup = (patch: Partial<typeof setup>) => setSetup((current) => ({ ...current, ...patch }));
 
+  async function askAgain() {
+    setBusy(true);
+    setError(null);
+    try {
+      const response = await fetch(`/api/work-map/roles/${role.id}/current-confirmed`, { method: "DELETE" });
+      if (!response.ok) throw new Error("not cleared");
+      onSaved();
+    } catch {
+      setError("That couldn't be saved. Try again.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function save() {
     setBusy(true);
     setError(null);
@@ -505,6 +521,13 @@ export function RoleSettings({
             icon={ClockIcon}
             control={<Switch label="Current" isLabelHidden value={draft.current} onChange={(checked) => edit({ current: checked })} />}
           />
+          {draft.current && role.currentConfirmedAt ? (
+            <SettingsRow
+              title={`Confirmed current on ${formatConfirmedOn(role.currentConfirmedAt)}`}
+              icon={CheckCircleIcon}
+              control={<Button label="Ask again" variant="secondary" size="sm" isDisabled={busy} onClick={() => void askAgain()} />}
+            />
+          ) : null}
           {draft.current ? null : (
             <SettingsRow title="Ended" icon={CalendarDaysIcon} control={<MonthInput label="Ended" value={draft.end} onChange={(value) => edit({ end: value })} />} />
           )}

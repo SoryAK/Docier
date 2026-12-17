@@ -712,3 +712,92 @@
   background: rgb(13 52 94 / 0.08);
   color: #0d345e;
 }
+
+/* Home's panels: a rounded card with a header (fold, title, its own tools, fill, close) and a body. */
+.home-panel {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  border: 1px solid #ececef;
+  border-radius: 10px;
+  background: #fff;
+  box-shadow: 0 1px 2px rgb(13 52 94 / 5%);
+  font-family: "Geist Variable", system-ui, sans-serif;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+
+.home-panel-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 6px;
+  min-height: 36px;
+  padding: 4px 6px 4px 8px;
+  border-bottom: 1px solid #f0ebe2;
+}
+
+.home-panel.is-folded .home-panel-head {
+  border-bottom: 0;
+}
+
+.home-panel-head .home-ws-title {
+  user-select: none;
+}
+
+.home-panel-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem 0.6rem;
+  min-width: 0;
+}
+
+.home-panel-acts {
+  display: flex;
+  gap: 1px;
+  margin-left: auto;
+}
+
+.home-panel-icon {
+  display: inline-grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: #6b6b72;
+  cursor: pointer;
+}
+
+.home-panel-icon:hover {
+  background: #f0f0f2;
+  color: #171717;
+}
+
+.home-panel-icon:focus-visible {
+  outline: 2px solid #2d5e91;
+  outline-offset: 1px;
+}
+
+.home-panel-fold svg {
+  transition: transform 120ms;
+}
+
+.home-panel.is-folded .home-panel-fold svg {
+  transform: rotate(-90deg);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .home-panel-fold svg {
+    transition: none;
+  }
+}
+
+.home-panel-body {
+  min-height: 0;
+  padding: 0.75rem 1rem;
+}

@@ -1,0 +1,384 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Schedule: one add form, and events that span days — round 1</title>
+<style>
+  :root {
+    --ink: #171717; --muted: #6b6b70; --line: #e6e4e0; --navy: #0d345e;
+    --gold: #cd9f5b; --gold-ink: #8a6d4f; --page: #f6f6f7; --panel: #fff;
+    --c-event: #6a4fa3; --c-shift: #1f6f8b; --c-interview: #2d5e91; --c-offer: #b07a1f; --c-task: #4d7a52;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 20px; background: var(--page); color: var(--ink); font: 13px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  button, input, select, textarea { font: inherit; color: inherit; }
+  .note { max-width: 980px; margin: 0 auto 14px; color: var(--muted); }
+  .note b { color: var(--ink); }
+  .stage { display: flex; justify-content: center; gap: 14px; }
+  .switch { display: flex; gap: 6px; justify-content: center; margin-bottom: 12px; }
+  .switch button { height: 28px; padding: 0 10px; border: 1px solid #d9d9de; border-radius: 7px; background: #fff; cursor: pointer; }
+  .switch button[aria-pressed="true"] { border-color: var(--navy); background: #eef3f9; color: var(--navy); font-weight: 600; }
+
+  /* ---------- The Schedule panel, as in the app ---------- */
+  .panel { width: 760px; background: var(--panel); border: 1px solid #ececef; border-radius: 10px; }
+  .panel.is-narrow { width: 360px; }
+  .head { display: flex; align-items: center; gap: 4px; height: 40px; padding: 0 8px 0 12px; border-bottom: 1px solid #f0f0f2; }
+  .head h2 { margin: 0 auto 0 0; font-size: 15px; }
+  .step { display: inline-flex; height: 24px; border: 1px solid #e1e1e5; border-radius: 6px; overflow: hidden; }
+  .step button { width: 20px; border: 0; background: none; color: var(--navy); cursor: pointer; }
+  .step .today { width: auto; padding: 0 6px; border-inline: 1px solid #ececef; font-size: 11px; font-weight: 600; }
+  .step button:disabled { color: #9b9ba3; cursor: default; }
+  .view { height: 24px; padding: 0 6px; border: 1px solid #e1e1e5; border-radius: 6px; background: #fff; color: var(--navy); font-size: 11.5px; font-weight: 600; }
+  .add { width: 24px; height: 24px; border: 0; border-radius: 6px; background: none; color: var(--navy); font-size: 18px; line-height: 1; cursor: pointer; }
+  .add:hover { background: #f2f2f4; }
+  .body { padding: 10px 12px 12px; }
+  .period { margin: 0 0 8px; font-size: 14px; }
+
+  /* Month: each week is a grid: day numbers, then lanes for what spans days. */
+  .dows, .week { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); }
+  .dows span { padding: 0 4px 4px; color: var(--muted); font-size: 10.5px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; }
+  .weeks { border-top: 1px solid #f0f0f2; }
+  .week { grid-template-rows: 22px repeat(4, 20px); padding-bottom: 2px; border-bottom: 1px solid #f0f0f2; position: relative; }
+  .cell { grid-row: 1 / -1; margin-bottom: -2px; border-right: 1px solid #f4f4f5; cursor: pointer; }
+  .cell:nth-child(7) { border-right: 0; }
+  .cell:hover { background: #fafaf9; }
+  .num { grid-row: 1; z-index: 1; padding: 3px 5px 0; font-size: 11.5px; pointer-events: none; }
+  .num.is-out { color: #b4b4ba; }
+  .num.is-today span { display: inline-grid; place-items: center; width: 20px; height: 20px; margin: -2px 0 0 -3px; border-radius: 50%; background: var(--navy); color: #fff; font-weight: 700; }
+  .chip { z-index: 2; display: flex; align-items: center; gap: 4px; min-width: 0; height: 18px; margin: 1px 3px; padding: 0 6px; border: 0; border-radius: 4px; background: var(--k-soft); color: var(--k); font-size: 11px; font-weight: 600; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; }
+  .chip.is-bar { background: var(--k); color: #fff; }
+  .chip.is-cont-left { border-top-left-radius: 0; border-bottom-left-radius: 0; margin-left: 0; }
+  .chip.is-cont-right { border-top-right-radius: 0; border-bottom-right-radius: 0; margin-right: 0; }
+  .chip .t { margin-right: 4px; font-weight: 500; opacity: .85; }
+  .k-event { --k: var(--c-event); --k-soft: #efeaf7; }
+  .k-shift { --k: var(--c-shift); --k-soft: #e5f1f5; }
+  .k-interview { --k: var(--c-interview); --k-soft: #e8eef6; }
+  .k-offer { --k: var(--c-offer); --k-soft: #f7efe1; }
+  .k-task { --k: var(--c-task); --k-soft: #e8f1e9; }
+  .more { z-index: 2; margin: 0 5px; color: var(--muted); font-size: 10.5px; pointer-events: none; }
+
+  /* Week: an all-day strip for what spans days, then each day's timed items. */
+  .wk-allday { display: grid; grid-template-columns: 52px repeat(7, minmax(0, 1fr)); grid-auto-rows: 20px; padding: 4px 0; border-bottom: 1px solid #f0f0f2; }
+  .wk-allday .lbl { grid-column: 1; grid-row: 1; color: var(--muted); font-size: 10.5px; padding-top: 3px; }
+  .wk-days { display: grid; grid-template-columns: 52px repeat(7, minmax(0, 1fr)); }
+  .wk-days .dh { padding: 4px; color: var(--muted); font-size: 10.5px; font-weight: 700; text-transform: uppercase; text-align: center; }
+  .wk-days .dh b { display: block; color: var(--ink); font-size: 15px; }
+  .wk-days .dh.is-today b { color: var(--navy); }
+  .wk-col { min-height: 220px; padding: 3px; border-left: 1px solid #f4f4f5; cursor: pointer; }
+  .wk-col:hover { background: #fafaf9; }
+  .wk-col .chip { margin: 0 0 3px; height: auto; padding: 3px 5px; display: block; white-space: normal; }
+
+  /* Year: twelve small months; days held by an event are shaded, shift days dotted. */
+  .year { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px 12px; }
+  .panel.is-narrow .year { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .mini h4 { margin: 0 0 3px; font-size: 11.5px; color: var(--navy); }
+  .mini .g { display: grid; grid-template-columns: repeat(7, 1fr); gap: 1px; }
+  .mini .g span { aspect-ratio: 1; display: grid; place-items: center; font-size: 8.5px; color: #52525b; border-radius: 2px; position: relative; }
+  .mini .g span.is-ev { background: #e3dbf1; color: #3b2a63; }
+  .mini .g span.is-shift::after { content: ""; position: absolute; bottom: 1px; width: 3px; height: 3px; border-radius: 50%; background: var(--c-shift); }
+  .mini .g span.is-today { background: var(--navy); color: #fff; font-weight: 700; }
+
+  .list { margin-top: 10px; border-top: 1px solid #f0f0f2; padding-top: 8px; }
+  .list h3 { margin: 0 0 4px; color: var(--muted); font-size: 10.5px; letter-spacing: .06em; text-transform: uppercase; }
+  .list .chip { display: flex; height: 22px; margin: 0 0 3px; }
+
+  /* ---------- The add form: title first, then Event · Shift · Task ---------- */
+  .form { position: fixed; z-index: 20; width: 340px; padding: 12px 14px 12px; background: #fff; border: 1px solid #e4e4e7; border-radius: 10px; box-shadow: 0 12px 34px rgb(20 20 20 / 16%); }
+  .form[hidden] { display: none; }
+  .form .title-in { width: 100%; padding: 4px 0 6px; border: 0; border-bottom: 2px solid #e4e4e7; outline: 0; font-size: 17px; }
+  .form .title-in:focus { border-bottom-color: var(--navy); }
+  .tabs { display: flex; gap: 4px; margin: 10px 0 10px; }
+  .tabs button { height: 26px; padding: 0 10px; border: 0; border-radius: 6px; background: #f2f2f4; cursor: pointer; font-weight: 500; }
+  .tabs button[aria-selected="true"] { background: #e8eef6; color: var(--navy); font-weight: 650; }
+  .tabs button:disabled { opacity: .45; cursor: default; }
+  .row { display: flex; align-items: center; gap: 8px; margin: 7px 0; }
+  .row > .ico { width: 18px; color: var(--muted); text-align: center; }
+  .row input[type="date"], .row input[type="time"], .row select { height: 28px; padding: 0 6px; border: 1px solid #d9d9de; border-radius: 6px; background: #fff; }
+  .row select { flex: 1; min-width: 0; }
+  .row .arrow { color: var(--muted); }
+  .row label.check { display: flex; align-items: center; gap: 6px; }
+  .row textarea { flex: 1; min-height: 52px; padding: 6px; border: 1px solid #d9d9de; border-radius: 6px; resize: vertical; }
+  .span-note { margin: -2px 0 4px 26px; color: var(--muted); font-size: 11.5px; }
+  .hint { margin: 2px 0 0 26px; color: var(--muted); font-size: 11.5px; }
+  .foot { display: flex; gap: 6px; margin-top: 12px; }
+  .foot .grow { flex: 1; }
+  .foot button { height: 28px; padding: 0 12px; border: 1px solid #d9d9de; border-radius: 7px; background: #fff; cursor: pointer; }
+  .foot .primary { border-color: var(--navy); background: var(--navy); color: #fff; }
+  .foot .danger { border-color: #f0d0d0; color: #9b2c2c; }
+  .readonly { margin: 4px 0 0; }
+  .readonly p { margin: 4px 0; }
+  .readonly .kind { color: var(--c-interview); font-size: 11px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; }
+  .toast { position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%); padding: 8px 14px; border-radius: 8px; background: #1f1f23; color: #fff; font-size: 12.5px; }
+  .toast[hidden] { display: none; }
+</style>
+</head>
+<body>
+<p class="note"><b>Round 1.</b> Schedule's ＋ (or a click on a day) opens one small form: the title first, then <b>Event · Shift · Task</b>. An event can run across days, like two weeks of training, and shows as one bar. Interviews and offer decisions are added from the job application; here they only show. Click the Training bar to change or delete it. Everything here is made up and kept only on this page.</p>
+<div class="switch">
+  <button type="button" data-width="wide" aria-pressed="true">Wide (filled)</button>
+  <button type="button" data-width="narrow" aria-pressed="false">Side column</button>
+</div>
+<div class="stage">
+  <section class="panel" id="panel" aria-label="Schedule">
+    <div class="head">
+      <h2>Schedule</h2>
+      <span class="step"><button type="button" data-step="-1" aria-label="Previous">‹</button><button type="button" class="today" data-today>Today</button><button type="button" data-step="1" aria-label="Next">›</button></span>
+      <select class="view" id="view" aria-label="View"><option value="week">Week</option><option value="month" selected>Month</option><option value="year">Year</option></select>
+      <button type="button" class="add" id="add" aria-label="Add to schedule" title="Add">＋</button>
+    </div>
+    <div class="body" id="body"></div>
+  </section>
+</div>
+
+<div class="form" id="form" role="dialog" aria-label="Add to schedule" hidden></div>
+<div class="toast" id="toast" hidden></div>
+
+<script>
+  const TODAY = "2026-12-16";
+  const JOBS = ["Giants Direct", "Sharp Packaging"];
+  const SHIFT_TYPES = { "Giants Direct": [["Day", "07:00", "19:00"], ["Night", "19:00", "07:00"]], "Sharp Packaging": [["Early", "06:00", "14:00"]] };
+  const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+  const WD = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+
+  const pad = (n) => String(n).padStart(2, "0");
+  const key = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+  const parse = (s) => { const [y, m, d] = s.split("-").map(Number); return new Date(y, m - 1, d); };
+  const addDays = (s, n) => { const d = parse(s); d.setDate(d.getDate() + n); return key(d); };
+  const between = (a, b) => Math.round((parse(b) - parse(a)) / 864e5);
+  const nice = (s) => { const d = parse(s); return `${WD[d.getDay()]}, ${MONTHS[d.getMonth()].slice(0, 3)} ${d.getDate()}`; };
+  const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+
+  // What the calendar holds. Events are new: a title, a first and last day, times or all day, a job if any, notes.
+  let items = [
+    { id: 1, kind: "event", title: "Training", from: "2026-12-21", to: "2027-01-01", allDay: true, job: "Giants Direct", notes: "Robotics certification, two weeks on site." },
+    { id: 2, kind: "event", title: "Family visit", from: "2026-12-26", to: "2026-12-28", allDay: true, job: "", notes: "" },
+    { id: 3, kind: "event", title: "Benefits call", from: "2026-12-17", to: "2026-12-17", allDay: false, start: "13:00", end: "13:30", job: "Giants Direct", notes: "" },
+    { id: 4, kind: "shift", title: "Night", from: "2026-12-17", to: "2026-12-17", start: "19:00", end: "07:00", job: "Giants Direct" },
+    { id: 5, kind: "shift", title: "Night", from: "2026-12-18", to: "2026-12-18", start: "19:00", end: "07:00", job: "Giants Direct" },
+    { id: 6, kind: "shift", title: "Early", from: "2027-01-04", to: "2027-01-04", start: "06:00", end: "14:00", job: "Sharp Packaging" },
+    { id: 7, kind: "task", title: "Send references", from: "2026-12-18", to: "2026-12-18", done: false },
+    { id: 8, kind: "interview", title: "Interview · Waters Corp.", from: "2026-12-22", to: "2026-12-22", start: "10:00", job: "", notes: "Panel interview, 45 minutes." },
+    { id: 9, kind: "offer", title: "Offer decision · Rowa Group", from: "2026-12-30", to: "2026-12-30", job: "" },
+  ];
+  let nextId = 10;
+  let view = "month";
+  let anchor = TODAY;
+
+  const spans = (it) => it.from !== it.to;
+  const timeOf = (it) => (it.kind === "event" && it.allDay) || it.kind === "task" || it.kind === "offer" ? "" : it.start ?? "";
+  const on = (day) => items.filter((it) => it.from <= day && day <= it.to);
+
+  function periodStart() {
+    const d = parse(anchor);
+    if (view === "week") { d.setDate(d.getDate() - d.getDay()); return key(d); }
+    if (view === "month") return key(new Date(d.getFullYear(), d.getMonth(), 1));
+    return key(new Date(d.getFullYear(), 0, 1));
+  }
+
+  function paint() {
+    const body = document.getElementById("body");
+    const start = periodStart();
+    const s = parse(start);
+    document.querySelector("[data-today]").disabled = view === "week" ? between(start, TODAY) >= 0 && between(start, TODAY) < 7 : view === "month" ? TODAY.slice(0, 7) === start.slice(0, 7) : TODAY.slice(0, 4) === start.slice(0, 4);
+    if (view === "month") body.innerHTML = `<h3 class="period">${MONTHS[s.getMonth()]} ${s.getFullYear()}</h3>${monthHtml(s)}${listHtml()}`;
+    else if (view === "week") body.innerHTML = `<h3 class="period">${nice(start)} – ${nice(addDays(start, 6))}</h3>${weekHtml(start)}`;
+    else body.innerHTML = `<h3 class="period">${s.getFullYear()}</h3>${yearHtml(s.getFullYear())}`;
+    body.querySelectorAll("[data-id]").forEach((b) => b.addEventListener("click", (e) => { e.stopPropagation(); openForm(items.find((it) => it.id === Number(b.dataset.id)), b); }));
+    body.querySelectorAll("[data-day]").forEach((c) => c.addEventListener("click", () => openForm(null, c, c.dataset.day)));
+    body.querySelectorAll("[data-month]").forEach((m) => m.addEventListener("click", () => { view = "month"; anchor = m.dataset.month; document.getElementById("view").value = "month"; paint(); }));
+  }
+
+  // Lays one week's items into lanes: what spans days first, so its bar stays on one lane across the week.
+  function lanes(weekStart) {
+    const weekEnd = addDays(weekStart, 6);
+    const here = items.filter((it) => it.to >= weekStart && it.from <= weekEnd)
+      .sort((a, b) => (spans(b) - spans(a)) || a.from.localeCompare(b.from) || between(b.from, b.to) - between(a.from, a.to) || timeOf(a).localeCompare(timeOf(b)));
+    const used = [];
+    return here.map((it) => {
+      const a = Math.max(0, between(weekStart, it.from)), b = Math.min(6, between(weekStart, it.to));
+      let lane = 0;
+      while ((used[lane] ?? []).some(([x, y]) => !(b < x || a > y))) lane++;
+      (used[lane] ??= []).push([a, b]);
+      return { it, a, b, lane, contLeft: it.from < weekStart, contRight: it.to > weekEnd };
+    });
+  }
+
+  function chip(it, extra = "", style = "") {
+    const t = timeOf(it);
+    const bar = it.kind === "event" && (spans(it) || it.allDay);
+    return `<button type="button" class="chip k-${it.kind}${bar ? " is-bar" : ""} ${extra}" style="${style}" data-id="${it.id}" title="${esc(it.title)}">${t ? `<span class="t">${t}</span>` : ""}${it.kind === "task" ? "☐ " : ""}${esc(it.title)}</button>`;
+  }
+
+  function monthHtml(first) {
+    const narrow = document.getElementById("panel").classList.contains("is-narrow");
+    const maxLanes = narrow ? 2 : 3;
+    let html = `<div class="dows">${WD.map((d) => `<span>${narrow ? d[0] : d}</span>`).join("")}</div><div class="weeks">`;
+    const gridStart = addDays(key(first), -first.getDay());
+    for (let w = 0; w < 6; w++) {
+      const ws = addDays(gridStart, w * 7);
+      if (w > 3 && parse(ws).getMonth() !== first.getMonth()) break;
+      html += `<div class="week">`;
+      for (let i = 0; i < 7; i++) {
+        const day = addDays(ws, i);
+        html += `<div class="cell" data-day="${day}" style="grid-column:${i + 1}"></div><div class="num${parse(day).getMonth() !== first.getMonth() ? " is-out" : ""}${day === TODAY ? " is-today" : ""}" style="grid-column:${i + 1}"><span>${parse(day).getDate()}</span></div>`;
+      }
+      const placed = lanes(ws);
+      for (const p of placed.filter((p) => p.lane < maxLanes)) {
+        html += chip(p.it, `${p.contLeft ? "is-cont-left" : ""} ${p.contRight ? "is-cont-right" : ""}`, `grid-column:${p.a + 1} / ${p.b + 2}; grid-row:${p.lane + 2}`);
+      }
+      for (let i = 0; i < 7; i++) {
+        const hidden = placed.filter((p) => p.lane >= maxLanes && p.a <= i && i <= p.b).length;
+        if (hidden) html += `<span class="more" style="grid-column:${i + 1}; grid-row:${maxLanes + 2}">+${hidden} more</span>`;
+      }
+      html += `</div>`;
+    }
+    return html + `</div>`;
+  }
+
+  function weekHtml(ws) {
+    const placed = lanes(ws);
+    const allDay = placed.filter((p) => p.it.kind === "event" && (spans(p.it) || p.it.allDay));
+    let lane = 0; const map = new Map();
+    // Re-number lanes for the strip alone.
+    const used = [];
+    for (const p of allDay) { let l = 0; while ((used[l] ?? []).some(([x, y]) => !(p.b < x || p.a > y))) l++; (used[l] ??= []).push([p.a, p.b]); map.set(p, l); lane = Math.max(lane, l + 1); }
+    let html = `<div class="wk-allday"><span class="lbl">All day</span>${allDay.map((p) => chip(p.it, `${p.contLeft ? "is-cont-left" : ""} ${p.contRight ? "is-cont-right" : ""}`, `grid-column:${p.a + 2} / ${p.b + 3}; grid-row:${map.get(p) + 1}`)).join("")}</div>`;
+    html += `<div class="wk-days"><span></span>`;
+    for (let i = 0; i < 7; i++) { const d = addDays(ws, i); html += `<div class="dh${d === TODAY ? " is-today" : ""}">${WD[i]}<b>${parse(d).getDate()}</b></div>`; }
+    html += `<span></span>`;
+    for (let i = 0; i < 7; i++) {
+      const d = addDays(ws, i);
+      const timed = on(d).filter((it) => !(it.kind === "event" && (spans(it) || it.allDay))).sort((a, b) => timeOf(a).localeCompare(timeOf(b)));
+      html += `<div class="wk-col" data-day="${d}">${timed.map((it) => chip(it)).join("")}</div>`;
+    }
+    return html + `</div>`;
+  }
+
+  function yearHtml(y) {
+    let html = `<div class="year">`;
+    for (let m = 0; m < 12; m++) {
+      const first = new Date(y, m, 1), days = new Date(y, m + 1, 0).getDate();
+      let cells = "";
+      for (let i = 0; i < first.getDay(); i++) cells += "<span></span>";
+      for (let d = 1; d <= days; d++) {
+        const k = key(new Date(y, m, d)), here = on(k);
+        const cls = [here.some((it) => it.kind === "event" && spans(it)) ? "is-ev" : "", here.some((it) => it.kind === "shift") ? "is-shift" : "", k === TODAY ? "is-today" : ""].join(" ");
+        cells += `<span class="${cls}">${d}</span>`;
+      }
+      html += `<div class="mini"><h4><button type="button" data-month="${key(first)}" style="border:0;background:none;padding:0;color:inherit;font:inherit;cursor:pointer">${MONTHS[m].slice(0, 3)}</button></h4><div class="g">${cells}</div></div>`;
+    }
+    return html + `</div>`;
+  }
+
+  function listHtml() {
+    const next = items.filter((it) => it.to >= TODAY).sort((a, b) => a.from.localeCompare(b.from) || timeOf(a).localeCompare(timeOf(b))).slice(0, 5);
+    return next.length ? `<div class="list"><h3>Coming up</h3>${next.map((it) => chip(it, "", "")).join("")}</div>` : "";
+  }
+
+  // ---------- The form ----------
+  const form = document.getElementById("form");
+  let draft = null;
+
+  function openForm(item, anchorEl, day) {
+    if (item && (item.kind === "interview" || item.kind === "offer")) { draft = { ...item, readonly: true }; }
+    else if (item) draft = { ...item };
+    else { const d = day ?? TODAY; draft = { id: null, kind: "event", title: "", from: d, to: d, allDay: true, start: "09:00", end: "10:00", job: "", notes: "", shiftType: "", repeat: false, done: false }; }
+    drawForm();
+    form.hidden = false;
+    const r = anchorEl.getBoundingClientRect();
+    form.style.left = `${Math.max(8, Math.min(r.left, window.innerWidth - 352))}px`;
+    form.style.top = `${Math.min(r.bottom + 6, window.innerHeight - form.offsetHeight - 8)}px`;
+    form.querySelector(".title-in, select, button")?.focus();
+  }
+
+  function drawForm() {
+    const d = draft;
+    if (d.readonly) {
+      form.innerHTML = `<div class="readonly"><span class="kind">${d.kind === "interview" ? "Interview" : "Offer decision"}</span><h3 style="margin:4px 0">${esc(d.title)}</h3><p>${nice(d.from)}${d.start ? ` · ${d.start}` : ""}</p>${d.notes ? `<p>${esc(d.notes)}</p>` : ""}<p class="hint" style="margin-left:0">Added and changed on its job application.</p></div><div class="foot"><span class="grow"></span><button type="button" data-close>Close</button><button type="button" class="primary" data-app>Open the application</button></div>`;
+      form.querySelector("[data-close]").onclick = close;
+      form.querySelector("[data-app]").onclick = () => { close(); toast("Opens the application, at this interview"); };
+      return;
+    }
+    const editing = d.id !== null;
+    const tab = (k, label) => `<button type="button" role="tab" data-kind="${k}" aria-selected="${d.kind === k}" ${editing && d.kind !== k ? "disabled" : ""}>${label}</button>`;
+    let fields = "";
+    if (d.kind === "event") {
+      const days = between(d.from, d.to) + 1;
+      fields = `
+        <div class="row"><span class="ico">◷</span><input type="date" data-f="from" value="${d.from}" aria-label="From"><span class="arrow">→</span><input type="date" data-f="to" value="${d.to}" min="${d.from}" aria-label="To"></div>
+        ${days > 1 ? `<p class="span-note">${days} days · ${nice(d.from)} to ${nice(d.to)}</p>` : ""}
+        <div class="row"><span class="ico"></span><label class="check"><input type="checkbox" data-f="allDay" ${d.allDay ? "checked" : ""}> All day</label>
+          ${d.allDay ? "" : `<input type="time" data-f="start" value="${d.start}" aria-label="Starts"><span class="arrow">–</span><input type="time" data-f="end" value="${d.end}" aria-label="Ends">`}</div>
+        <div class="row"><span class="ico">▤</span><select data-f="job" aria-label="Job"><option value="">No job</option>${JOBS.map((j) => `<option ${d.job === j ? "selected" : ""}>${esc(j)}</option>`).join("")}</select></div>
+        <div class="row"><span class="ico">≡</span><textarea data-f="notes" placeholder="Notes" aria-label="Notes">${esc(d.notes ?? "")}</textarea></div>`;
+    } else if (d.kind === "shift") {
+      const job = d.job || JOBS[0];
+      const types = SHIFT_TYPES[job] ?? [];
+      fields = `
+        <div class="row"><span class="ico">▤</span><select data-f="job" aria-label="Job">${JOBS.map((j) => `<option ${job === j ? "selected" : ""}>${esc(j)}</option>`).join("")}</select></div>
+        <div class="row"><span class="ico">◷</span><input type="date" data-f="from" value="${d.from}" aria-label="Day"></div>
+        <div class="row"><span class="ico">⟳</span><select data-f="shiftType" aria-label="Shift">${types.map(([n, a, b]) => `<option value="${n}" ${d.title === n ? "selected" : ""}>${n} · ${a}–${b}</option>`).join("")}<option value="new">＋ New shift type…</option></select></div>
+        <p class="hint">${esc(job)}'s shift types (part 4 lets you add, change and remove them here).</p>
+        <div class="row"><span class="ico"></span><label class="check"><input type="checkbox" data-f="repeat" ${d.repeat ? "checked" : ""}> Repeat weekly</label></div>`;
+    } else {
+      fields = `
+        <div class="row"><span class="ico">◷</span><input type="date" data-f="from" value="${d.from}" aria-label="Due"><span class="hint" style="margin:0">Due</span></div>
+        <div class="row"><span class="ico"></span><label class="check"><input type="checkbox" data-f="done" ${d.done ? "checked" : ""}> Done</label></div>`;
+    }
+    form.innerHTML = `
+      ${d.kind === "shift" ? "" : `<input class="title-in" data-f="title" placeholder="${d.kind === "task" ? "Add a task" : "Add title"}" value="${esc(d.title)}" aria-label="Title">`}
+      <div class="tabs" role="tablist" aria-label="Kind">${tab("event", "Event")}${tab("shift", "Shift")}${tab("task", "Task")}</div>
+      ${fields}
+      <div class="foot">${editing ? `<button type="button" class="danger" data-delete>Delete</button>` : ""}<span class="grow"></span><button type="button" data-close>Cancel</button><button type="button" class="primary" data-save>${editing ? "Save" : "Add"}</button></div>`;
+    form.querySelectorAll("[data-kind]").forEach((b) => b.onclick = () => { draft.kind = b.dataset.kind; if (draft.kind === "shift") draft.title = (SHIFT_TYPES[draft.job || JOBS[0]] ?? [[""]])[0][0]; else if (SHIFT_TYPES[draft.job]?.some(([n]) => n === draft.title)) draft.title = ""; draftKeepOneDay(); drawForm(); });
+    form.querySelectorAll("[data-f]").forEach((el) => el.addEventListener(el.type === "checkbox" || el.tagName === "SELECT" ? "change" : "input", () => {
+      const f = el.dataset.f;
+      draft[f] = el.type === "checkbox" ? el.checked : el.value;
+      if (f === "from" && draft.to < draft.from) draft.to = draft.from;
+      if (f === "shiftType") { if (el.value === "new") { toast("Part 4: a new shift type's name, start and end, kept in the job"); el.value = draft.title; return; } draft.title = el.value; }
+      if (f === "job" && draft.kind === "shift") draft.title = (SHIFT_TYPES[draft.job] ?? [[""]])[0][0];
+      if (el.type !== "text" && el.tagName !== "TEXTAREA" && f !== "title") drawForm();
+    }));
+    form.querySelector("[data-close]").onclick = close;
+    form.querySelector("[data-save]").onclick = save;
+    form.querySelector("[data-delete]")?.addEventListener("click", () => { items = items.filter((it) => it.id !== draft.id); close(); paint(); toast(`Deleted “${draft.title}”`); });
+  }
+
+  function draftKeepOneDay() { if (draft.kind !== "event") draft.to = draft.from; }
+
+  function save() {
+    const d = draft;
+    if (d.kind !== "shift" && !d.title.trim()) { form.querySelector(".title-in").focus(); return; }
+    const item = { ...d, title: d.title.trim(), to: d.kind === "event" ? d.to : d.from };
+    if (d.kind === "shift") { const t = (SHIFT_TYPES[d.job || JOBS[0]] ?? []).find(([n]) => n === d.title); item.job = d.job || JOBS[0]; if (t) { item.start = t[1]; item.end = t[2]; } }
+    if (d.id === null) { item.id = nextId++; items.push(item); if (d.kind === "shift" && d.repeat) for (let w = 1; w < 4; w++) items.push({ ...item, id: nextId++, from: addDays(item.from, w * 7), to: addDays(item.from, w * 7) }); }
+    else items = items.map((it) => (it.id === d.id ? item : it));
+    close(); anchor = item.from; paint();
+    const days = between(item.from, item.to) + 1;
+    toast(`${d.id === null ? "Added" : "Saved"} “${item.title}”${days > 1 ? `, ${days} days from ${nice(item.from)}` : `, ${nice(item.from)}`}`);
+  }
+
+  function close() { form.hidden = true; draft = null; }
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !form.hidden) close(); });
+  document.addEventListener("mousedown", (e) => { if (!form.hidden && !form.contains(e.target) && !e.target.closest("[data-id],[data-day],#add")) close(); });
+
+  let toastTimer;
+  function toast(text) { const t = document.getElementById("toast"); t.textContent = text; t.hidden = false; clearTimeout(toastTimer); toastTimer = setTimeout(() => (t.hidden = true), 2600); }
+
+  document.getElementById("add").addEventListener("click", (e) => openForm(null, e.currentTarget));
+  document.getElementById("view").addEventListener("change", (e) => { view = e.target.value; paint(); });
+  document.querySelectorAll("[data-step]").forEach((b) => b.addEventListener("click", () => {
+    const by = Number(b.dataset.step), d = parse(anchor);
+    if (view === "week") d.setDate(d.getDate() + 7 * by); else if (view === "month") d.setMonth(d.getMonth() + by, 1); else d.setFullYear(d.getFullYear() + by);
+    anchor = key(d); paint();
+  }));
+  document.querySelector("[data-today]").addEventListener("click", () => { anchor = TODAY; paint(); });
+  document.querySelectorAll("[data-width]").forEach((b) => b.addEventListener("click", () => {
+    document.querySelectorAll("[data-width]").forEach((x) => x.setAttribute("aria-pressed", String(x === b)));
+    document.getElementById("panel").classList.toggle("is-narrow", b.dataset.width === "narrow");
+    paint();
+  }));
+  paint();
+</script>
+</body>
+</html>

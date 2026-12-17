@@ -96,5 +96,12 @@ Round 4, with Activity's controls moved up into its header line, next to Schedul
 
 The search row being open, the order, and the filters are remembered.
 
+## When this is built into the app
+
+- **The top bar stays as it is in the app today.** The only additions are the workspace controls on its right: ＋ (add a panel), the sidebar, bottom panel and chat toggles, and the Layout menu. The prototype's top bar is a stand-in, not a redesign.
+- **The sidebar (Home, Career History, My Network, Tools…) keeps the app's current design.** Only the gap beside it follows this prototype.
+- **Next steps keep the app's current rows.**
+- What changes is the area of panels: rounded cards with the same gap on every side, dragging and stacking, the Schedule and Activity toolbars, and layouts per page.
+
 Each file opens on its own in a browser. Choices are kept in the browser's
 storage; "Forget my choices" clears them.

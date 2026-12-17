@@ -1,0 +1,60 @@
+/** Home's panels: which are folded, which are closed, and which one fills the space. */
+
+export type HomePanelId = "timeline" | "steps" | "schedule" | "activity";
+
+/** In the order Home and the View menu list them. */
+export const HOME_PANELS: readonly HomePanelId[] = ["timeline", "steps", "schedule", "activity"];
+
+export const HOME_PANEL_NAMES: Record<HomePanelId, string> = {
+  timeline: "Timeline",
+  steps: "Next steps",
+  schedule: "Schedule",
+  activity: "Activity",
+};
+
+export type HomePanelsState = { folded: HomePanelId[]; closed: HomePanelId[]; filled: HomePanelId | null };
+
+export const DEFAULT_HOME_PANELS: HomePanelsState = { folded: [], closed: [], filled: null };
+
+function isPanel(value: unknown): value is HomePanelId {
+  return typeof value === "string" && (HOME_PANELS as readonly string[]).includes(value);
+}
+
+function panelList(value: unknown): HomePanelId[] {
+  if (!Array.isArray(value)) return [];
+  return value.filter(isPanel).filter((id, i, all) => all.indexOf(id) === i);
+}
+
+/** What was kept, made safe: unknown panels and other shapes fall back to the default. */
+export function readHomePanels(raw: unknown): HomePanelsState {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return { ...DEFAULT_HOME_PANELS, folded: [], closed: [] };
+  const body = raw as Record<string, unknown>;
+  return { folded: panelList(body.folded), closed: panelList(body.closed), filled: isPanel(body.filled) ? body.filled : null };
+}
+
+export function toggleFold(state: HomePanelsState, id: HomePanelId): HomePanelsState {
+  const folded = state.folded.includes(id) ? state.folded.filter((x) => x !== id) : [...state.folded, id];
+  return { ...state, folded };
+}
+
+/** Fills the space with one panel, unfolded; null brings the others back. */
+export function fillPanel(state: HomePanelsState, id: HomePanelId | null): HomePanelsState {
+  if (id === null) return { ...state, filled: null };
+  return { ...state, folded: state.folded.filter((x) => x !== id), filled: id };
+}
+
+export function closePanel(state: HomePanelsState, id: HomePanelId): HomePanelsState {
+  return {
+    ...state,
+    closed: state.closed.includes(id) ? state.closed : [...state.closed, id],
+    filled: state.filled === id ? null : state.filled,
+  };
+}
+
+export function showPanel(state: HomePanelsState, id: HomePanelId): HomePanelsState {
+  return { ...state, closed: state.closed.filter((x) => x !== id) };
+}
+
+export function isChanged(state: HomePanelsState): boolean {
+  return state.folded.length > 0 || state.closed.length > 0 || state.filled !== null;
+}

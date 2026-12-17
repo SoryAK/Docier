@@ -1,0 +1,903 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Home workspace · prototype round 2</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  :root {
+    --ink: #171717; --muted: #6b6b70; --line: #e6e4e0; --navy: #0d345e;
+    --gold: #cd9f5b; --gold-ink: #8a6d4f; --page: #f6f6f7; --panel: #fff;
+    --row: 8px; --fs: 13px; --head: 30px;
+  }
+  body.is-compact { --row: 4px; --fs: 12px; --head: 26px; }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  html, body { height: 100%; }
+  body { margin: 0; display: flex; flex-direction: column; font: var(--fs)/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; color: var(--ink); background: var(--page); overflow: hidden; }
+  button, input, select { font: inherit; color: inherit; }
+  button { cursor: pointer; }
+  .muted { color: var(--muted); }
+
+  /* The prototype's own note: what to try. Not part of the design. */
+  .proto-note { display: flex; align-items: center; gap: 12px; padding: 6px 12px; background: #fff8e8; border-bottom: 1px solid #f0e2c4; font-size: 12px; }
+  .proto-note b { white-space: nowrap; }
+  .proto-note .tip { flex: 1; }
+  .proto-note button { padding: 2px 8px; border: 1px solid #e5d3ad; border-radius: 6px; background: #fff; font-size: 12px; }
+
+  /* Title bar. */
+  .titlebar { display: flex; align-items: center; gap: 8px; height: 36px; padding: 0 10px; background: var(--panel); border-bottom: 1px solid var(--line); }
+  .titlebar .brand { font-weight: 700; color: var(--navy); }
+  .titlebar .menus { display: flex; gap: 10px; color: var(--muted); font-size: 12px; }
+  .titlebar .search { flex: 0 1 380px; margin: 0 auto; padding: 4px 10px; border: 1px solid #e4e4e7; border-radius: 7px; color: var(--muted); font-size: 12px; }
+  .toggles { display: flex; align-items: center; gap: 2px; }
+  .icon { display: inline-grid; place-items: center; width: 26px; height: 24px; padding: 0; border: 0; border-radius: 5px; background: none; color: var(--muted); font-size: 13px; }
+  .icon:hover { background: #f0f0f2; color: var(--ink); }
+  .icon[aria-pressed="true"] { color: var(--navy); }
+  .icon svg { width: 16px; height: 16px; }
+  .layout-btn { display: inline-flex; align-items: center; gap: 4px; height: 24px; padding: 0 8px; border: 1px solid #e4e4e7; border-radius: 6px; background: #fff; font-size: 12px; white-space: nowrap; }
+
+  .frame { flex: 1; min-height: 0; display: flex; }
+  .center { flex: 1; min-width: 0; display: flex; flex-direction: column; position: relative; }
+  .columns { flex: 1; min-height: 0; display: flex; }
+  .col { min-width: 200px; display: flex; flex-direction: column; min-height: 0; overflow-y: auto; scrollbar-width: thin; }
+  .col.is-flex { flex: 1; }
+  .col-fill { flex: 1; }
+
+  /* Gutters: drag to resize. */
+  .gutter { flex: none; position: relative; background: var(--line); }
+  .gutter.v { width: 1px; cursor: col-resize; }
+  .gutter.h { height: 1px; cursor: row-resize; }
+  .gutter::after { content: ""; position: absolute; inset: -4px; z-index: 5; }
+  .gutter:hover, .gutter.is-dragging { background: var(--gold); box-shadow: 0 0 0 1px var(--gold); }
+
+  /* A group: one panel, or several as tabs. */
+  .group { display: flex; flex-direction: column; min-height: var(--head); background: var(--panel); overflow: hidden; }
+  .group.is-folded { flex: none !important; max-height: none !important; }
+  .group.is-folded .body { display: none; }
+  .gh { flex: none; display: flex; align-items: center; gap: 4px; height: var(--head); padding: 0 4px; border-bottom: 1px solid var(--line); user-select: none; }
+  .group.is-folded .gh { border-bottom: 0; }
+  .gh .chev { width: 18px; height: 18px; border: 0; padding: 0; background: none; color: var(--muted); transition: transform 120ms; flex: none; }
+  .group.is-folded .chev { transform: rotate(-90deg); }
+  .tabs { display: flex; align-items: stretch; gap: 2px; min-width: 0; height: 100%; overflow: hidden; }
+  .tab { display: inline-flex; align-items: center; gap: 5px; padding: 0 6px; border: 0; border-bottom: 2px solid transparent; background: none; color: var(--muted); font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; white-space: nowrap; cursor: grab; }
+  .tab:active { cursor: grabbing; }
+  .tab[aria-selected="true"] { color: var(--ink); }
+  .tabs.is-many .tab[aria-selected="true"] { border-bottom-color: var(--navy); }
+  .tab .x { display: none; width: 14px; height: 14px; border-radius: 3px; line-height: 14px; text-align: center; font-weight: 400; }
+  .tabs.is-many .tab:hover .x, .tabs.is-many .tab[aria-selected="true"] .x { display: inline-block; }
+  .tab .x:hover { background: #ececef; }
+  .tab .count { color: var(--gold-ink); letter-spacing: 0; }
+  .gh .sum { overflow: hidden; color: var(--muted); font-size: 11.5px; white-space: nowrap; text-overflow: ellipsis; }
+  .gh .acts { display: flex; gap: 1px; margin-left: auto; opacity: .5; flex: none; }
+  .gh:hover .acts, .group:focus-within .acts { opacity: 1; }
+  .gh .acts .icon { width: 22px; height: 22px; }
+  .body { flex: 1; min-height: 0; overflow: auto; scrollbar-width: thin; scrollbar-color: transparent transparent; }
+  .body:hover { scrollbar-color: color-mix(in srgb, var(--gold) 45%, transparent) transparent; }
+  .empty-col { padding: 16px; color: var(--muted); }
+
+  /* A panel filling the workspace. */
+  .columns.is-max > .col, .columns.is-max > .gutter { display: none; }
+  .max-host { flex: 1; display: flex; flex-direction: column; min-height: 0; }
+
+  /* While dragging: where the panel would go. */
+  .drop-hint { position: fixed; z-index: 40; pointer-events: none; border: 2px solid var(--gold); border-radius: 4px; background: rgb(205 159 91 / 14%); transition: all 60ms; }
+  .drop-hint span { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); padding: 3px 8px; border-radius: 6px; background: var(--ink); color: #fff; font-size: 11.5px; white-space: nowrap; }
+  body.is-dragging .gh, body.is-dragging .tab { cursor: grabbing; }
+
+  /* Soft cards, to compare. */
+  body.is-cards .columns { gap: 10px; padding: 10px; }
+  body.is-cards .col { gap: 10px; }
+  body.is-cards .gutter { background: transparent; box-shadow: none; }
+  body.is-cards .group, body.is-cards .bottom { border-radius: 10px; box-shadow: 0 1px 2px rgb(13 52 94 / 6%), 0 4px 14px rgb(13 52 94 / 6%); }
+  body.is-cards .bottom { margin: 0 10px 10px; }
+
+  /* Sidebar. */
+  .nav { display: flex; flex-direction: column; background: var(--panel); }
+  .nav .body { padding: 6px; }
+  .nav .group-label { margin: 10px 6px 2px; color: var(--muted); font-size: 10.5px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; }
+  .nav a { display: flex; align-items: center; gap: 8px; padding: calc(var(--row) - 2px) 8px; border-radius: 6px; color: inherit; text-decoration: none; }
+  .nav a[aria-current="page"] { background: #f1f1f3; font-weight: 600; }
+  .nav a:hover { background: #f6f6f7; }
+  .nav i { width: 14px; height: 14px; border: 1.5px solid #9a9aa2; border-radius: 4px; flex: none; }
+  .nav small { color: var(--muted); }
+
+  /* Bottom panel area (the timeline's home on Home). */
+  .bottom { flex: none; display: flex; flex-direction: column; background: var(--panel); overflow: hidden; }
+  .bottom > .group { flex: 1; }
+  .bottom-empty { flex: 1; display: grid; place-items: center; color: var(--muted); }
+
+  /* ---------- Panel contents ---------- */
+  .steps { margin: 0; padding: 2px 0; list-style: none; }
+  .steps li { display: flex; align-items: center; gap: 10px; padding: var(--row) 12px; border-bottom: 1px solid #f2f1ef; }
+  .steps li:last-child { border-bottom: 0; }
+  .steps li:hover { background: #fafaf9; }
+  .steps .dot { flex: none; width: 22px; height: 22px; border-radius: 50%; background: #fbf1df; color: var(--gold-ink); display: grid; place-items: center; font-size: 11px; }
+  .steps b { display: block; color: #1f4d7e; font-weight: 600; }
+  .steps small { color: var(--muted); }
+  body.is-compact .steps small { display: none; }
+  .steps .go { margin-left: auto; color: var(--muted); }
+
+  .sched { padding: 8px 12px 10px; }
+  .next { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; padding: 6px 8px; border-radius: 7px; background: #eef3f9; color: var(--navy); font-weight: 600; }
+  .next small { margin-left: auto; color: #4a6a8f; font-weight: 500; }
+  .week { display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px; margin-bottom: 6px; text-align: center; }
+  .week button { display: grid; gap: 1px; padding: 4px 0; border: 0; border-radius: 6px; background: none; }
+  .week button span { color: var(--muted); font-size: 10.5px; }
+  .week button[aria-pressed="true"] { background: var(--navy); color: #fff; }
+  .week button[aria-pressed="true"] span { color: #cfe0f3; }
+  .week i { display: block; width: 5px; height: 5px; margin: 0 auto; border-radius: 50%; }
+  .week i.has { background: var(--gold); }
+  .week button[aria-pressed="true"] i.has { background: #fff; }
+  .month { display: none; }
+  .is-expanded .month { display: block; }
+  .is-expanded .week { display: none; }
+  .mhead { display: flex; align-items: center; justify-content: space-between; margin: 2px 0 6px; font-weight: 600; }
+  .month table { width: 100%; border-collapse: collapse; text-align: center; font-size: 12px; }
+  .month th { color: var(--muted); font-size: 10.5px; font-weight: 600; padding: 2px 0; }
+  .month td { padding: calc(var(--row) - 3px) 0; }
+  .month td.out { color: #c2c2c6; }
+  .month td.today b { display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: var(--navy); color: #fff; }
+  .month td.has b::after { content: ""; display: block; width: 4px; height: 4px; margin: 0 auto; border-radius: 50%; background: var(--gold); }
+  .agenda { margin: 4px 0 0; padding: 0; list-style: none; }
+  .agenda li { display: grid; grid-template-columns: 96px 1fr; gap: 6px; padding: calc(var(--row) - 2px) 0; border-top: 1px solid #f2f1ef; }
+  .agenda time { color: var(--muted); font-variant-numeric: tabular-nums; }
+
+  /* Activity: the card's own design, kept whole. */
+  .act { display: flex; flex-direction: column; gap: 10px; height: 100%; min-height: 0; padding: 10px 12px 12px; }
+  .act-lenses { display: flex; padding: 4px; border-radius: 10px; background: rgb(0 0 0 / 6%); }
+  .act-lenses button { flex: 1; height: 22px; padding: 0 8px; border: 0; border-radius: 6px; background: none; color: #474747; font-size: 12px; font-weight: 500; }
+  .act-lenses button[aria-checked="true"] { background: #fff; color: #000; font-weight: 600; box-shadow: 0 1px 2px rgb(20 20 20 / 8%); }
+  .act-tools { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 6px; }
+  .act-search { display: flex; align-items: center; gap: 6px; min-width: 0; height: 32px; padding: 0 8px; border: 1px solid #d9d9de; border-radius: 10px; color: var(--muted); }
+  .act-search:focus-within { border-color: #a1a1aa; }
+  .act-search input { width: 100%; min-width: 0; border: 0; outline: 0; background: none; color: var(--ink); font-size: 14px; }
+  .act-tools select { max-width: 9rem; padding: 4px 2px; border: 0; background: none; font-size: 14px; }
+  .act-list { flex: 1; min-height: 60px; overflow: auto; border: 1px solid #e4e4e7; border-radius: 8px; scrollbar-width: thin; scrollbar-color: transparent transparent; }
+  .act-list:hover { scrollbar-color: color-mix(in srgb, var(--gold) 45%, transparent) transparent; }
+  .act-day { margin: 0; padding: 10px 13px 2px; color: var(--muted); font-size: 11px; font-weight: 650; letter-spacing: .04em; text-transform: uppercase; }
+  .act-list section + section .act-day { border-top: 1px solid #f1f1f2; }
+  .act-list ul { margin: 0; padding: 4px 13px 9px; list-style: none; }
+  .act-list li + li { margin-top: 10px; padding-top: 10px; border-top: 1px solid #f1f1f2; }
+  body.is-compact .act-list li + li { margin-top: 5px; padding-top: 5px; }
+  .act-list li button { display: block; width: 100%; padding: 0; border: 0; background: none; text-align: left; }
+  .act-list strong { display: block; font-size: 13.5px; font-weight: 650; }
+  .act-list .stamp { color: var(--muted); font-weight: 400; }
+  .act-list .text { display: -webkit-box; overflow: hidden; color: #5b5b61; font-size: 13px; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+  .act-list li button:hover strong { text-decoration: underline; text-decoration-color: #e2b672; text-underline-offset: 2px; }
+  .act-empty { margin: 0; padding: 14px; color: var(--muted); }
+  /* In fit-to-content, the list grows with its rows instead of filling a fixed box. */
+  .group.is-fit .act { height: auto; }
+  .group.is-fit .act-list { flex: none; max-height: 420px; }
+
+  .tl { padding: 8px 12px; display: grid; gap: 6px; }
+  .lane { display: grid; grid-template-columns: 64px 1fr; align-items: center; gap: 8px; color: var(--muted); font-size: 12px; }
+  .track { position: relative; height: 18px; background: #f5f3f0; border-radius: 4px; }
+  .track span { position: absolute; top: 2px; height: 14px; border-radius: 3px; background: var(--navy); color: #fff; font-size: 10px; padding: 0 4px; overflow: hidden; white-space: nowrap; }
+  .years { display: flex; justify-content: space-between; margin-left: 72px; color: var(--muted); font-size: 10.5px; }
+  .mapbox { position: relative; height: 180px; margin: 10px 12px 12px; border-radius: 8px; background: repeating-linear-gradient(35deg, #eef3ea 0 14px, #e5ede0 14px 28px); }
+  .mapbox i { position: absolute; width: 12px; height: 12px; border-radius: 50%; background: var(--navy); border: 2px solid #fff; }
+  .rows { margin: 0; padding: 0; list-style: none; }
+  .rows li { display: flex; gap: 8px; align-items: baseline; padding: var(--row) 12px; border-bottom: 1px solid #f2f1ef; }
+  .rows li:last-child { border-bottom: 0; }
+  .rows li b { font-weight: 600; }
+  .rows .r { margin-left: auto; color: var(--muted); font-size: 12px; white-space: nowrap; }
+  .about .banner { height: 96px; background: linear-gradient(120deg, #1d2b4a, #42597f 45%, #c4a46a); }
+  .about .names { padding: 10px 14px 12px; }
+  .about h1 { margin: 0; font-size: 20px; }
+  .about p { margin: 6px 0 0; color: #3f3f46; }
+  .photos { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; padding: 10px 12px 12px; }
+  .photos span { aspect-ratio: 4 / 3; border-radius: 6px; background: linear-gradient(135deg, #1b2440, #3c5a86); }
+  .hist { padding: 8px 12px 10px; }
+  .hist h4 { margin: 6px 0 4px; font-size: 13px; }
+  .hist .k { color: var(--gold-ink); font-size: 10.5px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; }
+  .hist div { padding: 4px 0; border-bottom: 1px solid #f2f1ef; }
+
+  /* Chat, at the right when open. */
+  .chat { display: flex; flex-direction: column; background: var(--panel); }
+  .chat .gh { padding-left: 10px; }
+  .chat .body { padding: 10px; }
+  .msg { max-width: 88%; margin: 0 0 8px; padding: 7px 9px; border-radius: 10px; background: #f4f4f5; }
+  .msg.me { margin-left: auto; background: var(--navy); color: #fff; }
+  .chat-input { display: flex; gap: 6px; padding: 8px; border-top: 1px solid var(--line); }
+  .chat-input input { flex: 1; min-width: 0; padding: 5px 8px; border: 1px solid #d4d4d4; border-radius: 7px; }
+
+  /* Status bar. */
+  .status { display: flex; align-items: center; gap: 2px; height: 24px; padding: 0 6px; background: var(--panel); border-top: 1px solid var(--line); font-size: 11.5px; color: var(--muted); }
+  .status button { height: 20px; padding: 0 7px; border: 0; border-radius: 4px; background: none; color: inherit; }
+  .status button:hover { background: #f0f0f2; color: var(--ink); }
+  .status .relay { background: var(--navy); color: #fff; }
+  .status .grow { flex: 1; }
+
+  /* Menus and the undo note. */
+  .menu { position: fixed; z-index: 50; min-width: 250px; padding: 6px; background: #fff; border: 1px solid #e4e4e7; border-radius: 9px; box-shadow: 0 10px 30px rgb(20 20 20 / 14%); }
+  .menu h3 { margin: 6px 8px 3px; color: var(--muted); font-size: 10.5px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; }
+  .menu button { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; padding: 5px 8px; border: 0; border-radius: 6px; background: none; text-align: left; }
+  .menu button:hover { background: #f4f4f5; }
+  .menu button[aria-checked="true"]::after { content: "✓"; color: var(--navy); }
+  .menu hr { margin: 5px 0; border: 0; border-top: 1px solid #f0f0f2; }
+  .menu .seg { display: flex; gap: 2px; margin: 2px 8px 4px; padding: 2px; border-radius: 7px; background: #f1f1f2; }
+  .menu .seg button { justify-content: center; padding: 3px 0; }
+  .menu .seg button[aria-pressed="true"] { background: #fff; font-weight: 600; box-shadow: 0 1px 2px rgb(20 20 20 / 10%); }
+  .menu .none { padding: 5px 8px; color: var(--muted); }
+  .toast { position: fixed; left: 50%; bottom: 34px; z-index: 60; display: flex; align-items: center; gap: 10px; transform: translateX(-50%); padding: 6px 8px 6px 12px; border-radius: 8px; background: var(--ink); color: #fff; font-size: 12px; }
+  .toast button { padding: 2px 8px; border: 0; border-radius: 5px; background: #3a3a3f; color: #fff; font-weight: 600; }
+</style>
+</head>
+<body>
+  <div class="proto-note">
+    <b>Round 2 · Home workspace</b>
+    <span class="tip">Drag a panel by its name: drop it on an edge for a new column, on another panel's name to stack them as tabs, above or below a panel to split, or on the bottom strip. Double-click a name to fill the space. ✕ closes; + brings it back. Ctrl+Z undoes. Try the three pages in the sidebar.</span>
+    <button type="button" id="look">Compare: soft cards</button>
+    <button type="button" id="forget">Forget my choices</button>
+  </div>
+
+  <header class="titlebar">
+    <span class="brand">Docier</span>
+    <span class="menus"><span>Career</span><span>View</span><span>Publish</span><span>Help</span></span>
+    <span class="search">Search or run a command…  Ctrl K</span>
+    <span class="toggles">
+      <button type="button" class="icon" id="add-btn" title="Add a panel" aria-haspopup="menu">＋</button>
+      <button type="button" class="icon" id="t-nav" title="Show or hide the sidebar"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><rect x="1.5" y="2.5" width="13" height="11" rx="1.5"/><path d="M6 2.5v11"/></svg></button>
+      <button type="button" class="icon" id="t-bottom" title="Show or hide the bottom panel (Ctrl+J)"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><rect x="1.5" y="2.5" width="13" height="11" rx="1.5"/><path d="M1.5 9.5h13"/></svg></button>
+      <button type="button" class="icon" id="t-chat" title="Show or hide chat"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><rect x="1.5" y="2.5" width="13" height="11" rx="1.5"/><path d="M10 2.5v11"/></svg></button>
+      <button type="button" class="layout-btn" id="layout-btn" aria-haspopup="menu">Layout: <b id="layout-name">Default</b> ▾</button>
+    </span>
+  </header>
+
+  <div class="frame">
+    <aside class="nav" id="nav" aria-label="Sidebar">
+      <div class="body">
+        <div class="group-label">Your career</div>
+        <a href="#" data-page="home"><i></i>Home</a>
+        <a href="#" data-page="history"><i></i>Career History</a>
+        <a href="#" data-page="job"><i></i><span>Giants Direct<br><small>a job's page</small></span></a>
+        <a href="#"><i></i>My Network</a>
+        <div class="group-label">Tools</div>
+        <a href="#"><i></i>My Docs</a>
+        <a href="#"><i></i>My Tools</a>
+        <a href="#"><i></i>Gallery</a>
+      </div>
+    </aside>
+    <div class="gutter v" data-resize="nav" id="nav-gutter"></div>
+
+    <div class="center" id="center">
+      <div class="columns" id="columns"></div>
+      <div class="gutter h" data-resize="bottom" id="bottom-gutter"></div>
+      <section class="bottom" id="bottom" aria-label="Bottom panel"></section>
+    </div>
+
+    <div class="gutter v" data-resize="chat" id="chat-gutter"></div>
+    <aside class="chat" id="chat" aria-label="Chat">
+      <div class="gh"><span class="tab" style="cursor:default;color:var(--ink)">Chat</span><span class="acts"><button type="button" class="icon" title="Pop out">⧉</button><button type="button" class="icon" id="chat-close" title="Close chat">✕</button></span></div>
+      <div class="body">
+        <p class="msg me">When is my next shift?</p>
+        <p class="msg">Tomorrow, Night at Sharp Packaging, 19:00–07:00.</p>
+      </div>
+      <div class="chat-input"><input placeholder="Ask anything…"><button type="button" class="layout-btn">Send</button></div>
+    </aside>
+  </div>
+
+  <footer class="status">
+    <button type="button" class="relay">Relay: not published</button>
+    <button type="button">Saved on this computer</button>
+    <span class="grow"></span>
+    <button type="button">Next shift: tomorrow 19:00</button>
+    <button type="button" id="s-fit">Fit to content</button>
+    <button type="button" id="s-density">Comfortable</button>
+    <button type="button" id="s-layout">Layout: Default</button>
+  </footer>
+
+  <div class="menu" id="layout-menu" role="menu" hidden>
+    <h3>Layouts for this page</h3>
+    <div id="menu-layouts"></div>
+    <button type="button" id="m-save">Save this layout as…</button>
+    <button type="button" id="m-reset">Reset this page to its default</button>
+    <hr>
+    <h3>Density</h3>
+    <div class="seg"><button type="button" data-density="comfortable">Comfortable</button><button type="button" data-density="compact">Compact</button></div>
+    <hr>
+    <button type="button" role="menuitemcheckbox" id="m-fit">Fit panels to their content</button>
+    <button type="button" role="menuitemcheckbox" data-show="nav">Sidebar</button>
+    <button type="button" role="menuitemcheckbox" data-show="bottom">Bottom panel <span class="muted">Ctrl+J</span></button>
+    <button type="button" role="menuitemcheckbox" data-show="chat">Chat</button>
+  </div>
+  <div class="menu" id="add-menu" role="menu" hidden>
+    <h3>Add a panel to this page</h3>
+    <div id="add-list"></div>
+  </div>
+  <div class="drop-hint" id="hint" hidden><span></span></div>
+  <div class="toast" id="toast" hidden><span></span><button type="button" id="toast-undo">Undo</button></div>
+
+<script>
+(() => {
+  const KEY = "docier-prototype-home-workspace-r2";
+  const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+  const clone = (v) => JSON.parse(JSON.stringify(v));
+  let seq = 0;
+  const uid = () => `g${Date.now().toString(36)}${(seq++).toString(36)}`;
+
+  // ---------- What there is to show ----------
+  const ACTIVITY = [
+    { day: "Now", kind: "now", label: "Now", job: "Giants Direct", text: "Maintained Swisslog pick-and-place robotics and conveyors." },
+    { day: "Now", kind: "now", label: "Next shift", job: "Sharp Packaging", text: "Night, tomorrow 19:00–07:00 · in 31 h" },
+    { day: "Now", kind: "now", label: "Now", job: "Values into Action – Media, PA", text: "Community Support Worker / Household Manager" },
+    { day: "Today", kind: "change", label: "Change", job: "Giants Direct", text: "Hid pay under the name" },
+    { day: "Today", kind: "note", label: "Note", job: "Sharp Packaging", text: "Asked about moving to days" },
+    { day: "This week", kind: "change", label: "Change", job: "Waters Corp.", text: "Changed the title to Manufacturing Engineering Technician" },
+    { day: "This week", kind: "milestone", label: "Milestone", job: "Giants Direct", text: "Trained two new technicians on the conveyor line" },
+    { day: "Earlier", kind: "milestone", label: "Milestone", job: "Sharp Packaging", text: "Moved to night shift team lead", stamp: "Mar 2025" },
+    { day: "Earlier", kind: "note", label: "Note", job: "Rowa Group LLC", text: "Ask Dana for a reference", stamp: "Aug 2021" },
+  ];
+  const JOBS = ["Giants Direct", "Sharp Packaging", "Values into Action – Media, PA", "Waters Corp.", "Rowa Group LLC"];
+
+  const PANELS = {
+    steps: { title: "Next steps", count: "7", sum: "7 to do", html: () => `
+      <ol class="steps">
+        <li><span class="dot">!</span><span><b>Check Values into Action – Media, PA is still current</b><small>Marked as ongoing since Mar 2016.</small></span><span class="go">›</span></li>
+        <li><span class="dot">✎</span><span><b>Write what you did for Untitled role</b><small>Nothing written yet about what you did there.</small></span><span class="go">›</span></li>
+        <li><span class="dot">⌖</span><span><b>Put 4 roles on the map</b><small>Their places are written down, so one click finds them.</small></span><span class="go">›</span></li>
+        <li><span class="dot">★</span><span><b>Add an achievement to Rowa Group LLC</b><small>What you are proud of there.</small></span><span class="go">›</span></li>
+        <li><span class="dot">◷</span><span><b>Set the shifts you work at Giants Direct</b><small>Then the schedule fills itself.</small></span><span class="go">›</span></li>
+      </ol>` },
+    schedule: { title: "Schedule", sum: "Next: Night, tomorrow 19:00", html: () => `
+      <div class="sched">
+        <div class="next">Night · Sharp Packaging<small>tomorrow 19:00–07:00 · in 31 h</small></div>
+        <div class="week" role="group" aria-label="This week">
+          <button type="button"><span>Mon</span>14<i></i></button><button type="button"><span>Tue</span>15<i class="has"></i></button>
+          <button type="button" aria-pressed="true"><span>Wed</span>16<i></i></button><button type="button"><span>Thu</span>17<i class="has"></i></button>
+          <button type="button"><span>Fri</span>18<i class="has"></i></button><button type="button"><span>Sat</span>19<i></i></button><button type="button"><span>Sun</span>20<i></i></button>
+        </div>
+        <div class="month">
+          <div class="mhead"><span>‹</span><span>December 2026</span><span>›</span></div>
+          <table>
+            <tr><th>Su</th><th>Mo</th><th>Tu</th><th>We</th><th>Th</th><th>Fr</th><th>Sa</th></tr>
+            <tr><td class="out">29</td><td class="out">30</td><td>1</td><td>2</td><td class="has"><b>3</b></td><td>4</td><td>5</td></tr>
+            <tr><td>6</td><td>7</td><td class="has"><b>8</b></td><td>9</td><td class="has"><b>10</b></td><td>11</td><td>12</td></tr>
+            <tr><td>13</td><td>14</td><td class="has"><b>15</b></td><td class="today"><b>16</b></td><td class="has"><b>17</b></td><td class="has"><b>18</b></td><td>19</td></tr>
+            <tr><td>20</td><td>21</td><td class="has"><b>22</b></td><td>23</td><td class="has"><b>24</b></td><td>25</td><td>26</td></tr>
+            <tr><td>27</td><td>28</td><td class="has"><b>29</b></td><td>30</td><td>31</td><td class="out">1</td><td class="out">2</td></tr>
+          </table>
+        </div>
+        <ul class="agenda">
+          <li><time>Thu 19:00</time><span>Night · Sharp Packaging</span></li>
+          <li><time>Fri 19:00</time><span>Night · Sharp Packaging</span></li>
+          <li><time>Mon · due</time><span>Update the resume for Giants Direct</span></li>
+        </ul>
+      </div>` },
+    activity: { title: "Activity", sum: "2 today", html: () => `
+      <div class="act">
+        <div class="act-lenses" role="radiogroup" aria-label="Show">
+          <button type="button" role="radio" data-lens="recent">Recent</button><button type="button" role="radio" data-lens="change">Changes</button><button type="button" role="radio" data-lens="note">Notes</button><button type="button" role="radio" data-lens="milestone">Milestones</button>
+        </div>
+        <div class="act-tools">
+          <label class="act-search">⌕<input type="search" placeholder="Search…" aria-label="Search activity" data-q></label>
+          <select aria-label="Job" data-job><option value="">All jobs</option>${JOBS.map((j) => `<option>${esc(j)}</option>`).join("")}</select>
+        </div>
+        <div class="act-list" tabindex="0" aria-label="Activity list" data-list></div>
+      </div>` },
+    timeline: { title: "Timeline", sum: "10y 9m working · 9 jobs", html: () => `
+      <div class="tl">
+        <div class="lane">Work<div class="track"><span style="left:28%;width:46%">Values into Action</span><span style="left:76%;width:22%;background:#1f4d7e">Giants Direct</span></div></div>
+        <div class="lane"><span></span><div class="track"><span style="left:28%;width:72%;background:#2f5f8f">Values into Action – Media, PA</span></div></div>
+        <div class="lane"><span></span><div class="track"><span style="left:52%;width:8%">Rowa</span><span style="left:62%;width:4%">W</span><span style="left:68%;width:30%">Sharp Packaging</span></div></div>
+        <div class="lane">School<div class="track"><span style="left:40%;width:14%;background:#8a6d4f">Delaware County</span></div></div>
+        <div class="years"><span>2016</span><span>2018</span><span>2020</span><span>2022</span><span>2024</span><span>2026</span></div>
+      </div>` },
+    map: { title: "Map", sum: "7 cities", html: () => `<div class="mapbox"><i style="left:30%;top:40%"></i><i style="left:52%;top:55%"></i><i style="left:64%;top:30%"></i><i style="left:44%;top:70%"></i></div>` },
+    jobs: { title: "Jobs", count: "9", sum: "9 jobs", html: () => `
+      <ul class="rows">${JOBS.map((j, i) => `<li><b>${esc(j)}</b><span class="r">${["Jun 2024 – Present", "Jan 2023 – Present", "Mar 2016 – Present", "Mar 2022 – Sep 2022", "Aug 2020 – Dec 2021"][i]}</span></li>`).join("")}</ul>` },
+    about: { title: "Giants Direct", sum: "Mechatronics and Robotics Technician", html: () => `
+      <div class="about"><div class="banner"></div><div class="names"><h1>Giants Direct</h1><div class="muted">Mechatronics and Robotics Technician · Lancaster, PA · Jun 2024 – Present</div><p>Maintained Swisslog pick-and-place robotics and conveyors.</p></div></div>` },
+    achievements: { title: "Achievements", count: "6", sum: "6 achievements", html: () => `
+      <ul class="rows"><li>Performed routine checks on the conveyor line</li><li>Replaced and calibrated vision sensors</li><li>Responded to breakdowns within 15 minutes</li><li>Trained two new technicians</li></ul>` },
+    photos: { title: "Photos & events", sum: "1 photo", html: () => `<div class="photos"><span></span><span></span><span></span></div>` },
+    history: { title: "History", count: "17", sum: "17 entries", html: () => `
+      <div class="hist"><h4>Now <span class="muted">Today</span></h4><div><span class="k">Now</span><br>Maintained Swisslog pick-and-place robotics and conveyors.</div>
+      <h4>2026 <span class="muted">So far</span></h4><div><span class="k">Change</span><br>Hid pay under the name</div><div><span class="k">Change</span><br>Showed pay under the name</div></div>` },
+    colleagues: { title: "Colleagues", count: "1", sum: "Mike Reyes", html: () => `<ul class="rows"><li><b>Mike Reyes</b><span class="r">Manager</span></li></ul>` },
+  };
+  const PAGES = {
+    home: { name: "Home", panels: ["steps", "schedule", "activity", "timeline", "map"] },
+    history: { name: "Career History", panels: ["timeline", "jobs", "map", "activity"] },
+    job: { name: "Giants Direct", panels: ["about", "achievements", "photos", "history", "map", "colleagues"] },
+  };
+  const g = (tabs, extra = {}) => ({ id: uid(), tabs, active: tabs[0], grow: 1, folded: false, ...extra });
+  const DEFAULTS = {
+    home: {
+      Default: () => ({ cols: [{ id: uid(), w: null, groups: [g(["steps"])] }, { id: uid(), w: 380, groups: [g(["schedule"]), g(["activity"], { grow: 1.3 })] }], bottom: { open: false, h: 170, group: g(["timeline"]) }, expanded: false, max: null }),
+      Planning: () => ({ cols: [{ id: uid(), w: null, groups: [g(["schedule"], { grow: 1.6 }), g(["steps"])] }, { id: uid(), w: 360, groups: [g(["activity"])] }], bottom: { open: false, h: 170, group: g(["timeline"]) }, expanded: true, max: null }),
+      "Catching up": () => ({ cols: [{ id: uid(), w: null, groups: [g(["activity"])] }, { id: uid(), w: 360, groups: [g(["schedule", "steps"])] }], bottom: { open: true, h: 150, group: g(["timeline", "map"]) }, expanded: false, max: null }),
+    },
+    history: {
+      Default: () => ({ cols: [{ id: uid(), w: null, groups: [g(["timeline"]), g(["jobs"])] }, { id: uid(), w: 360, groups: [g(["map"]), g(["activity"], { grow: 1.4 })] }], bottom: { open: false, h: 170, group: null }, expanded: false, max: null }),
+    },
+    job: {
+      Default: () => ({ cols: [{ id: uid(), w: null, groups: [g(["about"]), g(["achievements"]), g(["photos"])] }, { id: uid(), w: 360, groups: [g(["map"]), g(["history"], { grow: 1.5 }), g(["colleagues"])] }], bottom: { open: false, h: 170, group: null }, expanded: false, max: null }),
+    },
+  };
+  const ACT_DEFAULT = { lens: "recent", q: "", job: "" };
+
+  function fresh() {
+    const pages = {};
+    for (const page of Object.keys(PAGES)) pages[page] = { name: "Default", layout: DEFAULTS[page].Default(), act: { ...ACT_DEFAULT } };
+    return { page: "home", pages, saved: {}, density: "comfortable", fit: true, look: "seamless", nav: true, chat: false, navW: 200, chatW: 320 };
+  }
+
+  let state;
+  try { const stored = JSON.parse(localStorage.getItem(KEY) || "null"); state = stored && stored.pages ? stored : fresh(); } catch { state = fresh(); }
+  const persist = () => { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch {} };
+  const P = () => state.pages[state.page];
+  const L = () => P().layout;
+  const $ = (s) => document.querySelector(s);
+
+  // ---------- Undo: every change can be taken back ----------
+  const undoStack = [];
+  function commit(message, change) {
+    undoStack.push(JSON.stringify(state));
+    if (undoStack.length > 40) undoStack.shift();
+    change();
+    if (!P().name.endsWith("(changed)")) P().name = `${P().name} (changed)`;
+    persist();
+    paint();
+    if (message) toast(message, true);
+  }
+  function undo() {
+    const last = undoStack.pop();
+    if (!last) return toast("Nothing to undo", false);
+    state = JSON.parse(last);
+    persist();
+    paint();
+    toast("Undone", false);
+  }
+  function toast(text, canUndo) {
+    const t = $("#toast");
+    t.querySelector("span").textContent = text;
+    $("#toast-undo").hidden = !canUndo;
+    t.hidden = false;
+    clearTimeout(toast.timer);
+    toast.timer = setTimeout(() => (t.hidden = true), 4000);
+  }
+  $("#toast-undo").addEventListener("click", () => { $("#toast").hidden = true; undo(); });
+
+  // ---------- Where things are ----------
+  function allGroups() {
+    const layout = L();
+    const list = [];
+    layout.cols.forEach((col) => col.groups.forEach((grp) => list.push({ grp, col })));
+    if (layout.bottom.group) list.push({ grp: layout.bottom.group, col: null });
+    return list;
+  }
+  const findGroup = (id) => allGroups().find((x) => x.grp.id === id);
+  const groupOf = (panel) => allGroups().find((x) => x.grp.tabs.includes(panel));
+  const openPanels = () => allGroups().flatMap((x) => x.grp.tabs);
+
+  function clean() {
+    const layout = L();
+    for (const col of layout.cols) {
+      col.groups = col.groups.filter((grp) => grp.tabs.length);
+      col.groups.forEach((grp) => { if (!grp.tabs.includes(grp.active)) grp.active = grp.tabs[0]; });
+    }
+    if (layout.cols.length > 1) layout.cols = layout.cols.filter((col) => col.groups.length);
+    if (layout.bottom.group && !layout.bottom.group.tabs.length) layout.bottom.group = null;
+    if (layout.bottom.group && !layout.bottom.group.tabs.includes(layout.bottom.group.active)) layout.bottom.group.active = layout.bottom.group.tabs[0];
+    if (!layout.cols.some((col) => col.w === null)) layout.cols[0].w = null;
+    if (layout.max && !findGroup(layout.max)) layout.max = null;
+  }
+  function takeOut(panel, except) {
+    for (const { grp } of allGroups()) if (grp !== except) grp.tabs = grp.tabs.filter((t) => t !== panel);
+  }
+
+  // Put a panel where it was dropped.
+  function place(panel, target) {
+    const layout = L();
+    const from = groupOf(panel);
+    if (target.type === "tab") {
+      const to = findGroup(target.group).grp;
+      if (to === from.grp) { to.active = panel; return true; }
+      to.tabs.push(panel);
+      to.active = panel;
+      to.folded = false;
+      takeOut(panel, to);
+    } else if (target.type === "split") {
+      const { grp, col } = findGroup(target.group);
+      if (grp === from.grp && grp.tabs.length === 1) return false;
+      const fresh = g([panel]);
+      if (col) col.groups.splice(col.groups.indexOf(grp) + (target.where === "after" ? 1 : 0), 0, fresh);
+      takeOut(panel, fresh);
+    } else if (target.type === "col") {
+      const fresh = g([panel]);
+      layout.cols.splice(target.index, 0, { id: uid(), w: 320, groups: [fresh] });
+      takeOut(panel, fresh);
+    } else if (target.type === "bottom") {
+      if (layout.bottom.group) { if (layout.bottom.group === from.grp) return false; layout.bottom.group.tabs.push(panel); layout.bottom.group.active = panel; }
+      else layout.bottom.group = g([panel]);
+      layout.bottom.open = true;
+      takeOut(panel, layout.bottom.group);
+    }
+    clean();
+    return true;
+  }
+
+  // ---------- Painting ----------
+  function groupEl(grp, where, last = true) {
+    const el = document.createElement("section");
+    const single = grp.tabs.length === 1;
+    el.className = `group${grp.folded ? " is-folded" : ""}${state.fit && where === "col" ? " is-fit" : ""}`;
+    el.dataset.group = grp.id;
+    el.setAttribute("aria-label", grp.tabs.map((t) => PANELS[t].title).join(", "));
+    const active = PANELS[grp.active];
+    el.innerHTML = `
+      <div class="gh">
+        <button type="button" class="chev" title="${grp.folded ? "Unfold" : "Fold"}" data-fold>▾</button>
+        <div class="tabs${single ? "" : " is-many"}" role="tablist">
+          ${grp.tabs.map((t) => `<button type="button" class="tab" role="tab" draggable="true" data-tab="${t}" aria-selected="${t === grp.active}" title="Drag to move · double-click to fill the space">${esc(PANELS[t].title)}${PANELS[t].count ? ` <span class="count">${PANELS[t].count}</span>` : ""}${single ? "" : `<span class="x" data-close="${t}" title="Close">✕</span>`}</button>`).join("")}
+        </div>
+        <span class="sum">${grp.folded ? esc(active.sum) : ""}</span>
+        <span class="acts">
+          ${grp.active === "schedule" ? `<button type="button" class="icon" data-expand title="${L().expanded ? "Show the week" : "Show the month"}">${L().expanded ? "⤡" : "⤢"}</button>` : ""}
+          <button type="button" class="icon" data-max title="${L().max === grp.id ? "Restore" : "Fill the space"}">${L().max === grp.id ? "▣" : "□"}</button>
+          <button type="button" class="icon" data-close="${grp.active}" title="Close ${esc(active.title)}">✕</button>
+        </span>
+      </div>
+      <div class="body${grp.active === "schedule" && L().expanded ? " is-expanded" : ""}">${active.html()}</div>`;
+    el.style.flex = flexOf(grp, where, last);
+    bindGroup(el, grp);
+    return el;
+  }
+
+  // Fit to content: each panel is as tall as what it holds (or as you dragged it);
+  // when the column runs out of room, only the last panel gives some up and scrolls.
+  function flexOf(grp, where, last = true) {
+    if (where !== "col") return "1 1 0";
+    if (!state.fit) return `${grp.grow ?? 1} 1 0`;
+    return `0 ${last ? 1 : 0} ${grp.h ? `${grp.h}px` : "auto"}`;
+  }
+
+  function bindGroup(el, grp) {
+    el.querySelector("[data-fold]").addEventListener("click", () => commit(grp.folded ? null : `Folded ${PANELS[grp.active].title}`, () => { findGroup(grp.id).grp.folded = !grp.folded; }));
+    el.querySelectorAll("[data-tab]").forEach((tab) => {
+      tab.addEventListener("click", (e) => {
+        const close = e.target.closest("[data-close]");
+        if (close) return;
+        if (grp.active !== tab.dataset.tab) commit(null, () => { findGroup(grp.id).grp.active = tab.dataset.tab; });
+      });
+      tab.addEventListener("dblclick", () => commit(null, () => { L().max = L().max === grp.id ? null : grp.id; }));
+      tab.addEventListener("dragstart", (e) => startDrag(e, tab.dataset.tab));
+      tab.addEventListener("dragend", endDrag);
+    });
+    el.querySelector(".gh").addEventListener("dblclick", (e) => { if (!e.target.closest("button")) commit(null, () => { L().max = L().max === grp.id ? null : grp.id; }); });
+    el.querySelectorAll("[data-close]").forEach((b) => b.addEventListener("click", (e) => {
+      e.stopPropagation();
+      const panel = b.dataset.close;
+      commit(`Closed ${PANELS[panel].title}`, () => { takeOut(panel, null); clean(); });
+    }));
+    el.querySelector("[data-max]").addEventListener("click", () => commit(null, () => { L().max = L().max === grp.id ? null : grp.id; }));
+    const expand = el.querySelector("[data-expand]");
+    if (expand) expand.addEventListener("click", () => commit(null, () => { L().expanded = !L().expanded; }));
+    if (grp.active === "activity") bindActivity(el);
+  }
+
+  function bindActivity(el) {
+    const act = P().act;
+    el.querySelectorAll("[data-lens]").forEach((b) => {
+      b.setAttribute("aria-checked", String(b.dataset.lens === act.lens));
+      b.addEventListener("click", () => { act.lens = b.dataset.lens; persist(); el.querySelectorAll("[data-lens]").forEach((x) => x.setAttribute("aria-checked", String(x === b))); drawActivity(el); fit(); });
+    });
+    const q = el.querySelector("[data-q]");
+    q.value = act.q;
+    q.addEventListener("input", () => { act.q = q.value; persist(); drawActivity(el); fit(); });
+    const job = el.querySelector("[data-job]");
+    job.value = act.job;
+    job.addEventListener("change", () => { act.job = job.value; persist(); drawActivity(el); fit(); });
+    drawActivity(el);
+  }
+  function drawActivity(el) {
+    const { lens, q, job } = P().act;
+    const needle = q.trim().toLowerCase();
+    const rows = ACTIVITY.filter((r) => (lens === "recent" || r.kind === lens) && (!job || r.job === job) && (!needle || `${r.job} ${r.text}`.toLowerCase().includes(needle)));
+    const days = ["Now", "Today", "Yesterday", "This week", "Earlier"].map((day) => [day, rows.filter((r) => r.day === day)]).filter(([, list]) => list.length);
+    el.querySelector("[data-list]").innerHTML = days.length
+      ? days.map(([day, list]) => `<section aria-label="${day}"><h3 class="act-day">${day}</h3><ul>${list.map((r) => `<li><button type="button"><strong>${esc(r.label)} · ${esc(r.job)}${r.stamp ? `<span class="stamp"> · ${r.stamp}</span>` : ""}</strong><span class="text">${esc(r.text)}</span></button></li>`).join("")}</ul></section>`).join("")
+      : `<p class="act-empty">${needle || job ? "Nothing matches." : "Nothing recorded yet."}</p>`;
+  }
+
+  function paint() {
+    const layout = L();
+    const columns = $("#columns");
+    columns.innerHTML = "";
+    columns.classList.toggle("is-max", Boolean(layout.max));
+    layout.cols.forEach((col, i) => {
+      if (i > 0) {
+        const gut = document.createElement("div");
+        gut.className = "gutter v";
+        gut.dataset.colgap = String(i);
+        columns.append(gut);
+      }
+      const c = document.createElement("div");
+      c.className = `col${col.w === null ? " is-flex" : ""}`;
+      c.dataset.col = col.id;
+      if (col.w !== null) c.style.width = `${col.w}px`;
+      col.groups.forEach((grp, j) => {
+        if (j > 0) {
+          const gut = document.createElement("div");
+          gut.className = "gutter h";
+          gut.dataset.between = `${col.groups[j - 1].id}|${grp.id}`;
+          c.append(gut);
+        }
+        c.append(groupEl(grp, "col", j === col.groups.length - 1));
+      });
+      if (state.fit) { const fill = document.createElement("div"); fill.className = "col-fill"; c.append(fill); }
+      columns.append(c);
+    });
+    if (layout.max) {
+      const found = findGroup(layout.max);
+      if (found) {
+        const host = document.createElement("div");
+        host.className = "max-host";
+        const el = groupEl(found.grp, "max");
+        el.style.flex = "1 1 0";
+        host.append(el);
+        columns.append(host);
+      }
+    }
+    // Bottom.
+    const bottom = $("#bottom");
+    bottom.innerHTML = "";
+    bottom.hidden = !layout.bottom.open || Boolean(layout.max);
+    $("#bottom-gutter").hidden = bottom.hidden;
+    bottom.style.height = `${layout.bottom.h}px`;
+    if (layout.bottom.group) bottom.append(groupEl(layout.bottom.group, "bottom"));
+    else bottom.innerHTML = `<div class="bottom-empty">Drag a panel here to keep it along the bottom.</div>`;
+    paintChrome();
+    requestAnimationFrame(fit);
+  }
+
+  function fit() {}
+
+  function paintChrome() {
+    document.body.classList.toggle("is-compact", state.density === "compact");
+    document.body.classList.toggle("is-cards", state.look === "cards");
+    $("#look").textContent = state.look === "cards" ? "Compare: seamless" : "Compare: soft cards";
+    $("#nav").hidden = !state.nav;
+    $("#nav-gutter").hidden = !state.nav;
+    $("#nav").style.width = `${state.navW}px`;
+    $("#chat").hidden = !state.chat;
+    $("#chat-gutter").hidden = !state.chat;
+    $("#chat").style.width = `${state.chatW}px`;
+    $("#t-nav").setAttribute("aria-pressed", String(state.nav));
+    $("#t-bottom").setAttribute("aria-pressed", String(L().bottom.open));
+    $("#t-chat").setAttribute("aria-pressed", String(state.chat));
+    document.querySelectorAll("[data-page]").forEach((a) => a.setAttribute("aria-current", a.dataset.page === state.page ? "page" : "false"));
+    $("#layout-name").textContent = P().name;
+    $("#s-layout").textContent = `${PAGES[state.page].name} · Layout: ${P().name}`;
+    $("#s-density").textContent = state.density === "compact" ? "Compact" : "Comfortable";
+    $("#s-fit").textContent = state.fit ? "Fit to content" : "Fill the column";
+    document.querySelectorAll("[data-density]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.density === state.density)));
+    $("#m-fit").setAttribute("aria-checked", String(state.fit));
+    document.querySelectorAll("[data-show]").forEach((b) => b.setAttribute("aria-checked", String(b.dataset.show === "bottom" ? L().bottom.open : Boolean(state[b.dataset.show]))));
+    // Layout list for this page.
+    const list = $("#menu-layouts");
+    list.innerHTML = "";
+    const names = [...Object.keys(DEFAULTS[state.page]), ...Object.keys(state.saved).filter((n) => state.saved[n].page === state.page)];
+    for (const name of names) {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.setAttribute("role", "menuitemradio");
+      b.setAttribute("aria-checked", String(P().name === name));
+      b.innerHTML = `<span>${esc(name)}${state.saved[name] ? ' <span class="muted">· yours</span>' : ""}</span>`;
+      b.addEventListener("click", () => { useLayout(name); closeMenus(); });
+      list.append(b);
+    }
+    // Panels that can be added back.
+    const closed = PAGES[state.page].panels.filter((p) => !openPanels().includes(p));
+    $("#add-list").innerHTML = closed.length ? "" : `<div class="none">Every panel is open.</div>`;
+    for (const panel of closed) {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.textContent = PANELS[panel].title;
+      b.addEventListener("click", () => {
+        closeMenus();
+        commit(`Added ${PANELS[panel].title}`, () => {
+          const layout = L();
+          layout.cols[layout.cols.length - 1].groups.push(g([panel]));
+          layout.max = null;
+        });
+      });
+      $("#add-list").append(b);
+    }
+  }
+
+  function useLayout(name) {
+    const make = DEFAULTS[state.page][name];
+    const saved = state.saved[name];
+    commit(`Layout: ${name}`, () => {
+      P().layout = make ? make() : clone(saved.layout);
+    });
+    P().name = name;
+    persist();
+    paintChrome();
+  }
+
+  // ---------- Dragging panels ----------
+  let dragging = null;
+  const hint = $("#hint");
+  function startDrag(e, panel) {
+    dragging = panel;
+    e.dataTransfer.setData("text/plain", panel);
+    e.dataTransfer.effectAllowed = "move";
+    document.body.classList.add("is-dragging");
+  }
+  function endDrag() { dragging = null; hint.hidden = true; document.body.classList.remove("is-dragging"); }
+  const within = (r, x, y) => x >= r.left && x <= r.right && y >= r.top && y <= r.bottom;
+  function target(x, y) {
+    const area = $("#columns").getBoundingClientRect();
+    const bottom = $("#bottom");
+    if (!bottom.hidden && within(bottom.getBoundingClientRect(), x, y)) {
+      const r = bottom.getBoundingClientRect();
+      return L().bottom.group ? { type: "tab", group: L().bottom.group.id, rect: r, label: "Add to the bottom panel as a tab" } : { type: "bottom", rect: r, label: "Keep along the bottom" };
+    }
+    if (!within(area, x, y)) return null;
+    if (y > area.bottom - 26 && bottom.hidden) return { type: "bottom", rect: { left: area.left, top: area.bottom - 90, width: area.width, height: 90 }, label: "Keep along the bottom" };
+    if (L().max) return null;
+    if (x < area.left + 26) return { type: "col", index: 0, rect: { left: area.left, top: area.top, width: Math.min(260, area.width / 4), height: area.height }, label: "New column on the left" };
+    if (x > area.right - 26) return { type: "col", index: L().cols.length, rect: { left: area.right - Math.min(260, area.width / 4), top: area.top, width: Math.min(260, area.width / 4), height: area.height }, label: "New column on the right" };
+    for (const gut of document.querySelectorAll("#columns > .gutter[data-colgap]")) {
+      const r = gut.getBoundingClientRect();
+      if (Math.abs(x - r.left) < 12) return { type: "col", index: Number(gut.dataset.colgap), rect: { left: r.left - 70, top: area.top, width: 140, height: area.height }, label: "New column here" };
+    }
+    for (const el of document.querySelectorAll("#columns .col > .group")) {
+      const r = el.getBoundingClientRect();
+      if (!within(r, x, y)) continue;
+      const head = el.querySelector(".gh").getBoundingClientRect();
+      if (y <= head.bottom) return { type: "tab", group: el.dataset.group, rect: r, label: "Stack as a tab" };
+      const top = y < r.top + r.height / 2;
+      return { type: "split", group: el.dataset.group, where: top ? "before" : "after", rect: { left: r.left, top: top ? r.top : r.top + r.height / 2, width: r.width, height: r.height / 2 }, label: top ? "Above" : "Below" };
+    }
+    // Empty space under the panels in a column: add at its end.
+    for (const c of document.querySelectorAll("#columns .col")) {
+      const r = c.getBoundingClientRect();
+      if (!within(r, x, y)) continue;
+      const groups = c.querySelectorAll(":scope > .group");
+      const last = groups[groups.length - 1];
+      if (last) { const lr = last.getBoundingClientRect(); return { type: "split", group: last.dataset.group, where: "after", rect: { left: r.left, top: lr.bottom, width: r.width, height: Math.max(40, r.bottom - lr.bottom) }, label: "At the end of this column" }; }
+    }
+    return null;
+  }
+  document.addEventListener("dragover", (e) => {
+    if (!dragging) return;
+    const t = target(e.clientX, e.clientY);
+    if (!t) { hint.hidden = true; return; }
+    e.preventDefault();
+    hint.hidden = false;
+    Object.assign(hint.style, { left: `${t.rect.left}px`, top: `${t.rect.top}px`, width: `${t.rect.width}px`, height: `${t.rect.height}px` });
+    hint.querySelector("span").textContent = t.label;
+  });
+  document.addEventListener("drop", (e) => {
+    if (!dragging) return;
+    e.preventDefault();
+    const panel = dragging;
+    const t = target(e.clientX, e.clientY);
+    endDrag();
+    if (!t) return;
+    const before = JSON.stringify(state);
+    if (place(panel, t)) {
+      undoStack.push(before);
+      if (!P().name.endsWith("(changed)")) P().name = `${P().name} (changed)`;
+      persist();
+      paint();
+      toast(`Moved ${PANELS[panel].title}`, true);
+    } else {
+      state = JSON.parse(before);
+      paint();
+    }
+  });
+
+  // ---------- Resizing ----------
+  document.addEventListener("pointerdown", (event) => {
+    const gut = event.target.closest(".gutter");
+    if (!gut) return;
+    event.preventDefault();
+    const before = JSON.stringify(state);
+    gut.classList.add("is-dragging");
+    const sx = event.clientX, sy = event.clientY;
+    const layout = L();
+    let apply;
+    if (gut.dataset.resize === "nav") { const w = state.navW; apply = (dx) => { state.navW = Math.max(150, Math.min(340, w + dx)); $("#nav").style.width = `${state.navW}px`; }; }
+    else if (gut.dataset.resize === "chat") { const w = state.chatW; apply = (dx) => { state.chatW = Math.max(260, Math.min(560, w - dx)); $("#chat").style.width = `${state.chatW}px`; }; }
+    else if (gut.dataset.resize === "bottom") { const h = layout.bottom.h; apply = (dx, dy) => { layout.bottom.h = Math.max(80, Math.min(460, h - dy)); $("#bottom").style.height = `${layout.bottom.h}px`; }; }
+    else if (gut.dataset.colgap) {
+      const i = Number(gut.dataset.colgap);
+      const left = layout.cols[i - 1], right = layout.cols[i];
+      const leftEl = gut.previousElementSibling, rightEl = gut.nextElementSibling;
+      const lw = leftEl.getBoundingClientRect().width, rw = rightEl.getBoundingClientRect().width;
+      apply = (dx) => {
+        if (right.w !== null) { right.w = Math.max(200, rw - dx); rightEl.style.width = `${right.w}px`; }
+        else { left.w = Math.max(200, lw + dx); leftEl.style.width = `${left.w}px`; leftEl.classList.remove("is-flex"); }
+      };
+    } else if (gut.dataset.between) {
+      const [a, b] = gut.dataset.between.split("|");
+      const ga = findGroup(a).grp, gb = findGroup(b).grp;
+      const ea = gut.previousElementSibling, eb = gut.nextElementSibling;
+      const ha = ea.getBoundingClientRect().height, hb = eb.getBoundingClientRect().height;
+      const sum = (ga.grow ?? 1) + (gb.grow ?? 1);
+      apply = (dx, dy) => {
+        const total = ha + hb;
+        const next = Math.max(40, Math.min(total - 40, ha + dy));
+        if (state.fit) { ga.h = Math.round(next); gb.h = Math.round(total - next); }
+        else { ga.grow = (next / total) * sum; gb.grow = ((total - next) / total) * sum; }
+        ea.style.flex = flexOf(ga, "col", false); eb.style.flex = flexOf(gb, "col", !eb.nextElementSibling?.classList.contains("gutter"));
+      };
+    }
+    const move = (e) => apply && apply(e.clientX - sx, e.clientY - sy);
+    const up = (e) => {
+      gut.classList.remove("is-dragging");
+      document.removeEventListener("pointermove", move);
+      document.removeEventListener("pointerup", up);
+      if (Math.abs(e.clientX - sx) + Math.abs(e.clientY - sy) < 2) return;
+      undoStack.push(before);
+      if (!P().name.endsWith("(changed)")) P().name = `${P().name} (changed)`;
+      persist();
+      paintChrome();
+      toast("Resized", true);
+    };
+    document.addEventListener("pointermove", move);
+    document.addEventListener("pointerup", up);
+  });
+
+  // ---------- Chrome: toggles, pages, menus ----------
+  $("#t-nav").addEventListener("click", () => commit(null, () => { state.nav = !state.nav; }));
+  $("#t-bottom").addEventListener("click", () => commit(null, () => { L().bottom.open = !L().bottom.open; }));
+  $("#t-chat").addEventListener("click", () => commit(null, () => { state.chat = !state.chat; }));
+  $("#chat-close").addEventListener("click", () => commit(null, () => { state.chat = false; }));
+  document.querySelectorAll("[data-page]").forEach((a) => a.addEventListener("click", (e) => { e.preventDefault(); state.page = a.dataset.page; persist(); paint(); }));
+  $("#look").addEventListener("click", () => { state.look = state.look === "cards" ? "seamless" : "cards"; persist(); paintChrome(); requestAnimationFrame(fit); });
+  $("#forget").addEventListener("click", () => { try { localStorage.removeItem(KEY); } catch {} state = fresh(); undoStack.length = 0; paint(); toast("Choices forgotten: back to how Docier starts", false); });
+  document.addEventListener("keydown", (e) => {
+    const mod = e.ctrlKey || e.metaKey;
+    if (mod && e.key.toLowerCase() === "j") { e.preventDefault(); commit(null, () => { L().bottom.open = !L().bottom.open; }); }
+    if (mod && e.key.toLowerCase() === "z" && !e.target.closest("input, select")) { e.preventDefault(); undo(); }
+    if (e.key === "Escape") { if (L().max) commit(null, () => { L().max = null; }); closeMenus(); }
+  });
+
+  function openMenu(menu, anchor) {
+    closeMenus();
+    paintChrome();
+    menu.hidden = false;
+    const box = anchor.getBoundingClientRect();
+    const width = menu.offsetWidth, height = menu.offsetHeight;
+    menu.style.left = `${Math.max(8, Math.min(box.right - width, window.innerWidth - width - 8))}px`;
+    menu.style.top = box.top > window.innerHeight / 2 ? `${box.top - height - 4}px` : `${box.bottom + 4}px`;
+  }
+  function closeMenus() { document.querySelectorAll(".menu").forEach((m) => (m.hidden = true)); }
+  $("#layout-btn").addEventListener("click", (e) => { e.stopPropagation(); $("#layout-menu").hidden ? openMenu($("#layout-menu"), e.currentTarget) : closeMenus(); });
+  $("#s-layout").addEventListener("click", (e) => { e.stopPropagation(); openMenu($("#layout-menu"), e.currentTarget); });
+  $("#add-btn").addEventListener("click", (e) => { e.stopPropagation(); $("#add-menu").hidden ? openMenu($("#add-menu"), e.currentTarget) : closeMenus(); });
+  document.addEventListener("click", (e) => { if (!e.target.closest(".menu")) closeMenus(); });
+  document.querySelectorAll("[data-density]").forEach((b) => b.addEventListener("click", () => { state.density = b.dataset.density; persist(); paintChrome(); requestAnimationFrame(fit); }));
+  $("#s-density").addEventListener("click", () => { state.density = state.density === "compact" ? "comfortable" : "compact"; persist(); paintChrome(); requestAnimationFrame(fit); });
+  const flipFit = () => { state.fit = !state.fit; persist(); paint(); };
+  $("#m-fit").addEventListener("click", flipFit);
+  $("#s-fit").addEventListener("click", flipFit);
+  document.querySelectorAll("[data-show]").forEach((b) => b.addEventListener("click", () => {
+    const key = b.dataset.show;
+    commit(null, () => { if (key === "bottom") L().bottom.open = !L().bottom.open; else state[key] = !state[key]; });
+  }));
+  $("#m-reset").addEventListener("click", () => { closeMenus(); useLayout("Default"); toast(`${PAGES[state.page].name} is back to its default`, true); });
+  $("#m-save").addEventListener("click", () => {
+    const name = (prompt("Name this layout", "My layout") || "").trim();
+    closeMenus();
+    if (!name || DEFAULTS[state.page][name]) return;
+    state.saved[name] = { page: state.page, layout: clone(L()) };
+    P().name = name;
+    persist();
+    paintChrome();
+    toast(`Saved “${name}”`, false);
+  });
+  window.addEventListener("resize", () => requestAnimationFrame(fit));
+
+  paint();
+})();
+</script>
+</body>
+</html>

@@ -1,11 +1,13 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { localDay } from "@core/home-schedule";
+import { localDay, type ScheduleFeed } from "@core/home-schedule";
+import { useEffect, useState } from "react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ScheduleCard } from "./ScheduleCard";
+import { InterviewForm, OfferForm } from "./ScheduleForms";
 import { send } from "./test/career-page";
 import { stubBrowser, useRealApp } from "./test/app-fetch";
-import { scheduleLoaded } from "./test/schedule-view";
+import { scheduleLoaded, editFromCard, addKind } from "./test/schedule-view";
 
 let server: ReturnType<typeof useRealApp>;
 beforeEach(() => {
@@ -46,8 +48,7 @@ describe("Task form on the Schedule card", () => {
     const region = await screen.findByRole("region", { name: "Schedule" });
     await within(region).findByText("Follow up with Jefferson");
     const user = userEvent.setup();
-    await user.click(within(region).getByRole("button", { name: "Add to schedule" }));
-    await user.click(within(region).getByRole("button", { name: "Task" }));
+    await addKind(user, region, "Task");
     const dialog = await screen.findByRole("dialog");
     await user.type(within(dialog).getByLabelText(/^Title/), "Call Mercy HR");
     await user.type(within(dialog).getByLabelText("Due date"), "2026-12-16");
@@ -64,8 +65,7 @@ describe("Task form on the Schedule card", () => {
     const region = await screen.findByRole("region", { name: "Schedule" });
     await within(region).findByText("Follow up with Jefferson");
     const user = userEvent.setup();
-    await user.click(within(region).getByRole("button", { name: "Add to schedule" }));
-    await user.click(within(region).getByRole("button", { name: "Task" }));
+    await addKind(user, region, "Task");
     const dialog = await screen.findByRole("dialog");
     await user.type(within(dialog).getByLabelText(/^Title/), "Call Mercy HR");
     await user.type(within(dialog).getByLabelText("Due date"), "2026-12-16");
@@ -98,8 +98,7 @@ describe("Task form on the Schedule card", () => {
     const region = await screen.findByRole("region", { name: "Schedule" });
     await scheduleLoaded(region);
     const user = userEvent.setup();
-    await user.click(within(region).getByRole("button", { name: "Add to schedule" }));
-    await user.click(within(region).getByRole("button", { name: "Task" }));
+    await addKind(user, region, "Task");
     const dialog = await screen.findByRole("dialog");
     await user.type(within(dialog).getByLabelText("Plan title"), "Job search");
     await user.type(within(dialog).getByLabelText(/^Title/), "Call Mercy HR");
@@ -117,8 +116,7 @@ describe("Task form on the Schedule card", () => {
     const region = await screen.findByRole("region", { name: "Schedule" });
     await scheduleLoaded(region);
     const user = userEvent.setup();
-    await user.click(within(region).getByRole("button", { name: "Add to schedule" }));
-    await user.click(within(region).getByRole("button", { name: "Task" }));
+    await addKind(user, region, "Task");
     const dialog = await screen.findByRole("dialog");
     await user.type(within(dialog).getByLabelText(/^Title/), "Call Mercy HR");
     await user.click(within(dialog).getByRole("button", { name: "Save" }));
@@ -133,6 +131,7 @@ describe("Task form on the Schedule card", () => {
     const region = await screen.findByRole("region", { name: "Schedule" });
     const user = userEvent.setup();
     await user.click(await within(region).findByRole("button", { name: /^Follow up with Jefferson/ }));
+    await editFromCard(user);
     const dialog = await screen.findByRole("dialog");
     const title = within(dialog).getByLabelText(/^Title/);
     await user.clear(title);
@@ -153,8 +152,7 @@ describe("Task form on the Schedule card", () => {
     const region = await screen.findByRole("region", { name: "Schedule" });
     await scheduleLoaded(region);
     const user = userEvent.setup();
-    await user.click(within(region).getByRole("button", { name: "Add to schedule" }));
-    await user.click(within(region).getByRole("button", { name: "Task" }));
+    await addKind(user, region, "Task");
     const dialog = await screen.findByRole("dialog");
     await user.type(within(dialog).getByLabelText("Plan title"), "Job search");
     await user.type(within(dialog).getByLabelText(/^Title/), "Call Mercy HR");
@@ -175,8 +173,7 @@ describe("Task form on the Schedule card", () => {
     const region = await screen.findByRole("region", { name: "Schedule" });
     await within(region).findByText("Follow up with Jefferson");
     const user = userEvent.setup();
-    await user.click(within(region).getByRole("button", { name: "Add to schedule" }));
-    await user.click(within(region).getByRole("button", { name: "Task" }));
+    await addKind(user, region, "Task");
     const dialog = await screen.findByRole("dialog");
     await user.type(within(dialog).getByLabelText(/^Title/), "Call Mercy HR");
     const save = within(dialog).getByRole("button", { name: "Save" });
@@ -192,6 +189,7 @@ describe("Task form on the Schedule card", () => {
     const region = await screen.findByRole("region", { name: "Schedule" });
     const user = userEvent.setup();
     await user.click(await within(region).findByRole("button", { name: /^Follow up with Jefferson/ }));
+    await editFromCard(user);
     const dialog = await screen.findByRole("dialog");
     await user.click(within(dialog).getByRole("button", { name: "Remove" }));
     const alert = await screen.findByRole("alertdialog");
@@ -201,10 +199,6 @@ describe("Task form on the Schedule card", () => {
     expect((await plans())[0]!.tasks.map((t) => t.title)).toEqual(["Send thank-you notes"]);
   });
 });
-
-function appCard(canAdd = true, open: () => void = () => {}) {
-  return <ScheduleCard today={TODAY} canAddApplicationItems={canAdd} onOpenOpportunities={open} />;
-}
 
 async function seedApplication(): Promise<string> {
   const made = (await (await send("POST", "/api/opportunities", { kind: "role", title: "Clinical Nurse Manager", organization: "Jefferson Health", fitSummary: "" })).json()) as {
@@ -216,66 +210,61 @@ async function seedApplication(): Promise<string> {
   return app.application.id;
 }
 
-describe("Interview and offer forms on the Schedule card", () => {
-  it("offers four kinds to add", async () => {
-    render(appCard());
-    const region = await screen.findByRole("region", { name: "Schedule" });
-    await scheduleLoaded(region);
-    const user = userEvent.setup();
-    const add = within(region).getByRole("button", { name: "Add to schedule" });
-    expect(add.getAttribute("aria-expanded")).toBe("false");
-    await user.click(add);
-    expect(add.getAttribute("aria-expanded")).toBe("true");
-    for (const name of ["Shift", "Interview", "Offer decision", "Task"]) expect(within(region).getByRole("button", { name })).toBeTruthy();
-  });
+/** The interview or offer form on its own, as the application page opens it, with the schedule it reads. */
+function ApplicationForm({ kind, editingId, onOpenOpportunities = () => {} }: { kind: "interview" | "offer"; editingId?: string; onOpenOpportunities?: () => void }) {
+  const [feed, setFeed] = useState<ScheduleFeed | null>(null);
+  const [isOpen, setOpen] = useState(true);
+  useEffect(() => {
+    void fetch("/api/career-management")
+      .then((response) => response.json())
+      .then((body: ScheduleFeed) => setFeed(body));
+  }, []);
+  if (!feed) return null;
+  const common = { feed, isOpen, onClose: () => setOpen(false), onSaved: () => {}, onOpenOpportunities };
+  return kind === "interview" ? (
+    <InterviewForm {...common} editing={editingId ? { interviewId: editingId } : null} />
+  ) : (
+    <OfferForm {...common} editing={editingId ? { offerId: editingId } : null} />
+  );
+}
 
+async function interviews() {
+  return ((await (await send("GET", "/api/career-management")).json()) as { interviews: Array<{ id: string; kind: string; scheduled_at: string }> }).interviews;
+}
+
+describe("Interview and offer forms", () => {
   it("adds an interview", async () => {
     await seedApplication();
-    render(appCard());
-    const region = await screen.findByRole("region", { name: "Schedule" });
-    const user = userEvent.setup();
-    await scheduleLoaded(region);
-    await user.click(within(region).getByRole("button", { name: "Add to schedule" }));
-    await user.click(within(region).getByRole("button", { name: "Interview" }));
+    render(<ApplicationForm kind="interview" />);
     const dialog = await screen.findByRole("dialog");
+    const user = userEvent.setup();
     expect(within(dialog).getByText("New interview")).toBeTruthy();
     await user.click(within(dialog).getByRole("combobox", { name: "Kind" }));
     await user.click(await screen.findByRole("option", { name: "Panel" }));
     fireEvent.change(within(dialog).getByLabelText(/^Date and time/), { target: { value: "2026-12-15T10:00" } });
     await user.click(within(dialog).getByRole("button", { name: "Save" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-    await within(region).findByText("Interview · Jefferson Health");
-    expect(within(region).getByText("10:00")).toBeTruthy();
-    const stored = (await (await send("GET", "/api/career-management")).json()) as { interviews: Array<{ kind: string; scheduled_at: string }> };
-    expect(stored.interviews.map((i) => [i.kind, i.scheduled_at])).toEqual([["panel", "2026-12-15T10:00"]]);
+    expect((await interviews()).map((i) => [i.kind, i.scheduled_at])).toEqual([["panel", "2026-12-15T10:00"]]);
   });
 
   it("adds an offer decision", async () => {
     await seedApplication();
-    render(appCard());
-    const region = await screen.findByRole("region", { name: "Schedule" });
-    const user = userEvent.setup();
-    await scheduleLoaded(region);
-    await user.click(within(region).getByRole("button", { name: "Add to schedule" }));
-    await user.click(within(region).getByRole("button", { name: "Offer decision" }));
+    render(<ApplicationForm kind="offer" />);
     const dialog = await screen.findByRole("dialog");
+    const user = userEvent.setup();
     expect(within(dialog).getByText("New offer decision")).toBeTruthy();
     await user.type(within(dialog).getByLabelText(/^Summary/), "Charge Nurse, nights");
     fireEvent.change(within(dialog).getByLabelText("Decide by"), { target: { value: "2026-12-17" } });
     await user.click(within(dialog).getByRole("button", { name: "Save" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-    await within(region).findByText("Offer decision · Jefferson Health");
-    const heading = within(region).getByText("Thu 17");
-    expect(heading.compareDocumentPosition(within(region).getByText("Offer decision · Jefferson Health")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    const stored = (await (await send("GET", "/api/career-management")).json()) as { offers: Array<{ summary: string; decision_due_at: string }> };
+    expect(stored.offers.map((o) => [o.summary, o.decision_due_at])).toEqual([["Charge Nurse, nights", "2026-12-17"]]);
   });
 
   it("keeps an unknown kind as Other", async () => {
     const applicationId = await seedApplication();
     await send("POST", `/api/applications/${applicationId}/interviews`, { kind: "Coffee chat", scheduledAt: "2026-12-15T10:00", notes: "" });
-    render(appCard());
-    const region = await screen.findByRole("region", { name: "Schedule" });
-    const user = userEvent.setup();
-    await user.click(await within(region).findByRole("button", { name: /^Interview · Jefferson Health/ }));
+    render(<ApplicationForm kind="interview" editingId={(await interviews())[0]!.id} />);
     const dialog = await screen.findByRole("dialog");
     expect(within(dialog).getByText("Edit interview")).toBeTruthy();
     expect(within(dialog).getByRole("combobox", { name: "Kind" }).textContent).toContain("Other");
@@ -285,51 +274,24 @@ describe("Interview and offer forms on the Schedule card", () => {
 
   it("points to Opportunities without an application", async () => {
     const open = vi.fn();
-    render(appCard(true, open));
-    const region = await screen.findByRole("region", { name: "Schedule" });
-    const user = userEvent.setup();
-    await scheduleLoaded(region);
-    await user.click(within(region).getByRole("button", { name: "Add to schedule" }));
-    await user.click(within(region).getByRole("button", { name: "Interview" }));
+    render(<ApplicationForm kind="interview" onOpenOpportunities={open} />);
     const dialog = await screen.findByRole("dialog");
     expect(within(dialog).getByText("Start an application on Opportunities first")).toBeTruthy();
-    await user.click(within(dialog).getByRole("button", { name: "Open Opportunities" }));
+    await userEvent.setup().click(within(dialog).getByRole("button", { name: "Open Opportunities" }));
     expect(open).toHaveBeenCalled();
   });
 
-  it("changes and removes stored interviews while adding is off", async () => {
+  it("removes a stored interview", async () => {
     const applicationId = await seedApplication();
     await send("POST", `/api/applications/${applicationId}/interviews`, { kind: "panel", scheduledAt: "2026-12-15T10:00", notes: "" });
-    render(appCard(false));
-    const region = await screen.findByRole("region", { name: "Schedule" });
-    const user = userEvent.setup();
-    await user.click(await within(region).findByRole("button", { name: "Add to schedule" }));
-    await user.click(within(region).getByRole("button", { name: "Task" }));
-    const first = await screen.findByRole("dialog");
-    expect(within(first).getByText("New task")).toBeTruthy();
-    await user.click(within(first).getByRole("button", { name: "Cancel" }));
-    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-    await user.click(await within(region).findByRole("button", { name: /^Interview · Jefferson Health/ }));
+    render(<ApplicationForm kind="interview" editingId={(await interviews())[0]!.id} />);
     const dialog = await screen.findByRole("dialog");
-    expect(within(dialog).getByText("Edit interview")).toBeTruthy();
+    const user = userEvent.setup();
     await user.click(within(dialog).getByRole("button", { name: "Remove" }));
     const alert = await screen.findByRole("alertdialog");
     expect(within(alert).getByText("Remove the interview with Jefferson Health?")).toBeTruthy();
     await user.click(within(alert).getByRole("button", { name: "Remove" }));
-    await waitFor(() => expect(within(region).queryByText("Interview · Jefferson Health")).toBeNull());
-    const stored = (await (await send("GET", "/api/career-management")).json()) as { interviews: unknown[] };
-    expect(stored.interviews.length).toBe(0);
-  });
-
-  it("closes the Add menu on Escape and returns focus", async () => {
-    render(appCard());
-    const region = await screen.findByRole("region", { name: "Schedule" });
-    const user = userEvent.setup();
-    const add = within(region).getByRole("button", { name: "Add to schedule" });
-    await user.click(add);
-    await user.keyboard("{Escape}");
-    expect(add.getAttribute("aria-expanded")).toBe("false");
-    expect(document.activeElement).toBe(add);
+    await waitFor(async () => expect(await interviews()).toEqual([]));
   });
 });
 
@@ -343,6 +305,7 @@ describe("Fixed rows and stored dates in the schedule forms", () => {
     const region = await screen.findByRole("region", { name: "Schedule" });
     const user = userEvent.setup();
     await user.click(await within(region).findByRole("button", { name: /^Send thank-you notes/ }));
+    await editFromCard(user);
     const dialog = await screen.findByRole("dialog");
     // Its local day: the 15th in New York, the 16th in Auckland.
     expect((within(dialog).getByLabelText("Due date") as HTMLInputElement).value).toBe(localDay(new Date("2026-12-15T12:00:00Z")));
@@ -354,6 +317,7 @@ describe("Fixed rows and stored dates in the schedule forms", () => {
     const region = await screen.findByRole("region", { name: "Schedule" });
     const user = userEvent.setup();
     await user.click(await within(region).findByRole("button", { name: /^Follow up with Jefferson/ }));
+    await editFromCard(user);
     const dialog = await screen.findByRole("dialog");
     expect(within(dialog).getByRole("term").textContent).toBe("Plan");
     expect(within(dialog).getByRole("definition").textContent).toBe("Job search plan");
@@ -362,10 +326,7 @@ describe("Fixed rows and stored dates in the schedule forms", () => {
   it("reads the fixed application as a term and its definition", async () => {
     const applicationId = await seedApplication();
     await send("POST", `/api/applications/${applicationId}/interviews`, { kind: "panel", scheduledAt: "2026-12-15T10:00", notes: "" });
-    render(appCard());
-    const region = await screen.findByRole("region", { name: "Schedule" });
-    const user = userEvent.setup();
-    await user.click(await within(region).findByRole("button", { name: /^Interview · Jefferson Health/ }));
+    render(<ApplicationForm kind="interview" editingId={(await interviews())[0]!.id} />);
     const dialog = await screen.findByRole("dialog");
     expect(within(dialog).getByRole("term").textContent).toBe("Application");
     expect(within(dialog).getByRole("definition").textContent).toMatch(/Jefferson Health/);

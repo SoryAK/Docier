@@ -1,6 +1,6 @@
 import { clock, clockRange } from "@core/clock";
 import { useTimeFormat } from "./time-format";
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { Selector } from "@astryxdesign/core/Selector";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { VStack } from "@astryxdesign/core/VStack";
@@ -60,6 +60,8 @@ export function ShiftForm({
   onSaved,
   restMinimumHours,
   onSetUpShifts,
+  kinds,
+  seed,
 }: {
   feed: ScheduleFeed;
   roles: ShiftRole[];
@@ -71,6 +73,10 @@ export function ShiftForm({
   restMinimumHours: number | null;
   /** Opens a role's named shifts in its settings. Without it, the form doesn't offer to. */
   onSetUpShifts?: (roleId: string) => void;
+  /** Event · Shift · Task, shown only when adding. */
+  kinds?: ReactNode;
+  /** What a new shift starts with: the picked day. */
+  seed?: { day?: string };
 }) {
   const timeFormat = useTimeFormat();
   const found = editing ? (feed.shifts?.find((item) => item.id === editing.shiftId) ?? null) : null;
@@ -109,7 +115,7 @@ export function ShiftForm({
     setRole(roleId);
     setNamed(match?.id ?? CUSTOM_TIMES);
     setName(found?.name ?? "");
-    setDay(found?.day ?? "");
+    setDay(found ? found.day : (seed?.day ?? ""));
     setStart(found?.start ?? "");
     setEnd(found?.end ?? "");
     setNote(found?.note ?? "");
@@ -230,6 +236,7 @@ export function ShiftForm({
       onRemoving={setRemoving}
       onRemove={() => void remove("one")}
       onSave={() => void save()}
+      kinds={found ? undefined : kinds}
       width={620}
     >
       {noRoles ? (

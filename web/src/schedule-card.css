@@ -14,7 +14,8 @@
   gap: 4px;
 }
 
-.sched .sched-add-wrap {
+/* Today, the view and Add sit together at the header's end. */
+.sched .sched-today {
   margin-left: auto;
 }
 
@@ -58,22 +59,13 @@
   cursor: default;
 }
 
-/* ‹ Today › as one small control. */
-.sched-step {
-  display: inline-flex;
-  align-items: center;
-  height: 24px;
-  border: 1px solid #e1e1e5;
-  border-radius: 6px;
-  overflow: hidden;
-}
-
 .sched-step-btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 18px;
-  height: 100%;
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
   padding: 0;
   border: 0;
   background: none;
@@ -88,8 +80,8 @@
 
 .sched-step-btn.sched-today {
   width: auto;
-  padding: 0 5px;
-  border-inline: 1px solid #ececef;
+  padding: 0 7px;
+  border: 1px solid #e1e1e5;
   font-size: 11px;
   font-weight: 600;
 }
@@ -145,20 +137,46 @@
   outline-offset: 1px;
 }
 
-/* The period's name, with this week's hours at the row's end. */
+/* The period's name between its arrows, with this week's hours at the row's end. */
 .sched-period-row {
   display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 0.5rem;
+  align-items: center;
+  gap: 0.25rem;
 }
 
-/* The period on show: "December 2026", "13 – 19 Dec" or "2026". */
+.sched-period-row .sched-week-hours {
+  margin-left: auto;
+}
+
+/* The period on show: "December 2026", "13 – 19 Dec" or "2026". It opens the picker. */
 .sched-period {
   margin: 0;
   color: #0d345e;
   font-size: inherit;
   font-weight: 600;
+}
+
+.sched-period-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 2px 6px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.sched-period-btn:hover,
+.sched-period-btn[aria-expanded="true"] {
+  background: #f2f2f4;
+}
+
+.sched-period-btn:focus-visible {
+  outline: 2px solid #0d345e;
+  outline-offset: 1px;
 }
 
 /* Year: twelve small months. */
@@ -219,6 +237,10 @@
   background: none;
 }
 
+.sched-mini-days .is-event {
+  background: #ddd2ec;
+}
+
 .sched-mini-days .is-shift {
   background: #9a7412;
 }
@@ -231,12 +253,123 @@
   display: flex;
   flex-direction: column;
   gap: 2px;
+  container: sched-month / inline-size;
 }
 
 .sched-week {
+  position: relative;
   display: grid;
   grid-template-columns: repeat(7, minmax(0, 1fr));
   gap: 2px;
+}
+
+/* A week's events and items, laid over its days: thin marks in a narrow card, labels where there's room. */
+.sched-lanes {
+  position: absolute;
+  top: 24px;
+  right: 0;
+  left: 0;
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  grid-template-rows: repeat(3, 4px) 10px;
+  column-gap: 2px;
+  row-gap: 2px;
+  pointer-events: none;
+}
+
+.sched-bar-m {
+  min-width: 0;
+  margin: 0 3px;
+  overflow: hidden;
+  border-radius: 2px;
+  background: var(--sched-kind, #6b6b72);
+  color: transparent;
+  font-size: 0;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  cursor: pointer;
+  pointer-events: auto;
+}
+
+/* A range that goes on before or after this week runs to the edge. */
+.sched-bar-m.is-before {
+  margin-left: 0;
+  border-top-left-radius: 0;
+  border-bottom-left-radius: 0;
+}
+
+.sched-bar-m.is-after {
+  margin-right: 0;
+  border-top-right-radius: 0;
+  border-bottom-right-radius: 0;
+}
+
+.sched-bar-m.is-done {
+  opacity: 0.5;
+}
+
+.sched-more {
+  justify-self: center;
+  color: #6b6b72;
+  font-size: 9px;
+  line-height: 10px;
+}
+
+.sched-bar-time {
+  margin-right: 3px;
+  font-weight: 650;
+}
+
+@container sched-month (min-width: 30rem) {
+  .sched-lanes {
+    grid-template-rows: repeat(3, 16px) 13px;
+  }
+
+  .sched-week .sched-day-cell {
+    height: 86px;
+  }
+
+  .sched-bar-m {
+    padding: 0 4px;
+    border-radius: 4px;
+    background: color-mix(in srgb, var(--sched-kind, #6b6b72) 14%, #fff);
+    color: var(--sched-kind, #3f3f46);
+    font-size: 10.5px;
+    font-weight: 550;
+    line-height: 16px;
+  }
+
+  /* A range is a solid bar, so it reads apart from the one-day items. */
+  .sched-bar-m.is-event {
+    background: var(--sched-kind);
+    color: #fff;
+  }
+
+  .sched-more {
+    font-size: 10.5px;
+    line-height: 13px;
+  }
+}
+
+.sched-bar-m.is-event,
+.sched-allday.is-event {
+  --sched-kind: #6d4c9f;
+}
+
+.sched-bar-m.is-shift {
+  --sched-kind: #9a7412;
+}
+
+.sched-bar-m.is-interview {
+  --sched-kind: #2d5e91;
+}
+
+.sched-bar-m.is-offer {
+  --sched-kind: #b4532a;
+}
+
+.sched-bar-m.is-task {
+  --sched-kind: #6f7f5c;
 }
 
 .sched-weekday {
@@ -253,10 +386,11 @@
   display: flex;
   flex-direction: column;
   align-items: center;
-  justify-content: center;
+  justify-content: flex-start;
   gap: 2px;
   width: 100%;
-  height: 34px;
+  height: 48px;
+  padding: 2px 0 0;
   border: 0;
   border-radius: 6px;
   background: none;
@@ -324,6 +458,11 @@
 .sched-dot.is-task,
 .sched-mark.is-task {
   background: #6f7f5c;
+}
+
+.sched-dot.is-event,
+.sched-mark.is-event {
+  background: #6d4c9f;
 }
 
 .sched-mark {
@@ -443,43 +582,6 @@
   margin: 0;
 }
 
-.sched-add-wrap {
-  position: relative;
-}
-
-.sched-add-menu {
-  position: absolute;
-  top: calc(100% + 4px);
-  right: 0;
-  z-index: 20;
-  display: flex;
-  flex-direction: column;
-  min-width: 9rem;
-  padding: 0.25rem;
-  border-radius: 8px;
-  background: #fff;
-  box-shadow: 0 1px 2px rgb(13 52 94 / 8%), 0 8px 24px rgb(13 52 94 / 14%);
-}
-
-.sched-add-menu button {
-  padding: 0.4rem 0.6rem;
-  border: 0;
-  border-radius: 6px;
-  background: none;
-  color: #0d345e;
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
-}
-
-.sched-add-menu button:hover {
-  background: #f5f3f0;
-}
-
-.sched-add-menu button:focus-visible {
-  outline: 2px solid #0d345e;
-  outline-offset: 1px;
-}
 
 /* Coming up's heading folds the list away. */
 .sched-fold {
@@ -763,5 +865,298 @@
 
 .sched-field input:focus-visible {
   outline: 2px solid #2d5e91;
+  outline-offset: 1px;
+}
+
+/* Coming up, or the picked day: a fixed height that scrolls, so the card never grows with the list. */
+.sched-list-box {
+  height: 9rem;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.sched-list-tools {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.sched-list-tools .sched-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+
+/* Week: an event fills its day's track, behind the shifts. */
+.sched-allday {
+  position: absolute;
+  inset: 2px 0;
+  min-width: 0;
+  padding: 0 6px;
+  overflow: hidden;
+  border: 0;
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--sched-kind) 16%, #fff);
+  color: var(--sched-kind);
+  font: inherit;
+  font-size: 10.5px;
+  font-weight: 600;
+  text-align: left;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  cursor: pointer;
+}
+
+.sched-allday:focus-visible {
+  outline: 2px solid #0d345e;
+  outline-offset: 1px;
+}
+
+.sched-track .sched-bar {
+  z-index: 1;
+}
+
+/* Event · Shift · Task, at the top of a new item's form. */
+.sched-kinds {
+  display: flex;
+  gap: 6px;
+  margin-bottom: 12px;
+}
+
+.sched-kind {
+  padding: 4px 12px;
+  border: 1px solid #d9d9de;
+  border-radius: 999px;
+  background: #fff;
+  color: #0d345e;
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.sched-kind[aria-selected="true"] {
+  border-color: #0d345e;
+  background: #0d345e;
+  color: #fff;
+}
+
+.sched-kind:focus-visible {
+  outline: 2px solid #0d345e;
+  outline-offset: 2px;
+}
+
+.sched-days-note {
+  margin-top: -6px;
+  color: #5a6472;
+  font-size: 12px;
+}
+
+.sched-days-note:empty {
+  display: none;
+}
+
+/* What floats beside what opened it: an item to read, or the period picker. */
+.sched-float {
+  position: fixed;
+  z-index: 40;
+  box-sizing: border-box;
+  padding: 10px 14px 14px;
+  border: 1px solid #e4e4e7;
+  border-radius: 10px;
+  background: #fff;
+  box-shadow: 0 1px 2px rgb(13 52 94 / 8%), 0 12px 32px rgb(13 52 94 / 16%);
+  color: #18181b;
+  font-size: 13px;
+}
+
+.sched-read-tools {
+  display: flex;
+  justify-content: flex-end;
+  gap: 2px;
+  margin: -4px -8px 4px 0;
+}
+
+.sched-read-tools button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  height: 28px;
+  min-width: 28px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: #3f3f46;
+  font: inherit;
+  cursor: pointer;
+}
+
+.sched-read-tools button:hover:not(:disabled) {
+  background: #f2f2f4;
+}
+
+.sched-read-tools .sched-read-edit {
+  color: #0d345e;
+  font-weight: 650;
+}
+
+.sched-read-tools .is-delete:hover:not(:disabled) {
+  background: #fbeaea;
+  color: #9b2c2c;
+}
+
+.sched-read-tools button:focus-visible,
+.sched-read-primary:focus-visible {
+  outline: 2px solid #0d345e;
+  outline-offset: 1px;
+}
+
+.sched-read-title {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.sched-read-title .sched-mark {
+  width: 12px;
+  height: 12px;
+  margin-top: 6px;
+  border-radius: 3px;
+}
+
+.sched-read-title h3 {
+  margin: 0;
+  font-size: 17px;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+
+.sched-read-kind {
+  margin: 2px 0 6px 22px;
+  color: #5a6472;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+.sched-read-line {
+  display: flex;
+  gap: 10px;
+  margin: 8px 0 0;
+  color: #3f3f46;
+}
+
+.sched-read-line svg {
+  flex: none;
+  margin-top: 2px;
+  color: #6b6b72;
+}
+
+.sched-read-sub {
+  display: block;
+  color: #5a6472;
+  font-size: 12px;
+}
+
+.sched-read-notes {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.sched-read-hint {
+  margin: 10px 0 0;
+  color: #5a6472;
+  font-size: 12px;
+}
+
+.sched-read-foot {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 10px;
+}
+
+.sched-read-primary {
+  padding: 6px 12px;
+  border: 0;
+  border-radius: 6px;
+  background: #0d345e;
+  color: #fff;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+/* The period picker: a year, then a month (or, in Year, a year from twelve). */
+.sched-pick-year {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-bottom: 8px;
+}
+
+.sched-pick-label {
+  color: #5a6472;
+  font-size: 12px;
+}
+
+.sched-pick-year input {
+  width: 5rem;
+  height: 26px;
+  padding: 0 6px;
+  border: 1px solid #d9d9de;
+  border-radius: 6px;
+  font: inherit;
+  font-variant-numeric: tabular-nums;
+}
+
+.sched-pick-year input[aria-invalid="true"] {
+  border-color: #b42318;
+}
+
+.sched-pick-page {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 6px;
+  color: #5a6472;
+  font-size: 12px;
+}
+
+.sched-pick-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 4px;
+}
+
+.sched-pick-cell {
+  height: 30px;
+  border: 0;
+  border-radius: 6px;
+  background: #f5f5f7;
+  color: #0d345e;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.sched-pick-cell:hover:not(:disabled) {
+  background: #e9e9ee;
+}
+
+.sched-pick-cell[aria-current="true"] {
+  background: #0d345e;
+  color: #fff;
+}
+
+.sched-pick-cell:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.sched-pick-cell:focus-visible {
+  outline: 2px solid #0d345e;
   outline-offset: 1px;
 }

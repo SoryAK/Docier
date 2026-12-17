@@ -112,6 +112,48 @@ export function useSaveGuard() {
   };
 }
 
+/** What ＋ adds: the three kinds the add form offers. Interviews and offers are added on their application. */
+export type AddKind = "event" | "shift" | "task";
+const ADD_KINDS: Array<{ value: AddKind; label: string }> = [
+  { value: "event", label: "Event" },
+  { value: "shift", label: "Shift" },
+  { value: "task", label: "Task" },
+];
+
+/** Event · Shift · Task, at the top of a new item's form: switching keeps the dialog's place. */
+export function KindTabs({ value, onChange }: { value: AddKind; onChange: (kind: AddKind) => void }) {
+  const tabs = useRef<Array<HTMLButtonElement | null>>([]);
+  return (
+    <div role="tablist" aria-label="Kind" className="sched-kinds">
+      {ADD_KINDS.map((kind, index) => (
+        <button
+          key={kind.value}
+          ref={(node) => {
+            tabs.current[index] = node;
+          }}
+          type="button"
+          role="tab"
+          className="sched-kind"
+          aria-selected={kind.value === value}
+          tabIndex={kind.value === value ? 0 : -1}
+          onClick={() => {
+            if (kind.value !== value) onChange(kind.value);
+          }}
+          onKeyDown={(event) => {
+            const by = event.key === "ArrowRight" ? 1 : event.key === "ArrowLeft" ? -1 : 0;
+            if (!by) return;
+            event.preventDefault();
+            const next = (index + by + ADD_KINDS.length) % ADD_KINDS.length;
+            onChange(ADD_KINDS[next]!.value);
+          }}
+        >
+          {kind.label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
 /** The dialog every schedule form sits in: header, Remove (when changing), Cancel and Save. */
 export function FormDialog({
   title,
@@ -128,6 +170,7 @@ export function FormDialog({
   onRemove,
   onSave,
   width = 440,
+  kinds,
   children,
 }: {
   title: string;
@@ -147,6 +190,8 @@ export function FormDialog({
   onSave: () => void;
   /** How wide the window is; a form with fields side by side asks for more. */
   width?: number;
+  /** Event · Shift · Task, when adding from Schedule. */
+  kinds?: ReactNode;
   children: ReactNode;
 }) {
   return (
@@ -174,7 +219,10 @@ export function FormDialog({
           content={
             <LayoutContent label={label}>
               {/* Room at the edges, so the last field's outline isn't cut off where the form scrolls. */}
-              <div className="sched-form-body">{children}</div>
+              <div className="sched-form-body">
+                {kinds}
+                {children}
+              </div>
             </LayoutContent>
           }
           footer={
@@ -272,6 +320,9 @@ export function TaskForm({
   isOpen,
   onClose,
   onSaved,
+  kinds,
+  seed,
+  onTitle,
 }: {
   feed: ScheduleFeed;
   editing: { taskId: string } | null;
@@ -279,6 +330,11 @@ export function TaskForm({
   isOpen: boolean;
   onClose: () => void;
   onSaved: () => void;
+  /** Event · Shift · Task, shown only when adding. */
+  kinds?: ReactNode;
+  /** What a new task starts with: the title typed under another kind, and the picked day. */
+  seed?: { title?: string; day?: string };
+  onTitle?: (title: string) => void;
 }) {
   const found = editing ? findTask(feed, editing.taskId) : null;
   const choices = feed.plans.filter((plan) => plan.status !== "completed");
@@ -298,8 +354,8 @@ export function TaskForm({
 
   useEffect(() => {
     if (!isOpen) return;
-    setTitle(found?.task.title ?? "");
-    setDueOn(readScheduleDate(found?.task.due_on)?.day ?? "");
+    setTitle(found ? found.task.title : (seed?.title ?? ""));
+    setDueOn(found ? (readScheduleDate(found.task.due_on)?.day ?? "") : (seed?.day ?? ""));
     setKeptDue(unreadableDate(found?.task.due_on));
     setDone(found?.task.status === "done");
     setPlan(choices[0]?.id ?? NEW_PLAN);
@@ -371,11 +427,20 @@ export function TaskForm({
       onRemove={() => void remove()}
       onSave={() => void save()}
       width={620}
+      kinds={found ? undefined : kinds}
     >
       <VStack gap={3}>
         <FormError message={message} />
         <div className="sched-form-row">
-          <TextInput label="Title" isRequired value={title} onChange={setTitle} />
+          <TextInput
+            label="Title"
+            isRequired
+            value={title}
+            onChange={(next) => {
+              setTitle(next);
+              onTitle?.(next);
+            }}
+          />
           <div className="sched-field">
             <label htmlFor="task-due-on">Due date</label>
             <input

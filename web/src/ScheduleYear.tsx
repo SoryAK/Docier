@@ -37,7 +37,7 @@ export function ScheduleYear({
                 cell === null ? (
                   <span key={`lead-${at}`} className="is-blank" />
                 ) : (
-                  <span key={cell.day} className={cell.isToday ? "is-today" : cell.isShift ? "is-shift" : undefined} />
+                  <span key={cell.day} className={[cell.isToday ? "is-today" : cell.isShift ? "is-shift" : "", cell.isEvent ? "is-event" : ""].filter(Boolean).join(" ") || undefined} />
                 ),
               )}
             </div>

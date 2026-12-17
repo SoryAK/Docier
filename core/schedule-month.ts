@@ -63,6 +63,11 @@ function short(day: string): string {
   return `${WEEKDAYS[new Date(Date.UTC(y, m - 1, d)).getUTCDay()]}, ${MONTHS[m - 1]} ${d}`;
 }
 
+/** "Mon, Dec 21 – Fri, Jan 1", or one day, "Thu, Dec 17". */
+export function rangeText(first: string, last: string): string {
+  return last > first ? `${short(first)} – ${short(last)}` : short(first);
+}
+
 /**
  * An event's days in words. "day": which day of a range this item is ("day 2
  * of 12"), empty for a one-day event. "range": its first to last day.
@@ -70,6 +75,9 @@ function short(day: string): string {
 export function spanText(item: ScheduleItem, as: "day" | "range" = "day"): string {
   const span = item.span;
   if (!span) return "";
-  if (as === "range") return span.count > 1 ? `${short(span.first)} – ${short(span.last)}` : short(span.first);
+  if (as === "range") return rangeText(span.first, span.last);
   return span.count > 1 ? `day ${span.index + 1} of ${span.count}` : "";
 }
+
+/** "Thu, Dec 17" */
+export const dayText = short;

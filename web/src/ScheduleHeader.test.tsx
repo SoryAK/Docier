@@ -59,8 +59,8 @@ describe("Schedule's header", () => {
     await user.click(today(region));
     expect(within(region).getByRole("heading", { name: "13 – 19 Dec" })).toBeTruthy();
     expect(today(region).disabled).toBe(true);
-    // Today turned itself off; the keyboard stays in the control.
-    expect(document.activeElement).toBe(within(region).getByRole("button", { name: "Next week" }));
+    // Today turned itself off; the keyboard goes to the period's name beside it.
+    expect(document.activeElement).toBe(within(region).getByRole("button", { name: "13 – 19 Dec" }));
   });
 
   it("steps a year, and Today brings it back", async () => {
@@ -85,22 +85,18 @@ describe("Schedule's header", () => {
     expect(window.localStorage.getItem("docier:schedule-view")).toBe("year");
   });
 
-  it("Add offers Shift and Task, and Interview and Offer decision while applying", async () => {
-    let region = await showCard();
-    const user = userEvent.setup();
-    const add = within(region).getByRole("button", { name: "Add to schedule" });
-    await waitFor(() => expect((add as HTMLButtonElement).disabled).toBe(false));
-    await user.click(add);
-    expect(within(region).getByRole("button", { name: "Shift" })).toBeTruthy();
-    expect(within(region).getByRole("button", { name: "Task" })).toBeTruthy();
-    expect(within(region).queryByRole("button", { name: "Interview" })).toBeNull();
-    cleanup();
-    region = await showCard(true);
-    const again = within(region).getByRole("button", { name: "Add to schedule" });
-    await waitFor(() => expect((again as HTMLButtonElement).disabled).toBe(false));
-    await user.click(again);
-    expect(within(region).getByRole("button", { name: "Interview" })).toBeTruthy();
-    expect(within(region).getByRole("button", { name: "Offer decision" })).toBeTruthy();
+  it("Add opens on Event, with Shift and Task; interviews and offers are added on their application", async () => {
+    for (const applying of [false, true]) {
+      const region = await showCard(applying);
+      const user = userEvent.setup();
+      const add = within(region).getByRole("button", { name: "Add to schedule" });
+      await waitFor(() => expect((add as HTMLButtonElement).disabled).toBe(false));
+      await user.click(add);
+      const dialog = await screen.findByRole("dialog", { name: "New event" });
+      expect(within(dialog).getAllByRole("tab").map((tab) => tab.textContent)).toEqual(["Event", "Shift", "Task"]);
+      expect(screen.queryByRole("button", { name: "Interview" })).toBeNull();
+      cleanup();
+    }
   });
 });
 
@@ -110,14 +106,14 @@ describe("what follows the period on show", () => {
     const region = await showCard();
     const user = userEvent.setup();
     await user.click(within(region).getByRole("button", { name: /^Tuesday, December 15, 1 item/ }));
-    expect(within(region).getByRole("heading", { name: "Tuesday 15" })).toBeTruthy();
+    expect(within(region).getByRole("heading", { name: "Tuesday, December 15" })).toBeTruthy();
     await user.click(within(region).getByRole("button", { name: "Next month" }));
-    expect(within(region).queryByRole("heading", { name: "Tuesday 15" })).toBeNull();
+    expect(within(region).queryByRole("heading", { name: "Tuesday, December 15" })).toBeNull();
     await user.click(today(region));
     expect(within(region).getByRole("button", { name: /^Tuesday, December 15, 1 item/ }).getAttribute("aria-pressed")).toBe("false");
     await user.click(within(region).getByRole("button", { name: /^Tuesday, December 15, 1 item/ }));
     await chooseView(region, "Week");
-    expect(within(region).queryByRole("heading", { name: "Tuesday 15" })).toBeNull();
+    expect(within(region).queryByRole("heading", { name: "Tuesday, December 15" })).toBeNull();
   });
 
   it("shows this week's hours only beside a period that holds today", async () => {

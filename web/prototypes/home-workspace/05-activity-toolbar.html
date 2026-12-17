@@ -119,11 +119,13 @@
   .bottom-empty { flex: 1; display: grid; place-items: center; color: var(--muted); }
 
   /* ---------- Panel contents ---------- */
-  .steps { margin: 0; padding: 2px 0; list-style: none; }
-  .steps li { display: flex; align-items: center; gap: 10px; padding: var(--row) 12px; border-bottom: 1px solid #f2f1ef; }
-  .steps li:last-child { border-bottom: 0; }
-  .steps li:hover { background: #fafaf9; }
-  .steps .dot { flex: none; width: 22px; height: 22px; border-radius: 50%; background: #fbf1df; color: var(--gold-ink); display: grid; place-items: center; font-size: 11px; }
+  /* Next steps: each step is its own soft, rounded row rather than a cell in a ruled table. */
+  .steps { margin: 0; padding: 10px; list-style: none; display: grid; gap: 6px; }
+  .steps li { display: flex; align-items: center; gap: 12px; padding: calc(var(--row) + 2px) 12px; border: 1px solid #ecebe8; border-radius: 12px; background: #fff; cursor: pointer; transition: border-color .15s, box-shadow .15s, transform .15s; }
+  .steps li:hover { border-color: #d9d7d2; box-shadow: 0 2px 10px rgba(20, 30, 50, .07); transform: translateY(-1px); }
+  .steps li:hover .go { color: var(--navy); transform: translateX(2px); }
+  .steps .dot { flex: none; width: 30px; height: 30px; border-radius: 10px; background: #fbf1df; color: var(--gold-ink); display: grid; place-items: center; font-size: 13px; }
+  .steps .go { transition: transform .15s, color .15s; }
   .steps b { display: block; color: #1f4d7e; font-weight: 600; }
   .steps small { color: var(--muted); }
   body.is-compact .steps small { display: none; }

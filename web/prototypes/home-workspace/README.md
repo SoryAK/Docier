@@ -91,6 +91,7 @@ Round 4, with Activity's controls moved up into its header line, next to Schedul
 - **✓** marks everything as seen, and greys out when nothing is new.
 - When search is closed and nothing is filtered, the list starts right under the header.
 - **One gap everywhere:** every split between panels is the same 8px gap. That covers the sidebar, columns, stacked panels, the bottom panel and chat. Before, only stacked panels had it and the rest had a thin line.
+- **Rounder Next steps:** each step is its own rounded row (12px corners) with a 6px gap between steps, instead of a ruled list. The icons are rounded squares, and hovering lifts the row a little.
 
 The search row being open, the order, and the filters are remembered.
 

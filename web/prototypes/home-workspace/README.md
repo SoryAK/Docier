@@ -93,6 +93,7 @@ Round 4, with Activity's controls moved up into its header line, next to Schedul
 - **One gap everywhere:** every split between panels is the same 8px gap. That covers the sidebar, columns, stacked panels, the bottom panel and chat. Before, only stacked panels had it and the rest had a thin line.
 - **Rounded cards:** every panel is a card with 10px corners on the page colour. The workspace keeps the same 8px on every side, so no card sits against the top bar, the sidebar or the window's edge. This replaces the seamless look and the "Compare" button.
 - **Tighter Schedule toolbar:** ‹ Today › now sit together as one small bordered control, instead of three loose buttons where Today ran into the arrows.
+- **Rounded dropdowns:** Schedule's view picker and the shift form's Job and Shift fields open a rounded menu, like the design kit's Selector (12px corners, 6px options), not the browser's square list. The other menus use the same 12px corners. In the app these are the kit's `Selector` and `DropdownMenu`.
 - **Next steps rows as in the app today:** top-aligned rows with a 28px rounded tile (blue, or gold for current and story) and a thin line between. A first try gave each step its own rounded row; that wasn't what was asked, so it was undone.
 
 The search row being open, the order, and the filters are remembered.

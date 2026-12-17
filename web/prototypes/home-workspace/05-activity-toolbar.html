@@ -221,7 +221,7 @@
   .status .grow { flex: 1; }
 
   /* Menus and the undo note. */
-  .menu { position: fixed; z-index: 50; min-width: 250px; padding: 6px; background: #fff; border: 1px solid #e4e4e7; border-radius: 9px; box-shadow: 0 10px 30px rgb(20 20 20 / 14%); }
+  .menu { position: fixed; z-index: 50; min-width: 250px; padding: 6px; background: #fff; border: 1px solid #e4e4e7; border-radius: 12px; box-shadow: 0 10px 30px rgb(20 20 20 / 14%); }
   .menu h3 { margin: 6px 8px 3px; color: var(--muted); font-size: 10.5px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; }
   .menu button { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; padding: 5px 8px; border: 0; border-radius: 6px; background: none; text-align: left; }
   .menu button:hover { background: #f4f4f5; }
@@ -379,6 +379,20 @@
   .gh .a-sort { width: auto; padding: 0 5px; gap: 3px; display: inline-flex; font-size: 11px; font-weight: 600; }
   .gh .icon:disabled { color: #c2c2c6; cursor: default; background: none; }
   .af .tools:empty, .af .tools.is-empty { display: none; }
+
+  /* Dropdowns open a rounded menu like the design kit's Selector (12px container, 6px options),
+     not the browser's square list. The real <select> stays underneath and holds the value. */
+  select[data-rounded] { position: absolute !important; width: 1px !important; height: 1px !important; opacity: 0; pointer-events: none; }
+  .pick-btn { display: inline-flex; align-items: center; justify-content: space-between; gap: 6px; height: 30px; padding: 0 10px; border: 1px solid #e1e1e5; border-radius: 10px; background: #fff; color: var(--ink); font: inherit; cursor: pointer; }
+  .pick-btn::after { content: ""; width: 6px; height: 6px; margin-top: -3px; border-right: 1.5px solid var(--muted); border-bottom: 1.5px solid var(--muted); transform: rotate(45deg); }
+  .pick-btn:hover { border-color: #cfcfd4; }
+  .pick-btn[aria-expanded="true"] { border-color: var(--navy); box-shadow: 0 0 0 3px rgb(13 52 94 / 10%); }
+  label .pick-btn { width: 100%; }
+  .gh .pick-btn { height: 22px; margin-left: 3px; padding: 0 7px; border-radius: 6px; font-size: 11.5px; font-weight: 600; }
+  .gh .pick-btn::after { width: 5px; height: 5px; }
+  .menu.pick-menu { min-width: 0; padding: 4px; z-index: 80; }
+  .pick-menu button { padding: 6px 10px; border-radius: 6px; font-size: 13px; }
+  .pick-menu button:focus-visible { outline: none; background: #f4f4f5; }
 </style>
 </head>
 <body>
@@ -1407,6 +1421,73 @@
 
   paint();
 })();
+</script>
+<script>
+  // Rounded dropdowns for every <select> in the prototype, including ones drawn later.
+  (() => {
+    let open = null;
+    const close = () => { if (!open) return; open.menu.remove(); open.btn.setAttribute("aria-expanded", "false"); open = null; };
+    const upgrade = (sel) => {
+      if (sel.dataset.rounded) return;
+      sel.dataset.rounded = "1";
+      sel.tabIndex = -1;
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "pick-btn";
+      btn.setAttribute("aria-haspopup", "listbox");
+      btn.setAttribute("aria-expanded", "false");
+      if (sel.getAttribute("aria-label")) btn.setAttribute("aria-label", sel.getAttribute("aria-label"));
+      if (sel.title) btn.title = sel.title;
+      const label = () => { btn.textContent = sel.options[sel.selectedIndex]?.text ?? ""; };
+      label();
+      sel.addEventListener("change", label);
+      sel.after(btn);
+      btn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        if (open?.btn === btn) return close();
+        close();
+        const menu = document.createElement("div");
+        menu.className = "menu pick-menu";
+        menu.setAttribute("role", "listbox");
+        for (const o of sel.options) {
+          const b = document.createElement("button");
+          b.type = "button";
+          b.setAttribute("role", "option");
+          b.setAttribute("aria-checked", String(o.selected));
+          b.textContent = o.text;
+          b.addEventListener("click", (ev) => {
+            ev.stopPropagation();
+            sel.value = o.value || o.text;
+            close();
+            sel.dispatchEvent(new Event("change", { bubbles: true }));
+            btn.focus();
+          });
+          menu.append(b);
+        }
+        menu.addEventListener("keydown", (ev) => {
+          const items = [...menu.querySelectorAll("button")];
+          const i = items.indexOf(document.activeElement);
+          if (ev.key === "ArrowDown") { ev.preventDefault(); items[Math.min(items.length - 1, i + 1)].focus(); }
+          if (ev.key === "ArrowUp") { ev.preventDefault(); items[Math.max(0, i - 1)].focus(); }
+          if (ev.key === "Escape") { ev.stopPropagation(); close(); btn.focus(); }
+        });
+        document.body.append(menu);
+        const r = btn.getBoundingClientRect();
+        menu.style.minWidth = r.width + "px";
+        menu.style.top = Math.min(r.bottom + 4, innerHeight - menu.offsetHeight - 8) + "px";
+        menu.style.left = Math.min(r.left, innerWidth - menu.offsetWidth - 8) + "px";
+        btn.setAttribute("aria-expanded", "true");
+        open = { btn, menu };
+        (menu.querySelector('[aria-checked="true"]') ?? menu.firstChild).focus();
+      });
+    };
+    const scan = () => document.querySelectorAll("select:not([data-rounded])").forEach(upgrade);
+    new MutationObserver(scan).observe(document.body, { childList: true, subtree: true });
+    scan();
+    document.addEventListener("click", (e) => { if (open && !open.menu.contains(e.target)) close(); });
+    addEventListener("resize", close);
+    document.addEventListener("scroll", close, true);
+  })();
 </script>
 </body>
 </html>

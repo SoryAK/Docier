@@ -12,7 +12,8 @@ brings back the default.
 | --- | --- | --- | --- |
 | 1 | `01-seamless-panels.html` | See round 1 below. | Seamless look kept over soft cards; dragging kept. Activity lost its own design, so it comes back. |
 | 2 | `02-drag-anywhere.html` | See round 2 below. | Dragging kept. Activity should not scroll twice, and stacked panels need a little room between them (both fixed in this round). |
-| 3 | `03-with-activity-feed.html` | See round 3 below. | Waiting for review. |
+| 3 | `03-with-activity-feed.html` | See round 3 below. | Liked much better. Next: each panel's header line can carry its own controls, starting with Schedule's. |
+| 4 | `04-panel-toolbars.html` | See round 4 below. | Waiting for review. |
 
 ## Round 1
 
@@ -63,6 +64,21 @@ Round 2 with the approved Activity feed (`../activity-feed/index.html`) in place
   - when the panel is wide, for example with "fill the space", it opens beside the list.
 - The filter menu floats above the workspace, so a short panel never cuts it off.
 - **Each page keeps its own Activity choices:** filters, search, folded days, the open entry and the list's height.
+
+## Round 4
+
+Round 3, with Schedule's header line turned into its toolbar. The old expand button is gone:
+
+- **View: Week, Month or Year.** The one you pick is how Schedule opens from then on.
+  - **Week:** the day strip and that week's shifts.
+  - **Month:** the calendar with a dot on each day with a shift, and a count of shifts.
+  - **Year:** twelve small months with shift days marked; click a month's name to open it.
+- **‹ ›** step back and forward a week, month or year, and **Today** comes back.
+  - Where you stepped to starts fresh at today on each visit. This is on purpose: a calendar that opened on an old month would read as if that were now.
+- **Click a day** to list that day and after.
+- **+** adds a shift: job, day, Night / Day / Evening (which fills the times) or Other, and start and end.
+  - The calendar jumps to the new shift.
+  - A shift you added shows ✎ to change it in the same form, and ✕ to remove it.
 
 Each file opens on its own in a browser. Choices are kept in the browser's
 storage; "Forget my choices" clears them.

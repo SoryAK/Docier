@@ -26,6 +26,7 @@ import { nextShift, restGaps, restLabel } from "@core/shift-week";
 import { ScheduleWeek } from "./ScheduleWeek";
 import { InterviewForm, OfferForm, TaskForm } from "./ScheduleForms";
 import { ShiftForm, type ShiftRole } from "./ShiftForm";
+import { HomePanel, type PanelControls } from "./HomePanel";
 import "./schedule-card.css";
 
 /** How many items Coming up shows before "Show all". */
@@ -134,6 +135,7 @@ export function ScheduleCard({
   onOpenOpportunities,
   onSetUpShifts,
   onShiftsChanged,
+  panel,
 }: {
   today: Date;
   /** A change reloads the schedule; while a form is open the reload waits for it to close. */
@@ -144,6 +146,8 @@ export function ScheduleCard({
   onSetUpShifts?: (roleId: string) => void;
   /** After a shift is added, changed or removed here, so other cards can show it. */
   onShiftsChanged?: () => void;
+  /** On Home: fold, fill and close. */
+  panel?: PanelControls;
 }) {
   const todayDay = localDay(today);
   const timeFormat = useTimeFormat();
@@ -444,52 +448,56 @@ export function ScheduleCard({
   );
 
   return (
-    <section className="home-ws-card sched" aria-label="Schedule" data-tour="schedule">
-      <header className="sched-head">
-        <div className="sched-title">
-          <h2 className="home-ws-title">Schedule</h2>
+    <HomePanel
+      title="Schedule"
+      className="sched"
+      tour="schedule"
+      panel={panel}
+      tools={
+        <>
           {weekMinutes > 0 ? <span className="sched-week-hours">{`${hoursLabel(weekMinutes)} this week`}</span> : null}
-        </div>
-        <div
-          className="sched-add-wrap"
-          ref={wrapRef}
-          onBlur={(event) => {
-            // Focus left the button and its list: the list closes.
-            if (!wrapRef.current?.contains(event.relatedTarget as Node | null)) setMenuOpen(false);
-          }}
-        >
-          <button
-            ref={triggerRef}
-            type="button"
-            className="sched-add"
-            aria-label="Add to schedule"
-            // The forms need the schedule; until it loads, an opened form would never show.
-            disabled={!feed}
-            aria-expanded={menuOpen}
-            aria-controls={menuOpen ? menuId : undefined}
-            onClick={() => setMenuOpen(!menuOpen)}
+          <div
+            className="sched-add-wrap"
+            ref={wrapRef}
+            onBlur={(event) => {
+              // Focus left the button and its list: the list closes.
+              if (!wrapRef.current?.contains(event.relatedTarget as Node | null)) setMenuOpen(false);
+            }}
           >
-            <Plus size={14} aria-hidden="true" /> Add
-          </button>
-          {menuOpen ? (
-            // Pressing a choice doesn't move focus first, so the list stays open for the click.
-            <div className="sched-add-menu" id={menuId} onMouseDown={(event) => event.preventDefault()}>
-              {(canAddApplicationItems ? (["shift", "interview", "offer", "task"] as const) : (["shift", "task"] as const)).map((kind) => (
-                <button
-                  key={kind}
-                  type="button"
-                  onClick={() => {
-                    setMenuOpen(false);
-                    setForm({ kind, id: null });
-                  }}
-                >
-                  {kindName(kind)}
-                </button>
-              ))}
-            </div>
-          ) : null}
-        </div>
-      </header>
+            <button
+              ref={triggerRef}
+              type="button"
+              className="sched-add"
+              aria-label="Add to schedule"
+              // The forms need the schedule; until it loads, an opened form would never show.
+              disabled={!feed}
+              aria-expanded={menuOpen}
+              aria-controls={menuOpen ? menuId : undefined}
+              onClick={() => setMenuOpen(!menuOpen)}
+            >
+              <Plus size={14} aria-hidden="true" /> Add
+            </button>
+            {menuOpen ? (
+              // Pressing a choice doesn't move focus first, so the list stays open for the click.
+              <div className="sched-add-menu" id={menuId} onMouseDown={(event) => event.preventDefault()}>
+                {(canAddApplicationItems ? (["shift", "interview", "offer", "task"] as const) : (["shift", "task"] as const)).map((kind) => (
+                  <button
+                    key={kind}
+                    type="button"
+                    onClick={() => {
+                      setMenuOpen(false);
+                      setForm({ kind, id: null });
+                    }}
+                  >
+                    {kindName(kind)}
+                  </button>
+                ))}
+              </div>
+            ) : null}
+          </div>
+        </>
+      }
+    >
       {next ? (
         <button type="button" className="sched-next" title={next.text} onClick={() => setForm({ kind: next.item.kind, id: next.item.id })}>
           {next.text}
@@ -649,6 +657,6 @@ export function ScheduleCard({
           />
         </>
       ) : null}
-    </section>
+    </HomePanel>
   );
 }

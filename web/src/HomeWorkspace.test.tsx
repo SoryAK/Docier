@@ -376,3 +376,166 @@ describe("the avatar row's two menus", () => {
     expect(screen.queryByRole("menu", { name: "Import" })).toBeNull();
   }, 15_000);
 });
+
+describe("Home's panels", () => {
+  const PANELS: Array<[string, string]> = [
+    ["Career timeline", "Timeline"],
+    ["Next steps", "Next steps"],
+    ["Schedule", "Schedule"],
+    ["Activity", "Activity"],
+  ];
+
+  it("each panel folds, fills and closes", async () => {
+    await twoJobs();
+    await showHome();
+    for (const [region, title] of PANELS) {
+      const panel = await screen.findByRole("region", { name: region });
+      expect(within(panel).getByRole("button", { name: `Fold ${title}` })).toBeTruthy();
+      expect(within(panel).getByRole("button", { name: `Fill the space with ${title}` })).toBeTruthy();
+      expect(within(panel).getByRole("button", { name: `Close ${title}` })).toBeTruthy();
+    }
+  });
+
+  it("a closed panel stays closed the next time", async () => {
+    await twoJobs();
+    await showHome();
+    const schedule = await screen.findByRole("region", { name: "Schedule" });
+    await userEvent.setup().click(within(schedule).getByRole("button", { name: "Close Schedule" }));
+    expect(screen.queryByRole("region", { name: "Schedule" })).toBeNull();
+    cleanup();
+    await showHome();
+    await screen.findByRole("region", { name: "Activity" });
+    expect(screen.queryByRole("region", { name: "Schedule" })).toBeNull();
+  });
+
+  it("with every panel closed, says where they come back from", async () => {
+    await twoJobs();
+    await showHome();
+    const user = userEvent.setup();
+    for (const [region, title] of PANELS) {
+      const panel = await screen.findByRole("region", { name: region });
+      await user.click(within(panel).getByRole("button", { name: `Close ${title}` }));
+    }
+    expect(await screen.findByText("All of Home's panels are closed. Bring them back from View.")).toBeTruthy();
+  });
+
+  it("filling one panel hides the others until Restore", async () => {
+    await twoJobs();
+    await showHome();
+    const user = userEvent.setup();
+    const activity = await screen.findByRole("region", { name: "Activity" });
+    await user.click(within(activity).getByRole("button", { name: "Fill the space with Activity" }));
+    expect(screen.queryByRole("region", { name: "Schedule" })).toBeNull();
+    expect(screen.queryByRole("region", { name: "Next steps" })).toBeNull();
+    expect(screen.queryByRole("region", { name: "Career timeline" })).toBeNull();
+    await user.click(within(screen.getByRole("region", { name: "Activity" })).getByRole("button", { name: "Restore Activity" }));
+    expect(await screen.findByRole("region", { name: "Schedule" })).toBeTruthy();
+  });
+
+  it("keeps what you typed in a panel when it fills and restores", async () => {
+    await twoJobs();
+    await showHome();
+    const user = userEvent.setup();
+    const activity = await screen.findByRole("region", { name: "Activity" });
+    await user.type(within(activity).getByRole("searchbox", { name: "Search activity" }), "nurse");
+    const fill = within(activity).getByRole("button", { name: "Fill the space with Activity" });
+    await user.click(fill);
+    const filled = screen.getByRole("region", { name: "Activity" });
+    expect((within(filled).getByRole("searchbox", { name: "Search activity" }) as HTMLInputElement).value).toBe("nurse");
+    // The same button, now Restore, keeps the keyboard's place.
+    expect(document.activeElement).toBe(within(filled).getByRole("button", { name: "Restore Activity" }));
+    await user.click(within(filled).getByRole("button", { name: "Restore Activity" }));
+    expect((within(screen.getByRole("region", { name: "Activity" })).getByRole("searchbox", { name: "Search activity" }) as HTMLInputElement).value).toBe("nurse");
+  });
+
+  it("Escape closes a form in a filled panel and leaves the panel filled", async () => {
+    await twoJobs();
+    await showHome();
+    const user = userEvent.setup();
+    const schedule = await screen.findByRole("region", { name: "Schedule" });
+    await user.click(within(schedule).getByRole("button", { name: "Fill the space with Schedule" }));
+    const add = within(screen.getByRole("region", { name: "Schedule" })).getByRole("button", { name: "Add to schedule" });
+    await waitFor(() => expect((add as HTMLButtonElement).disabled).toBe(false));
+    await user.click(add);
+    await user.click(screen.getByRole("button", { name: "Task" }));
+    await screen.findByRole("dialog");
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(screen.queryByRole("region", { name: "Activity" })).toBeNull();
+    expect(screen.getByRole("region", { name: "Schedule" })).toBeTruthy();
+  });
+
+  it("an empty Next steps holds no column, and Home is never blank", async () => {
+    await twoJobs();
+    // Next steps shows nothing until its set-asides load; hold them back.
+    const base = globalThis.fetch;
+    let release: () => void = () => {};
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      const path = typeof input === "string" ? input : input instanceof URL ? input.pathname : input.url;
+      if (path === "/api/home-step-set-asides" && (init?.method ?? "GET") === "GET") await gate;
+      return base(input, init);
+    }) as typeof fetch;
+    try {
+      await showHome();
+      const user = userEvent.setup();
+      await user.click(within(await screen.findByRole("region", { name: "Career timeline" })).getByRole("button", { name: "Close Timeline" }));
+      expect(document.querySelector(".home-ws-main")).toBeNull();
+      await user.click(within(screen.getByRole("region", { name: "Schedule" })).getByRole("button", { name: "Close Schedule" }));
+      await user.click(within(screen.getByRole("region", { name: "Activity" })).getByRole("button", { name: "Close Activity" }));
+      expect(screen.getByText(/Bring them back from View\./)).toBeTruthy();
+      release();
+      expect(await screen.findByRole("region", { name: "Next steps" })).toBeTruthy();
+    } finally {
+      release();
+      globalThis.fetch = base;
+    }
+  });
+
+  it("Escape closes a menu in a filled panel and leaves the panel filled", async () => {
+    await twoJobs();
+    await showHome();
+    const user = userEvent.setup();
+    const schedule = await screen.findByRole("region", { name: "Schedule" });
+    await user.click(within(schedule).getByRole("button", { name: "Fill the space with Schedule" }));
+    await user.click(within(screen.getByRole("region", { name: "Schedule" })).getByRole("button", { name: /^View: / }));
+    await screen.findByRole("menu");
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
+    expect(screen.queryByRole("region", { name: "Activity" })).toBeNull();
+  });
+
+  it("keeps the tour's anchors on their panels", async () => {
+    await twoJobs();
+    await showHome();
+    expect((await screen.findByRole("region", { name: "Career timeline" })).getAttribute("data-tour")).toBe("overview");
+    expect((await screen.findByRole("region", { name: "Schedule" })).getAttribute("data-tour")).toBe("schedule");
+  });
+});
+
+describe("View and Home's panels", () => {
+  it("brings back a closed panel, and resets them all", async () => {
+    await twoJobs();
+    await showHome();
+    const user = userEvent.setup();
+    const activity = await screen.findByRole("region", { name: "Activity" });
+    await user.click(within(activity).getByRole("button", { name: "Close Activity" }));
+    expect(screen.queryByRole("region", { name: "Activity" })).toBeNull();
+
+    await user.click(screen.getByRole("button", { name: "View menu" }));
+    await user.click(screen.getByRole("menuitem", { name: "Show Activity" }));
+    expect(await screen.findByRole("region", { name: "Activity" })).toBeTruthy();
+
+    await user.click(screen.getByRole("button", { name: "View menu" }));
+    expect(screen.queryByRole("menuitem", { name: "Reset Home's panels" })).toBeNull();
+    await user.keyboard("{Escape}");
+
+    const schedule = screen.getByRole("region", { name: "Schedule" });
+    await user.click(within(schedule).getByRole("button", { name: "Fold Schedule" }));
+    await user.click(screen.getByRole("button", { name: "View menu" }));
+    await user.click(screen.getByRole("menuitem", { name: "Reset Home's panels" }));
+    expect(within(screen.getByRole("region", { name: "Schedule" })).getByRole("button", { name: "Fold Schedule" }).getAttribute("aria-expanded")).toBe("true");
+  });
+});

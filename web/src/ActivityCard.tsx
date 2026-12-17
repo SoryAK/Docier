@@ -5,6 +5,7 @@ import { careerActivity, type ActivityItem, type ActivityLens } from "@core/care
 import type { WorkMapRole } from "@core/work-map";
 import { Search } from "lucide-react";
 import { useShifts } from "./use-shifts";
+import { HomePanel, type PanelControls } from "./HomePanel";
 import "./activity-card.css";
 
 const LENSES: Array<{ value: ActivityLens; label: string }> = [
@@ -44,6 +45,7 @@ export function ActivityCard({
   now,
   refreshKey,
   onOpen,
+  panel,
 }: {
   roles: WorkMapRole[];
   now: Date;
@@ -51,6 +53,8 @@ export function ActivityCard({
   refreshKey?: unknown;
   /** Opens the job: at an entry of its History, at its shifts, or at the top. */
   onOpen: (roleId: string, target: RoleSearchTarget | undefined) => void;
+  /** On Home: fold, fill and close. */
+  panel?: PanelControls;
 }) {
   const shifts = useShifts(refreshKey);
   const timeFormat = useTimeFormat();
@@ -64,8 +68,7 @@ export function ActivityCard({
   const named = roles.filter((role) => role.organization.trim() || role.title.trim());
 
   return (
-    <section className="home-ws-card activity-card" aria-labelledby="activity-card-title">
-      <h2 id="activity-card-title" className="home-ws-title">Activity</h2>
+    <HomePanel title="Activity" titleId="activity-card-title" className="activity-card" panel={panel}>
       <div className="activity-lenses" role="radiogroup" aria-label="Show">
         {LENSES.map((item) => (
           <button key={item.value} type="button" role="radio" aria-checked={lens === item.value} onClick={() => setLens(item.value)}>
@@ -113,6 +116,6 @@ export function ActivityCard({
           ))
         )}
       </div>
-    </section>
+    </HomePanel>
   );
 }

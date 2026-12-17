@@ -1,10 +1,18 @@
-.sched {
+.sched .home-panel-body {
   display: flex;
   flex-direction: column;
   gap: 0.5rem;
 }
 
-.sched-head,
+/* Add sits at the end of Schedule's header, before fill and close. */
+.sched .home-panel-tools {
+  flex: 1;
+}
+
+.sched .sched-add-wrap {
+  margin-left: auto;
+}
+
 .sched-month,
 .sched-list-head {
   display: flex;
@@ -350,15 +358,7 @@
   }
 }
 
-/* Hours of shifts this week, beside the card's title. Only the heading's title: an item's title
-   keeps its ellipsis, which a flex box would lose. */
-.sched-head > .sched-title {
-  display: flex;
-  align-items: baseline;
-  gap: 0.5rem;
-  min-width: 0;
-}
-
+/* Hours of shifts this week, beside the panel's title. */
 .sched-week-hours {
   color: #5a6472;
   font-size: 12px;

@@ -17,6 +17,11 @@ Schedule's add flow, reworked so the list of kinds stays small and an event can 
    - **Go to a month.** Clicking the name opens a picker: type a year (or step it with ‹ ›), then pick a month. Week view lands on the week that holds the 1st.
    - **Go to a year.** In Year view, the same picker types or picks a year.
 
+3. **`03-coming-up.html`.** Liked round 2. "Coming up" no longer stacks under the calendar and stretches the card.
+   - **A fixed-height list.** It shows four rows and scrolls inside itself.
+   - **Pick a day.** A click on a day shows that day's items there instead ("day 2 of 12" for a range), with ＋ Add for that day and ✕ to go back to Coming up. ＋ in the header also adds on the picked day.
+   - **Side column.** Busy days show thin coloured marks instead of labels, and a range stays one line.
+
 ## Decided so far
 
 - The list of kinds stays at Event, Shift and Task. What makes an entry specific (a training, a visit, a call) is its title and details, not a new kind.
@@ -24,3 +29,5 @@ Schedule's add flow, reworked so the list of kinds stays small and an event can 
 - Round 1's form and ranges are liked.
 - Stepping arrows belong beside the period, not in the header.
 - A period can be jumped to directly, without clicking through.
+- The list under the calendar has a fixed height and follows the picked day.
+- Busy days are marked on the calendar itself.

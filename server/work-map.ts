@@ -703,6 +703,7 @@ export function removeWorkMapRole(
   occupantId: string,
   roleId: string,
   uploadsDir: string,
+  options: { removeEvents?: boolean } = {},
 ): void {
   const prepared = prepareWorkMapRoleDelete({ id: roleId });
   if (!prepared.ok) throw new WorkMapStoreError(prepared.error);
@@ -738,9 +739,12 @@ export function removeWorkMapRole(
     db.prepare(
       `DELETE FROM role_shifts WHERE role_id = ? AND occupant_id = ?`,
     ).run(id, occupantId);
-    // An event outlives its job: it stays on Schedule, without the job.
+    // An event outlives its job unless the occupant chose to remove it too:
+    // kept, it stays on Schedule without the job.
     db.prepare(
-      `UPDATE schedule_events SET role_id = NULL WHERE role_id = ? AND occupant_id = ?`,
+      options.removeEvents
+        ? `DELETE FROM schedule_events WHERE role_id = ? AND occupant_id = ?`
+        : `UPDATE schedule_events SET role_id = NULL WHERE role_id = ? AND occupant_id = ?`,
     ).run(id, occupantId);
     forgetRoleDocumentLinks(db, occupantId, id);
     forgetToolRoleLinks(db, occupantId, id);

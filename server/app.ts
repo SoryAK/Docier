@@ -1452,7 +1452,7 @@ export function createApp(db: DatabaseSync, options: AppOptions = {}): Hono {
   app.delete("/api/work-map/roles/:id", (c) => {
     const occupant = ensureOccupant(db);
     try {
-      removeWorkMapRole(db, occupant.id, c.req.param("id"), uploadsDir);
+      removeWorkMapRole(db, occupant.id, c.req.param("id"), uploadsDir, { removeEvents: c.req.query("events") === "remove" });
       return c.json({ ok: true });
     } catch (error) {
       if (error instanceof WorkMapStoreError) {

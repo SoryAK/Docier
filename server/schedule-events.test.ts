@@ -98,6 +98,17 @@ describe("schedule events", () => {
     expect(event).toMatchObject({ title: "Training", role_id: null, role_title: null });
   });
 
+  it("removing a job can take its events with it, and only its own", async () => {
+    const { send, addRole, list } = install();
+    const roleId = await addRole();
+    const other = await addRole("Nurse", "Penn Medicine");
+    await send("POST", "/api/schedule-events", training({ roleId }));
+    await send("POST", "/api/schedule-events", training({ title: "Orientation", roleId: other }));
+    await send("POST", "/api/schedule-events", training({ title: "Family visit" }));
+    expect((await send("DELETE", `/api/work-map/roles/${roleId}?events=remove`)).status).toBe(200);
+    expect((await list()).map((e) => e.title).sort()).toEqual(["Family visit", "Orientation"]);
+  });
+
   it("a backup keeps events", async () => {
     const uploads = mkdtempSync(join(tmpdir(), "docier-events-"));
     try {

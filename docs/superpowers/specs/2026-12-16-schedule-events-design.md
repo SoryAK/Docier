@@ -36,7 +36,7 @@ Approved look: `web/prototypes/calendar-events/index.html` (round 4). Rounds and
 
 - Logic lives in `core/`: an event's days, lanes for bars across a week, range text, and the period picker's targets. React only renders.
 - Create, read, update and delete stay together; the fields that add an event are the fields that change it.
-- Events are stored by the server like the other records (SQLite), with an optional job. Deleting a job does not delete its events; they lose the job.
+- Events are stored by the server like the other records (SQLite), with an optional job. When a job that has events is removed, the confirmation asks: a box, unticked, reads "Also remove its N events from Schedule". Left unticked, the events stay and lose the job; ticked, they go with it. The box starts unticked each time, since it removes records.
 - The top bar and sidebar are untouched.
 
 ## Approaches

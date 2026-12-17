@@ -48,7 +48,7 @@
   - `POST /api/schedule-events`;
   - `PUT /api/schedule-events/:id`;
   - `DELETE /api/schedule-events/:id`.
-- `server/work-map.ts`: a deleted role sets `role_id` to NULL.
+- `server/work-map.ts`: a deleted role sets `role_id` to NULL. With `?events=remove` on the delete, its events are deleted instead; Career History's Remove confirmation offers that as an unticked box when the chosen jobs have events.
 - `server/portability.ts`: both lists.
 - `server/schedule-events.test.ts`: add, change, remove, refusals, role delete keeps the event, backup round trip, and private to the occupant.
 

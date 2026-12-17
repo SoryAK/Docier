@@ -121,8 +121,17 @@ const ADD_KINDS: Array<{ value: AddKind; label: string }> = [
 ];
 
 /** Event · Shift · Task, at the top of a new item's form: switching keeps the dialog's place. */
+// Set by an arrow key: the next form's tabs take the keyboard when they appear.
+let kindTabsTakeFocus = false;
+
 export function KindTabs({ value, onChange }: { value: AddKind; onChange: (kind: AddKind) => void }) {
   const tabs = useRef<Array<HTMLButtonElement | null>>([]);
+  // Each kind's form is its own dialog: the one opened by an arrow key starts on its tab.
+  const [takeFocus] = useState(() => {
+    const take = kindTabsTakeFocus;
+    kindTabsTakeFocus = false;
+    return take;
+  });
   return (
     <div role="tablist" aria-label="Kind" className="sched-kinds">
       {ADD_KINDS.map((kind, index) => (
@@ -136,6 +145,7 @@ export function KindTabs({ value, onChange }: { value: AddKind; onChange: (kind:
           className="sched-kind"
           aria-selected={kind.value === value}
           tabIndex={kind.value === value ? 0 : -1}
+          data-autofocus={takeFocus && kind.value === value ? true : undefined}
           onClick={() => {
             if (kind.value !== value) onChange(kind.value);
           }}
@@ -144,6 +154,7 @@ export function KindTabs({ value, onChange }: { value: AddKind; onChange: (kind:
             if (!by) return;
             event.preventDefault();
             const next = (index + by + ADD_KINDS.length) % ADD_KINDS.length;
+            kindTabsTakeFocus = true;
             onChange(ADD_KINDS[next]!.value);
           }}
         >

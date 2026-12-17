@@ -161,8 +161,90 @@ describe("reading an item", () => {
     const card = await screen.findByRole("dialog", { name: "Interview · Waters Corp." });
     expect(within(card).queryByRole("button", { name: "Edit" })).toBeNull();
     expect(card.textContent).toContain("Added and changed on its job application.");
-    await user.click(within(card).getByRole("button", { name: "Open the application" }));
+    expect(document.activeElement).toBe(within(card).getByRole("button", { name: "Open Opportunities" }));
+    await user.click(within(card).getByRole("button", { name: "Open Opportunities" }));
     expect(open).toHaveBeenCalled();
+  });
+});
+
+async function seedInterview() {
+  const opportunity = ((await (await send("POST", "/api/opportunities", { title: "Analyst", organization: "Waters Corp." })).json()) as { opportunity: { id: string } }).opportunity.id;
+  const application = ((await (await send("POST", `/api/opportunities/${opportunity}/applications`, {})).json()) as { application: { id: string } }).application.id;
+  await send("POST", `/api/applications/${application}/interviews`, { kind: "panel", scheduledAt: "2026-12-22T10:00", notes: "" });
+}
+
+describe("what the review found", () => {
+  it("changes and removes a stored interview here while Opportunities is left out", async () => {
+    await seedInterview();
+    render(<ScheduleCard today={TODAY} canAddApplicationItems={false} onOpenOpportunities={() => {}} />);
+    const region = await screen.findByRole("region", { name: "Schedule" });
+    const user = userEvent.setup();
+    await user.click(await within(region).findByRole("button", { name: /^Interview · Waters Corp./ }));
+    const card = await screen.findByRole("dialog", { name: "Interview · Waters Corp." });
+    expect(within(card).queryByRole("button", { name: /^Open/ })).toBeNull();
+    await user.click(within(card).getByRole("button", { name: "Edit" }));
+    const form = await screen.findByRole("dialog", { name: "Edit interview" });
+    await user.click(within(form).getByRole("button", { name: "Remove" }));
+    await user.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Remove" }));
+    await waitFor(async () => {
+      const body = (await (await send("GET", "/api/career-management")).json()) as { interviews: unknown[] };
+      expect(body.interviews).toEqual([]);
+    });
+  });
+
+  it("the picker takes the keyboard in its Year box", async () => {
+    const region = await showCard();
+    await userEvent.setup().click(within(region).getByRole("button", { name: "December 2026" }));
+    const picker = await screen.findByRole("dialog", { name: "Go to a month" });
+    expect(document.activeElement).toBe(within(picker).getByLabelText("Year"));
+  });
+
+  it("after a save from Edit, the keyboard stays in Schedule", async () => {
+    await addEvent({ title: "Visit", first: "2026-12-26", last: "2026-12-28" });
+    const region = await showCard();
+    const user = userEvent.setup();
+    await user.click(await within(region).findByRole("button", { name: /^Visit, Event/ }));
+    await user.click(within(await screen.findByRole("dialog", { name: "Visit" })).getByRole("button", { name: "Edit" }));
+    const form = await screen.findByRole("dialog", { name: "Edit event" });
+    await user.click(within(form).getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    await waitFor(() => expect(region.contains(document.activeElement)).toBe(true));
+  });
+
+  it("after a delete from the card, the keyboard stays in Schedule", async () => {
+    await addEvent({ title: "Visit", first: "2026-12-26", last: "2026-12-28" });
+    const region = await showCard();
+    const user = userEvent.setup();
+    await user.click(await within(region).findByRole("button", { name: /^Visit, Event/ }));
+    await user.click(within(await screen.findByRole("dialog", { name: "Visit" })).getByRole("button", { name: "Delete" }));
+    await user.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Remove" }));
+    await waitFor(() => expect(within(region).queryByRole("button", { name: /^Visit, Event/ })).toBeNull());
+    await waitFor(() => expect(region.contains(document.activeElement)).toBe(true));
+  });
+
+  it("arrow keys walk Event, Shift and Task, keeping the keyboard on the tabs", async () => {
+    const region = await showCard();
+    const user = userEvent.setup();
+    await user.click(within(region).getByRole("button", { name: "Add to schedule" }));
+    const first = await screen.findByRole("dialog", { name: "New event" });
+    within(first).getByRole("tab", { name: "Event" }).focus();
+    await user.keyboard("{ArrowRight}");
+    await screen.findByRole("dialog", { name: "New shift" });
+    await waitFor(() => expect(document.activeElement?.textContent).toBe("Shift"));
+    await user.keyboard("{ArrowRight}");
+    await screen.findByRole("dialog", { name: "New task" });
+    await waitFor(() => expect(document.activeElement?.textContent).toBe("Task"));
+  });
+
+  it("closes the read card when its item is gone after a reload", async () => {
+    const id = await addEvent({ title: "Visit", first: "2026-12-26", last: "2026-12-28" });
+    const view = render(<ScheduleCard today={TODAY} canAddApplicationItems={true} onOpenOpportunities={() => {}} refreshKey={0} />);
+    const region = await screen.findByRole("region", { name: "Schedule" });
+    await userEvent.setup().click(await within(region).findByRole("button", { name: /^Visit, Event/ }));
+    await screen.findByRole("dialog", { name: "Visit" });
+    await send("DELETE", `/api/schedule-events/${id}`);
+    view.rerender(<ScheduleCard today={TODAY} canAddApplicationItems={true} onOpenOpportunities={() => {}} refreshKey={1} />);
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Visit" })).toBeNull());
   });
 });
 

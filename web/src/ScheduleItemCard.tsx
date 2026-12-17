@@ -47,6 +47,7 @@ export function ScheduleItemCard({
   onEdit,
   onOpenApplication,
   onRemoved,
+  applicationShown = true,
 }: {
   item: ScheduleItem;
   anchor: HTMLElement;
@@ -55,12 +56,16 @@ export function ScheduleItemCard({
   onEdit: () => void;
   onOpenApplication: () => void;
   onRemoved: () => void;
+  /** Off while Opportunities is left out of the app: interviews and offers are changed here instead. */
+  applicationShown?: boolean;
 }) {
   const format = useTimeFormat();
   const [removing, setRemoving] = useState(false);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
-  const fromApplication = item.kind === "interview" || item.kind === "offer";
+  const fromApplication = (item.kind === "interview" || item.kind === "offer") && applicationShown;
+  // An interview or offer changed here removes itself from its own form.
+  const editOnly = (item.kind === "interview" || item.kind === "offer") && !applicationShown;
   const [when, sub] = whenOf(item, feed, format);
 
   const ev = item.kind === "event" ? feed.events?.find((e) => e.id === item.id) : undefined;
@@ -109,9 +114,11 @@ export function ScheduleItemCard({
               <Pencil size={13} aria-hidden="true" />
               Edit
             </button>
-            <button type="button" className="sched-read-icon is-delete" aria-label="Delete" title="Delete" onClick={() => setRemoving(true)} disabled={busy}>
-              <Trash2 size={14} aria-hidden="true" />
-            </button>
+            {editOnly ? null : (
+              <button type="button" className="sched-read-icon is-delete" aria-label="Delete" title="Delete" onClick={() => setRemoving(true)} disabled={busy}>
+                <Trash2 size={14} aria-hidden="true" />
+              </button>
+            )}
           </>
         )}
         <button type="button" className="sched-read-icon" aria-label="Close" title="Close (Esc)" onClick={() => onClose(true)}>
@@ -154,7 +161,7 @@ export function ScheduleItemCard({
           <p className="sched-read-hint">Added and changed on its job application.</p>
           <div className="sched-read-foot">
             <button type="button" className="sched-read-primary" data-autofocus onClick={onOpenApplication}>
-              Open the application
+              Open Opportunities
             </button>
           </div>
         </>

@@ -44,8 +44,9 @@ export function FloatingCard({
   }, [anchor, width, children]);
 
   useEffect(() => {
-    // The first control takes the keyboard, so Escape and Tab work from the start.
-    card.current?.querySelector<HTMLElement>("[data-autofocus], button, input")?.focus();
+    // The marked control takes the keyboard, else the first one, so Escape and Tab work from the start.
+    const root = card.current;
+    (root?.querySelector<HTMLElement>("[data-autofocus]") ?? root?.querySelector<HTMLElement>("button, input"))?.focus();
   }, []);
 
   useEffect(() => {

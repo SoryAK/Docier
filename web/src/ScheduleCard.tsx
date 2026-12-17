@@ -26,7 +26,7 @@ import { ScheduleWeek } from "./ScheduleWeek";
 import { ScheduleYear } from "./ScheduleYear";
 import { holdsToday, periodStart, pickTarget, stepPeriod, type ScheduleView } from "@core/schedule-periods";
 import { monthLanes, spanText } from "@core/schedule-month";
-import { KindTabs, TaskForm, type AddKind } from "./ScheduleForms";
+import { InterviewForm, KindTabs, OfferForm, TaskForm, type AddKind } from "./ScheduleForms";
 import { EventForm } from "./EventForm";
 import { ScheduleItemCard } from "./ScheduleItemCard";
 import { PeriodPicker } from "./PeriodPicker";
@@ -191,7 +191,8 @@ export function ScheduleCard({
   const live = useRef(true);
   const latest = useRef(0);
   const loaded = useRef(false);
-  const [form, setForm] = useState<{ kind: AddKind; id: string | null } | null>(null);
+  // Interviews and offers open here only to change, while their own area is left out.
+  const [form, setForm] = useState<{ kind: AddKind | "interview" | "offer"; id: string | null } | null>(null);
   // A new item's title and day, kept while you switch between Event, Shift and Task.
   const [draft, setDraft] = useState<{ title: string; day: string | undefined }>({ title: "", day: undefined });
   const [reading, setReading] = useState<{ item: ScheduleItem; anchor: HTMLElement } | null>(null);
@@ -264,6 +265,13 @@ export function ScheduleCard({
   const shown = filters.length > 0 ? filter : "all";
   const items = useMemo(() => filterSchedule(allItems, shown), [allItems, shown]);
   const clashes = useMemo(() => shiftClashes(allItems), [allItems]);
+  useEffect(() => {
+    setReading((current) => {
+      if (!current) return current;
+      const fresh = allItems.find((item) => item.kind === current.item.kind && item.id === current.item.id && item.day === current.item.day);
+      return fresh ? (fresh === current.item ? current : { ...current, item: fresh }) : null;
+    });
+  }, [allItems]);
   // Until the minimum arrives there are no notes, so a wrong default never flashes.
   const rest = useMemo(() => (restMinimum === null ? new Map() : restGaps(allItems, restMinimum)), [allItems, restMinimum]);
   const weekMinutes = useMemo(() => (feed ? weekHours(feed, todayDay) : 0), [feed, todayDay]);
@@ -329,7 +337,18 @@ export function ScheduleCard({
   function editItem(item: ScheduleItem) {
     setEditedFrom(reading);
     setReading(null);
-    if (item.kind === "event" || item.kind === "shift" || item.kind === "task") setForm({ kind: item.kind, id: item.id });
+    setForm({ kind: item.kind, id: item.id });
+  }
+
+  const adding = form && form.id === null && form.kind !== "interview" && form.kind !== "offer" ? form.kind : null;
+  const kindTabs = adding ? <KindTabs value={adding} onChange={(kind) => setForm({ kind, id: null })} /> : undefined;
+
+  /** After a save or a delete the item's row may be gone: the keyboard goes back to it, or to the period. */
+  function refocus(anchor: HTMLElement | undefined) {
+    window.setTimeout(() => {
+      if (anchor?.isConnected && anchor.tagName === "BUTTON") anchor.focus();
+      else periodRef.current?.focus();
+    }, 0);
   }
 
   /** When a row says it happens: a shift's times, a range's day, a time, All day, or Due. */
@@ -342,8 +361,11 @@ export function ScheduleCard({
 
   /** A form saved: it closed first, and what it changed is read again from the calendar. */
   function savedForm() {
+    const back = editedFrom?.anchor;
     setReading(null);
+    setEditedFrom(null);
     void reload();
+    refocus(back);
   }
 
   function whenOf(item: ScheduleItem): string {
@@ -679,7 +701,7 @@ export function ScheduleCard({
             isOpen={form?.kind === "event"}
             onClose={closeForm}
             onSaved={savedForm}
-            kinds={form && form.id === null ? <KindTabs value={form.kind} onChange={(kind) => setForm({ kind, id: null })} /> : undefined}
+            kinds={adding === "event" ? kindTabs : undefined}
             seed={draft}
             onTitle={(title) => setDraft((current) => ({ ...current, title }))}
           />
@@ -695,7 +717,7 @@ export function ScheduleCard({
               onShiftsChanged?.();
             }}
             onSetUpShifts={onSetUpShifts}
-            kinds={form && form.id === null ? <KindTabs value={form.kind} onChange={(kind) => setForm({ kind, id: null })} /> : undefined}
+            kinds={adding === "shift" ? kindTabs : undefined}
             seed={draft}
           />
           <TaskForm
@@ -704,9 +726,25 @@ export function ScheduleCard({
             isOpen={form?.kind === "task"}
             onClose={closeForm}
             onSaved={savedForm}
-            kinds={form && form.id === null ? <KindTabs value={form.kind} onChange={(kind) => setForm({ kind, id: null })} /> : undefined}
+            kinds={adding === "task" ? kindTabs : undefined}
             seed={draft}
             onTitle={(title) => setDraft((current) => ({ ...current, title }))}
+          />
+          <InterviewForm
+            feed={feed}
+            editing={form?.kind === "interview" && form.id ? { interviewId: form.id } : null}
+            isOpen={form?.kind === "interview" && form.id !== null}
+            onClose={closeForm}
+            onSaved={savedForm}
+            onOpenOpportunities={closeForm}
+          />
+          <OfferForm
+            feed={feed}
+            editing={form?.kind === "offer" && form.id ? { offerId: form.id } : null}
+            isOpen={form?.kind === "offer" && form.id !== null}
+            onClose={closeForm}
+            onSaved={savedForm}
+            onOpenOpportunities={closeForm}
           />
           {reading ? (
             <ScheduleItemCard
@@ -724,7 +762,9 @@ export function ScheduleCard({
                 setReading(null);
                 onOpenOpportunities();
               }}
+              applicationShown={canAddApplicationItems}
               onRemoved={() => {
+                refocus(reading.anchor);
                 setReading(null);
                 void reload();
                 if (reading.item.kind === "shift") onShiftsChanged?.();

@@ -2,7 +2,15 @@ import { clock, clockRange } from "@core/clock";
 import { useTimeFormat } from "./time-format";
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent } from "react";
 import { useCalendarDays, useCalendarNavigation, type ISODateString } from "@astryxdesign/core/Calendar";
-import { DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuDivider, DropdownMenuGroup, DropdownMenuRadioGroup, DropdownMenuRadioItem } from "@astryxdesign/core/DropdownMenu";
+import {
+  DropdownMenu,
+  DropdownMenuCheckboxItem,
+  DropdownMenuDivider,
+  DropdownMenuGroup,
+  DropdownMenuItem,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+} from "@astryxdesign/core/DropdownMenu";
 import { ChevronDown, ChevronLeft, ChevronRight, ListFilter, Plus, TriangleAlert } from "lucide-react";
 import {
   comingUp,
@@ -559,71 +567,71 @@ export function ScheduleCard({
           </button>
           {/* The menu's hidden parts sit inside, so they take no gap in the header. */}
           <span className="sched-view-wrap">{viewMenu}</span>
-          {allItems.length > 0 ? (
-            <DropdownMenu
-              renderTrigger={(props) => (
-                <button
-                  {...props}
-                  type="button"
-                  className={`sched-filter${filtersOn ? " is-on" : ""}`}
-                  aria-label={filtersOn ? `Filter, ${filtersOn} on` : "Filter"}
-                  title={filtersOn ? `Filter · ${filtersOn} on` : "Filter"}
+          {/* Always there, as in Activity: with nothing on the calendar it says so. */}
+          <DropdownMenu
+            renderTrigger={(props) => (
+              <button
+                {...props}
+                type="button"
+                className={`sched-filter${filtersOn ? " is-on" : ""}`}
+                aria-label={filtersOn ? `Filter, ${filtersOn} on` : "Filter"}
+                title={filtersOn ? `Filter · ${filtersOn} on` : "Filter"}
+              >
+                <ListFilter size={14} aria-hidden="true" />
+                {filtersOn ? (
+                  <span className="sched-filter-badge" aria-hidden="true">
+                    {filtersOn}
+                  </span>
+                ) : null}
+              </button>
+            )}
+            alignment="end"
+            // Anchored on every device: the default loads a bottom sheet for touch on first open.
+            presentation="popover"
+          >
+            <DropdownMenuGroup title="Show">
+              {kindChoices.length === 0 ? <DropdownMenuItem label="Nothing on the calendar yet" isDisabled /> : null}
+              {kindChoices.map((kind) => (
+                <DropdownMenuCheckboxItem
+                  key={kind.value}
+                  label={kind.label}
+                  value={shown.kinds.includes(kind.value)}
+                  hasCloseOnSelect={false}
+                  onChange={(checked) =>
+                    changeFilter({
+                      ...shown,
+                      kinds: KIND_FILTERS.filter((value) => (value === kind.value ? checked : shown.kinds.includes(value))),
+                    })
+                  }
+                  endContent={<span className="sched-menu-count">{filterSchedule(allItems, { kinds: [kind.value], job: shown.job }).length}</span>}
+                />
+              ))}
+            </DropdownMenuGroup>
+            {jobIds.length > 0 ? (
+              <>
+                <DropdownMenuDivider />
+                <DropdownMenuRadioGroup
+                  label="Job"
+                  value={shown.job || "all"}
+                  hasCloseOnSelect={false}
+                  onChange={(value) => changeFilter({ ...shown, job: value === "all" ? "" : value })}
                 >
-                  <ListFilter size={14} aria-hidden="true" />
-                  {filtersOn ? (
-                    <span className="sched-filter-badge" aria-hidden="true">
-                      {filtersOn}
-                    </span>
-                  ) : null}
-                </button>
-              )}
-              alignment="end"
-              // Anchored on every device: the default loads a bottom sheet for touch on first open.
-              presentation="popover"
-            >
-              <DropdownMenuGroup title="Show">
-                {kindChoices.map((kind) => (
-                  <DropdownMenuCheckboxItem
-                    key={kind.value}
-                    label={kind.label}
-                    value={shown.kinds.includes(kind.value)}
-                    hasCloseOnSelect={false}
-                    onChange={(checked) =>
-                      changeFilter({
-                        ...shown,
-                        kinds: KIND_FILTERS.filter((value) => (value === kind.value ? checked : shown.kinds.includes(value))),
-                      })
-                    }
-                    endContent={<span className="sched-menu-count">{filterSchedule(allItems, { kinds: [kind.value], job: shown.job }).length}</span>}
-                  />
-                ))}
-              </DropdownMenuGroup>
-              {jobIds.length > 0 ? (
-                <>
-                  <DropdownMenuDivider />
-                  <DropdownMenuRadioGroup
-                    label="Job"
-                    value={shown.job || "all"}
-                    hasCloseOnSelect={false}
-                    onChange={(value) => changeFilter({ ...shown, job: value === "all" ? "" : value })}
-                  >
-                    <DropdownMenuRadioItem value="all" label="All jobs" />
-                    {jobIds.map((id) => {
-                      const role = roles.find((item) => item.id === id);
-                      return (
-                        <DropdownMenuRadioItem
-                          key={id}
-                          value={id}
-                          label={role ? (role.organization ? `${role.title} · ${role.organization}` : role.title) : "A job"}
-                          endContent={<span className="sched-menu-count">{filterSchedule(allItems, { kinds: shown.kinds, job: id }).length}</span>}
-                        />
-                      );
-                    })}
-                  </DropdownMenuRadioGroup>
-                </>
-              ) : null}
-            </DropdownMenu>
-          ) : null}
+                  <DropdownMenuRadioItem value="all" label="All jobs" />
+                  {jobIds.map((id) => {
+                    const role = roles.find((item) => item.id === id);
+                    return (
+                      <DropdownMenuRadioItem
+                        key={id}
+                        value={id}
+                        label={role ? (role.organization ? `${role.title} · ${role.organization}` : role.title) : "A job"}
+                        endContent={<span className="sched-menu-count">{filterSchedule(allItems, { kinds: shown.kinds, job: id }).length}</span>}
+                      />
+                    );
+                  })}
+                </DropdownMenuRadioGroup>
+              </>
+            ) : null}
+          </DropdownMenu>
           <button
             type="button"
             className="sched-add"

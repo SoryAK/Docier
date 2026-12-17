@@ -944,3 +944,13 @@ describe("rest between shifts", () => {
     await waitFor(async () => expect((await dayRow(await screen.findByRole("region", { name: "Schedule" }))).textContent).not.toContain("rest after"));
   }, 15_000);
 });
+
+describe("The Schedule filter on an empty calendar", () => {
+  it("is there, and says there is nothing to filter yet", async () => {
+    const region = await showCard();
+    const user = userEvent.setup();
+    await user.click(await within(region).findByRole("button", { name: "Filter" }));
+    const empty = await screen.findByRole("menuitem", { name: "Nothing on the calendar yet" });
+    expect(empty.getAttribute("aria-disabled")).toBe("true");
+  });
+});

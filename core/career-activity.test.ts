@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { careerActivity } from "./career-activity";
+import { activityWhen, careerActivity, isNewActivity } from "./career-activity";
 import type { WorkMapMoment, WorkMapRole } from "./work-map";
 
 const moment = (id: string, date: string, title: string): WorkMapMoment => ({ id, date, title, detail: "", isPublic: false });
@@ -68,9 +68,10 @@ describe("careerActivity", () => {
     expect(days.flatMap((day) => day.items).map((item) => item.kind)).toEqual(["edit"]);
   });
 
-  it("shows one kind under its own lens, without what's live", () => {
-    expect(careerActivity([sharp, waters], { lens: "change", now: NOW }).flatMap((day) => day.items.map((item) => item.id))).toEqual(["e1", "e2"]);
-    expect(careerActivity([sharp], { lens: "note", now: NOW }).map((day) => day.day)).toEqual(["Yesterday"]);
+  it("shows the kinds picked, together, without what's live", () => {
+    expect(careerActivity([sharp, waters], { kinds: ["edit"], now: NOW }).flatMap((day) => day.items.map((item) => item.id))).toEqual(["e1", "e2"]);
+    expect(careerActivity([sharp], { kinds: ["note"], now: NOW }).map((day) => day.day)).toEqual(["Yesterday"]);
+    expect(careerActivity([sharp], { kinds: ["edit", "note"], now: NOW }).flatMap((day) => day.items.map((item) => item.id))).toEqual(["e1", "n1"]);
   });
 
   it("narrows to one job, and searches the text and the job's name", () => {
@@ -94,6 +95,47 @@ describe("careerActivity", () => {
     ]);
     const twelve = careerActivity([sharp], { now: NOW, shifts, timeFormat: "12h" })[0]!;
     expect(twelve.items[1]!.text).toBe("Night, tomorrow 7 PM–7 AM · in 31 h");
-    expect(careerActivity([sharp], { now: NOW, shifts, lens: "note" }).some((day) => day.day === "Now")).toBe(false);
+    expect(careerActivity([sharp], { now: NOW, shifts, kinds: ["note"] }).some((day) => day.day === "Now")).toBe(false);
+  });
+
+  it("counts an event as a milestone", () => {
+    const withEvent = role({ details: { notes: [], milestones: [], events: [{ id: "v1", date: "2026-12-14", title: "Plant tour", detail: "", isPublic: false }], summary: "" } as unknown as WorkMapRole["details"] });
+    expect(careerActivity([withEvent], { kinds: ["milestone"], now: NOW }).flatMap((day) => day.items.map((item) => item.id))).toEqual(["v1"]);
+  });
+
+  it("reads oldest first: days and entries turn around", () => {
+    const days = careerActivity([sharp, waters], { now: NOW, order: "oldest" });
+    expect(days.map((day) => day.day)).toEqual(["Earlier", "This week", "Yesterday", "Today", "Now"]);
+    expect(days[0]!.items.map((item) => item.id)).toEqual(["m1"]);
+  });
+
+  it("says when each entry happened, and carries a change's fields", () => {
+    const changed = role({ edits: [{ id: "e9", at: at(16, 9), area: "role", summary: "Changed the title", canUndo: true, blocked: null, changes: [{ label: "Title", was: "Tech", now: "Lead" }] }] });
+    const item = careerActivity([changed], { now: NOW, kinds: ["edit"] })[0]!.items[0]!;
+    expect(item.when).toBe("3 h");
+    expect(item.at).toBe(at(16, 9));
+    expect(item.changes).toEqual([{ label: "Title", was: "Tech", now: "Lead" }]);
+  });
+});
+
+describe("activityWhen", () => {
+  it("reads minutes, hours, yesterday, days, then the month", () => {
+    expect(activityWhen(new Date(2026, 11, 16, 12).toISOString(), NOW)).toBe("now");
+    expect(activityWhen(new Date(2026, 11, 16, 11, 55).toISOString(), NOW)).toBe("5 min");
+    expect(activityWhen(new Date(2026, 11, 16, 9).toISOString(), NOW)).toBe("3 h");
+    expect(activityWhen(new Date(2026, 11, 15, 9).toISOString(), NOW)).toBe("yesterday");
+    expect(activityWhen("2026-12-12", NOW)).toBe("4 d");
+    expect(activityWhen("2025-03", NOW)).toBe("Mar 2025");
+    expect(activityWhen("", NOW)).toBe("");
+  });
+});
+
+describe("isNewActivity", () => {
+  const item = { id: "x", roleId: "r", organization: "o", kind: "note" as const, text: "t", stamp: "", at: at(16), when: "" };
+  it("is new only when recorded after the last visit", () => {
+    expect(isNewActivity(item, null)).toBe(false);
+    expect(isNewActivity(item, at(15))).toBe(true);
+    expect(isNewActivity(item, at(16, 11))).toBe(false);
+    expect(isNewActivity({ ...item, kind: "now" }, at(1))).toBe(false);
   });
 });

@@ -1,10 +1,9 @@
 import { clock } from "@core/clock";
 import { useTimeFormat } from "./time-format";
-import { useEffect, useMemo, useState, type ReactNode } from "react";
-import { ChevronLeft, ChevronRight } from "lucide-react";
+import { useMemo } from "react";
 import type { ScheduleItem } from "@core/home-schedule";
 import { shiftTimes } from "@core/role-shifts";
-import { restLabel, weekRows, weekStart, weekTitle, type RestGap } from "@core/shift-week";
+import { restLabel, weekRows, type RestGap } from "@core/shift-week";
 
 const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 const WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
@@ -20,11 +19,6 @@ function longDay(day: string): string {
   return `${WEEKDAYS[weekday]}, ${MONTHS[m - 1]} ${d}`;
 }
 
-function moveWeek(start: string, by: number): string {
-  const { y, m, d } = parts(start);
-  return weekStart(new Date(Date.UTC(y, m - 1, d + by * 7)).toISOString().slice(0, 10));
-}
-
 /** Dots a row shows; the rest are counted, and still named in the row and in Coming up. */
 const MAX_DOTS = 2;
 
@@ -32,45 +26,21 @@ const MAX_DOTS = 2;
 export function ScheduleWeek({
   items,
   today,
+  start,
   rest,
   onOpen,
-  viewMenu,
 }: {
   items: ScheduleItem[];
   today: string;
+  /** The Sunday of the week on show; Schedule's header steps it. */
+  start: string;
   rest: Map<string, RestGap>;
   onOpen: (item: ScheduleItem) => void;
-  /** The Week/Month menu, at the end of the week's title row. */
-  viewMenu?: ReactNode;
 }) {
   const timeFormat = useTimeFormat();
-  const thisWeek = weekStart(today);
-  const [start, setStart] = useState(thisWeek);
-  // Home left open past midnight: when the day moves into another week, show it.
-  useEffect(() => setStart(thisWeek), [thisWeek]);
   const rows = useMemo(() => weekRows(items, start, today, rest), [items, start, today, rest]);
   return (
     <div className="sched-weekview">
-      <div className="sched-month">
-        <div className="sched-month-nav">
-          <button type="button" className="sched-nav" aria-label="Previous week" onClick={() => setStart(moveWeek(start, -1))}>
-            <ChevronLeft size={16} aria-hidden="true" />
-          </button>
-          <h3 className="sched-month-title" aria-live="polite">
-            {start === thisWeek ? (
-              weekTitle(start)
-            ) : (
-              <button type="button" className="sched-today-link" aria-label="Back to this week" onClick={() => setStart(thisWeek)}>
-                {weekTitle(start)}
-              </button>
-            )}
-          </h3>
-          <button type="button" className="sched-nav" aria-label="Next week" onClick={() => setStart(moveWeek(start, 1))}>
-            <ChevronRight size={16} aria-hidden="true" />
-          </button>
-        </div>
-        {viewMenu}
-      </div>
       <div className="sched-rows">
         {rows.map((row) => {
           const named = [

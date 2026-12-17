@@ -1,0 +1,72 @@
+import type { ScheduleItem } from "./home-schedule";
+import { weekStart } from "./shift-week";
+
+/** How Schedule shows its calendar. */
+export type ScheduleView = "week" | "month" | "year";
+
+const SHORT_MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+function parts(day: string): [number, number, number] {
+  const [y, m, d] = day.split("-").map(Number) as [number, number, number];
+  return [y, m, d];
+}
+
+function iso(y: number, m: number, d: number): string {
+  // Through UTC, so a day never moves with the computer's clock.
+  return new Date(Date.UTC(y, m - 1, d)).toISOString().slice(0, 10);
+}
+
+/** The first day of the week (its Sunday), month or year that holds `day`. */
+export function periodStart(view: ScheduleView, day: string): string {
+  const [y, m] = parts(day);
+  if (view === "week") return weekStart(day);
+  if (view === "month") return iso(y, m, 1);
+  return iso(y, 1, 1);
+}
+
+/** The period `by` weeks, months or years from the one starting on `start`. */
+export function stepPeriod(view: ScheduleView, start: string, by: number): string {
+  const [y, m, d] = parts(start);
+  if (view === "week") return iso(y, m, d + by * 7);
+  if (view === "month") return iso(y, m + by, 1);
+  return iso(y + by, 1, 1);
+}
+
+/** Whether the period starting on `start` is the one holding today. */
+export function holdsToday(view: ScheduleView, start: string, today: string): boolean {
+  return periodStart(view, today) === start;
+}
+
+export type YearCell = { day: string; isShift: boolean; isToday: boolean };
+
+export type YearMonth = {
+  /** The month's first day. */
+  first: string;
+  /** "Jan" */
+  name: string;
+  /** Days with at least one shift. */
+  shiftDays: number;
+  /** Whether today falls in this month. */
+  isNow: boolean;
+  /** Sunday first; blanks before the month's first day are null. */
+  cells: Array<YearCell | null>;
+};
+
+/** The twelve months of a year, each with its shift days and today marked. */
+export function yearMonths(year: number, items: ScheduleItem[], today: string): YearMonth[] {
+  const shiftDays = new Set(items.filter((item) => item.kind === "shift").map((item) => item.day));
+  return SHORT_MONTHS.map((name, index) => {
+    const first = iso(year, index + 1, 1);
+    const lead = new Date(`${first}T00:00:00Z`).getUTCDay();
+    const length = new Date(Date.UTC(year, index + 1, 0)).getUTCDate();
+    const cells: Array<YearCell | null> = Array.from({ length: lead }, () => null);
+    let shifts = 0;
+    for (let d = 1; d <= length; d++) {
+      const day = iso(year, index + 1, d);
+      const isShift = shiftDays.has(day);
+      if (isShift) shifts++;
+      cells.push({ day, isShift, isToday: day === today });
+    }
+    return { first, name, shiftDays: shifts, isNow: today.slice(0, 7) === first.slice(0, 7), cells };
+  });
+}

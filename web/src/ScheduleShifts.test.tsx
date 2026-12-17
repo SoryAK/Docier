@@ -8,7 +8,7 @@ import { ScheduleCard } from "./ScheduleCard";
 import { TimeFormatProvider } from "./time-format";
 import { send } from "./test/career-page";
 import { stubBrowser, useRealApp } from "./test/app-fetch";
-import { chooseView } from "./test/schedule-view";
+import { chooseView, scheduleLoaded } from "./test/schedule-view";
 import { fakeCanvas } from "./test/canvas";
 
 let server: ReturnType<typeof useRealApp>;
@@ -59,7 +59,7 @@ async function showCard() {
 
 async function openNewShift(region: HTMLElement) {
   const user = userEvent.setup();
-  await waitFor(() => expect(within(region).queryByText(/^Nothing scheduled|Coming up/)).toBeTruthy());
+  await scheduleLoaded(region);
   await user.click(within(region).getByRole("button", { name: "Add to schedule" }));
   await user.click(within(region).getByRole("button", { name: "Shift" }));
   const dialog = await screen.findByRole("dialog");

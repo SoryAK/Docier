@@ -4,11 +4,13 @@ A redesign of Activity (and the History behind it), as a feed instead of a
 card. You should see much more at a glance, read any entry without losing
 your place, and tell at once what is new.
 
+The approved design is `index.html` (round 3).
+
 | Round | File | What it tried | Decided |
 | --- | --- | --- | --- |
 | 1 | `01-feed.html` | See round 1 below. | One-line entries and the reading pane are better. The stacked pills are not: filters belong behind one filter button. |
 | 2 | `02-filter-menu.html` | See round 2 below. | Filter button kept, with the job choice inside its menu. The panel should not be a fixed, page-filling size: bring back the scrolling box from the card in the app. |
-| 3 | `03-scroll-box.html` | See round 3 below. | Waiting for review. |
+| 3 | `03-scroll-box.html` | See round 3 below. | **Approved.** Saved as `index.html`. |
 
 ## Round 1
 

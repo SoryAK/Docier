@@ -323,11 +323,14 @@
   /* ---------- Schedule toolbar and views ---------- */
   .gh .acts.has-tools { opacity: 1; }
   .gh .tb-sep { width: 1px; height: 14px; margin: 0 3px; background: var(--line); }
-  .gh .today-btn { width: auto; padding: 0 6px; font-size: 11.5px; font-weight: 600; }
+  /* ‹ Today › sit together as one small control, so they never run into each other. */
+  .gh .step-seg { display: inline-flex; align-items: center; height: 22px; border: 1px solid #e1e1e5; border-radius: 6px; overflow: hidden; }
+  .gh .acts .step-seg .icon { width: 18px; height: 20px; border-radius: 0; }
+  .gh .acts .step-seg .today-btn { width: auto; padding: 0 5px; border-inline: 1px solid #ececef; font-size: 11px; font-weight: 600; }
   .gh .today-btn:disabled { color: #c2c2c6; cursor: default; background: none; }
-  .gh .view-pick { height: 22px; padding: 0 2px; border: 1px solid #e1e1e5; border-radius: 6px; background: #fff; color: var(--ink); font-size: 11.5px; font-weight: 600; }
+  .gh .view-pick { height: 22px; margin-left: 3px; padding: 0 1px; border: 1px solid #e1e1e5; border-radius: 6px; background: #fff; color: var(--ink); font-size: 11.5px; font-weight: 600; }
   .gh .add-btn { color: var(--navy); font-size: 15px; font-weight: 600; }
-  .gh [data-prev], .gh [data-next] { color: var(--ink); font-size: 16px; font-weight: 600; }
+  .gh [data-prev], .gh [data-next] { color: var(--ink); font-size: 15px; font-weight: 600; line-height: 1; }
   .period { display: flex; align-items: baseline; justify-content: space-between; margin: 0 0 8px; font-weight: 650; }
   .period small { color: var(--muted); font-weight: 500; }
   .week button { position: relative; }
@@ -698,7 +701,7 @@
         <span class="sum">${grp.folded ? esc(active.sum) : ""}</span>
         <span class="acts${(grp.active === "schedule" || grp.active === "activity") && !grp.folded ? " has-tools" : ""}">
           ${grp.active === "activity" && !grp.folded ? `<button type="button" class="icon" data-asearch title="Search activity" aria-pressed="false">⌕</button><button type="button" class="icon a-filter" data-filter title="Filter" aria-haspopup="true" aria-expanded="false"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M2 3.5h12M4.5 8h7M6.8 12.5h2.4"/></svg><span class="badge" data-badge hidden></span></button><button type="button" class="icon a-sort" data-sort></button><button type="button" class="icon" data-seen title="Mark all as seen">✓</button><span class="tb-sep"></span>` : ""}
-          ${grp.active === "schedule" && !grp.folded ? `<span class="sched-bar" style="display:contents"><button type="button" class="icon today-btn" data-today title="Back to today">Today</button><button type="button" class="icon" data-prev>‹</button><button type="button" class="icon" data-next>›</button><select class="view-pick" data-view aria-label="Schedule view" title="How Schedule opens">${["week", "month", "year"].map((v) => `<option value="${v}" ${S().view === v ? "selected" : ""}>${v[0].toUpperCase() + v.slice(1)}</option>`).join("")}</select><button type="button" class="icon add-btn" data-add title="Add a shift">+</button><span class="tb-sep"></span></span>` : ""}
+          ${grp.active === "schedule" && !grp.folded ? `<span class="sched-bar" style="display:contents"><span class="step-seg"><button type="button" class="icon" data-prev>‹</button><button type="button" class="icon today-btn" data-today title="Back to today">Today</button><button type="button" class="icon" data-next>›</button></span><select class="view-pick" data-view aria-label="Schedule view" title="How Schedule opens">${["week", "month", "year"].map((v) => `<option value="${v}" ${S().view === v ? "selected" : ""}>${v[0].toUpperCase() + v.slice(1)}</option>`).join("")}</select><button type="button" class="icon add-btn" data-add title="Add a shift">+</button><span class="tb-sep"></span></span>` : ""}
           <button type="button" class="icon" data-max title="${L().max === grp.id ? "Restore" : "Fill the space"}">${L().max === grp.id ? "▣" : "□"}</button>
           <button type="button" class="icon" data-close="${grp.active}" title="Close ${esc(active.title)}">✕</button>
         </span>

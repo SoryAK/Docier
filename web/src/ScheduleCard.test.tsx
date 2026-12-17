@@ -65,7 +65,7 @@ describe("ScheduleCard", () => {
     const region = await showCard();
     const user = userEvent.setup();
     await user.click(within(region).getByRole("button", { name: "Friday, December 18, 1 item" }));
-    expect(within(region).getByRole("heading", { name: "Friday 18" })).toBeTruthy();
+    expect(within(region).getByRole("heading", { name: "Friday, December 18" })).toBeTruthy();
     expect(within(region).getByText("Send thank-you notes")).toBeTruthy();
     expect(within(region).queryByText("Follow up with Jefferson")).toBeNull();
     await user.click(within(region).getByRole("button", { name: "Coming up" }));
@@ -85,7 +85,7 @@ describe("ScheduleCard", () => {
     expect(within(region).getByText("November 2026")).toBeTruthy();
   });
 
-  it("shows four, then all", async () => {
+  it("lists everything ahead in a box of its own height", async () => {
     await send("POST", "/api/plans", {
       title: "Busy plan",
       horizon: "90 days",
@@ -94,13 +94,9 @@ describe("ScheduleCard", () => {
     render(card());
     const region = await screen.findByRole("region", { name: "Schedule" });
     await waitFor(() => expect(within(region).getByText("Task on 15")).toBeTruthy());
-    const rows = () => within(region).queryAllByRole("button", { name: /^Task on/ });
-    expect(rows().length).toBe(4);
-    const user = userEvent.setup();
-    await user.click(within(region).getByRole("button", { name: "Show all 6" }));
-    expect(rows().length).toBe(6);
-    await user.click(within(region).getByRole("button", { name: "Show fewer" }));
-    expect(rows().length).toBe(4);
+    expect(within(region).queryAllByRole("button", { name: /^Task on/ }).length).toBe(6);
+    expect(within(region).queryByRole("button", { name: /^Show all/ })).toBeNull();
+    expect(within(region).getByText("Task on 22").closest(".sched-list-box")).toBeTruthy();
   });
 
   it("says nothing when nothing is scheduled: the calendar is enough", async () => {
@@ -119,22 +115,6 @@ describe("ScheduleCard", () => {
     await screen.findByRole("button", { name: /^Tuesday, December 1, 1 item/ });
     await scheduleLoaded();
     expect(screen.queryByText("Nothing coming up.")).toBeNull();
-  });
-
-  it("the Add menu lists Shift first", async () => {
-    const view = render(card(false));
-    const user = userEvent.setup();
-    const names = () => [...document.querySelectorAll(".sched-add-menu button")].map((b) => b.textContent);
-    await scheduleLoaded();
-    await user.click(screen.getByRole("button", { name: "Add to schedule" }));
-    expect(names()).toEqual(["Shift", "Task"]);
-    await user.click(screen.getByRole("button", { name: "Task" }));
-    expect(await screen.findByText("New task")).toBeTruthy();
-    view.unmount();
-    render(card(true));
-    await scheduleLoaded();
-    await user.click(screen.getByRole("button", { name: "Add to schedule" }));
-    expect(names()).toEqual(["Shift", "Interview", "Offer decision", "Task"]);
   });
 
   it("one failed load fails the card", async () => {
@@ -177,8 +157,7 @@ describe("ScheduleCard", () => {
       await new Promise((resolve) => setTimeout(resolve, 50));
       const user = userEvent.setup();
       await user.click(screen.getByRole("button", { name: "Add to schedule" }));
-      await user.click(screen.getByRole("button", { name: "Task" }));
-      const dialog = await screen.findByRole("dialog");
+      const dialog = await screen.findByRole("dialog", { name: "New event" });
       release();
       await new Promise((resolve) => setTimeout(resolve, 150));
       expect(screen.queryByText("Call the recruiter")).toBeNull();

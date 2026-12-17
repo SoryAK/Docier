@@ -78,6 +78,25 @@ export function CareerHistoryCard({
   const [selecting, setSelecting] = useState((selectedRoleIds?.length ?? 0) > 0);
   const [checked, setChecked] = useState<Set<string>>(() => new Set(selectedRoleIds ?? []));
   const [removeAsk, setRemoveAsk] = useState<{ ids: string[]; detail: string } | null>(null);
+  // Events on Schedule tied to the jobs being removed: kept without the job unless the box is ticked.
+  const [eventCount, setEventCount] = useState(0);
+  const [removeEvents, setRemoveEvents] = useState(false);
+  useEffect(() => {
+    setEventCount(0);
+    setRemoveEvents(false);
+    if (!removeAsk) return;
+    let live = true;
+    const ids = new Set(removeAsk.ids);
+    void fetch("/api/schedule-events")
+      .then((response) => (response.ok ? (response.json() as Promise<{ events: Array<{ role_id: string | null }> }>) : { events: [] }))
+      .then((body) => {
+        if (live) setEventCount(body.events.filter((event) => event.role_id !== null && ids.has(event.role_id)).length);
+      })
+      .catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, [removeAsk]);
   const [removing, setRemoving] = useState(false);
   // The open role stays in the list, marked, while Home shows it beside the list.
   const focusId = focusRoleId ?? null;
@@ -259,7 +278,7 @@ export function CareerHistoryCard({
     setRemoving(true);
     const failed: string[] = [];
     for (const id of ids) {
-      const response = await fetch(`/api/work-map/roles/${id}`, { method: "DELETE" });
+      const response = await fetch(`/api/work-map/roles/${id}${removeEvents && eventCount > 0 ? "?events=remove" : ""}`, { method: "DELETE" });
       if (!response.ok) failed.push(id);
     }
     setRemoving(false);
@@ -384,6 +403,13 @@ export function CareerHistoryCard({
           {selecting && removeAsk ? (
             <div className="pch-confirm" role="group" aria-label="Confirm remove">
               <p className="pch-note">{removeAsk.detail}</p>
+              {eventCount > 0 ? (
+                <CheckboxInput
+                  label={`Also remove ${removeAsk.ids.length === 1 ? "its" : "their"} ${eventCount === 1 ? "event" : `${eventCount} events`} from Schedule`}
+                  value={removeEvents}
+                  onChange={setRemoveEvents}
+                />
+              ) : null}
               <div className="pch-confirm-actions">
                 <Button
                   label="Remove"

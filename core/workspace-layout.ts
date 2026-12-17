@@ -1,0 +1,228 @@
+/**
+ * A page's workspace layout: columns of panel groups, and a strip along the bottom.
+ * A group is one panel, or several stacked as tabs. Every operation returns a new
+ * layout and leaves the one it was given as it was; a change that changes nothing
+ * returns the same layout, so a caller can tell nothing happened.
+ */
+
+export type PanelGroup<P extends string> = { id: string; tabs: P[]; active: P; folded: boolean };
+export type LayoutColumn<P extends string> = { id: string; groups: PanelGroup<P>[] };
+export type WorkspaceLayout<P extends string> = {
+  columns: LayoutColumn<P>[];
+  bottom: PanelGroup<P> | null;
+  /** The group that fills the space, or null. */
+  filled: string | null;
+};
+
+/** Where a moved panel goes. */
+export type DropTarget =
+  | { type: "tab"; group: string }
+  | { type: "split"; group: string; where: "before" | "after" }
+  | { type: "column"; index: number }
+  | { type: "bottom" };
+
+function copy<P extends string>(layout: WorkspaceLayout<P>): WorkspaceLayout<P> {
+  return {
+    columns: layout.columns.map((col) => ({ id: col.id, groups: col.groups.map((grp) => ({ ...grp, tabs: [...grp.tabs] })) })),
+    bottom: layout.bottom ? { ...layout.bottom, tabs: [...layout.bottom.tabs] } : null,
+    filled: layout.filled,
+  };
+}
+
+function groups<P extends string>(layout: WorkspaceLayout<P>): PanelGroup<P>[] {
+  const all = layout.columns.flatMap((col) => col.groups);
+  return layout.bottom ? [...all, layout.bottom] : all;
+}
+
+export function groupOf<P extends string>(layout: WorkspaceLayout<P>, panel: P): PanelGroup<P> | null {
+  return groups(layout).find((grp) => grp.tabs.includes(panel)) ?? null;
+}
+
+function findGroup<P extends string>(layout: WorkspaceLayout<P>, id: string): PanelGroup<P> | null {
+  return groups(layout).find((grp) => grp.id === id) ?? null;
+}
+
+/** The panels on the page, column by column and then the bottom strip. */
+export function openPanels<P extends string>(layout: WorkspaceLayout<P>): P[] {
+  return groups(layout).flatMap((grp) => grp.tabs);
+}
+
+/** The panels that aren't on the page, in the order `all` gives them. */
+export function closedPanels<P extends string>(layout: WorkspaceLayout<P>, all: readonly P[]): P[] {
+  const open = new Set(openPanels(layout));
+  return all.filter((panel) => !open.has(panel));
+}
+
+/** Empty groups and columns go (one column always stays), and what names a gone group is mended. */
+function clean<P extends string>(layout: WorkspaceLayout<P>): WorkspaceLayout<P> {
+  for (const col of layout.columns) {
+    col.groups = col.groups.filter((grp) => grp.tabs.length > 0);
+    for (const grp of col.groups) if (!grp.tabs.includes(grp.active)) grp.active = grp.tabs[0];
+  }
+  if (layout.columns.length > 1) layout.columns = layout.columns.filter((col) => col.groups.length > 0);
+  if (layout.columns.length === 0) layout.columns = [{ id: "main", groups: [] }];
+  if (layout.bottom && layout.bottom.tabs.length === 0) layout.bottom = null;
+  if (layout.bottom && !layout.bottom.tabs.includes(layout.bottom.active)) layout.bottom.active = layout.bottom.tabs[0];
+  if (layout.filled && !findGroup(layout, layout.filled)) layout.filled = null;
+  return layout;
+}
+
+function takeOut<P extends string>(layout: WorkspaceLayout<P>, panel: P, except: PanelGroup<P> | null) {
+  for (const grp of groups(layout)) if (grp !== except) grp.tabs = grp.tabs.filter((tab) => tab !== panel);
+}
+
+/** Puts a panel where it was dropped. */
+export function place<P extends string>(layout: WorkspaceLayout<P>, panel: P, target: DropTarget, makeId: () => string): WorkspaceLayout<P> {
+  const from = groupOf(layout, panel);
+  if (target.type === "tab") {
+    const to = findGroup(layout, target.group);
+    if (!to) return layout;
+    if (to === from) {
+      if (to.active === panel) return layout;
+      return selectTab(layout, to.id, panel);
+    }
+  }
+  if (target.type === "split") {
+    const at = findGroup(layout, target.group);
+    if (!at || (at === from && at.tabs.length === 1)) return layout;
+    // The bottom strip holds one group; a split beside it stacks there instead.
+    if (at === layout.bottom) return place(layout, panel, { type: "tab", group: at.id }, makeId);
+  }
+  if (target.type === "bottom" && from && from === layout.bottom) return layout;
+
+  const next = copy(layout);
+  // The fill follows a filled panel that is the only one in its group.
+  const carriesFill = from !== null && from.id === layout.filled && from.tabs.length === 1;
+  const fresh = (): PanelGroup<P> => ({ id: makeId(), tabs: [panel], active: panel, folded: false });
+  let landed: PanelGroup<P> | null = null;
+
+  if (target.type === "tab") {
+    const to = findGroup(next, target.group)!;
+    to.tabs.push(panel);
+    to.active = panel;
+    to.folded = false;
+    landed = to;
+  } else if (target.type === "split") {
+    const col = next.columns.find((c) => c.groups.some((grp) => grp.id === target.group))!;
+    const index = col.groups.findIndex((grp) => grp.id === target.group);
+    landed = fresh();
+    col.groups.splice(index + (target.where === "after" ? 1 : 0), 0, landed);
+  } else if (target.type === "column") {
+    landed = fresh();
+    const index = Math.max(0, Math.min(target.index, next.columns.length));
+    next.columns.splice(index, 0, { id: makeId(), groups: [landed] });
+  } else {
+    if (next.bottom) {
+      next.bottom.tabs.push(panel);
+      next.bottom.active = panel;
+      next.bottom.folded = false;
+    } else next.bottom = fresh();
+    landed = next.bottom;
+  }
+  takeOut(next, panel, landed);
+  if (carriesFill) next.filled = landed.id;
+  return clean(next);
+}
+
+export function closePanel<P extends string>(layout: WorkspaceLayout<P>, panel: P): WorkspaceLayout<P> {
+  if (!groupOf(layout, panel)) return layout;
+  const next = copy(layout);
+  const from = groupOf(next, panel)!;
+  // Closing the one panel of the filled group ends the fill; a stack that fills keeps filling.
+  if (next.filled === from.id && from.tabs.length === 1) next.filled = null;
+  takeOut(next, panel, null);
+  return clean(next);
+}
+
+/** Brings a closed panel back at the end of the column the defaults give it, or of the last column. */
+export function showPanel<P extends string>(layout: WorkspaceLayout<P>, panel: P, defaults: WorkspaceLayout<P>, makeId: () => string): WorkspaceLayout<P> {
+  if (groupOf(layout, panel)) return layout;
+  const next = copy(layout);
+  const home = defaults.columns.find((col) => col.groups.some((grp) => grp.tabs.includes(panel)));
+  const col = next.columns.find((c) => c.id === home?.id) ?? next.columns[next.columns.length - 1];
+  const defaultGroup = home?.groups.find((grp) => grp.tabs.includes(panel));
+  const id = defaultGroup && !findGroup(next, defaultGroup.id) ? defaultGroup.id : makeId();
+  col.groups.push({ id, tabs: [panel], active: panel, folded: false });
+  return next;
+}
+
+export function toggleFold<P extends string>(layout: WorkspaceLayout<P>, groupId: string): WorkspaceLayout<P> {
+  if (!findGroup(layout, groupId)) return layout;
+  const next = copy(layout);
+  const grp = findGroup(next, groupId)!;
+  grp.folded = !grp.folded;
+  return next;
+}
+
+/** Fills the space with one group, unfolded; null brings the others back. */
+export function fillGroup<P extends string>(layout: WorkspaceLayout<P>, groupId: string | null): WorkspaceLayout<P> {
+  if (groupId !== null && !findGroup(layout, groupId)) return layout;
+  const next = copy(layout);
+  next.filled = groupId;
+  if (groupId) findGroup(next, groupId)!.folded = false;
+  return next;
+}
+
+export function selectTab<P extends string>(layout: WorkspaceLayout<P>, groupId: string, panel: P): WorkspaceLayout<P> {
+  const grp = findGroup(layout, groupId);
+  if (!grp || !grp.tabs.includes(panel) || grp.active === panel) return layout;
+  const next = copy(layout);
+  findGroup(next, groupId)!.active = panel;
+  return next;
+}
+
+/** Every place a panel can be moved to, as a Move menu lists them. */
+export function moveTargets<P extends string>(
+  layout: WorkspaceLayout<P>,
+  panel: P,
+  names: Record<P, string>,
+): Array<{ target: DropTarget; label: string }> {
+  const from = groupOf(layout, panel);
+  const targets: Array<{ target: DropTarget; label: string }> = [];
+  for (const col of layout.columns) {
+    for (const grp of col.groups) {
+      if (grp === from) continue;
+      const name = grp.tabs.map((tab) => names[tab]).join(", ");
+      targets.push({ target: { type: "tab", group: grp.id }, label: `Stack with ${name}` });
+      targets.push({ target: { type: "split", group: grp.id, where: "before" }, label: `Above ${name}` });
+      targets.push({ target: { type: "split", group: grp.id, where: "after" }, label: `Below ${name}` });
+    }
+  }
+  const alone = from !== null && from.tabs.length === 1 && layout.columns.length === 1 && layout.columns[0].groups.length === 1;
+  if (!alone) {
+    targets.push({ target: { type: "column", index: 0 }, label: "New column on the left" });
+    targets.push({ target: { type: "column", index: layout.columns.length }, label: "New column on the right" });
+  }
+  if (!(from && from === layout.bottom)) targets.push({ target: { type: "bottom" }, label: "Bottom strip" });
+  return targets;
+}
+
+/** What was kept, made safe: unknown panels go, a panel named twice keeps its first place, and anything else falls back to the defaults. */
+export function readLayout<P extends string>(raw: unknown, all: readonly P[], defaults: WorkspaceLayout<P>): WorkspaceLayout<P> {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return copy(defaults);
+  const body = raw as Record<string, unknown>;
+  if (!Array.isArray(body.columns) || body.columns.length === 0) return copy(defaults);
+  const seen = new Set<string>();
+  const known = (value: unknown): value is P => typeof value === "string" && (all as readonly string[]).includes(value);
+  const ids = new Set<string>();
+  let n = 0;
+  const readGroup = (value: unknown): PanelGroup<P> | null => {
+    if (!value || typeof value !== "object") return null;
+    const grp = value as Record<string, unknown>;
+    const tabs = (Array.isArray(grp.tabs) ? grp.tabs : []).filter(known).filter((tab) => !seen.has(tab) && seen.add(tab));
+    if (tabs.length === 0) return null;
+    let id = typeof grp.id === "string" && grp.id ? grp.id : `group-${++n}`;
+    while (ids.has(id)) id = `group-${++n}`;
+    ids.add(id);
+    return { id, tabs, active: tabs.includes(grp.active as P) ? (grp.active as P) : tabs[0], folded: grp.folded === true };
+  };
+  const columns: LayoutColumn<P>[] = [];
+  for (const value of body.columns) {
+    if (!value || typeof value !== "object") continue;
+    const col = value as Record<string, unknown>;
+    const found = (Array.isArray(col.groups) ? col.groups : []).map(readGroup).filter((grp): grp is PanelGroup<P> => grp !== null);
+    columns.push({ id: typeof col.id === "string" && col.id ? col.id : `column-${columns.length + 1}`, groups: found });
+  }
+  const layout: WorkspaceLayout<P> = { columns, bottom: readGroup(body.bottom), filled: typeof body.filled === "string" ? body.filled : null };
+  return clean(layout);
+}

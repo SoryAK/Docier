@@ -130,6 +130,8 @@ export function HomeWorkspace({
     const key = zoneOf(target);
     const known = targets.find((item) => zoneOf(item.target) === key);
     if (!dragging || (!known && target.type !== "column")) return null;
+    // A drop that would change nothing gets no zone.
+    if (target.type === "column" && place(layout, dragging, target, () => "probe") === layout) return null;
     const panel = dragging;
     return (
       <DropZone
@@ -255,7 +257,10 @@ export function HomeWorkspace({
       <h1 className="sr-only">Home</h1>
       {groupsShown.length > 0 || dragging ? (
         <>
-          <div className={`home-ws-cols${filled ? " is-filled" : ""}${columns.length > 1 ? "" : " is-one-column"}`}>
+          <div
+            className={`home-ws-cols${filled ? " is-filled" : ""}${columns.length > 1 && !filled ? "" : " is-one-column"}`}
+            hidden={filled !== null && bottom !== null && filled === bottom.id}
+          >
             {columns.map(({ col, index, shown }) => (
               <div
                 className={`home-ws-col${col.id === wideColumn ? " is-wide" : ""}`}
@@ -269,7 +274,7 @@ export function HomeWorkspace({
             ))}
           </div>
           {bottom ? (
-            <div className="home-ws-bottom" hidden={filled !== null && filled !== bottom.id}>
+            <div className={`home-ws-bottom${filled === bottom.id ? " is-filled" : ""}`} hidden={filled !== null && filled !== bottom.id}>
               {group(bottom, true)}
             </div>
           ) : (

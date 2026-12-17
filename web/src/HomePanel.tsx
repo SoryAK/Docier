@@ -25,6 +25,16 @@ export type PanelControls = {
   onDragEnd?: () => void;
 };
 
+/** What a dragged panel carries: its id, as a kind of data no text field takes. */
+const PANEL_DRAG = "application/x-docier-panel";
+
+/** Moves the keyboard to the shown tab of a stack, once the newly shown panel is on the page. */
+function focusTab(id: HomePanelId) {
+  window.setTimeout(() => {
+    document.querySelector<HTMLElement>(`section.home-panel[data-panel="${id}"]:not([hidden]) [role="tab"][data-tab="${id}"]`)?.focus();
+  }, 0);
+}
+
 /** A field keeps Escape for itself: clearing a search must not also shrink the panel. */
 function ownsEscape(target: EventTarget | null): boolean {
   return target instanceof HTMLElement && (target.matches("input, textarea, select") || target.isContentEditable);
@@ -77,7 +87,8 @@ export function HomePanel({
     ? {
         draggable: true,
         onDragStart: (event: DragEvent) => {
-          event.dataTransfer?.setData("text/plain", panel.id);
+          // Its own kind of data, so a search box it is dropped on takes nothing.
+          event.dataTransfer?.setData(PANEL_DRAG, panel.id);
           if (event.dataTransfer) event.dataTransfer.effectAllowed = "move";
           panel.onDragStart?.(panel.id);
         },
@@ -109,7 +120,7 @@ export function HomePanel({
         {panel?.moves && panel.moves.length > 0 ? (
           <DropdownMenu
             renderTrigger={(props) => (
-              <button {...props} {...drag} type="button" className="home-panel-icon home-panel-grip" aria-label={`Move ${title}`} title="Drag to move, or pick where">
+              <button {...props} type="button" className="home-panel-icon home-panel-grip" aria-label={`Move ${title}`} title="Move: pick where it goes">
                 <GripVertical size={13} aria-hidden="true" />
               </button>
             )}
@@ -132,20 +143,48 @@ export function HomePanel({
           {title}
         </h2>
         {tabs ? (
-          <div className="home-panel-tabs" role="tablist" aria-label="Stacked panels" onDoubleClick={panel?.onFill}>
+          <div
+            className="home-panel-tabs"
+            role="tablist"
+            aria-label={`Stacked panels: ${tabs.map((tab) => tab.title).join(", ")}`}
+            onDoubleClick={panel?.onFill}
+            onKeyDown={(event) => {
+              // Left and Right go round the tabs, Home and End to the ends, as tabs do.
+              const at = tabs.findIndex((tab) => tab.selected);
+              const to =
+                event.key === "ArrowLeft"
+                  ? (at - 1 + tabs.length) % tabs.length
+                  : event.key === "ArrowRight"
+                    ? (at + 1) % tabs.length
+                    : event.key === "Home"
+                      ? 0
+                      : event.key === "End"
+                        ? tabs.length - 1
+                        : -1;
+              if (to === -1) return;
+              event.preventDefault();
+              tabs[to].onSelect();
+              focusTab(tabs[to].id);
+            }}
+          >
             {tabs.map((tab) => (
               <button
                 key={tab.id}
                 type="button"
                 role="tab"
                 className="home-panel-tab"
+                data-tab={tab.id}
                 aria-selected={tab.selected}
                 tabIndex={tab.selected ? 0 : -1}
                 title="Drag to move · double-click to fill the space"
-                onClick={tab.onSelect}
+                onClick={() => {
+                  tab.onSelect();
+                  // The shown panel changes; the keyboard follows it to its tab.
+                  focusTab(tab.id);
+                }}
                 draggable={Boolean(panel?.onDragStart)}
                 onDragStart={(event) => {
-                  event.dataTransfer?.setData("text/plain", tab.id);
+                  event.dataTransfer?.setData(PANEL_DRAG, tab.id);
                   panel?.onDragStart?.(tab.id);
                 }}
                 onDragEnd={() => panel?.onDragEnd?.()}

@@ -1104,3 +1104,22 @@
 .home-ws-note-undo:focus-visible {
   outline: 2px solid #cd9f5b;
 }
+
+/* A panel on the bottom strip that fills: the columns go, and the strip takes the space. */
+.home-ws-bottom.is-filled {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  margin-top: 0;
+}
+
+.home-ws-bottom.is-filled > .home-ws-group {
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+.home-ws-bottom.is-filled .home-panel.is-filled > .home-panel-body {
+  flex: 1;
+  overflow: auto;
+}

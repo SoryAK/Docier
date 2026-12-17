@@ -89,6 +89,11 @@ export function place<P extends string>(layout: WorkspaceLayout<P>, panel: P, ta
     if (at === layout.bottom) return place(layout, panel, { type: "tab", group: at.id }, makeId);
   }
   if (target.type === "bottom" && from && from === layout.bottom) return layout;
+  if (target.type === "column" && from && from.tabs.length === 1) {
+    // A panel alone in its column, dropped at that column's own edge, is where it already is.
+    const at = layout.columns.findIndex((col) => col.groups.length === 1 && col.groups[0] === from);
+    if (at !== -1 && (target.index === at || target.index === at + 1)) return layout;
+  }
 
   const next = copy(layout);
   // The fill follows a filled panel that is the only one in its group.

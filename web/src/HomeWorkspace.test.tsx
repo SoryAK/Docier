@@ -675,3 +675,68 @@ describe("Undoing a change to Home's layout", () => {
     expect(await within(screen.getByRole("region", { name: "Schedule" })).findByRole("button", { name: "Fold Schedule" })).toBeTruthy();
   });
 });
+
+describe("Review fixes for moving panels", () => {
+  async function stack(user: ReturnType<typeof userEvent.setup>) {
+    await screen.findByRole("region", { name: "Schedule" });
+    await user.click(screen.getByRole("button", { name: "Move Schedule" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Stack with Activity" }));
+    return screen.findByRole("tablist");
+  }
+
+  it("a filled side panel takes the whole width", async () => {
+    await twoJobs();
+    await showHome();
+    const user = userEvent.setup();
+    const schedule = await screen.findByRole("region", { name: "Schedule" });
+    await user.click(within(schedule).getByRole("button", { name: "Fill the space with Schedule" }));
+    expect(document.querySelector(".home-ws-cols")!.classList.contains("is-one-column")).toBe(true);
+  });
+
+  it("a filled panel on the bottom strip takes the space", async () => {
+    await twoJobs();
+    await showHome();
+    const user = userEvent.setup();
+    await screen.findByRole("region", { name: "Activity" });
+    await user.click(screen.getByRole("button", { name: "Move Activity" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Bottom strip" }));
+    const activity = await screen.findByRole("region", { name: "Activity" });
+    await user.click(within(activity).getByRole("button", { name: "Fill the space with Activity" }));
+    expect((document.querySelector(".home-ws-cols") as HTMLElement).hidden).toBe(true);
+    expect(document.querySelector(".home-ws-bottom")!.classList.contains("is-filled")).toBe(true);
+  });
+
+  it("the grip opens the Move menu, and only the title drags", async () => {
+    await twoJobs();
+    await showHome();
+    const schedule = await screen.findByRole("region", { name: "Schedule" });
+    expect(within(schedule).getByRole("button", { name: "Move Schedule" }).getAttribute("draggable")).toBeNull();
+    expect(within(schedule).getByRole("heading", { name: "Schedule" }).getAttribute("draggable")).toBe("true");
+  });
+
+  it("arrow keys move between stacked tabs and keep the keyboard on them", async () => {
+    await twoJobs();
+    await showHome();
+    const user = userEvent.setup();
+    const tabs = await stack(user);
+    within(tabs).getByRole("tab", { name: "Schedule" }).focus();
+    await user.keyboard("{ArrowLeft}");
+    expect(await screen.findByRole("region", { name: "Activity" })).toBeTruthy();
+    await waitFor(() => expect(document.activeElement?.textContent).toBe("Activity"));
+    expect(document.activeElement?.getAttribute("role")).toBe("tab");
+    await user.keyboard("{ArrowRight}");
+    expect(await screen.findByRole("region", { name: "Schedule" })).toBeTruthy();
+    await waitFor(() => expect(document.activeElement?.textContent).toBe("Schedule"));
+  });
+
+  it("a dragged panel carries no text a search box would take", async () => {
+    await twoJobs();
+    await showHome();
+    const schedule = await screen.findByRole("region", { name: "Schedule" });
+    const types: string[] = [];
+    fireEvent.dragStart(within(schedule).getByRole("heading", { name: "Schedule" }), {
+      dataTransfer: { setData: (type: string) => types.push(type), effectAllowed: "" },
+    });
+    expect(types).not.toContain("text/plain");
+  });
+});

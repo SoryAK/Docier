@@ -201,3 +201,12 @@ describe("sameLayout", () => {
     expect(sameLayout(defaults(), back)).toBe(true);
   });
 });
+
+describe("a lone panel at its own column's edge", () => {
+  it("changes nothing", () => {
+    const start = closePanel(defaults(), "schedule");
+    expect(place(start, "activity", { type: "column", index: 1 }, ids())).toBe(start);
+    expect(place(start, "activity", { type: "column", index: 2 }, ids())).toBe(start);
+    expect(shape(place(start, "activity", { type: "column", index: 0 }, ids())).columns).toEqual([["activity"], ["timeline", "steps"]]);
+  });
+});

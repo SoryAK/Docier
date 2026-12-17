@@ -34,6 +34,13 @@ describe("nextShift", () => {
     expect(got?.item.id).toBe("a");
   });
 
+  it("writes its times in the chosen format", () => {
+    const coming = nextShift([shift("a", "2026-12-15", "19:00", "07:00")], new Date(2026, 11, 14, 15, 0), "12h");
+    expect(coming?.text).toBe("Next: Night, tomorrow 7 PM–7 AM · Penn Medicine · in 28 h");
+    const running = nextShift([shift("a", "2026-12-14", "07:00", "15:30")], new Date(2026, 11, 14, 9, 0), "12h");
+    expect(running?.text).toBe("Now: Night until 3:30 PM · Penn Medicine");
+  });
+
   it("uses today, a weekday name, then a short date", () => {
     const now = new Date(2026, 11, 14, 6, 0);
     const text = (day: string, time: string) => nextShift([shift("a", day, time, "18:00")], now)?.text;
@@ -270,6 +277,11 @@ describe("roleNextShift", () => {
   it("gives a job's next shift without repeating the job", () => {
     const got = roleNextShift([row("a", "r1", "2026-12-15", "19:00", "07:00")], "r1", new Date(2026, 11, 14, 15, 0));
     expect(got).toEqual({ id: "a", label: "Next shift", text: "Night, tomorrow 19:00–07:00 · in 28 h" });
+  });
+
+  it("writes a job's shift in the chosen format", () => {
+    const got = roleNextShift([row("a", "r1", "2026-12-15", "19:00", "07:00")], "r1", new Date(2026, 11, 14, 15, 0), "12h");
+    expect(got?.text).toBe("Night, tomorrow 7 PM–7 AM · in 28 h");
   });
 
   it("says when the job's shift is running now", () => {

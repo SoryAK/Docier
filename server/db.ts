@@ -874,6 +874,7 @@ export function openDatabase(path: string): DatabaseSync {
   addColumnIfMissing(db, "role_contacts", "confirmed_at", "TEXT");
   addColumnIfMissing(db, "role_contacts", "confirmed_note", "TEXT NOT NULL DEFAULT ''");
   addColumnIfMissing(db, "map_settings", "pin_theme", "TEXT NOT NULL DEFAULT 'kind'");
+  addColumnIfMissing(db, "home_settings", "time_format", "TEXT NOT NULL DEFAULT '24h'");
   addColumnIfMissing(
     db,
     "map_settings",

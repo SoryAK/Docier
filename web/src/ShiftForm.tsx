@@ -1,3 +1,5 @@
+import { clock, clockRange } from "@core/clock";
+import { useTimeFormat } from "./time-format";
 import { useEffect, useState } from "react";
 import { Selector } from "@astryxdesign/core/Selector";
 import { TextInput } from "@astryxdesign/core/TextInput";
@@ -70,6 +72,7 @@ export function ShiftForm({
   /** Opens a role's named shifts in its settings. Without it, the form doesn't offer to. */
   onSetUpShifts?: (roleId: string) => void;
 }) {
+  const timeFormat = useTimeFormat();
   const found = editing ? (feed.shifts?.find((item) => item.id === editing.shiftId) ?? null) : null;
   const current = roles.filter((role) => role.current);
   const roleChoices = current.map((role) => ({ value: role.id, label: roleLabel(role.title, role.organization) }));
@@ -201,7 +204,7 @@ export function ShiftForm({
       ? []
       : restGapFor(scheduleItems(feed), { days: repeat?.ok ? repeat.days : [day], start, end }, restMinimumHours, found?.id);
   const shiftOptions = [
-    ...namedShifts.map((item) => ({ value: item.id, label: `${item.name} · ${shiftTimes(item.start, item.end)}` })),
+    ...namedShifts.map((item) => ({ value: item.id, label: `${item.name} · ${shiftTimes(item.start, item.end, timeFormat)}` })),
     { value: CUSTOM_TIMES, label: "Custom times" },
   ];
 
@@ -291,7 +294,7 @@ export function ShiftForm({
           {overlaps.length > 0 ? (
             <ul className="sched-clash-warn">
               {overlaps.slice(0, 3).map((clash) => (
-                <li key={`${clash.with.id}-${clash.from}`}>{`Overlaps ${clash.with.title} · ${clash.with.detail} on ${shiftDayName(clash.with.day)}, ${clash.from}–${clash.to}`}</li>
+                <li key={`${clash.with.id}-${clash.from}`}>{`Overlaps ${clash.with.title} · ${clash.with.detail} on ${shiftDayName(clash.with.day)}, ${clockRange(clash.from, clash.to, timeFormat)}`}</li>
               ))}
               {overlaps.length > 3 ? <li>{`and ${overlaps.length - 3} more`}</li> : null}
             </ul>
@@ -304,8 +307,8 @@ export function ShiftForm({
                 return (
                   <li key={`${gap.with.id}-${gap.side}`}>
                     {gap.side === "after"
-                      ? `${rest} after ${gap.with.title} on ${shiftDayName(gap.with.day)}, ends ${gap.with.until}`
-                      : `${rest} before ${gap.with.title} on ${shiftDayName(gap.with.day)}, starts ${gap.with.time}`}
+                      ? `${rest} after ${gap.with.title} on ${shiftDayName(gap.with.day)}, ends ${clock(gap.with.until ?? "", timeFormat)}`
+                      : `${rest} before ${gap.with.title} on ${shiftDayName(gap.with.day)}, starts ${clock(gap.with.time ?? "", timeFormat)}`}
                   </li>
                 );
               })}

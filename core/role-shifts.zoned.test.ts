@@ -38,6 +38,7 @@ describe("shifts", () => {
   });
   it("writes times and knows an overnight shift", () => {
     expect(shiftTimes("19:00", "07:00")).toBe("19:00–07:00");
+    expect(shiftTimes("19:00", "07:00", "12h")).toBe("7 PM–7 AM");
     expect(isOvernight("19:00", "07:00")).toBe(true);
     expect(isOvernight("07:00", "19:00")).toBe(false);
   });

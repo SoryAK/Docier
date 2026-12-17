@@ -1,3 +1,4 @@
+import { clock, type TimeFormat } from "./clock";
 /**
  * How a role's work was set up: its schedule, named shifts, team, and growth.
  * Kept in the role's details; private unless its share switch is on.
@@ -166,16 +167,10 @@ export function prepareWorkSetup(
   };
 }
 
-function clock(time: string): string {
-  const [h = 0, m = 0] = time.split(":").map(Number);
-  const hour = h % 12 === 0 ? 12 : h % 12;
-  return `${hour}${m ? `:${String(m).padStart(2, "0")}` : ""} ${h < 12 ? "AM" : "PM"}`;
-}
-
-/** "11 PM – 7 AM (overnight)". */
-export function shiftLabel(shift: { start: string; end: string }): string {
+/** "11 PM – 7 AM (overnight)", or "23:00 – 07:00 (overnight)". */
+export function shiftLabel(shift: { start: string; end: string }, format: TimeFormat): string {
   const overnight = shift.end <= shift.start;
-  return `${clock(shift.start)} – ${clock(shift.end)}${overnight ? " (overnight)" : ""}`;
+  return `${clock(shift.start, format)} – ${clock(shift.end, format)}${overnight ? " (overnight)" : ""}`;
 }
 
 /** "On site", "Remote", or "Hybrid, 3 days on site". */

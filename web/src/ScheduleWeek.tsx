@@ -1,3 +1,5 @@
+import { clock } from "@core/clock";
+import { useTimeFormat } from "./time-format";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import type { ScheduleItem } from "@core/home-schedule";
@@ -41,6 +43,7 @@ export function ScheduleWeek({
   /** The Week/Month menu, at the end of the week's title row. */
   viewMenu?: ReactNode;
 }) {
+  const timeFormat = useTimeFormat();
   const thisWeek = weekStart(today);
   const [start, setStart] = useState(thisWeek);
   // Home left open past midnight: when the day moves into another week, show it.
@@ -73,8 +76,8 @@ export function ScheduleWeek({
           const named = [
             ...row.bars.map((bar) =>
               bar.continued
-                ? `${bar.item.title} until ${bar.item.until}`
-                : `${bar.item.title} ${shiftTimes(bar.item.time ?? "", bar.item.until ?? "")}`,
+                ? `${bar.item.title} until ${clock(bar.item.until ?? "", timeFormat)}`
+                : `${bar.item.title} ${shiftTimes(bar.item.time ?? "", bar.item.until ?? "", timeFormat)}`,
             ),
             ...row.dots.map((item) => item.title),
           ];
@@ -89,8 +92,8 @@ export function ScheduleWeek({
                 {row.bars.map((bar) => {
                   const { item } = bar;
                   const label = bar.continued
-                    ? `${item.title}, ${item.detail}, until ${item.until}`
-                    : `${item.title}, ${item.detail}, ${shiftTimes(item.time ?? "", item.until ?? "")}${bar.rest ? `, ${restLabel(bar.rest)}` : ""}`;
+                    ? `${item.title}, ${item.detail}, until ${clock(item.until ?? "", timeFormat)}`
+                    : `${item.title}, ${item.detail}, ${shiftTimes(item.time ?? "", item.until ?? "", timeFormat)}${bar.rest ? `, ${restLabel(bar.rest)}` : ""}`;
                   return (
                     <button
                       key={`${item.id}-${bar.continued ? "c" : "s"}`}
@@ -102,7 +105,7 @@ export function ScheduleWeek({
                       onClick={() => onOpen(item)}
                     >
                       {bar.rest ? <span className="sched-rest-mark" aria-hidden="true" /> : null}
-                      <span aria-hidden="true">{bar.continued ? `→ ${item.until}` : item.title}</span>
+                      <span aria-hidden="true">{bar.continued ? `→ ${clock(item.until ?? "", timeFormat)}` : item.title}</span>
                     </button>
                   );
                 })}

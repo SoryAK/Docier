@@ -92,6 +92,8 @@ describe("careerActivity", () => {
       ["now", "Now", "Night shift team lead"],
       ["shift", "Next shift", "Night, tomorrow 19:00–07:00 · in 31 h"],
     ]);
+    const twelve = careerActivity([sharp], { now: NOW, shifts, timeFormat: "12h" })[0]!;
+    expect(twelve.items[1]!.text).toBe("Night, tomorrow 7 PM–7 AM · in 31 h");
     expect(careerActivity([sharp], { now: NOW, shifts, lens: "note" }).some((day) => day.day === "Now")).toBe(false);
   });
 });

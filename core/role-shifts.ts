@@ -1,3 +1,4 @@
+import { clockRange, type TimeFormat } from "./clock";
 /** Reading and checking a work shift: a day, a start and an end, wall-clock local time. */
 import { localDay } from "./home-schedule";
 
@@ -67,8 +68,9 @@ export function prepareRepeat(
   return { ok: true, days: weeklyDays(day, until as string) };
 }
 
-export function shiftTimes(start: string, end: string): string {
-  return `${start}–${end}`;
+/** A shift's times, "19:00–07:00" or "7 PM–7 AM". */
+export function shiftTimes(start: string, end: string, format: TimeFormat = "24h"): string {
+  return clockRange(start, end, format);
 }
 
 export function isOvernight(start: string, end: string): boolean {

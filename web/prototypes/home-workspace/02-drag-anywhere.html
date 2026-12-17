@@ -50,6 +50,10 @@
   .gutter.h { height: 1px; cursor: row-resize; }
   .gutter::after { content: ""; position: absolute; inset: -4px; z-index: 5; }
   .gutter:hover, .gutter.is-dragging { background: var(--gold); box-shadow: 0 0 0 1px var(--gold); }
+  /* Between panels stacked in a column: a little room, in the page colour. */
+  .col > .gutter.h { height: 8px; background: var(--page); border-block: 1px solid var(--line); }
+  .col > .gutter.h:hover, .col > .gutter.h.is-dragging { background: color-mix(in srgb, var(--gold) 35%, var(--page)); box-shadow: none; }
+  body.is-cards .col > .gutter.h { height: 1px; border: 0; }
 
   /* A group: one panel, or several as tabs. */
   .group { display: flex; flex-direction: column; min-height: var(--head); background: var(--panel); overflow: hidden; }

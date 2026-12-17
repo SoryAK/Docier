@@ -618,3 +618,60 @@ describe("Moving Home's panels", () => {
     await waitFor(() => expect(regionNames(columns()[0])).toEqual(["Next steps", "Career timeline"]));
   });
 });
+
+describe("Undoing a change to Home's layout", () => {
+  async function stackSchedule(user: ReturnType<typeof userEvent.setup>) {
+    await screen.findByRole("region", { name: "Schedule" });
+    await user.click(screen.getByRole("button", { name: "Move Schedule" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Stack with Activity" }));
+    await screen.findByRole("tablist");
+  }
+
+  it("says Moved Schedule, and Undo puts it back", async () => {
+    await twoJobs();
+    await showHome();
+    const user = userEvent.setup();
+    await stackSchedule(user);
+    const note = await screen.findByText("Moved Schedule");
+    await user.click(within(note.closest(".home-ws-note") as HTMLElement).getByRole("button", { name: "Undo" }));
+    await waitFor(() => expect(screen.queryByRole("tablist")).toBeNull());
+    expect(screen.getByRole("region", { name: "Schedule" })).toBeTruthy();
+    expect(screen.getByRole("region", { name: "Activity" })).toBeTruthy();
+    expect(screen.queryByText("Moved Schedule")).toBeNull();
+  });
+
+  it("Ctrl+Z brings back a closed panel", async () => {
+    await twoJobs();
+    await showHome();
+    const user = userEvent.setup();
+    const activity = await screen.findByRole("region", { name: "Activity" });
+    await user.click(within(activity).getByRole("button", { name: "Close Activity" }));
+    expect(screen.getByText("Closed Activity")).toBeTruthy();
+    fireEvent.keyDown(document.body, { key: "z", ctrlKey: true });
+    expect(await screen.findByRole("region", { name: "Activity" })).toBeTruthy();
+  });
+
+  it("leaves Ctrl+Z to a text field", async () => {
+    await twoJobs();
+    await showHome();
+    const user = userEvent.setup();
+    await stackSchedule(user);
+    await user.click(within(screen.getByRole("tablist")).getByRole("tab", { name: "Activity" }));
+    const activity = await screen.findByRole("region", { name: "Activity" });
+    await user.click(within(activity).getByRole("button", { name: "Search activity" }));
+    const search = within(activity).getByRole("searchbox", { name: "Search activity" });
+    fireEvent.keyDown(search, { key: "z", ctrlKey: true });
+    expect(screen.getByRole("tablist")).toBeTruthy();
+  });
+
+  it("undoes a fold without a note", async () => {
+    await twoJobs();
+    await showHome();
+    const user = userEvent.setup();
+    const schedule = await screen.findByRole("region", { name: "Schedule" });
+    await user.click(within(schedule).getByRole("button", { name: "Fold Schedule" }));
+    expect(document.querySelector(".home-ws-note")).toBeNull();
+    fireEvent.keyDown(document.body, { key: "z", ctrlKey: true });
+    expect(await within(screen.getByRole("region", { name: "Schedule" })).findByRole("button", { name: "Fold Schedule" })).toBeTruthy();
+  });
+});

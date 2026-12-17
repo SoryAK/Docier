@@ -1,4 +1,4 @@
-import { Fragment, useMemo, useRef, useState, type ReactNode } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
   homeNextSteps,
   setAsideSteps,
@@ -83,7 +83,26 @@ export function HomeWorkspace({
   const steps = useMemo(() => homeNextSteps(roles, unknownPlaces, setAsides ?? [], today), [roles, unknownPlaces, setAsides, today]);
   const asideSteps = useMemo(() => setAsideSteps(roles, unknownPlaces, setAsides ?? [], today), [roles, unknownPlaces, setAsides, today]);
 
-  const { layout, change } = useHomeLayout();
+  const { layout, change, undo, note, dismissNote } = useHomeLayout();
+
+  // The note after a change shows for four seconds.
+  useEffect(() => {
+    if (!note) return;
+    const timer = window.setTimeout(dismissNote, 4000);
+    return () => window.clearTimeout(timer);
+  }, [note, dismissNote]);
+
+  // Ctrl+Z (⌘Z on a Mac) takes back the last change to the layout. A field keeps it for its own text.
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key.toLowerCase() !== "z" || !(event.ctrlKey || event.metaKey) || event.shiftKey || event.altKey || event.defaultPrevented) return;
+      const target = event.target;
+      if (target instanceof HTMLElement && (target.matches("input, textarea, select") || target.isContentEditable)) return;
+      if (undo()) event.preventDefault();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [undo]);
   // Next steps has nothing to show until its set-asides load, and none once nothing is missing.
   const hasSteps = setAsides !== null && (steps.length > 0 || asideSteps.length > 0);
   const shows = (id: HomePanelId) => id !== "steps" || hasSteps;
@@ -256,6 +275,14 @@ export function HomeWorkspace({
           {allClosed ? "All of Home's panels are closed." : "Nothing to show here yet."} Bring them back from View.
         </p>
       )}
+      {note ? (
+        <div className="home-ws-note" role="status">
+          <span>{note.text}</span>
+          <button type="button" className="home-ws-note-undo" onClick={() => undo()}>
+            Undo
+          </button>
+        </div>
+      ) : null}
     </div>
   );
 }

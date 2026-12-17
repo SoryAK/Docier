@@ -1034,3 +1034,35 @@
   transform: translate(-50%, -50%);
   pointer-events: none;
 }
+
+/* After a change to the layout: what happened, and Undo. */
+.home-ws-note {
+  position: fixed;
+  bottom: 34px;
+  left: 50%;
+  z-index: 60;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 8px 6px 12px;
+  border-radius: 8px;
+  background: #1f1f24;
+  color: #fff;
+  font-size: 12px;
+  transform: translateX(-50%);
+}
+
+.home-ws-note-undo {
+  padding: 3px 8px;
+  border: 0;
+  border-radius: 6px;
+  background: rgb(255 255 255 / 14%);
+  color: #fff;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.home-ws-note-undo:focus-visible {
+  outline: 2px solid #cd9f5b;
+}

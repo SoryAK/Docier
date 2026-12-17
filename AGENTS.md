@@ -17,6 +17,8 @@ Governed agency (one Docier, Agent Runs as purposes): [docs/agent-authority.md](
 
 Anything an occupant can add must also be readable, changeable, and removable. Create, read, update, and delete stay together. The fields used to add a record are the fields used to change it.
 
+What an occupant chooses is remembered. A view they pick, a card they expand or fold, a filter, a sort, or an order stays as they left it the next time they come back, unless the design says plainly that it starts fresh (and why).
+
 Do not name another product, project, or repository in a commit message or in documentation unless that mention was explicitly requested or approved.
 
 ## Agent skills

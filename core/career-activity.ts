@@ -1,4 +1,5 @@
 import { roleHistory, type RoleHistoryItem, type RoleHistoryKind } from "./role-history";
+import type { EditFieldChange } from "./role-edits";
 import type { TimeFormat } from "./clock";
 import type { ScheduleFeed } from "./home-schedule";
 import { roleNextShift } from "./shift-week";
@@ -10,7 +11,9 @@ import type { WorkMapRole } from "./work-map";
  * Shown as Activity on Career History and on Home.
  */
 
-export type ActivityLens = "recent" | "change" | "note" | "milestone";
+/** What the Filter's Show list picks. An event counts as a milestone. */
+export type ActivityKindFilter = "shift" | "edit" | "note" | "milestone" | "achievement";
+export type ActivityOrder = "newest" | "oldest";
 export type ActivityDayName = "Now" | "Today" | "Yesterday" | "This week" | "Earlier";
 
 export type ActivityItem = {
@@ -23,6 +26,12 @@ export type ActivityItem = {
   text: string;
   /** "Mar 2025" under Earlier; "" elsewhere, where the heading says the day. */
   stamp: string;
+  /** When it happened, as saved: an ISO time, or a date (YYYY, YYYY-MM or YYYY-MM-DD); "" when unknown. */
+  at: string;
+  /** How long ago, as a row shows it: "now", "5 min", "3 h", "yesterday", "4 d", or "Mar 2025". */
+  when: string;
+  /** A change's fields, as they were and are now. */
+  changes?: EditFieldChange[];
 };
 
 export type ActivityDay = { day: ActivityDayName; items: ActivityItem[] };
@@ -64,10 +73,71 @@ function stampOf(date: string): string {
   return month ? `${month} ${match[1]}` : match[1]!;
 }
 
+/** The Show list's kind for an entry; null for what's live now, which no kind picks. */
+export function activityKindOf(item: Pick<ActivityItem, "kind">): ActivityKindFilter | null {
+  switch (item.kind) {
+    case "shift":
+    case "edit":
+    case "note":
+    case "milestone":
+    case "achievement":
+      return item.kind;
+    case "event":
+      return "milestone";
+    default:
+      return null;
+  }
+}
+
+/** A saved time or date as a moment; a date alone is its local midnight. */
+function timeOf(at: string): number | null {
+  if (/T/.test(at)) {
+    const time = Date.parse(at);
+    return Number.isNaN(time) ? null : time;
+  }
+  const match = /^(\d{4})(?:-(\d{2}))?(?:-(\d{2}))?$/.exec(at.trim());
+  if (!match) return null;
+  return new Date(Number(match[1]), match[2] ? Number(match[2]) - 1 : 0, match[3] ? Number(match[3]) : 1).getTime();
+}
+
+/** How long ago an entry happened, as a row shows it. */
+export function activityWhen(at: string, now: Date): string {
+  if (!at) return "";
+  const time = timeOf(at);
+  if (time === null) return "";
+  const hasTime = /T/.test(at);
+  const hasDay = hasTime || /^\d{4}-\d{2}-\d{2}/.test(at);
+  if (!hasDay) return stampOf(at);
+  const day = hasTime ? localDay(new Date(time)) : at.slice(0, 10);
+  const today = localDay(now);
+  if (day > today) return stampOf(day);
+  if (day === today) {
+    if (!hasTime) return "today";
+    const minutes = Math.floor((now.getTime() - time) / 60000);
+    if (minutes < 1) return "now";
+    if (minutes < 60) return `${minutes} min`;
+    return `${Math.floor(minutes / 60)} h`;
+  }
+  const back = (n: number) => localDay(new Date(now.getFullYear(), now.getMonth(), now.getDate() - n));
+  if (day === back(1)) return "yesterday";
+  for (let n = 2; n <= 6; n++) if (day === back(n)) return `${n} d`;
+  return stampOf(day);
+}
+
+/** Whether an entry was recorded after the last visit. Nothing is new on a first visit, and what's live never is. */
+export function isNewActivity(item: Pick<ActivityItem, "kind" | "at">, lastVisit: string | null): boolean {
+  if (lastVisit === null || item.kind === "now" || item.kind === "shift") return false;
+  const time = timeOf(item.at);
+  const seen = timeOf(lastVisit);
+  return time !== null && seen !== null && time > seen;
+}
+
 export function careerActivity(
   roles: WorkMapRole[],
   options: {
-    lens?: ActivityLens;
+    /** The kinds to show; none picks everything, with what's live now. */
+    kinds?: ActivityKindFilter[];
+    order?: ActivityOrder;
     query?: string;
     roleId?: string | null;
     now?: Date;
@@ -77,7 +147,8 @@ export function careerActivity(
     timeFormat?: TimeFormat;
   } = {},
 ): ActivityDay[] {
-  const lens = options.lens ?? "recent";
+  const kinds = options.kinds ?? [];
+  const picks = (kind: ActivityKindFilter | null) => kinds.length === 0 || (kind !== null && kinds.includes(kind));
   const now = options.now ?? new Date();
   const needle = (options.query ?? "").trim().toLowerCase();
   const shownRoles = options.roleId ? roles.filter((role) => role.id === options.roleId) : roles;
@@ -93,20 +164,22 @@ export function careerActivity(
 
   for (const role of shownRoles) {
     const organization = name(role);
-    if (lens === "recent" && role.isCurrent) {
+    if (role.isCurrent) {
       const summary = (role.details as Partial<WorkMapRole["details"]> | undefined)?.summary?.trim() ?? "";
       const text = summary || role.title.trim() || organization;
-      if (matches(organization, text)) add("Now", { id: `${role.id}:now`, roleId: role.id, organization, kind: "now", label: "Now", text, stamp: "", key: role.startDate });
+      if (kinds.length === 0 && matches(organization, text)) {
+        add("Now", { id: `${role.id}:now`, roleId: role.id, organization, kind: "now", label: "Now", text, stamp: "", at: "", when: "now", key: role.startDate });
+      }
       const shift = roleNextShift(options.shifts ?? [], role.id, now, options.timeFormat);
-      if (shift && matches(organization, shift.text)) {
-        add("Now", { id: `${role.id}:shift`, roleId: role.id, organization, kind: "shift", label: shift.label, text: shift.text, stamp: "", key: role.startDate });
+      if (shift && picks("shift") && matches(organization, shift.text)) {
+        add("Now", { id: `${role.id}:shift`, roleId: role.id, organization, kind: "shift", label: shift.label, text: shift.text, stamp: "", at: "", when: "next", key: role.startDate });
       }
     }
     // Changes asks for every edit; the others leave out edits to entries they already list.
     for (const year of roleHistory(role, { now, ...(lens === "change" ? { filter: "edit" as const } : {}) })) {
       for (const item of year.items) {
         if (LEFT_OUT.has(item.kind)) continue;
-        if (lens === "change" ? item.kind !== "edit" : lens === "note" ? item.kind !== "note" : lens === "milestone" ? item.kind !== "milestone" : false) continue;
+        if (!picks(activityKindOf(item))) continue;
         if (!matches(organization, item.text)) continue;
         const time = when(item);
         const day = dayName(time.day, now);
@@ -117,17 +190,22 @@ export function careerActivity(
           kind: item.kind,
           text: item.text,
           stamp: day === "Earlier" ? stampOf(item.edit ? item.edit.at : item.date) : "",
+          at: item.edit ? item.edit.at : item.date,
+          when: activityWhen(item.edit ? item.edit.at : item.date, now),
+          ...(item.edit?.changes?.length ? { changes: item.edit.changes } : {}),
           key: time.key,
         });
       }
     }
   }
 
-  return DAY_ORDER.filter((day) => groups.has(day)).map((day) => ({
-    day,
-    items: groups
+  const oldest = options.order === "oldest";
+  const days = DAY_ORDER.filter((day) => groups.has(day)).map((day) => {
+    const items = groups
       .get(day)!
       .sort((a, b) => (a.key === b.key ? 0 : a.key < b.key ? 1 : -1))
-      .map(({ key: _key, ...item }) => item),
-  }));
+      .map(({ key: _key, ...item }) => item);
+    return { day, items: oldest ? items.reverse() : items };
+  });
+  return oldest ? days.reverse() : days;
 }

@@ -2,21 +2,22 @@ import { clock, clockRange } from "@core/clock";
 import { useTimeFormat } from "./time-format";
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent } from "react";
 import { useCalendarDays, useCalendarNavigation, type ISODateString } from "@astryxdesign/core/Calendar";
-import { DropdownMenu, DropdownMenuRadioGroup, DropdownMenuRadioItem } from "@astryxdesign/core/DropdownMenu";
-import { SegmentedControl, SegmentedControlItem } from "@astryxdesign/core/SegmentedControl";
-import { ChevronDown, ChevronLeft, ChevronRight, Plus, TriangleAlert } from "lucide-react";
+import { DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuDivider, DropdownMenuGroup, DropdownMenuRadioGroup, DropdownMenuRadioItem } from "@astryxdesign/core/DropdownMenu";
+import { ChevronDown, ChevronLeft, ChevronRight, ListFilter, Plus, TriangleAlert } from "lucide-react";
 import {
   comingUp,
   filterSchedule,
   hoursLabel,
   itemsOn,
   localDay,
-  scheduleFilters,
+  scheduleJobIds,
+  scheduleKinds,
   scheduleItems,
   shiftClashes,
   weekHours,
   type ScheduleFeed,
-  type ScheduleFilter,
+  type ScheduleKindFilter,
+  type ScheduleShow,
   type ScheduleItem,
   type ScheduleKind,
 } from "@core/home-schedule";
@@ -46,22 +47,31 @@ function readFolded(): boolean {
   }
 }
 
-/** Which of the card's filters is picked, kept on this computer. */
+/** What the card's Filter narrows to, kept on this computer. */
 const FILTER_KEY = "docier:schedule-filter";
+const KIND_FILTERS: ScheduleKindFilter[] = ["shifts", "events", "rest"];
+const SHOW_EVERYTHING: ScheduleShow = { kinds: [], job: "" };
 
-function readFilter(): ScheduleFilter {
+function readFilter(): ScheduleShow {
   try {
     const saved = window.localStorage.getItem(FILTER_KEY);
-    return saved === "shifts" || saved === "events" || saved === "rest" ? saved : "all";
+    if (!saved) return SHOW_EVERYTHING;
+    // Before the Filter icon, one kind was kept on its own.
+    if ((KIND_FILTERS as string[]).includes(saved)) return { kinds: [saved as ScheduleKindFilter], job: "" };
+    const parsed = JSON.parse(saved) as { kinds?: unknown; job?: unknown };
+    return {
+      kinds: Array.isArray(parsed.kinds) ? KIND_FILTERS.filter((kind) => (parsed.kinds as unknown[]).includes(kind)) : [],
+      job: typeof parsed.job === "string" ? parsed.job : "",
+    };
   } catch {
-    return "all";
+    return SHOW_EVERYTHING;
   }
 }
 
-function writeFilter(filter: ScheduleFilter) {
+function writeFilter(show: ScheduleShow) {
   try {
-    if (filter === "all") window.localStorage.removeItem(FILTER_KEY);
-    else window.localStorage.setItem(FILTER_KEY, filter);
+    if (show.kinds.length === 0 && !show.job) window.localStorage.removeItem(FILTER_KEY);
+    else window.localStorage.setItem(FILTER_KEY, JSON.stringify(show));
   } catch {
     // Storage can be unavailable; the filter then lasts only while Home is open.
   }
@@ -255,12 +265,25 @@ export function ScheduleCard({
     void reload();
   }, [stale, formOpen, reload]);
 
-  const [filter, setFilter] = useState<ScheduleFilter>(readFilter);
+  const [filter, setFilter] = useState<ScheduleShow>(readFilter);
   const allItems = useMemo(() => (feed ? scheduleItems(feed) : []), [feed]);
-  const filters = useMemo(() => scheduleFilters(allItems, canAddApplicationItems), [allItems, canAddApplicationItems]);
-  // With nothing to tell apart, a saved filter doesn't hide anything.
-  const shown = filters.length > 0 ? filter : "all";
+  const kindChoices = useMemo(() => scheduleKinds(allItems, canAddApplicationItems), [allItems, canAddApplicationItems]);
+  const jobIds = useMemo(() => scheduleJobIds(allItems), [allItems]);
+  // A kept kind or job that isn't on the calendar now narrows nothing; the choice stays for when it is.
+  const shown = useMemo<ScheduleShow>(
+    () => ({
+      kinds: filter.kinds.filter((kind) => kindChoices.some((choice) => choice.value === kind)),
+      job: jobIds.includes(filter.job) ? filter.job : "",
+    }),
+    [filter, kindChoices, jobIds],
+  );
+  const filtersOn = shown.kinds.length + (shown.job ? 1 : 0);
   const items = useMemo(() => filterSchedule(allItems, shown), [allItems, shown]);
+
+  function changeFilter(next: ScheduleShow) {
+    setFilter(next);
+    writeFilter(next);
+  }
   const clashes = useMemo(() => shiftClashes(allItems), [allItems]);
   useEffect(() => {
     setReading((current) => {
@@ -536,6 +559,71 @@ export function ScheduleCard({
           </button>
           {/* The menu's hidden parts sit inside, so they take no gap in the header. */}
           <span className="sched-view-wrap">{viewMenu}</span>
+          {allItems.length > 0 ? (
+            <DropdownMenu
+              renderTrigger={(props) => (
+                <button
+                  {...props}
+                  type="button"
+                  className={`sched-filter${filtersOn ? " is-on" : ""}`}
+                  aria-label={filtersOn ? `Filter, ${filtersOn} on` : "Filter"}
+                  title={filtersOn ? `Filter · ${filtersOn} on` : "Filter"}
+                >
+                  <ListFilter size={14} aria-hidden="true" />
+                  {filtersOn ? (
+                    <span className="sched-filter-badge" aria-hidden="true">
+                      {filtersOn}
+                    </span>
+                  ) : null}
+                </button>
+              )}
+              alignment="end"
+              // Anchored on every device: the default loads a bottom sheet for touch on first open.
+              presentation="popover"
+            >
+              <DropdownMenuGroup title="Show">
+                {kindChoices.map((kind) => (
+                  <DropdownMenuCheckboxItem
+                    key={kind.value}
+                    label={kind.label}
+                    value={shown.kinds.includes(kind.value)}
+                    hasCloseOnSelect={false}
+                    onChange={(checked) =>
+                      changeFilter({
+                        ...shown,
+                        kinds: KIND_FILTERS.filter((value) => (value === kind.value ? checked : shown.kinds.includes(value))),
+                      })
+                    }
+                    endContent={<span className="sched-menu-count">{filterSchedule(allItems, { kinds: [kind.value], job: shown.job }).length}</span>}
+                  />
+                ))}
+              </DropdownMenuGroup>
+              {jobIds.length > 0 ? (
+                <>
+                  <DropdownMenuDivider />
+                  <DropdownMenuRadioGroup
+                    label="Job"
+                    value={shown.job || "all"}
+                    hasCloseOnSelect={false}
+                    onChange={(value) => changeFilter({ ...shown, job: value === "all" ? "" : value })}
+                  >
+                    <DropdownMenuRadioItem value="all" label="All jobs" />
+                    {jobIds.map((id) => {
+                      const role = roles.find((item) => item.id === id);
+                      return (
+                        <DropdownMenuRadioItem
+                          key={id}
+                          value={id}
+                          label={role ? (role.organization ? `${role.title} · ${role.organization}` : role.title) : "A job"}
+                          endContent={<span className="sched-menu-count">{filterSchedule(allItems, { kinds: shown.kinds, job: id }).length}</span>}
+                        />
+                      );
+                    })}
+                  </DropdownMenuRadioGroup>
+                </>
+              ) : null}
+            </DropdownMenu>
+          ) : null}
           <button
             type="button"
             className="sched-add"
@@ -554,31 +642,6 @@ export function ScheduleCard({
         <button type="button" className="sched-next" title={next.text} onClick={(event) => openItem(next.item, event.currentTarget)}>
           {next.text}
         </button>
-      ) : null}
-      {filters.length > 0 ? (
-        <SegmentedControl
-          label="Show"
-          size="sm"
-          value={shown}
-          onChange={(value) => {
-            const next: ScheduleFilter = value === "shifts" || value === "events" || value === "rest" ? value : "all";
-            setFilter(next);
-            writeFilter(next);
-          }}
-        >
-          {filters.map((item) => (
-            <SegmentedControlItem
-              key={item.value}
-              value={item.value}
-              label={item.label}
-              icon={
-                item.value === "all" ? undefined : (
-                  <span aria-hidden="true" className={`sched-dot ${item.value === "shifts" ? "is-shift" : item.value === "events" ? "is-event" : "is-task"}`} />
-                )
-              }
-            />
-          ))}
-        </SegmentedControl>
       ) : null}
       <div className="sched-period-row">
         <button type="button" className="sched-step-btn" aria-label={`Previous ${STEP_NAMES[mode]}`} title={`Previous ${STEP_NAMES[mode]}`} onClick={() => step(-1)}>

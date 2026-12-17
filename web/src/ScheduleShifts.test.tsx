@@ -585,13 +585,6 @@ describe("Filtering the Schedule card", () => {
   beforeEach(() => window.localStorage.removeItem(KEY));
   afterEach(() => window.localStorage.removeItem(KEY));
 
-  // A plain click, as a keyboard or screen reader gives. A pressed pointer would
-  // be placed by the control's tap tracking, and this page has no layout to
-  // place it with: every chip sits at 0,0, so it would credit the tap to All.
-  function pick(region: HTMLElement, name: string) {
-    fireEvent.click(within(region).getByRole("radio", { name }));
-  }
-
   async function shiftsAndTasks() {
     const role = await seedRole();
     await addShifts(role, { day: "2026-12-15" });
@@ -600,20 +593,37 @@ describe("Filtering the Schedule card", () => {
       horizon: "90 days",
       tasks: [{ title: "Send thank-you notes", dueOn: "2026-12-15" }],
     });
+    return role;
   }
 
-  it("shows only shifts, or only the rest, across the list, the month and a picked day", async () => {
+  async function openFilter(user: ReturnType<typeof userEvent.setup>, region: HTMLElement, name = "Filter") {
+    await user.click(within(region).getByRole("button", { name }));
+  }
+
+  it("has a Filter in the header instead of a row of kinds", async () => {
+    await shiftsAndTasks();
+    const region = await showCard();
+    await within(region).findByText("Send thank-you notes");
+    expect(within(region).queryByRole("radiogroup", { name: "Show" })).toBeNull();
+    expect(within(region).getByRole("button", { name: "Filter" })).toBeTruthy();
+  });
+
+  it("shows only the ticked kinds across the list, the month and a picked day, and counts them", async () => {
     await shiftsAndTasks();
     const region = await showCard();
     const user = userEvent.setup();
     await within(region).findByText("Send thank-you notes");
-    const filters = within(region).getByRole("radiogroup", { name: "Show" });
-    expect(filters).toBeTruthy();
-    pick(region, "Shifts");
+    await openFilter(user, region);
+    await user.click(await screen.findByRole("menuitemcheckbox", { name: /^Shifts/ }));
+    await user.keyboard("{Escape}");
     expect(within(region).queryByText("Send thank-you notes")).toBeNull();
     expect(within(region).getAllByText("Night").length).toBeGreaterThan(0);
     expect(within(region).getByRole("button", { name: "Tuesday, December 15, 1 item" })).toBeTruthy();
-    pick(region, "Tasks");
+    expect(within(region).getByRole("button", { name: "Filter, 1 on" })).toBeTruthy();
+    await openFilter(user, region, "Filter, 1 on");
+    await user.click(await screen.findByRole("menuitemcheckbox", { name: /^Shifts/ }));
+    await user.click(screen.getByRole("menuitemcheckbox", { name: /^Tasks/ }));
+    await user.keyboard("{Escape}");
     expect(within(region).getByText("Send thank-you notes")).toBeTruthy();
     expect(within(region).queryByText("Night")).toBeNull();
     await user.click(within(region).getByRole("button", { name: "Tuesday, December 15, 1 item" }));
@@ -621,24 +631,40 @@ describe("Filtering the Schedule card", () => {
     expect(within(region).queryByText("Night")).toBeNull();
   });
 
+  it("shows one job's shifts and events", async () => {
+    await shiftsAndTasks();
+    const region = await showCard();
+    const user = userEvent.setup();
+    await within(region).findByText("Send thank-you notes");
+    await openFilter(user, region);
+    await user.click(await screen.findByRole("menuitemradio", { name: /^Nurse · Penn Medicine/ }));
+    await user.keyboard("{Escape}");
+    expect(within(region).queryByText("Send thank-you notes")).toBeNull();
+    expect(within(region).getAllByText("Night").length).toBeGreaterThan(0);
+    expect(within(region).getByRole("button", { name: "Filter, 1 on" })).toBeTruthy();
+  });
+
   it("keeps the filter the next time Home opens", async () => {
     await shiftsAndTasks();
     const region = await showCard();
+    const user = userEvent.setup();
     await within(region).findByText("Send thank-you notes");
-    pick(region, "Shifts");
+    await openFilter(user, region);
+    await user.click(await screen.findByRole("menuitemcheckbox", { name: /^Shifts/ }));
+    await user.keyboard("{Escape}");
     cleanup();
     const again = await showCard();
-    await waitFor(() => expect(within(again).getByRole("radio", { name: "Shifts" }).getAttribute("aria-checked")).toBe("true"));
+    await within(again).findByRole("button", { name: "Filter, 1 on" });
     expect(within(again).queryByText("Send thank-you notes")).toBeNull();
   });
 
-  it("has no filters when there are only shifts, and shows them all", async () => {
+  it("reads a filter kept before the Filter icon, and ignores a kind that isn't there", async () => {
     window.localStorage.setItem(KEY, "rest");
     const role = await seedRole();
     await addShifts(role, { day: "2026-12-15" });
     const region = await showCard();
     expect((await within(region).findAllByText("Night")).length).toBeGreaterThan(0);
-    expect(within(region).queryByRole("radiogroup", { name: "Show" })).toBeNull();
+    expect(within(region).getByRole("button", { name: "Filter" })).toBeTruthy();
   });
 });
 

@@ -54,6 +54,9 @@ const KIND_MARK: Record<ActivityItem["kind"], string> = {
   edit: "✎",
 };
 
+/** From this width the pane sits beside the list; narrower, it covers it. Matches activity-card.css. */
+const WIDE = 640;
+
 /** How far one arrow key on the grip moves the list's edge, in pixels. */
 const GRIP_STEP = 20;
 
@@ -96,8 +99,12 @@ export function ActivityCard({
   const [lastVisit, markSeen] = useLastVisit(now);
   const listRef = useRef<HTMLDivElement>(null);
   const searchRef = useRef<HTMLInputElement>(null);
-  /** The row to focus once the open entry changes, if a key moved it. */
+  const feedRef = useRef<HTMLDivElement>(null);
+  const backRef = useRef<HTMLButtonElement>(null);
+  /** The row whose entry the occupant just opened or closed, so the keyboard follows it. */
   const focusKey = useRef<string | null>(null);
+  /** Wide enough for the pane to sit beside the list (activity-card.css's container query). */
+  const [wide, setWide] = useState(false);
   const focusSearch = useRef(false);
   const [scrolled, setScrolled] = useState(false);
   const [dragging, setDragging] = useState(false);
@@ -132,9 +139,27 @@ export function ActivityCard({
   const openIndex = open ? rowsShown.indexOf(open) : -1;
 
   useEffect(() => {
+    const feed = feedRef.current;
+    if (!feed) return;
+    const measure = (width: number) => setWide(width >= WIDE);
+    measure(feed.getBoundingClientRect().width);
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver((entries) => measure(entries[0]?.contentRect.width ?? 0));
+    observer.observe(feed);
+    return () => observer.disconnect();
+  }, []);
+
+  // While the pane covers the list, the list is out of the keyboard's reach.
+  const covered = open !== null && !wide;
+
+  useEffect(() => {
     const key = focusKey.current;
     if (key === null) return;
     focusKey.current = null;
+    if (covered) {
+      backRef.current?.focus({ preventScroll: true });
+      return;
+    }
     const row = [...(listRef.current?.querySelectorAll<HTMLElement>("[data-key]") ?? [])].find((button) => button.dataset.key === key);
     if (row) {
       row.scrollIntoView?.({ block: "nearest" });
@@ -148,16 +173,16 @@ export function ActivityCard({
     searchRef.current?.focus();
   }, [searchOpen]);
 
-  /** Opens an entry in the pane, or closes the pane; from a key, the row keeps the focus. */
-  function select(item: ActivityItem | null, byKey = false) {
-    if (byKey) focusKey.current = item ? keyOf(item) : choices.open;
+  /** Opens an entry in the pane, or closes the pane. The keyboard follows: into a pane that covers the list, else to the row. */
+  function select(item: ActivityItem | null) {
+    focusKey.current = item ? keyOf(item) : choices.open;
     change({ open: item ? keyOf(item) : "" });
   }
 
   function step(by: number) {
     if (rowsShown.length === 0) return;
     const index = openIndex < 0 ? (by > 0 ? 0 : rowsShown.length - 1) : Math.max(0, Math.min(rowsShown.length - 1, openIndex + by));
-    select(rowsShown[index]!, true);
+    select(rowsShown[index]!);
   }
 
   function onFeedKey(event: KeyboardEvent<HTMLDivElement>) {
@@ -168,7 +193,7 @@ export function ActivityCard({
     } else if (event.key === "Escape" && open) {
       // Handled here, so the panel's own Escape leaves its size alone.
       event.preventDefault();
-      select(null, true);
+      select(null);
     }
   }
 
@@ -310,9 +335,9 @@ export function ActivityCard({
 
   return (
     <HomePanel title="Activity" titleId="activity-card-title" className="activity-card" panel={panel} tools={panel?.folded ? undefined : tools}>
-      <div className="activity-feed" onKeyDown={onFeedKey}>
+      <div className="activity-feed" ref={feedRef} onKeyDown={onFeedKey}>
         <div className={`activity-split${open ? " has-open" : ""}`}>
-          <div className="activity-side">
+          <div className="activity-side" inert={covered}>
             {searchOpen || filters ? (
               <div className="activity-tools">
                 {searchOpen ? (
@@ -441,7 +466,7 @@ export function ActivityCard({
           {open ? (
             <section className="activity-entry" aria-label="Entry">
               <div className="activity-entry-head">
-                <button type="button" className="activity-back" onClick={() => select(null, true)}>
+                <button type="button" ref={backRef} className="activity-back" onClick={() => select(null)}>
                   ‹ Back
                 </button>
                 <span className="activity-grow" />
@@ -458,7 +483,7 @@ export function ActivityCard({
                 >
                   ↓
                 </button>
-                <button type="button" className="activity-tool" aria-label="Close the entry" title="Close (Esc)" onClick={() => select(null, true)}>
+                <button type="button" className="activity-tool" aria-label="Close the entry" title="Close (Esc)" onClick={() => select(null)}>
                   ✕
                 </button>
               </div>

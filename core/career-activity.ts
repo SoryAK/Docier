@@ -124,9 +124,13 @@ export function activityWhen(at: string, now: Date): string {
   return stampOf(day);
 }
 
-/** Whether an entry was recorded after the last visit. Nothing is new on a first visit, and what's live never is. */
+/**
+ * Whether an entry was saved after the last visit. Only a change knows when it
+ * was saved; a note or milestone carries the date it is about, and saving one
+ * records a change of its own. Nothing is new on a first visit.
+ */
 export function isNewActivity(item: Pick<ActivityItem, "kind" | "at">, lastVisit: string | null): boolean {
-  if (lastVisit === null || item.kind === "now" || item.kind === "shift") return false;
+  if (lastVisit === null || item.kind !== "edit") return false;
   const time = timeOf(item.at);
   const seen = timeOf(lastVisit);
   return time !== null && seen !== null && time > seen;

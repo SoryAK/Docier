@@ -600,6 +600,7 @@ describe("Home's panels", () => {
     await showHome();
     const user = userEvent.setup();
     const activity = await screen.findByRole("region", { name: "Activity" });
+    await user.click(within(activity).getByRole("button", { name: "Search activity" }));
     await user.type(within(activity).getByRole("searchbox", { name: "Search activity" }), "nurse");
     const fill = within(activity).getByRole("button", { name: "Fill the space with Activity" });
     await user.click(fill);

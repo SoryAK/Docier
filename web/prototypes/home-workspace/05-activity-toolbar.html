@@ -413,6 +413,7 @@
   .menu.pick-menu { min-width: 0; padding: 4px; z-index: 80; }
   .pick-menu button { padding: 6px 10px; border-radius: 6px; font-size: 13px; }
   .pick-menu button:focus-visible { outline: none; background: #f4f4f5; }
+  .pick-menu .kind-ico { display: inline-grid; place-items: center; width: 18px; margin-right: 8px; color: var(--navy); }
 </style>
 </head>
 <body>
@@ -735,7 +736,7 @@
         <span class="sum">${grp.folded ? esc(active.sum) : ""}</span>
         <span class="acts${(grp.active === "schedule" || grp.active === "activity") && !grp.folded ? " has-tools" : ""}">
           ${grp.active === "activity" && !grp.folded ? `<button type="button" class="icon" data-asearch title="Search activity" aria-pressed="false">⌕</button><button type="button" class="icon a-filter" data-filter title="Filter" aria-haspopup="true" aria-expanded="false"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M2 3.5h12M4.5 8h7M6.8 12.5h2.4"/></svg><span class="badge" data-badge hidden></span></button><button type="button" class="icon a-sort" data-sort></button><button type="button" class="icon" data-seen title="Mark all as seen">✓</button><span class="tb-sep"></span>` : ""}
-          ${grp.active === "schedule" && !grp.folded ? `<span class="sched-bar" style="display:contents"><span class="step-seg"><button type="button" class="icon" data-prev>‹</button><button type="button" class="icon today-btn" data-today title="Back to today">Today</button><button type="button" class="icon" data-next>›</button></span><select class="view-pick" data-view aria-label="Schedule view" title="How Schedule opens">${["week", "month", "year"].map((v) => `<option value="${v}" ${S().view === v ? "selected" : ""}>${v[0].toUpperCase() + v.slice(1)}</option>`).join("")}</select><button type="button" class="icon add-btn" data-add title="Add a shift">+</button><span class="tb-sep"></span></span>` : ""}
+          ${grp.active === "schedule" && !grp.folded ? `<span class="sched-bar" style="display:contents"><span class="step-seg"><button type="button" class="icon" data-prev>‹</button><button type="button" class="icon today-btn" data-today title="Back to today">Today</button><button type="button" class="icon" data-next>›</button></span><select class="view-pick" data-view aria-label="Schedule view" title="How Schedule opens">${["week", "month", "year"].map((v) => `<option value="${v}" ${S().view === v ? "selected" : ""}>${v[0].toUpperCase() + v.slice(1)}</option>`).join("")}</select><button type="button" class="icon add-btn" data-add title="Add to schedule" aria-haspopup="menu">+</button><span class="tb-sep"></span></span>` : ""}
           <button type="button" class="icon" data-max title="${L().max === grp.id ? "Restore" : "Fill the space"}">${L().max === grp.id ? "▣" : "□"}</button>
           <button type="button" class="icon" data-close="${grp.active}" title="Close ${esc(active.title)}">✕</button>
         </span>
@@ -794,13 +795,17 @@
   const SCHED_DEFAULT = { view: "week", added: [], types: { "Sharp Packaging": [{ name: "Night", start: "19:00", end: "07:00" }, { name: "Day", start: "07:00", end: "15:00" }, { name: "Evening", start: "15:00", end: "23:00" }] } };
   const S = () => (state.sched ??= clone(SCHED_DEFAULT));
   const T = () => (S().types ??= clone(SCHED_DEFAULT.types));
+  // Tasks, interviews and offer decisions the occupant adds, as the app's Add menu offers them.
+  const SI = () => (S().items ??= []);
+  const KIND_NAME = { task: "task", interview: "interview", offer: "offer decision" };
   function itemsOn(d) {
     const out = [];
     const wd = d.getDay();
     // Sharp Packaging nights, Tuesday, Thursday and Friday, from September.
     if ([2, 4, 5].includes(wd) && d >= new Date(2026, 8, 1) && d <= new Date(2027, 5, 30)) out.push({ time: "19:00", end: "07:00", name: "Night", job: "Sharp Packaging" });
     if (iso(d) === "2026-12-21") out.push({ time: "due", name: "Update the resume", job: "Giants Direct", task: true });
-    for (const a of S().added) if (a.day === iso(d)) out.push({ time: a.start, end: a.end, name: a.name, job: a.job, mine: a.id });
+    for (const a of S().added) if (a.day === iso(d)) out.push({ time: a.start, end: a.end, name: a.name, job: a.job, mine: a.id, kind: "shift" });
+    for (const it of SI()) if (it.day === iso(d)) out.push({ time: it.time || "due", name: it.kind === "task" ? it.title : it.kind === "interview" ? "Interview" : "Offer decision", job: it.job || "—", mine: it.id, kind: it.kind, task: it.kind === "task" });
     return out.sort((x, y) => String(x.time).localeCompare(String(y.time)));
   }
   function periodOf() {
@@ -814,7 +819,7 @@
     const rows = [];
     for (let d = from; d <= to && rows.length < limit; d = addDays(d, 1)) for (const it of itemsOn(d)) rows.push({ d, it });
     if (!rows.length) return '<span class="none">Nothing here.</span>';
-    return rows.slice(0, limit).map(({ d, it }) => `<li class="${it.mine ? "is-mine" : ""}"><time>${WD[d.getDay()]} ${d.getDate()} · ${it.time}</time><span>${esc(it.name)} <span class="job">· ${esc(it.job)}</span></span>${it.mine ? `<span><button type="button" data-edit="${it.mine}" title="Change this shift">✎</button><button type="button" data-remove="${it.mine}" title="Remove this shift">✕</button></span>` : ""}</li>`).join("");
+    return rows.slice(0, limit).map(({ d, it }) => `<li class="${it.mine ? "is-mine" : ""}"><time>${WD[d.getDay()]} ${d.getDate()} · ${it.time}</time><span>${esc(it.name)} <span class="job">· ${esc(it.job)}</span></span>${it.mine ? `<span><button type="button" data-edit="${it.mine}" data-kind="${it.kind}" title="Change this ${KIND_NAME[it.kind] ?? "shift"}">✎</button><button type="button" data-remove="${it.mine}" data-kind="${it.kind}" title="Remove this ${KIND_NAME[it.kind] ?? "shift"}">✕</button></span>` : ""}</li>`).join("");
   }
   function scheduleHtml() {
     const view = S().view;
@@ -873,7 +878,7 @@
     bar.querySelector("[data-next]").addEventListener("click", () => { schedOffset++; schedPick = null; rerender(); });
     bar.querySelector("[data-today]").addEventListener("click", () => { schedOffset = 0; schedPick = null; rerender(); });
     bar.querySelector("[data-view]").addEventListener("change", (e) => { S().view = e.target.value; schedOffset = 0; schedPick = null; persist(); paint(); toast(`Schedule opens in ${e.target.value} view from now on`, false); });
-    bar.querySelector("[data-add]").addEventListener("click", (e) => { e.stopPropagation(); openShiftForm(e.currentTarget, null); });
+    bar.querySelector("[data-add]").addEventListener("click", (e) => { e.stopPropagation(); openAddKind(e.currentTarget); });
     bar.querySelector("[data-prev]").title = `Previous ${unit}`;
     bar.querySelector("[data-next]").title = `Next ${unit}`;
     bindScheduleBody(el);
@@ -891,8 +896,14 @@
       schedPick = null;
       persist(); paint();
     }));
-    el.querySelectorAll(".body [data-edit]").forEach((b) => b.addEventListener("click", (e) => { e.stopPropagation(); openShiftForm(b, b.dataset.edit); }));
+    el.querySelectorAll(".body [data-edit]").forEach((b) => b.addEventListener("click", (e) => { e.stopPropagation(); b.dataset.kind === "shift" ? openShiftForm(b, b.dataset.edit) : openItemForm(b, b.dataset.kind, b.dataset.edit); }));
     el.querySelectorAll(".body [data-remove]").forEach((b) => b.addEventListener("click", () => {
+      if (b.dataset.kind !== "shift") {
+        const gone = SI().find((x) => x.id === b.dataset.remove);
+        S().items = SI().filter((x) => x.id !== b.dataset.remove);
+        persist(); paint(); toast(`Removed the ${KIND_NAME[gone.kind]} on ${gone.day}`, false);
+        return;
+      }
       const gone = S().added.find((a) => a.id === b.dataset.remove);
       S().added = S().added.filter((a) => a.id !== b.dataset.remove);
       persist(); paint(); toast(`Removed the ${gone.name} shift on ${gone.day}`, false);
@@ -989,8 +1000,75 @@
     form.style.top = `${Math.min(box.bottom + 4, window.innerHeight - form.offsetHeight - 8)}px`;
     form.job.focus();
   }
-  function closeShiftForm() { document.getElementById("shift-form")?.remove(); }
-  document.addEventListener("click", (e) => { if (!e.target.closest("#shift-form, [data-add], [data-edit]")) closeShiftForm(); });
+  function closeShiftForm() { document.getElementById("shift-form")?.remove(); document.getElementById("add-kind")?.remove(); }
+
+  // The Add menu: what can go on the schedule, as in the app. Interview and offer decision show
+  // while the occupant is applying for jobs; this prototype's occupant is.
+  function openAddKind(anchor) {
+    if (document.getElementById("add-kind")) return closeShiftForm();
+    closeShiftForm();
+    const menu = document.createElement("div");
+    menu.className = "menu pick-menu";
+    menu.id = "add-kind";
+    menu.setAttribute("role", "menu");
+    menu.innerHTML = [["shift", "◷", "Shift"], ["interview", "☏", "Interview"], ["offer", "✉", "Offer decision"], ["task", "✓", "Task"]]
+      .map(([k, i, n]) => `<button type="button" role="menuitem" data-kind="${k}"><span><span class="kind-ico">${i}</span>${n}</span></button>`).join("");
+    document.body.append(menu);
+    const r = anchor.getBoundingClientRect();
+    menu.style.minWidth = "170px";
+    menu.style.top = `${r.bottom + 4}px`;
+    menu.style.left = `${Math.min(r.right - menu.offsetWidth, innerWidth - menu.offsetWidth - 8)}px`;
+    menu.addEventListener("click", (e) => e.stopPropagation());
+    menu.querySelectorAll("button").forEach((b) => b.addEventListener("click", () => {
+      menu.remove();
+      b.dataset.kind === "shift" ? openShiftForm(anchor, null) : openItemForm(anchor, b.dataset.kind, null);
+    }));
+    menu.addEventListener("keydown", (e) => {
+      const items = [...menu.querySelectorAll("button")]; const i = items.indexOf(document.activeElement);
+      if (e.key === "ArrowDown") { e.preventDefault(); items[Math.min(items.length - 1, i + 1)].focus(); }
+      if (e.key === "ArrowUp") { e.preventDefault(); items[Math.max(0, i - 1)].focus(); }
+      if (e.key === "Escape") { menu.remove(); anchor.focus(); }
+    });
+    menu.querySelector("button").focus();
+  }
+
+  // One form adds and changes a task, an interview or an offer decision.
+  function openItemForm(anchor, kind, id) {
+    closeShiftForm();
+    const was = id ? SI().find((x) => x.id === id) : null;
+    const day = was?.day ?? iso(schedPick ?? addDays(TODAY, 1));
+    const jobs = `<option value="">${kind === "task" ? "No job" : "Choose…"}</option>${SHIFT_JOBS.map((j) => `<option ${was?.job === j ? "selected" : ""}>${esc(j)}</option>`).join("")}`;
+    const title = { task: was ? "Change this task" : "Add a task", interview: was ? "Change this interview" : "Add an interview", offer: was ? "Change this offer decision" : "Add an offer decision" }[kind];
+    const form = document.createElement("form");
+    form.className = "shift-form";
+    form.id = "shift-form";
+    form.innerHTML = `<h4>${title}</h4>
+      ${kind === "task" ? `<label>Task<input name="title" placeholder="e.g. Update the resume" value="${esc(was?.title ?? "")}" required></label>` : ""}
+      <label>${kind === "task" ? "For a job (optional)" : "Job"}<select name="job" ${kind === "task" ? "" : "required"}>${jobs}</select></label>
+      <div class="two"><label>${kind === "offer" ? "Decide by" : kind === "task" ? "Due" : "Day"}<input type="date" name="day" value="${day}" required></label>
+      ${kind === "offer" ? "" : `<label>Time${kind === "task" ? " (optional)" : ""}<input type="time" name="time" value="${was?.time ?? (kind === "interview" ? "10:00" : "")}" ${kind === "interview" ? "required" : ""}></label>`}</div>
+      ${kind === "interview" ? `<label>Where (optional)<input name="where" placeholder="Video call, or an address" value="${esc(was?.where ?? "")}"></label>` : ""}
+      <div class="btns">${was ? '<button type="button" class="danger" data-del>Remove</button>' : ""}<span style="flex:1"></span><button type="button" data-cancel>Cancel</button><button type="submit" class="primary">${was ? "Save" : "Add"}</button></div>`;
+    document.body.append(form);
+    form.querySelector("[data-cancel]").addEventListener("click", closeShiftForm);
+    form.querySelector("[data-del]")?.addEventListener("click", () => { S().items = SI().filter((x) => x.id !== id); persist(); closeShiftForm(); paint(); toast(`Removed the ${KIND_NAME[kind]}`, false); });
+    form.addEventListener("submit", (e) => {
+      e.preventDefault();
+      const entry = { id: id ?? uid(), kind, title: form.elements.title?.value.trim() ?? "", job: form.job.value, day: form.day.value, time: form.time?.value ?? "", where: form.where?.value.trim() ?? "" };
+      S().items = id ? SI().map((x) => (x.id === id ? entry : x)) : [...SI(), entry];
+      const [y, m, d] = entry.day.split("-").map(Number);
+      schedPick = new Date(y, m - 1, d);
+      goTo(schedPick);
+      persist(); closeShiftForm(); paint();
+      toast(`${id ? "Saved" : "Added"} the ${KIND_NAME[kind]}, ${WD[schedPick.getDay()]} ${schedPick.getDate()} ${MONTHS[schedPick.getMonth()].slice(0, 3)}`, false);
+    });
+    form.addEventListener("click", (e) => e.stopPropagation());
+    const box = anchor.getBoundingClientRect();
+    form.style.left = `${Math.max(8, Math.min(box.right - 270, window.innerWidth - 278))}px`;
+    form.style.top = `${Math.min(box.bottom + 4, window.innerHeight - form.offsetHeight - 8)}px`;
+    (form.elements.title ?? form.job).focus?.();
+  }
+  document.addEventListener("click", (e) => { if (!e.target.closest("#shift-form, #add-kind, [data-add], [data-edit]")) closeShiftForm(); });
 
   // ---------- Activity feed ----------
   const A = () => P().act;

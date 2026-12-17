@@ -1,4 +1,5 @@
-/** Home's panels: which are folded, which are closed, and which one fills the space. */
+/** Home's panels, and the layout Home starts with. */
+import type { PanelGroup, WorkspaceLayout } from "./workspace-layout";
 
 export type HomePanelId = "timeline" | "steps" | "schedule" | "activity";
 
@@ -12,49 +13,38 @@ export const HOME_PANEL_NAMES: Record<HomePanelId, string> = {
   activity: "Activity",
 };
 
-export type HomePanelsState = { folded: HomePanelId[]; closed: HomePanelId[]; filled: HomePanelId | null };
+const one = (panel: HomePanelId): PanelGroup<HomePanelId> => ({ id: `g-${panel}`, tabs: [panel], active: panel, folded: false });
 
-export const DEFAULT_HOME_PANELS: HomePanelsState = { folded: [], closed: [], filled: null };
+/** Home as it has always opened: Timeline over Next steps, and Schedule over Activity beside them. */
+export const DEFAULT_HOME_LAYOUT: WorkspaceLayout<HomePanelId> = {
+  columns: [
+    { id: "main", groups: [one("timeline"), one("steps")] },
+    { id: "side", groups: [one("schedule"), one("activity")] },
+  ],
+  bottom: null,
+  filled: null,
+};
 
 function isPanel(value: unknown): value is HomePanelId {
   return typeof value === "string" && (HOME_PANELS as readonly string[]).includes(value);
 }
 
-function panelList(value: unknown): HomePanelId[] {
-  if (!Array.isArray(value)) return [];
-  return value.filter(isPanel).filter((id, i, all) => all.indexOf(id) === i);
-}
-
-/** What was kept, made safe: unknown panels and other shapes fall back to the default. */
-export function readHomePanels(raw: unknown): HomePanelsState {
-  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return { ...DEFAULT_HOME_PANELS, folded: [], closed: [] };
+/**
+ * Home's panels as they were kept before layouts (which were folded, closed or
+ * filling the space), as a layout; null when nothing usable was kept.
+ */
+export function fromPanelsState(raw: unknown): WorkspaceLayout<HomePanelId> | null {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
   const body = raw as Record<string, unknown>;
-  return { folded: panelList(body.folded), closed: panelList(body.closed), filled: isPanel(body.filled) ? body.filled : null };
-}
-
-export function toggleFold(state: HomePanelsState, id: HomePanelId): HomePanelsState {
-  const folded = state.folded.includes(id) ? state.folded.filter((x) => x !== id) : [...state.folded, id];
-  return { ...state, folded };
-}
-
-/** Fills the space with one panel, unfolded; null brings the others back. */
-export function fillPanel(state: HomePanelsState, id: HomePanelId | null): HomePanelsState {
-  if (id === null) return { ...state, filled: null };
-  return { ...state, folded: state.folded.filter((x) => x !== id), filled: id };
-}
-
-export function closePanel(state: HomePanelsState, id: HomePanelId): HomePanelsState {
-  return {
-    ...state,
-    closed: state.closed.includes(id) ? state.closed : [...state.closed, id],
-    filled: state.filled === id ? null : state.filled,
-  };
-}
-
-export function showPanel(state: HomePanelsState, id: HomePanelId): HomePanelsState {
-  return { ...state, closed: state.closed.filter((x) => x !== id) };
-}
-
-export function isChanged(state: HomePanelsState): boolean {
-  return state.folded.length > 0 || state.closed.length > 0 || state.filled !== null;
+  const list = (value: unknown) => (Array.isArray(value) ? value.filter(isPanel) : []);
+  const folded = list(body.folded);
+  const closed = list(body.closed);
+  const columns = DEFAULT_HOME_LAYOUT.columns
+    .map((col) => ({
+      id: col.id,
+      groups: col.groups.filter((grp) => !closed.includes(grp.active)).map((grp) => ({ ...grp, tabs: [...grp.tabs], folded: folded.includes(grp.active) })),
+    }))
+    .filter((col) => col.groups.length > 0);
+  const filled = isPanel(body.filled) && !closed.includes(body.filled) ? `g-${body.filled}` : null;
+  return { columns: columns.length > 0 ? columns : [{ id: "main", groups: [] }], bottom: null, filled };
 }

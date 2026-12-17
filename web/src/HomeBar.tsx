@@ -19,8 +19,9 @@ import mark from "./branding/docier-mark.svg";
 import { readPreviewPlacement } from "./preview-placement";
 import { announceRelayChange, useRelayStatus } from "./relay-status";
 import { WindowControls, startWindowDrag } from "./WindowBar";
-import { DEFAULT_HOME_PANELS, HOME_PANELS, HOME_PANEL_NAMES, isChanged, showPanel } from "@core/home-panels";
-import { useHomePanels } from "./home-panels-store";
+import { DEFAULT_HOME_LAYOUT, HOME_PANELS, HOME_PANEL_NAMES } from "@core/home-panels";
+import { closedPanels, sameLayout, showPanel } from "@core/workspace-layout";
+import { newGroupId, useHomeLayout } from "./home-panels-store";
 
 export type HomeBioMode = "browse" | "preview" | "share";
 
@@ -105,7 +106,7 @@ export function HomeBar({
   const publicationBusyRef = useRef(false);
   const settingsGeneration = useRef(0);
   const menuRef = useRef(menu);
-  const [homePanels, changeHomePanels] = useHomePanels();
+  const { layout: homeLayout, change: changeHomeLayout } = useHomeLayout();
   publicationRef.current = publication;
   slugDraftRef.current = slugDraft;
   const relay = useRelayStatus(revision);
@@ -451,11 +452,11 @@ export function HomeBar({
   // The window menus, as a desktop program has them. Each runs something the bar can already do.
   // Home's closed panels come back from View, and Reset puts every panel back as Home starts.
   const panelItems: AppMenuItem[] = [
-    ...homePanels.closed
-      .slice()
-      .sort((a, b) => HOME_PANELS.indexOf(a) - HOME_PANELS.indexOf(b))
-      .map((id) => ({ label: `Show ${HOME_PANEL_NAMES[id]}`, run: () => changeHomePanels((state) => showPanel(state, id)) })),
-    ...(isChanged(homePanels) ? [{ label: "Reset Home's panels", run: () => changeHomePanels(() => DEFAULT_HOME_PANELS) }] : []),
+    ...closedPanels(homeLayout, HOME_PANELS).map((id) => ({
+      label: `Show ${HOME_PANEL_NAMES[id]}`,
+      run: () => changeHomeLayout((layout) => showPanel(layout, id, DEFAULT_HOME_LAYOUT, newGroupId), `Showed ${HOME_PANEL_NAMES[id]}`),
+    })),
+    ...(sameLayout(homeLayout, DEFAULT_HOME_LAYOUT) ? [] : [{ label: "Reset Home's panels", run: () => changeHomeLayout(() => DEFAULT_HOME_LAYOUT, "Reset Home's panels") }]),
   ];
 
   const appMenuItems: AppMenu[] = [

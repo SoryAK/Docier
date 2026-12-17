@@ -863,9 +863,15 @@
   min-width: 0;
 }
 
-/* The last of several columns keeps the side column's width; the others share the rest. */
-.home-ws-cols:not(.is-one-column) > .home-ws-col:last-of-type {
-  flex: 0 0 var(--home-ws-side);
+/* The main column takes the room; each other column keeps the side column's width. */
+.home-ws-cols:not(.is-one-column) > .home-ws-col:not(.is-wide) {
+  flex: 0 1 var(--home-ws-side);
+  min-width: 240px;
+}
+
+/* Before it grows, the main column claims the side width too; when the row runs short, every column gives some back. */
+.home-ws-cols:not(.is-one-column) > .home-ws-col.is-wide {
+  flex: 1 1 var(--home-ws-side);
 }
 
 .home-ws-group {
@@ -916,15 +922,34 @@
     align-items: stretch;
   }
 
-  .home-ws-cols:not(.is-one-column) > .home-ws-col:last-of-type {
+  .home-ws-cols:not(.is-one-column) > .home-ws-col:not(.is-wide) {
     flex: 1 1 auto;
   }
 }
 
-/* The grip moves a panel: drag it, or pick where from its menu. */
-.home-panel-grip {
-  cursor: grab;
+/* The grip moves a panel: drag it, or pick where from its menu. It sits in the header's left edge,
+   reaching into the gap beside the panel, so it takes no room from the toolbar. It shows on hover and keyboard focus. */
+.home-panel-head {
+  position: relative;
+}
+
+.home-panel-icon.home-panel-grip {
+  position: absolute;
+  top: 50%;
+  left: -8px;
+  width: 16px;
+  height: 24px;
+  padding: 0;
   color: #9a9aa2;
+  cursor: grab;
+  opacity: 0;
+  transform: translateY(-50%);
+}
+
+.home-panel-head:hover .home-panel-grip,
+.home-panel-grip:focus-visible,
+.home-panel-grip[aria-expanded="true"] {
+  opacity: 1;
 }
 
 .home-panel-head .home-ws-title[draggable="true"] {
@@ -1009,11 +1034,24 @@
   right: -14px;
 }
 
+/* At Home's own edges the zone stays inside, so a drag never makes the page scroll sideways. */
+.home-ws-col:first-child > .home-ws-drop.is-col-start {
+  left: 0;
+}
+
+.home-ws-col:last-child > .home-ws-drop.is-col-end {
+  right: 0;
+}
+
 .home-ws-drop.is-bottom {
-  position: relative;
+  /* Home scrolls; the strip stays in sight along its bottom edge while a panel is dragged. */
+  position: sticky;
+  bottom: 0;
+  flex: none;
   height: 28px;
   margin-top: 8px;
   border: 1px dashed #e2d2b4;
+  background: #fffdf8;
 }
 
 .home-ws-drop.is-over {

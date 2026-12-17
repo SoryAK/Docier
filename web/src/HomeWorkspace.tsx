@@ -244,6 +244,8 @@ export function HomeWorkspace({
   const columns = layout.columns
     .map((col, index) => ({ col, index, shown: col.groups.filter((grp) => showing(grp).length > 0) }))
     .filter((item) => item.shown.length > 0 || dragging !== null);
+  // The main column takes the room the others leave; the others keep the side column's width, as Home always had.
+  const wideColumn = (columns.find((item) => item.col.id === "main") ?? columns[0])?.col.id;
   const bottom = layout.bottom && showing(layout.bottom).length > 0 ? layout.bottom : null;
   const allClosed = closedPanels(layout, HOME_PANELS).length === HOME_PANELS.length;
 
@@ -255,7 +257,11 @@ export function HomeWorkspace({
         <>
           <div className={`home-ws-cols${filled ? " is-filled" : ""}${columns.length > 1 ? "" : " is-one-column"}`}>
             {columns.map(({ col, index, shown }) => (
-              <div className="home-ws-col" key={col.id} hidden={filled !== null && !shown.some((grp) => grp.id === filled)}>
+              <div
+                className={`home-ws-col${col.id === wideColumn ? " is-wide" : ""}`}
+                key={col.id}
+                hidden={filled !== null && !shown.some((grp) => grp.id === filled)}
+              >
                 {shown.map((grp) => group(grp))}
                 {index === 0 ? zone({ type: "column", index: 0 }, "is-col-start") : null}
                 {zone({ type: "column", index: index + 1 }, "is-col-end", index + 1 === layout.columns.length ? "New column on the right" : undefined)}

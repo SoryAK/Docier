@@ -1,6 +1,8 @@
 import { clock, clockRange } from "@core/clock";
 import { useTimeFormat } from "./time-format";
 import { useEffect, useState, type ReactNode } from "react";
+import { Button } from "@astryxdesign/core/Button";
+import { CheckboxInput } from "@astryxdesign/core/CheckboxInput";
 import { Selector } from "@astryxdesign/core/Selector";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { VStack } from "@astryxdesign/core/VStack";
@@ -18,7 +20,12 @@ export type ShiftRole = {
   namedShifts: Array<{ id: string; name: string; start: string; end: string }>;
 };
 
-const CUSTOM_TIMES = "__custom__";
+type ShiftType = ShiftRole["namedShifts"][number];
+
+/** The Shift list's last choice: make a new shift type. */
+const NEW_TYPE = "__new__";
+/** A changed shift whose name and times no longer match one of its job's types. */
+const STORED = "__stored__";
 const REPEAT_CHOICES = [
   { value: "none", label: "Doesn't repeat" },
   { value: "weekly", label: "Every week" },
@@ -50,6 +57,21 @@ function roleLabel(title: string, organization: string): string {
   return organization ? `${title} · ${organization}` : title;
 }
 
+/** What a job is called in a sentence: its organization, or its title when it has none. */
+function jobName(role: ShiftRole | undefined): string {
+  return role ? role.organization || role.title : "";
+}
+
+function typeError(job: string, name: string) {
+  return (error: unknown) => {
+    const code = error instanceof RequestError ? error.code : null;
+    if (code === "shift-name-taken") return `${job} already has a “${name}” shift type.`;
+    if (code === "shift-name-required") return "Name the shift type.";
+    if (code === "shift-time-invalid") return "Choose a start and an end time.";
+    return "Could not save that shift type.";
+  };
+}
+
 /** Adds a shift, or changes one. The same fields do both; a weekly repeat only when adding. */
 export function ShiftForm({
   feed,
@@ -59,7 +81,6 @@ export function ShiftForm({
   onClose,
   onSaved,
   restMinimumHours,
-  onSetUpShifts,
   kinds,
   seed,
 }: {
@@ -71,8 +92,6 @@ export function ShiftForm({
   onSaved: () => void;
   /** The rest minimum, or null until it has loaded: no rest warning until then. */
   restMinimumHours: number | null;
-  /** Opens a role's named shifts in its settings. Without it, the form doesn't offer to. */
-  onSetUpShifts?: (roleId: string) => void;
   /** Event · Shift · Task, shown only when adding. */
   kinds?: ReactNode;
   /** What a new shift starts with: the picked day. */
@@ -89,7 +108,14 @@ export function ShiftForm({
   const noRoles = !found && current.length === 0;
 
   const [role, setRole] = useState("");
-  const [named, setNamed] = useState(CUSTOM_TIMES);
+  const [named, setNamed] = useState("");
+  /** Picking a type, making a new one, or changing the picked one. */
+  const [mode, setMode] = useState<"pick" | "new" | "edit">("pick");
+  const [keep, setKeep] = useState(true);
+  const [typeName, setTypeName] = useState("");
+  /** Each job's types as this form last saved them, ahead of the next reload. */
+  const [kept, setKept] = useState<Record<string, ShiftType[]>>({});
+  const [notice, setNotice] = useState<string | null>(null);
   const [name, setName] = useState("");
   const [day, setDay] = useState("");
   const [start, setStart] = useState("");
@@ -102,22 +128,33 @@ export function ShiftForm({
   const [removing, setRemoving] = useState(false);
   const guard = useSaveGuard();
 
-  const namedShifts = roles.find((item) => item.id === role)?.namedShifts ?? [];
+  const typesFor = (roleId: string): ShiftType[] => kept[roleId] ?? roles.find((item) => item.id === roleId)?.namedShifts ?? [];
+  const namedShifts = typesFor(role);
+  const job = jobName(roles.find((item) => item.id === role));
+  const picked = namedShifts.find((item) => item.id === named);
+  // A job with no types opens straight on a new one.
+  const shown = mode === "pick" && role && namedShifts.length === 0 && named !== STORED ? "new" : mode;
+  const storedChoice =
+    found && found.role_id === role && !namedShifts.some((item) => item.name === found.name && item.start === found.start && item.end === found.end)
+      ? found
+      : null;
 
   useEffect(() => {
     if (!isOpen) return;
     const roleId = found?.role_id ?? (current.length === 1 ? current[0]!.id : "");
-    const match = found
-      ? roles
-          .find((item) => item.id === found.role_id)
-          ?.namedShifts.find((item) => item.name === found.name && item.start === found.start && item.end === found.end)
-      : undefined;
+    const types = roles.find((item) => item.id === roleId)?.namedShifts ?? [];
+    const match = found ? types.find((item) => item.name === found.name && item.start === found.start && item.end === found.end) : types[0];
     setRole(roleId);
-    setNamed(match?.id ?? CUSTOM_TIMES);
-    setName(found?.name ?? "");
+    setNamed(match?.id ?? (found ? STORED : ""));
+    setMode("pick");
+    setKeep(true);
+    setTypeName("");
+    setKept({});
+    setNotice(null);
+    setName(found?.name ?? match?.name ?? "");
     setDay(found ? found.day : (seed?.day ?? ""));
-    setStart(found?.start ?? "");
-    setEnd(found?.end ?? "");
+    setStart(found?.start ?? match?.start ?? "");
+    setEnd(found?.end ?? match?.end ?? "");
     setNote(found?.note ?? "");
     setRepeats("none");
     setEnds("never");
@@ -129,22 +166,127 @@ export function ShiftForm({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isOpen, editing?.shiftId]);
 
+  /** Picks a type, and takes its name and times; nothing picked when there is none. */
+  function takeType(type: ShiftType | undefined) {
+    setNamed(type?.id ?? "");
+    if (!type) return;
+    setName(type.name);
+    setStart(type.start);
+    setEnd(type.end);
+  }
+
   function pickRole(next: string) {
     setRole(next);
-    setNamed(CUSTOM_TIMES);
+    setMode("pick");
+    setNotice(null);
+    setMessage(null);
+    const first = typesFor(next)[0];
+    takeType(first);
+    if (!first) setName("");
   }
 
   function pickShift(next: string) {
-    setNamed(next);
-    const picked = namedShifts.find((item) => item.id === next);
+    setNotice(null);
+    setMessage(null);
+    if (next === NEW_TYPE) {
+      setMode("new");
+      setName("");
+      setKeep(true);
+      return;
+    }
+    if (next === STORED && found) {
+      setNamed(STORED);
+      setName(found.name);
+      setStart(found.start);
+      setEnd(found.end);
+      return;
+    }
+    takeType(namedShifts.find((item) => item.id === next));
+  }
+
+  function backToList() {
+    setMode("pick");
+    setMessage(null);
+    takeType(picked ?? namedShifts[0]);
+  }
+
+  function changeType() {
     if (!picked) return;
+    setTypeName(picked.name);
     setStart(picked.start);
     setEnd(picked.end);
-    setName(picked.name);
+    setNotice(null);
+    setMessage(null);
+    setMode("edit");
+  }
+
+  function cancelChange() {
+    setMode("pick");
+    setMessage(null);
+    takeType(picked);
+  }
+
+  /** Whether the job has another type by this name, case ignored. */
+  function taken(typeNameNow: string, except?: string): boolean {
+    const wanted = typeNameNow.toLowerCase();
+    return namedShifts.some((item) => item.id !== except && item.name.toLowerCase() === wanted);
+  }
+
+  /** Saves the job's whole list of types, the records role settings shows too. */
+  async function saveTypes(list: Array<Omit<ShiftType, "id"> & { id?: string }>): Promise<ShiftType[]> {
+    const response = await send(`/api/work-map/roles/${encodeURIComponent(role)}/shift-types`, "PUT", { shifts: list });
+    const saved = ((await response.json()) as { shifts: ShiftType[] }).shifts;
+    setKept((all) => ({ ...all, [role]: saved }));
+    return saved;
+  }
+
+  async function saveType() {
+    if (!picked || guard.busy.current) return;
+    const next = typeName.trim();
+    if (!next) {
+      setMessage("Name the shift type.");
+      return;
+    }
+    if (taken(next, picked.id)) {
+      setMessage(`${job} already has a “${next}” shift type.`);
+      return;
+    }
+    await attempt(
+      guard,
+      setMessage,
+      typeError(job, next),
+      () => saveTypes(namedShifts.map((item) => (item.id === picked.id ? { ...item, name: next, start, end } : item))).then(() => undefined),
+      () => {
+        guard.release();
+        setMode("pick");
+        setMessage(null);
+        setName(next);
+        setNotice(`Saved “${next}” in ${job}'s shift types`);
+      },
+    );
+  }
+
+  async function removeType() {
+    if (!picked || guard.busy.current) return;
+    await attempt(
+      guard,
+      setMessage,
+      "Could not remove that shift type.",
+      async () => {
+        const left = await saveTypes(namedShifts.filter((item) => item.id !== picked.id));
+        takeType(left[0]);
+        if (!left[0]) setName("");
+      },
+      () => {
+        guard.release();
+        setMessage(null);
+        setNotice(`Removed “${picked.name}” from ${job}'s shift types`);
+      },
+    );
   }
 
   async function save() {
-    if (guard.busy.current) return;
+    if (guard.busy.current || shown === "edit") return;
     if (!role) {
       setMessage("Choose a role.");
       return;
@@ -153,7 +295,32 @@ export function ShiftForm({
       setMessage("Choose the last day it repeats.");
       return;
     }
-    const body = { day, start, end, name: name.trim(), note };
+    const shiftName = name.trim();
+    if (shown === "new") {
+      if (!shiftName) {
+        setMessage("Name the shift type.");
+        return;
+      }
+      if (keep) {
+        if (taken(shiftName)) {
+          setMessage(`${job} already has a “${shiftName}” shift type.`);
+          return;
+        }
+        // The type is kept first; if the shift is then refused, the type stays picked.
+        guard.start();
+        try {
+          const saved = await saveTypes([...namedShifts, { name: shiftName, start, end }]);
+          setMode("pick");
+          setNamed(saved.find((item) => item.name.toLowerCase() === shiftName.toLowerCase())?.id ?? "");
+        } catch (error) {
+          setMessage(typeError(job, shiftName)(error));
+          guard.release();
+          return;
+        }
+        guard.release();
+      }
+    }
+    const body = { day, start, end, name: shiftName, note };
     // A weekly repeat ends on a date, or has none and Docier keeps it a year ahead.
     const repeat = repeats === "none" ? {} : ends === "never" ? { repeatOpen: true } : { repeatUntil };
     await attempt(
@@ -210,8 +377,11 @@ export function ShiftForm({
       ? []
       : restGapFor(scheduleItems(feed), { days: repeat?.ok ? repeat.days : [day], start, end }, restMinimumHours, found?.id);
   const shiftOptions = [
+    ...(storedChoice
+      ? [{ value: STORED, label: `${storedChoice.name || "This shift"} · ${shiftTimes(storedChoice.start, storedChoice.end, timeFormat)}` }]
+      : []),
     ...namedShifts.map((item) => ({ value: item.id, label: `${item.name} · ${shiftTimes(item.start, item.end, timeFormat)}` })),
-    { value: CUSTOM_TIMES, label: "Custom times" },
+    { value: NEW_TYPE, label: "＋ New shift type…" },
   ];
 
   return (
@@ -222,6 +392,7 @@ export function ShiftForm({
       onClose={onClose}
       saving={guard.saving}
       canSave={!noRoles}
+      saveHeld={shown === "edit"}
       closeLabel={noRoles ? "Close" : "Cancel"}
       removeTitle={removeTitle}
       removeChoices={
@@ -246,27 +417,61 @@ export function ShiftForm({
           <FormError message={message} />
           <div className="sched-form-row">
             <Selector label="Role" placeholder="Choose a role" value={role} onChange={pickRole} options={roleChoices} />
-            <Selector label="Shift" value={named} onChange={pickShift} options={shiftOptions} />
+            <Selector
+              label="Shift"
+              placeholder="Choose a shift"
+              value={shown === "new" ? NEW_TYPE : named}
+              onChange={pickShift}
+              options={shiftOptions}
+              isDisabled={shown === "edit"}
+            />
           </div>
-          {role && namedShifts.length === 0 && onSetUpShifts ? (
-            <p className="sched-note">
-              This role has no named shifts yet.{" "}
-              <button
-                type="button"
-                className="sched-link"
-                onClick={() => {
-                  onClose();
-                  onSetUpShifts(role);
-                }}
-              >
-                Set up shifts for this role
+          {shown === "pick" && picked ? (
+            <div className="sched-type-links">
+              <button type="button" className="sched-link" onClick={changeType}>{`Change “${picked.name}”`}</button>
+              <button type="button" className="sched-link is-danger" onClick={() => void removeType()}>
+                Remove it
               </button>
+            </div>
+          ) : null}
+          {notice ? (
+            <p className="sched-note" role="status">
+              {notice}
             </p>
           ) : null}
-          <div className={named === CUSTOM_TIMES ? "sched-form-row" : undefined}>
-            {named === CUSTOM_TIMES ? <TextInput label="Name" value={name} onChange={setName} /> : null}
-            <TextInput label="Note" value={note} onChange={setNote} />
-          </div>
+          {shown !== "pick" ? (
+            <fieldset className="sched-type-box">
+              <legend>{shown === "edit" && picked ? `Change “${picked.name}”` : "New shift type"}</legend>
+              <VStack gap={2}>
+                {shown === "new" && namedShifts.length === 0 ? (
+                  <p className="sched-note">{`${job} has no shift types yet. Name this one, and it is there next time.`}</p>
+                ) : null}
+                {shown === "edit" ? (
+                  <TextInput label="Name" placeholder="e.g. Weekend, Overtime, Split" value={typeName} onChange={setTypeName} />
+                ) : (
+                  <TextInput label="Name" placeholder="e.g. Weekend, Overtime, Split" value={name} onChange={setName} />
+                )}
+                {shown === "edit" ? (
+                  <div className="sched-type-btns">
+                    <Button label="Cancel" variant="secondary" isDisabled={guard.saving} onClick={cancelChange} />
+                    <Button label="Save type" variant="primary" isDisabled={guard.saving} onClick={() => void saveType()} />
+                  </div>
+                ) : (
+                  <>
+                    <CheckboxInput label={`Keep it in ${job}'s shift types`} value={keep} onChange={setKeep} />
+                    {namedShifts.length > 0 ? (
+                      <div className="sched-type-links">
+                        <button type="button" className="sched-link" onClick={backToList}>
+                          Back to the list
+                        </button>
+                      </div>
+                    ) : null}
+                  </>
+                )}
+              </VStack>
+            </fieldset>
+          ) : null}
+          <TextInput label="Note" value={note} onChange={setNote} />
           <div className="sched-form-row is-three">
             <div className="sched-field">
               <label htmlFor="shift-day">Date</label>

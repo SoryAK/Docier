@@ -50,6 +50,12 @@ async function stored(): Promise<StoredShift[]> {
   return ((await (await send("GET", "/api/shifts")).json()) as { shifts: StoredShift[] }).shifts;
 }
 
+/** The first role's shift types, by name. */
+async function typeNames(): Promise<string[]> {
+  const body = (await (await send("GET", "/api/shifts")).json()) as { roles: Array<{ namedShifts: Array<{ name: string }> }> };
+  return body.roles[0]!.namedShifts.map((type) => type.name);
+}
+
 async function showCard() {
   render(<ScheduleCard today={TODAY} canAddApplicationItems={false} onOpenOpportunities={() => {}} />);
   const region = await screen.findByRole("region", { name: "Schedule" });
@@ -209,16 +215,16 @@ describe("Shift form on the Schedule card", () => {
     expect(await stored()).toEqual([]);
   });
 
-  it("custom times ask for a name", async () => {
+  it("a new shift type that isn't kept is this shift only", async () => {
     await seedRole();
     const region = await showCard();
     const { user, dialog } = await openNewShift(region);
     await choose(user, dialog, "Shift", "Night · 19:00–07:00");
     expect(within(dialog).queryByLabelText("Name")).toBeNull();
-    await choose(user, dialog, "Shift", "Custom times");
+    await choose(user, dialog, "Shift", "＋ New shift type…");
     const name = within(dialog).getByLabelText("Name");
-    await user.clear(name);
     await user.type(name, "On call");
+    await user.click(within(dialog).getByRole("checkbox", { name: "Keep it in Penn Medicine's shift types" }));
     setValue(dialog, "Date", "2026-12-16");
     setValue(dialog, "Start", "08:00");
     setValue(dialog, "End", "12:00");
@@ -226,6 +232,7 @@ describe("Shift form on the Schedule card", () => {
     await user.click(within(dialog).getByRole("button", { name: "Save" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     await within(region).findByRole("button", { name: "On call, Penn Medicine, 08:00–12:00" });
+    expect(await typeNames()).toEqual(["Night", "Day"]);
   });
 
   it("refuses equal times", async () => {
@@ -263,7 +270,7 @@ describe("Shift form on the Schedule card", () => {
     await within(region).findByRole("button", { name: "Night, Penn Medicine, 19:00–08:00" });
   });
 
-  it("opens on Custom times when the named shift has changed", async () => {
+  it("shows a renamed type's old name as its own choice, and keeps it", async () => {
     const role = await seedRole();
     await addShifts(role, { day: "2026-12-15" });
     await send("PUT", `/api/work-map/roles/${role}/work-setup`, { shifts: [{ name: "Nights", start: "19:00", end: "07:00" }] });
@@ -272,8 +279,9 @@ describe("Shift form on the Schedule card", () => {
     await user.click(await within(region).findByRole("button", { name: "Night, Penn Medicine, 19:00–07:00" }));
     await editFromCard(user);
     const dialog = await screen.findByRole("dialog");
-    expect(within(dialog).getByRole("combobox", { name: "Shift" }).textContent).toContain("Custom times");
-    expect(valueOf(dialog, "Name")).toBe("Night");
+    expect(within(dialog).getByRole("combobox", { name: "Shift" }).textContent).toContain("Night");
+    expect(within(dialog).getByRole("combobox", { name: "Shift" }).textContent).not.toContain("Nights");
+    expect(within(dialog).queryByRole("button", { name: /^Change “/ })).toBeNull();
     await user.click(within(dialog).getByRole("button", { name: "Save" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     expect((await stored()).map((s) => s.name)).toEqual(["Night"]);
@@ -347,52 +355,135 @@ describe("Shift form on the Schedule card", () => {
   });
 });
 
-describe("Setting up a role's shifts from the shift form", () => {
-  async function seedBareRole(): Promise<string> {
-    const added = await send("POST", "/api/work-map/roles", {
-      kind: "job",
-      title: "Nurse",
-      organization: "Penn Medicine",
-      startDate: "2022-03-01",
-      isCurrent: true,
-    });
+describe("Shift types from the shift form", () => {
+  async function seedBareRole(title = "Nurse", organization = "Penn Medicine"): Promise<string> {
+    const added = await send("POST", "/api/work-map/roles", { kind: "job", title, organization, startDate: "2022-03-01", isCurrent: true });
     return ((await added.json()) as { role: { id: string } }).role.id;
   }
 
-  it("offers to set up shifts when the role has none, and opens them", async () => {
-    const role = await seedBareRole();
-    const opened: string[] = [];
-    render(
-      <ScheduleCard
-        today={TODAY}
-        canAddApplicationItems={false}
-        onOpenOpportunities={() => {}}
-        onSetUpShifts={(id) => opened.push(id)}
-      />,
-    );
-    const region = await screen.findByRole("region", { name: "Schedule" });
-    const { user, dialog } = await openNewShift(region);
-    expect(within(dialog).getByText("This role has no named shifts yet.")).toBeTruthy();
-    await user.click(within(dialog).getByRole("button", { name: "Set up shifts for this role" }));
-    expect(opened).toEqual([role]);
-    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-  });
+  async function optionsOf(user: ReturnType<typeof userEvent.setup>, dialog: HTMLElement, field: string) {
+    await user.click(within(dialog).getByRole("combobox", { name: field }));
+    const names = (await screen.findAllByRole("option")).map((option) => option.textContent ?? "");
+    await user.keyboard("{Escape}");
+    return names;
+  }
 
-  it("doesn't offer it when the role has named shifts", async () => {
+  it("lists the job's types, then New shift type", async () => {
     await seedRole();
-    render(
-      <ScheduleCard today={TODAY} canAddApplicationItems={false} onOpenOpportunities={() => {}} onSetUpShifts={() => {}} />,
-    );
-    const region = await screen.findByRole("region", { name: "Schedule" });
-    const { dialog } = await openNewShift(region);
-    expect(within(dialog).queryByRole("button", { name: "Set up shifts for this role" })).toBeNull();
+    const region = await showCard();
+    const { user, dialog } = await openNewShift(region);
+    expect(await optionsOf(user, dialog, "Shift")).toEqual(["Night · 19:00–07:00", "Day · 07:00–19:00", "＋ New shift type…"]);
   });
 
-  it("doesn't offer it where it couldn't open the role", async () => {
+  it("keeps a new type in the job's shift types", async () => {
+    await seedRole();
+    const region = await showCard();
+    const { user, dialog } = await openNewShift(region);
+    await choose(user, dialog, "Shift", "＋ New shift type…");
+    expect(within(dialog).getByRole("group", { name: "New shift type" })).toBeTruthy();
+    const keep = within(dialog).getByRole("checkbox", { name: "Keep it in Penn Medicine's shift types" }) as HTMLInputElement;
+    expect(keep.checked).toBe(true);
+    await user.type(within(dialog).getByLabelText("Name"), "On call");
+    setValue(dialog, "Date", "2026-12-16");
+    setValue(dialog, "Start", "08:00");
+    setValue(dialog, "End", "12:00");
+    await user.click(within(dialog).getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    await within(region).findByRole("button", { name: "On call, Penn Medicine, 08:00–12:00" });
+    expect(await typeNames()).toEqual(["Night", "Day", "On call"]);
+  });
+
+  it("opens on the new-type box when the job has no types", async () => {
     await seedBareRole();
     const region = await showCard();
     const { dialog } = await openNewShift(region);
-    expect(within(dialog).queryByRole("button", { name: "Set up shifts for this role" })).toBeNull();
+    expect(within(dialog).getByText("Penn Medicine has no shift types yet. Name this one, and it is there next time.")).toBeTruthy();
+    expect((within(dialog).getByRole("checkbox", { name: "Keep it in Penn Medicine's shift types" }) as HTMLInputElement).checked).toBe(true);
+    expect(within(dialog).queryByRole("button", { name: "Back to the list" })).toBeNull();
+  });
+
+  it("goes back to the list", async () => {
+    await seedRole();
+    const region = await showCard();
+    const { user, dialog } = await openNewShift(region);
+    await choose(user, dialog, "Shift", "＋ New shift type…");
+    await user.click(within(dialog).getByRole("button", { name: "Back to the list" }));
+    expect(within(dialog).queryByRole("group", { name: "New shift type" })).toBeNull();
+    expect(within(dialog).getByRole("combobox", { name: "Shift" }).textContent).toContain("Night · 19:00–07:00");
+  });
+
+  it("changes the picked type with the same fields", async () => {
+    await seedRole();
+    const region = await showCard();
+    const { user, dialog } = await openNewShift(region);
+    await choose(user, dialog, "Shift", "Night · 19:00–07:00");
+    await user.click(within(dialog).getByRole("button", { name: "Change “Night”" }));
+    const box = within(dialog).getByRole("group", { name: "Change “Night”" });
+    expect((within(box).getByLabelText("Name") as HTMLInputElement).value).toBe("Night");
+    expect(within(dialog).getByRole("button", { name: "Save" }).getAttribute("aria-disabled")).toBe("true");
+    await user.clear(within(box).getByLabelText("Name"));
+    await user.type(within(box).getByLabelText("Name"), "Nights");
+    setValue(dialog, "End", "08:00");
+    await user.click(within(box).getByRole("button", { name: "Save type" }));
+    await waitFor(() => expect(within(dialog).queryByRole("group", { name: "Change “Night”" })).toBeNull());
+    expect(within(dialog).getByRole("combobox", { name: "Shift" }).textContent).toContain("Nights · 19:00–08:00");
+    const types = ((await (await send("GET", "/api/shifts")).json()) as { roles: Array<{ namedShifts: Array<{ name: string; end: string }> }> }).roles[0]!.namedShifts;
+    expect(types.map((t) => `${t.name} ${t.end}`)).toEqual(["Nights 08:00", "Day 19:00"]);
+    expect(within(dialog).getByRole("button", { name: "Save" }).getAttribute("aria-disabled")).toBeNull();
+  });
+
+  it("removes the picked type, and says so", async () => {
+    await seedRole();
+    const region = await showCard();
+    const { user, dialog } = await openNewShift(region);
+    await choose(user, dialog, "Shift", "Day · 07:00–19:00");
+    await user.click(within(dialog).getByRole("button", { name: "Remove it" }));
+    await within(dialog).findByText("Removed “Day” from Penn Medicine's shift types");
+    expect(await typeNames()).toEqual(["Night"]);
+    expect(await optionsOf(user, dialog, "Shift")).toEqual(["Night · 19:00–07:00", "＋ New shift type…"]);
+  });
+
+  it("refuses a kept name the job already has, and saves nothing", async () => {
+    await seedRole();
+    const region = await showCard();
+    const { user, dialog } = await openNewShift(region);
+    await choose(user, dialog, "Shift", "＋ New shift type…");
+    await user.type(within(dialog).getByLabelText("Name"), "night");
+    setValue(dialog, "Date", "2026-12-16");
+    setValue(dialog, "Start", "20:00");
+    setValue(dialog, "End", "06:00");
+    await user.click(within(dialog).getByRole("button", { name: "Save" }));
+    await within(dialog).findByText("Penn Medicine already has a “night” shift type.");
+    expect(await typeNames()).toEqual(["Night", "Day"]);
+    expect(await stored()).toEqual([]);
+  });
+
+  it("goes to the other job's list when the job changes", async () => {
+    await seedRole();
+    await seedBareRole("Tutor", "Learning Co");
+    const region = await showCard();
+    const { user, dialog } = await openNewShift(region);
+    await choose(user, dialog, "Role", "Nurse · Penn Medicine");
+    await choose(user, dialog, "Shift", "＋ New shift type…");
+    await choose(user, dialog, "Role", "Tutor · Learning Co");
+    expect(within(dialog).getByText("Learning Co has no shift types yet. Name this one, and it is there next time.")).toBeTruthy();
+    await choose(user, dialog, "Role", "Nurse · Penn Medicine");
+    expect(within(dialog).queryByRole("group", { name: "New shift type" })).toBeNull();
+    expect(within(dialog).getByRole("combobox", { name: "Shift" }).textContent).toContain("Night · 19:00–07:00");
+  });
+
+  it("keeps the type when the shift itself can't be saved", async () => {
+    await seedRole();
+    const region = await showCard();
+    const { user, dialog } = await openNewShift(region);
+    await choose(user, dialog, "Shift", "＋ New shift type…");
+    await user.type(within(dialog).getByLabelText("Name"), "Late");
+    setValue(dialog, "Start", "14:00");
+    setValue(dialog, "End", "22:00");
+    await user.click(within(dialog).getByRole("button", { name: "Save" }));
+    await within(dialog).findByText("Choose a date.");
+    expect(await typeNames()).toEqual(["Night", "Day", "Late"]);
+    expect(within(dialog).getByRole("combobox", { name: "Shift" }).textContent).toContain("Late · 14:00–22:00");
   });
 });
 

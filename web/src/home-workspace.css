@@ -447,14 +447,6 @@
   padding: 0;
 }
 
-.home-ws-steps-head {
-  display: flex;
-  align-items: center;
-  gap: 0.4rem;
-  padding: 0.65rem 0.85rem;
-  border-bottom: 1px solid #f0ebe2;
-}
-
 .home-ws-count {
   padding: 1px 7px;
   border-radius: 9px;
@@ -463,7 +455,7 @@
   font-size: 11px;
 }
 
-.home-ws-steps-head .home-ws-link {
+.home-ws-steps .home-panel-tools .home-ws-link {
   margin-left: auto;
   font-size: 12px;
 }
@@ -809,24 +801,36 @@
   padding: 0.75rem 1rem;
 }
 
-/* One panel fills Home's space; Escape or Restore brings the others back. */
-.home-ws-filled {
-  display: flex;
+/* One panel fills Home's space; Escape or Restore brings the others back. The others stay mounted, hidden. */
+.home-ws-body [hidden] {
+  display: none;
+}
+
+.home-ws-body.is-filled {
   flex: 1;
-  flex-direction: column;
+  grid-template-rows: minmax(0, 1fr);
+  align-items: stretch;
   min-height: 0;
 }
 
-.home-ws-filled > .home-panel {
-  flex: 1;
+.home-ws-body.is-filled > .home-ws-main,
+.home-ws-body.is-filled > .home-ws-side {
+  min-height: 0;
 }
 
-.home-ws-filled > .home-panel > .home-panel-body {
+.home-ws-body.is-filled .home-panel.is-filled {
+  flex: 1;
+  height: auto;
+  min-height: 0;
+}
+
+.home-ws-body.is-filled .home-panel.is-filled > .home-panel-body {
   flex: 1;
   overflow: auto;
 }
 
-.home-ws-filled > .activity-card > .home-panel-body {
+/* Activity keeps one scroll area, its list, even when it fills. */
+.home-ws-body.is-filled .activity-card.is-filled > .home-panel-body {
   overflow: hidden;
 }
 

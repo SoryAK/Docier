@@ -13,7 +13,6 @@
   margin-left: auto;
 }
 
-.sched-head,
 .sched-month,
 .sched-list-head {
   display: flex;
@@ -359,15 +358,7 @@
   }
 }
 
-/* Hours of shifts this week, beside the card's title. Only the heading's title: an item's title
-   keeps its ellipsis, which a flex box would lose. */
-.sched-head > .sched-title {
-  display: flex;
-  align-items: baseline;
-  gap: 0.5rem;
-  min-width: 0;
-}
-
+/* Hours of shifts this week, beside the panel's title. */
 .sched-week-hours {
   color: #5a6472;
   font-size: 12px;

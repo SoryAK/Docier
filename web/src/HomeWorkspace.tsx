@@ -9,7 +9,7 @@ import {
 import type { RoleSearchTarget } from "@core/role-search";
 import type { WorkMapRole } from "@core/work-map";
 import { isHiddenArea } from "@core/release-areas";
-import { closePanel, fillPanel, toggleFold, type HomePanelId } from "@core/home-panels";
+import { HOME_PANELS, closePanel, fillPanel, toggleFold, type HomePanelId } from "@core/home-panels";
 import type { PanelControls } from "./HomePanel";
 import { useHomePanels } from "./home-panels-store";
 import { ActivityCard } from "./ActivityCard";
@@ -64,12 +64,18 @@ export function HomeWorkspace({
   const asideSteps = useMemo(() => setAsideSteps(roles, unknownPlaces, setAsides ?? [], today), [roles, unknownPlaces, setAsides, today]);
 
   const [panels, changePanels] = useHomePanels();
-  const shows = (id: HomePanelId) => !panels.closed.includes(id) && (panels.filled === null || panels.filled === id);
+  // Next steps has nothing to show until its set-asides load, and none once nothing is missing.
+  const hasSteps = setAsides !== null && (steps.length > 0 || asideSteps.length > 0);
+  const shows = (id: HomePanelId) => !panels.closed.includes(id) && (id !== "steps" || hasSteps);
+  // A filled panel that can't show (closed, or Next steps with nothing in it) fills nothing.
+  const filled = panels.filled !== null && shows(panels.filled) ? panels.filled : null;
   function controls(id: HomePanelId): PanelControls {
     return {
       id,
       folded: panels.folded.includes(id),
-      filled: panels.filled === id,
+      filled: filled === id,
+      // The others stay mounted while one fills, so what was typed or picked in them is still there after Restore.
+      hidden: filled !== null && filled !== id,
       onFold: () => changePanels((state) => toggleFold(state, id)),
       onFill: () => changePanels((state) => fillPanel(state, state.filled === id ? null : id)),
       onClose: () => changePanels((state) => closePanel(state, id)),
@@ -128,35 +134,32 @@ export function HomeWorkspace({
   ) : null;
   const main = timeline || nextSteps;
   const side = schedule || activity;
+  const mainHidden = filled === "schedule" || filled === "activity";
+  const sideHidden = filled === "timeline" || filled === "steps";
 
   return (
     <div className="home-workspace">
       {/* The page has no title row; its name is still there for screen readers. */}
       <h1 className="sr-only">Home</h1>
-      {panels.filled !== null && !panels.closed.includes(panels.filled) ? (
-        <div className="home-ws-filled">
-          {timeline}
-          {nextSteps}
-          {schedule}
-          {activity}
-        </div>
-      ) : main || side ? (
-        <div className={`home-ws-body${main && side ? "" : " is-one-column"}`}>
+      {main || side ? (
+        <div className={`home-ws-body${main && side && filled === null ? "" : " is-one-column"}${filled ? " is-filled" : ""}`}>
           {main ? (
-            <div className="home-ws-main">
+            <div className="home-ws-main" hidden={mainHidden}>
               {timeline}
               {nextSteps}
             </div>
           ) : null}
           {side ? (
-            <div className="home-ws-side">
+            <div className="home-ws-side" hidden={sideHidden}>
               {schedule}
               {activity}
             </div>
           ) : null}
         </div>
       ) : (
-        <p className="home-ws-all-closed">All of Home's panels are closed. Bring them back from View.</p>
+        <p className="home-ws-all-closed">
+          {panels.closed.length === HOME_PANELS.length ? "All of Home's panels are closed." : "Nothing to show here yet."} Bring them back from View.
+        </p>
       )}
     </div>
   );

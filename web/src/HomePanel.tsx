@@ -7,6 +7,8 @@ export type PanelControls = {
   id: HomePanelId;
   folded: boolean;
   filled: boolean;
+  /** Another panel fills Home: this one waits, still mounted. */
+  hidden?: boolean;
   onFold: () => void;
   onFill: () => void;
   onClose: () => void;
@@ -52,8 +54,9 @@ export function HomePanel({
       if (event.key !== "Escape" || event.defaultPrevented || ownsEscape(event.target)) return;
       onFill();
     };
-    document.addEventListener("keydown", onKey);
-    return () => document.removeEventListener("keydown", onKey);
+    // On window, so it hears Escape after the document's listeners: a menu or dialog that took it marks it handled.
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
   }, [filled, onFill]);
 
   const folded = panel?.folded ?? false;
@@ -63,6 +66,7 @@ export function HomePanel({
       aria-label={titleId ? undefined : (ariaLabel ?? title)}
       aria-labelledby={titleId}
       data-tour={tour}
+      hidden={panel?.hidden}
     >
       <header className="home-panel-head">
         {panel ? (
@@ -86,7 +90,7 @@ export function HomePanel({
             <button
               type="button"
               className="home-panel-icon"
-              aria-label={filled ? "Restore" : "Fill the space"}
+              aria-label={filled ? `Restore ${title}` : `Fill the space with ${title}`}
               aria-pressed={filled}
               title={filled ? "Restore (Esc)" : "Fill the space"}
               onClick={panel.onFill}

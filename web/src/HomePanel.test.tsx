@@ -46,23 +46,23 @@ describe("HomePanel", () => {
 
   it("fills the space, and Escape restores it", async () => {
     render(<Harness />);
-    await userEvent.setup().click(screen.getByRole("button", { name: "Fill the space" }));
-    expect(screen.getByRole("button", { name: "Restore" }).getAttribute("aria-pressed")).toBe("true");
+    await userEvent.setup().click(screen.getByRole("button", { name: "Fill the space with Schedule" }));
+    expect(screen.getByRole("button", { name: "Restore Schedule" }).getAttribute("aria-pressed")).toBe("true");
     fireEvent.keyDown(document.body, { key: "Escape" });
-    expect(screen.getByRole("button", { name: "Fill the space" }).getAttribute("aria-pressed")).toBe("false");
+    expect(screen.getByRole("button", { name: "Fill the space with Schedule" }).getAttribute("aria-pressed")).toBe("false");
   });
 
   it("leaves Escape to a search box inside it", async () => {
     render(<Harness />);
-    await userEvent.setup().click(screen.getByRole("button", { name: "Fill the space" }));
+    await userEvent.setup().click(screen.getByRole("button", { name: "Fill the space with Schedule" }));
     fireEvent.keyDown(screen.getByRole("searchbox", { name: "Search inside" }), { key: "Escape" });
-    expect(screen.getByRole("button", { name: "Restore" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Restore Schedule" })).toBeTruthy();
   });
 
   it("fills on a double-click of its title", () => {
     render(<Harness />);
     fireEvent.doubleClick(screen.getByRole("heading", { name: "Schedule" }));
-    expect(screen.getByRole("button", { name: "Restore" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Restore Schedule" })).toBeTruthy();
   });
 
   it("closes", async () => {

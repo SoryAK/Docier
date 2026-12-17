@@ -81,6 +81,7 @@ export function ShiftForm({
   onClose,
   onSaved,
   restMinimumHours,
+  onTypesSaved,
   kinds,
   seed,
 }: {
@@ -92,6 +93,8 @@ export function ShiftForm({
   onSaved: () => void;
   /** The rest minimum, or null until it has loaded: no rest warning until then. */
   restMinimumHours: number | null;
+  /** After the form saves a job's shift types, so the next time it opens it knows them. */
+  onTypesSaved?: (roleId: string, types: ShiftRole["namedShifts"]) => void;
   /** Event · Shift · Task, shown only when adding. */
   kinds?: ReactNode;
   /** What a new shift starts with: the picked day. */
@@ -193,6 +196,7 @@ export function ShiftForm({
 
   function pickRole(next: string) {
     setRole(next);
+    setKeep(true);
     setMode("pick");
     setNotice(null);
     setMessage(null);
@@ -212,12 +216,14 @@ export function ShiftForm({
       return;
     }
     if (next === STORED && found) {
+      setMode("pick");
       setNamed(STORED);
       setName(found.name);
       setStart(found.start);
       setEnd(found.end);
       return;
     }
+    setMode("pick");
     takeType(namedShifts.find((item) => item.id === next));
   }
 
@@ -257,6 +263,7 @@ export function ShiftForm({
     const response = await send(`/api/work-map/roles/${encodeURIComponent(role)}/shift-types`, "PUT", { shifts: list });
     const saved = ((await response.json()) as { shifts: ShiftType[] }).shifts;
     setKept((all) => ({ ...all, [role]: saved }));
+    onTypesSaved?.(role, saved);
     return saved;
   }
 
@@ -295,9 +302,19 @@ export function ShiftForm({
       "Could not remove that shift type.",
       async () => {
         const left = await saveTypes(namedShifts.filter((item) => item.id !== picked.id));
-        takeType(left[0]);
-        if (!left[0]) setName("");
-        focusNext.current = left[0] ? "change" : "name";
+        if (found) {
+          // A changed shift keeps its own name and times; it shows as its own choice now.
+          const still = left.find((item) => item.name === found.name && item.start === found.start && item.end === found.end);
+          setNamed(still?.id ?? STORED);
+          setName(found.name);
+          setStart(found.start);
+          setEnd(found.end);
+          focusNext.current = still ? "change" : "shift";
+        } else {
+          takeType(left[0]);
+          if (!left[0]) setName("");
+          focusNext.current = left[0] ? "change" : "name";
+        }
       },
       () => {
         guard.release();

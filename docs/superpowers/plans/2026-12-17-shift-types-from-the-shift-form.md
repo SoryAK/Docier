@@ -133,3 +133,17 @@
 
 - `pnpm test`, `pnpm typecheck` and `pnpm build`, all with exit 0. A flake that happens under load gets rerun on its own.
 - In the browser, on throwaway servers, check that every mode can be read and that focus moves sensibly.
+
+## After the review
+
+- **The card learns about a saved type straight away** (`onTypesSaved`). A type removed before Cancel stays removed when the form opens again, and is not written back.
+- **Picking a type**, or a changed shift's own name, closes the new-type box.
+- **Removing a changed shift's type leaves that shift as it was.** It shows its own name as a choice.
+- **Choosing another job ticks Keep again.**
+- **Ruling 7: only new or changed types are checked for a repeated name, or for a start equal to the end.** Types stored as they are still pass, so a job saved before these rules can be saved from role settings again.
+  - Cost if wrong: an old repeat stays until it is changed.
+- **Deferred minors:**
+  - Change and Cancel reset Start and End to the type's times, not to what was typed.
+  - The removal line is not in a live region that is always present.
+  - Remove it and Back to the list stay clickable while a save is under way.
+  - "Remove it" has no label that names the type.

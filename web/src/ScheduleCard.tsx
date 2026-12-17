@@ -706,6 +706,7 @@ export function ScheduleCard({
             feed={feed}
             roles={roles}
             restMinimumHours={restMinimum}
+            onTypesSaved={(roleId, types) => setRoles((all) => all.map((item) => (item.id === roleId ? { ...item, namedShifts: types } : item)))}
             editing={form?.kind === "shift" && form.id ? { shiftId: form.id } : null}
             isOpen={form?.kind === "shift"}
             onClose={closeForm}

@@ -488,6 +488,63 @@ describe("Shift types from the shift form", () => {
     await waitFor(() => expect(document.activeElement).toBe(within(dialog).getByRole("combobox", { name: "Shift" })));
   });
 
+  it("still knows a removed type after Cancel and opening the form again", async () => {
+    await seedRole();
+    const region = await showCard();
+    const { user, dialog } = await openNewShift(region);
+    await choose(user, dialog, "Shift", "Day · 07:00–19:00");
+    await user.click(within(dialog).getByRole("button", { name: "Remove it" }));
+    await within(dialog).findByText("Removed “Day” from Penn Medicine's shift types");
+    await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    await addKind(user, region, "Shift");
+    const again = await screen.findByRole("dialog");
+    expect(await optionsOf(user, again, "Shift")).toEqual(["Night · 19:00–07:00", "＋ New shift type…"]);
+  });
+
+  it("picking a type closes the new-type box", async () => {
+    await seedRole();
+    const region = await showCard();
+    const { user, dialog } = await openNewShift(region);
+    await choose(user, dialog, "Shift", "＋ New shift type…");
+    await choose(user, dialog, "Shift", "Day · 07:00–19:00");
+    expect(within(dialog).queryByRole("group", { name: "New shift type" })).toBeNull();
+    expect(within(dialog).getByRole("combobox", { name: "Shift" }).textContent).toContain("Day · 07:00–19:00");
+    setValue(dialog, "Date", "2026-12-16");
+    await user.click(within(dialog).getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect((await stored()).map((s) => s.name)).toEqual(["Day"]);
+  });
+
+  it("removing a changed shift's type leaves the shift as it was", async () => {
+    const role = await seedRole();
+    await addShifts(role, { day: "2026-12-15", name: "Day", start: "07:00", end: "19:00" });
+    const region = await showCard();
+    const user = userEvent.setup();
+    await user.click(await within(region).findByRole("button", { name: "Day, Penn Medicine, 07:00–19:00" }));
+    await editFromCard(user);
+    const dialog = await screen.findByRole("dialog");
+    await user.click(within(dialog).getByRole("button", { name: "Remove it" }));
+    await within(dialog).findByText("Removed “Day” from Penn Medicine's shift types");
+    expect(within(dialog).getByRole("combobox", { name: "Shift" }).textContent).toContain("Day · 07:00–19:00");
+    expect(valueOf(dialog, "Start")).toBe("07:00");
+    await user.click(within(dialog).getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect((await stored()).map((s) => `${s.name} ${s.start}`)).toEqual(["Day 07:00"]);
+  });
+
+  it("ticks Keep again for a job that opens on a new type", async () => {
+    await seedRole();
+    await seedBareRole("Tutor", "Learning Co");
+    const region = await showCard();
+    const { user, dialog } = await openNewShift(region);
+    await choose(user, dialog, "Role", "Nurse · Penn Medicine");
+    await choose(user, dialog, "Shift", "＋ New shift type…");
+    await user.click(within(dialog).getByRole("checkbox", { name: "Keep it in Penn Medicine's shift types" }));
+    await choose(user, dialog, "Role", "Tutor · Learning Co");
+    expect((within(dialog).getByRole("checkbox", { name: "Keep it in Learning Co's shift types" }) as HTMLInputElement).checked).toBe(true);
+  });
+
   it("keeps the type when the shift itself can't be saved", async () => {
     await seedRole();
     const region = await showCard();

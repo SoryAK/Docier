@@ -550,9 +550,9 @@ export function saveWorkSetup(
   input: JsonObject,
 ): { ok: true; details: WorkMapRoleDetails } | { ok: false; error: WorkSetupError } {
   requireRole(db, occupantId, roleId);
-  const prepared = prepareWorkSetup(input, randomUUID);
-  if (!prepared.ok) return prepared;
   const current = readDetails(db, occupantId, roleId);
+  const prepared = prepareWorkSetup(input, randomUUID, current.shifts);
+  if (!prepared.ok) return prepared;
   const { share, ...setup } = prepared.value;
   const details: WorkMapRoleDetails = {
     ...current,
@@ -571,9 +571,9 @@ export function saveShiftTypes(
   input: JsonObject,
 ): { ok: true; shifts: RoleShift[] } | { ok: false; error: WorkSetupError } {
   requireRole(db, occupantId, roleId);
-  const prepared = prepareShiftTypes(input.shifts, randomUUID);
-  if (!prepared.ok) return prepared;
   const current = readDetails(db, occupantId, roleId);
+  const prepared = prepareShiftTypes(input.shifts, randomUUID, current.shifts);
+  if (!prepared.ok) return prepared;
   writeDetails(db, occupantId, roleId, { ...current, shifts: prepared.value });
   return { ok: true, shifts: prepared.value };
 }

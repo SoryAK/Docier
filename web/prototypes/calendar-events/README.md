@@ -22,6 +22,12 @@ Schedule's add flow, reworked so the list of kinds stays small and an event can 
    - **Pick a day.** A click on a day shows that day's items there instead ("day 2 of 12" for a range), with ＋ Add for that day and ✕ to go back to Coming up. ＋ in the header also adds on the picked day.
    - **Side column.** Busy days show thin coloured marks instead of labels, and a range stays one line.
 
+4. **`04-read-first.html`.** Round 3 was very close. Clicking an item opened the form straight away. Now a click opens it to read: a colour mark, the title, its kind, when (a range gives its days), the job and the notes.
+   - **✎ Edit** opens the form in the same place. Cancel goes back to reading, and Save shows the saved item read.
+   - **Delete and ✕** sit beside Edit.
+   - **Interviews and offer decisions** read the same way, with "Open the application" in place of Edit.
+   - **＋** still opens the form straight away.
+
 ## Decided so far
 
 - The list of kinds stays at Event, Shift and Task. What makes an entry specific (a training, a visit, a call) is its title and details, not a new kind.
@@ -31,3 +37,4 @@ Schedule's add flow, reworked so the list of kinds stays small and an event can 
 - A period can be jumped to directly, without clicking through.
 - The list under the calendar has a fixed height and follows the picked day.
 - Busy days are marked on the calendar itself.
+- A click reads; changing takes ✎ Edit.

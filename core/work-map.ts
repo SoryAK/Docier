@@ -11,7 +11,7 @@ import type { RoleDocument } from "./role-documents";
 import type { AchievementLinks } from "./role-achievements";
 import type { CanvasBoard } from "./canvas-board";
 import { formatHistoryPlace } from "./career-history";
-import { prepareCareerGroup } from "./career-groups";
+import { careerGroupKey, prepareCareerGroup } from "./career-groups";
 import type { ProjectionVisibility } from "./projection";
 import {
   canonicalFacts,
@@ -443,6 +443,8 @@ export type WorkMapPublicationSettings = {
   expiresAt: string | null;
   /** Saved since Tools became a section, so leaving it out was the owner's choice. */
   toolsOffered?: boolean;
+  /** Groups (by `careerGroupKey`) whose roles stay off the published page. */
+  hiddenGroups?: string[];
 };
 
 export function publicationAllowsSnapshot(
@@ -815,8 +817,9 @@ export function buildWorkMapSnapshot(input: {
     settings.visibility === "anonymous";
   const anonymous = settings.visibility === "anonymous";
   const sections = new Set(settings.sections);
+  const hiddenGroups = new Set((settings.hiddenGroups ?? []).filter(Boolean));
   const roles = sections.has("history")
-    ? input.roles.map((role) => ({
+    ? input.roles.filter((role) => !hiddenGroups.has(careerGroupKey(role.careerGroup))).map((role) => ({
         id: role.id,
         kind: role.kind,
         title: role.title,
@@ -1436,4 +1439,15 @@ function formatSpan(startDate: string, endDate: string, current: boolean) {
   if (!start) return `— ${end}`;
   if (!end) return `${start} —`;
   return `${start} — ${end}`;
+}
+
+/**
+ * The publication settings as the published page's fingerprint counts them. No
+ * hidden groups is left out, so pages published before groups could be hidden
+ * aren't marked changed.
+ */
+export function publicationFingerprintSettings(settings: WorkMapPublicationSettings): WorkMapPublicationSettings {
+  if (settings.hiddenGroups?.length) return settings;
+  const { hiddenGroups: _none, ...rest } = settings;
+  return rest;
 }

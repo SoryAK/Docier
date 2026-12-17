@@ -1057,7 +1057,7 @@
     margin-top: 0;
   }
 
-  .home-sheet:not(.is-right-open) .home-center.is-split .home-story-layout > :first-child:not(.home-workspace) {
+  .home-sheet:not(.is-right-open) .home-center.is-split .home-story-layout > :first-child:not(.home-workspace):not(.home-role) {
     padding: 0.2rem 0.85rem 1rem 1.05rem;
     border: 1px solid #e4e4e7;
     border-radius: 8px;
@@ -1122,6 +1122,8 @@
   .home-center .home-story-layout > .home-role,
   .home-sheet:not(.is-right-open) .home-center.is-split .home-story-layout > .home-role {
     padding: 0;
+    border: 0;
+    background: transparent;
   }
 
   /* The card still scrolls; its own bar is hidden so the banner can reach the card's

@@ -416,8 +416,6 @@
   flex-direction: column;
   gap: 0.75rem;
   min-width: 0;
-  max-height: 100vh;
-  overflow-y: auto;
 }
 
 .home-ws-main {
@@ -435,11 +433,6 @@
   .home-ws-side > .home-ws-inspector,
   .home-ws-side {
     width: 100%;
-  }
-
-  .home-ws-side {
-    max-height: none;
-    overflow-y: visible;
   }
 }
 
@@ -683,4 +676,39 @@
 .step-dialog-question {
   margin: 0;
   font-weight: 600;
+}
+
+/* Career History: the kind filter fades bars it leaves out. */
+.home-ws-bar.is-dimmed {
+  opacity: 0.22;
+}
+
+/* Career History: dragging a bar onto another lane regroups it. */
+.home-ws-bar[draggable="true"] {
+  cursor: grab;
+}
+
+/* A group kept off the published page: its lane is hatched, its eye stays. */
+.home-ws-lane.is-off-page .home-ws-rows {
+  background: repeating-linear-gradient(135deg, transparent 0 6px, rgb(13 52 94 / 0.05) 6px 8px);
+}
+.home-ws-lane.is-off-page .home-ws-lane-label {
+  color: #6b6b72;
+}
+
+.home-ws-eye {
+  margin-left: 0.25rem;
+  padding: 0 0.2rem;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: #6b6b72;
+  font-size: 0.7rem;
+  line-height: 1;
+  cursor: pointer;
+}
+.home-ws-eye:hover,
+.home-ws-eye:focus-visible {
+  background: rgb(13 52 94 / 0.08);
+  color: #0d345e;
 }

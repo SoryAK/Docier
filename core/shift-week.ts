@@ -1,6 +1,7 @@
 /** Shift timing for the Schedule card's week: the Next line. */
 
-import { hoursLabel, localDay, shiftClashes, shiftSpan, wallMinutes, type ScheduleItem } from "./home-schedule";
+import { clock, clockRange, type TimeFormat } from "./clock";
+import { hoursLabel, localDay, scheduleItems, shiftClashes, shiftSpan, wallMinutes, type ScheduleFeed, type ScheduleItem } from "./home-schedule";
 
 export type NextShift = { item: ScheduleItem; now: boolean; text: string };
 
@@ -28,7 +29,7 @@ function inWord(minutes: number): string {
  * The shift running now, or else the next one starting within 7 days. Shifts
  * only, in wall-clock minutes; of two at once the earlier start wins.
  */
-export function nextShift(items: ScheduleItem[], now: Date): NextShift | null {
+export function nextShift(items: ScheduleItem[], now: Date, format: TimeFormat = "24h"): NextShift | null {
   const at = wallMinutes(now);
   let running: { item: ScheduleItem; start: number } | null = null;
   let coming: { item: ScheduleItem; start: number } | null = null;
@@ -43,11 +44,11 @@ export function nextShift(items: ScheduleItem[], now: Date): NextShift | null {
   }
   if (running) {
     const { item } = running;
-    return { item, now: true, text: `Now: ${item.title} until ${item.until} · ${item.detail}` };
+    return { item, now: true, text: `Now: ${item.title} until ${clock(item.until ?? "", format)} · ${item.detail}` };
   }
   if (coming) {
     const { item, start } = coming;
-    const text = `Next: ${item.title}, ${dayWord(localDay(now), item.day)} ${item.time}–${item.until} · ${item.detail} · in ${inWord(start - at)}`;
+    const text = `Next: ${item.title}, ${dayWord(localDay(now), item.day)} ${clockRange(item.time ?? "", item.until ?? "", format)} · ${item.detail} · in ${inWord(start - at)}`;
     return { item, now: false, text };
   }
   return null;
@@ -214,4 +215,32 @@ export function weekRows(
     rows.push({ day, isToday: day === today, bars, dots });
   }
   return rows;
+}
+
+/** A job's shift for its Now group: the one running, or the next within 7 days. */
+export type RoleShiftLine = { id: string; label: "On shift" | "Next shift"; text: string };
+
+/**
+ * One job's shift running now, or else its next one within 7 days, worded for the
+ * job's own History and for Activity, where the job is already named.
+ */
+export function roleNextShift(
+  shifts: NonNullable<ScheduleFeed["shifts"]>,
+  roleId: string,
+  now: Date,
+  format: TimeFormat = "24h",
+): RoleShiftLine | null {
+  const own = shifts.filter((shift) => shift.role_id === roleId);
+  if (!own.length) return null;
+  const items = scheduleItems({ opportunities: [], applications: [], interviews: [], offers: [], plans: [], shifts: own });
+  const next = nextShift(items, now, format);
+  if (!next) return null;
+  const { item } = next;
+  if (next.now) return { id: item.id, label: "On shift", text: `${item.title} until ${clock(item.until ?? "", format)}` };
+  const start = shiftSpan(item)!.start;
+  return {
+    id: item.id,
+    label: "Next shift",
+    text: `${item.title}, ${dayWord(localDay(now), item.day)} ${clockRange(item.time ?? "", item.until ?? "", format)} · in ${inWord(start - wallMinutes(now))}`,
+  };
 }

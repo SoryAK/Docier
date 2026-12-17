@@ -1,3 +1,5 @@
+import { clock, clockRange } from "@core/clock";
+import { useTimeFormat } from "./time-format";
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { useCalendarDays, useCalendarNavigation, type ISODateString } from "@astryxdesign/core/Calendar";
 import { DropdownMenu, DropdownMenuRadioGroup, DropdownMenuRadioItem } from "@astryxdesign/core/DropdownMenu";
@@ -131,6 +133,7 @@ export function ScheduleCard({
   canAddApplicationItems,
   onOpenOpportunities,
   onSetUpShifts,
+  onShiftsChanged,
 }: {
   today: Date;
   /** A change reloads the schedule; while a form is open the reload waits for it to close. */
@@ -139,8 +142,11 @@ export function ScheduleCard({
   onOpenOpportunities: () => void;
   /** Opens a role's named shifts in its settings, from the shift form. */
   onSetUpShifts?: (roleId: string) => void;
+  /** After a shift is added, changed or removed here, so other cards can show it. */
+  onShiftsChanged?: () => void;
 }) {
   const todayDay = localDay(today);
+  const timeFormat = useTimeFormat();
   const [feed, setFeed] = useState<ScheduleFeed | null>(null);
   const [roles, setRoles] = useState<ShiftRole[]>([]);
   const [restMinimum, setRestMinimum] = useState<number | null>(null);
@@ -259,7 +265,7 @@ export function ScheduleCard({
   const rest = useMemo(() => (restMinimum === null ? new Map() : restGaps(allItems, restMinimum)), [allItems, restMinimum]);
   const weekMinutes = useMemo(() => (feed ? weekHours(feed, todayDay) : 0), [feed, todayDay]);
   const upcoming = useMemo(() => comingUp(items, todayDay), [items, todayDay]);
-  const next = useMemo(() => nextShift(allItems, today), [allItems, today]);
+  const next = useMemo(() => nextShift(allItems, today, timeFormat), [allItems, today, timeFormat]);
 
   useEffect(() => {
     if (!focusDay) return;
@@ -294,17 +300,18 @@ export function ScheduleCard({
     : "Nothing scheduled. Add a shift or a task with a due date.";
 
   function row(item: ScheduleItem) {
-    const range = item.kind === "shift" && item.time && item.until ? shiftTimes(item.time, item.until) : null;
-    const time = range ?? item.time ?? "Due";
+    const range = item.kind === "shift" && item.time && item.until ? shiftTimes(item.time, item.until, timeFormat) : null;
+    const shown = item.time ? clock(item.time, timeFormat) : null;
+    const time = range ?? shown ?? "Due";
     const overlaps = clashes.get(item.id) ?? [];
     const gap = rest.get(item.id);
-    const spoken = overlaps.map((c) => `, overlaps ${c.with.title} ${c.from}–${c.to}`).join("") + (gap ? `, ${restLabel(gap)}` : "");
+    const spoken = overlaps.map((c) => `, overlaps ${c.with.title} ${clockRange(c.from, c.to, timeFormat)}`).join("") + (gap ? `, ${restLabel(gap)}` : "");
     return (
       <li key={`${item.kind}-${item.id}`}>
         <button
           type="button"
           className={`sched-item is-${item.kind}${item.done ? " is-done" : ""}${overlaps.length > 0 ? " is-clash" : ""}`}
-          aria-label={`${item.title}, ${item.detail}, ${range ?? item.time ?? "due"}${spoken}`}
+          aria-label={`${item.title}, ${item.detail}, ${range ?? shown ?? "due"}${spoken}`}
           onClick={() => setForm({ kind: item.kind, id: item.id })}
         >
           <span className="sched-time">{time}</span>
@@ -315,7 +322,7 @@ export function ScheduleCard({
             {overlaps.map((c) => (
               <span key={c.with.id} className="sched-clash-note" aria-hidden="true">
                 <TriangleAlert size={12} aria-hidden="true" />
-                {`Overlaps ${c.with.title} · ${c.with.detail}, ${c.from}–${c.to}`}
+                {`Overlaps ${c.with.title} · ${c.with.detail}, ${clockRange(c.from, c.to, timeFormat)}`}
               </span>
             ))}
             {gap ? (
@@ -605,7 +612,10 @@ export function ScheduleCard({
             editing={form?.kind === "shift" && form.id ? { shiftId: form.id } : null}
             isOpen={form?.kind === "shift"}
             onClose={() => setForm(null)}
-            onSaved={() => void reload()}
+            onSaved={() => {
+              void reload();
+              onShiftsChanged?.();
+            }}
             onSetUpShifts={onSetUpShifts}
           />
           <TaskForm

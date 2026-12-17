@@ -19,12 +19,12 @@ export type RoleHistoryItem = {
   /** "Jun", or "" when the date is a year alone. */
   month: string;
   /** For a change to the role: when it was made, and whether it can be undone. */
-  edit?: Pick<RoleEdit, "at" | "area" | "canUndo" | "blocked">;
+  edit?: Pick<RoleEdit, "at" | "area" | "canUndo" | "blocked" | "changes">;
 };
 
 export type RoleHistoryYear = { year: string; label: string; items: RoleHistoryItem[] };
 
-/** Edits show only under their own filter, not under All. */
+/** Changes (edits) show under All too, in the year they were made. */
 export type RoleHistoryFilter = "all" | "note" | "milestone" | "event" | "achievement" | "person" | "edit";
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
@@ -111,12 +111,17 @@ export function roleHistory(
     if (date) push(role.achievementIds?.[index] ?? `${role.id}:achievement:${index}`, "achievement", shown, date);
   });
 
-  if (filter === "edit") {
+  // A change that only touched entries this history already lists (a note added,
+  // an achievement reworded) shows under Changes, not again under All.
+  const listed = new Set(["notes", "milestones", "events", "achievements"]);
+  const alreadyListed = (edit: RoleEdit) => Boolean(edit.keys?.length) && edit.keys!.every((key) => listed.has(key));
+  {
     for (const edit of role.edits ?? []) {
+      if (filter !== "edit" && alreadyListed(edit)) continue;
       push(edit.id, "edit", edit.summary, edit.at);
       const last = all.at(-1);
       if (last?.id === edit.id) {
-        last.edit = { at: edit.at, area: edit.area, canUndo: edit.canUndo, blocked: edit.blocked };
+        last.edit = { at: edit.at, area: edit.area, canUndo: edit.canUndo, blocked: edit.blocked, changes: edit.changes };
         // Newest first within a day, by the time it was made.
         last.key = edit.at;
       }
@@ -125,7 +130,7 @@ export function roleHistory(
 
   const shown = all.filter(
     (item) =>
-      (filter === "all" ? item.kind !== "edit" : item.kind === filter) && (!needle || item.text.toLowerCase().includes(needle)),
+      (filter === "all" || item.kind === filter) && (!needle || item.text.toLowerCase().includes(needle)),
   );
   shown.sort((a, b) => (a.key === b.key ? SAME_DAY_RANK[b.kind] - SAME_DAY_RANK[a.kind] : a.key < b.key ? 1 : -1));
   if (options.order === "oldest") shown.reverse();

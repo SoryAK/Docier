@@ -8,7 +8,6 @@
 export type TourAnchor =
   | "overview"
   | "history-nav"
-  | "map"
   | "share"
   | "start"
   | "network"
@@ -51,7 +50,7 @@ const FULL_TOUR: TourStep[] = [
   },
   {
     id: "history",
-    anchors: ["history-nav", "map"],
+    anchors: ["history-nav"],
     fallback: ["menu"],
     title: "Everything you've done",
     body: "Every job, school, and achievement lives in Career History. Open one to edit it or add evidence. The map shows where you've worked; pin a job's place to add it.",

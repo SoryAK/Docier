@@ -5,7 +5,8 @@ import { careerPageTools, publishesProfilePhoto } from "../core/career-page";
 import { isIsoDate } from "../core/home-next-steps";
 import { prepareRoleLinks, type RoleLinkKind } from "../core/role-links";
 import { prepareRoleGlance } from "../core/role-glance";
-import { prepareCareerGroup } from "../core/career-groups";
+import { careerGroupKey, planGroupRename, prepareCareerGroup, renamedHiddenGroups } from "../core/career-groups";
+import { planOrganizationRename } from "../core/organization-rename";
 import {
   logRoleEvent,
   markUndone,
@@ -44,6 +45,7 @@ import {
   normalizeSlug,
   planLinkedEvidenceFacts,
   planWorkMapPublicationSettings,
+  publicationFingerprintSettings,
   planWorkMapRoleFactSync,
   prepareLinkedEvidence,
   prepareLinkedEvidenceDelete,
@@ -194,6 +196,66 @@ export async function updateWorkMapRole(
   recordFieldsEdit(db, occupantId, roleId, beforeFields, readRoleFields(db, occupantId, roleId)!);
   await syncRoleFacts(db, occupantId, roleId);
   return readWorkMap(db, occupantId).roles.find((item) => item.id === roleId);
+}
+
+/** Renames a group on every role in it, in one go. Refuses with the plan's error code. */
+export async function renameCareerGroup(db: DatabaseSync, occupantId: string, from: unknown, to: unknown) {
+  const roles = readWorkMap(db, occupantId).roles;
+  const plan = planGroupRename(roles, text(from), typeof to === "string" ? to : "");
+  if (!plan.ok) throw new WorkMapStoreError(plan.error);
+  const changes = plan.changes.map((change) => ({ id: change.id, value: change.careerGroup }));
+  // A group kept off the published page stays off it under its new name. The page's
+  // settings change first, against the revision read here, so a failure leaves the
+  // group as it was; and if the roles then fail to save, the old list goes back.
+  const settings = readWorkMapSettings(db, occupantId);
+  const hidden = renamedHiddenGroups(settings.hiddenGroups ?? [], text(from), plan.changes[0]!.careerGroup);
+  const revision = readWorkMapSettingsUpdatedAt(db, occupantId);
+  if (hidden) await saveWorkMapSettings(db, occupantId, { ...settings, hiddenGroups: hidden, updatedAt: revision } as unknown as JsonObject);
+  try {
+    commitRoleColumn(db, occupantId, "career_group", changes);
+  } catch (error) {
+    if (hidden) await saveWorkMapSettings(db, occupantId, settings as unknown as JsonObject);
+    throw error;
+  }
+  await syncRolesFacts(db, occupantId, changes);
+  return readWorkMap(db, occupantId).roles;
+}
+
+/** Renames an organization on every role that names it, in one go. */
+export async function renameOrganization(db: DatabaseSync, occupantId: string, from: unknown, to: unknown) {
+  const roles = readWorkMap(db, occupantId).roles;
+  const plan = planOrganizationRename(roles, text(from), typeof to === "string" ? to : "");
+  if (!plan.ok) throw new WorkMapStoreError(plan.error);
+  const changes = plan.changes.map((change) => ({ id: change.id, value: change.organization }));
+  commitRoleColumn(db, occupantId, "company", changes);
+  await syncRolesFacts(db, occupantId, changes);
+  return readWorkMap(db, occupantId).roles;
+}
+
+/** Sets one column on several roles in a single transaction, recording each role's edit. */
+function commitRoleColumn(
+  db: DatabaseSync,
+  occupantId: string,
+  column: "career_group" | "company",
+  changes: Array<{ id: string; value: string }>,
+) {
+  db.exec("BEGIN");
+  try {
+    for (const change of changes) {
+      const before = readRoleFields(db, occupantId, change.id)!;
+      db.prepare(`UPDATE work_history SET ${column} = ? WHERE id = ? AND occupant_id = ?`).run(change.value, change.id, occupantId);
+      recordFieldsEdit(db, occupantId, change.id, before, readRoleFields(db, occupantId, change.id)!);
+    }
+    db.exec("COMMIT");
+  } catch (error) {
+    db.exec("ROLLBACK");
+    throw error;
+  }
+}
+
+/** Brings each changed role's facts in step, once its change is saved. */
+async function syncRolesFacts(db: DatabaseSync, occupantId: string, changes: Array<{ id: string }>) {
+  for (const change of changes) await syncRoleFacts(db, occupantId, change.id);
 }
 
 /** Remembers (date) or forgets (null) that the occupant said the role is still current. */
@@ -1296,7 +1358,8 @@ export function readWorkMapSettings(
     )
     .get(occupantId) as { settings_json: string } | undefined;
   if (row) {
-    const saved = JSON.parse(row.settings_json) as WorkMapPublicationSettings;
+    const parsed = JSON.parse(row.settings_json) as WorkMapPublicationSettings;
+    const saved = { ...parsed, hiddenGroups: Array.isArray(parsed.hiddenGroups) ? parsed.hiddenGroups : [] };
     // Saved before Tools was a section: the owner never chose to leave it out.
     // Each tool still has its own switch, so only the ones they picked show.
     if (!saved.toolsOffered && !saved.sections.includes("tools")) return { ...saved, sections: [...saved.sections, "tools"] };
@@ -1322,6 +1385,7 @@ export function readWorkMapSettings(
     hideCurrentEmployer: false,
     showExactLocations: false,
     expiresAt: null,
+    hiddenGroups: [],
   };
 }
 
@@ -1375,6 +1439,9 @@ export async function saveWorkMapSettings(
     expiresAt:
       "expiresAt" in input ? text(input.expiresAt) || null : current.expiresAt,
     toolsOffered: true,
+    hiddenGroups: Array.isArray(input.hiddenGroups)
+      ? [...new Set(input.hiddenGroups.filter((group): group is string => typeof group === "string").map(careerGroupKey).filter(Boolean))]
+      : (current.hiddenGroups ?? []),
   };
   if (!settings.slug) throw new WorkMapStoreError("slug-required");
   const storedUpdatedAt = readWorkMapSettingsUpdatedAt(db, occupantId);
@@ -1466,9 +1533,11 @@ export function composeWorkMapSnapshot(
         roles: source.roles,
         skills: source.skills,
         // Likewise the Tools section itself, so it joining the defaults doesn't mark a page changed.
-        settings: shownTools.length
-          ? source.settings
-          : { ...source.settings, sections: source.settings.sections.filter((section) => section !== "tools") },
+        settings: publicationFingerprintSettings(
+          shownTools.length
+            ? source.settings
+            : { ...source.settings, sections: source.settings.sections.filter((section) => section !== "tools") },
+        ),
         ...(shownTools.length ? { tools: shownTools } : {}),
         // Counted only when shown, so a page published before it carried the photo is marked changed.
         ...(publishesProfilePhoto(source.settings, profile.avatarUrl) ? { profilePhoto: true } : {}),

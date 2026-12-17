@@ -35,3 +35,41 @@ export function careerGroupsInUse(roles: Array<{ careerGroup: string; startDate:
 export function mergedCareerGroup(kept: string, ...copies: string[]): string {
   return tidy([kept, ...copies].find((group) => careerGroupKey(group)) ?? "");
 }
+
+/**
+ * Renaming a group: every role whose group matches `from` (any case or spacing)
+ * moves to `to`, tidied. A name another group already has is refused, so two
+ * groups never merge by accident; changing only the case is allowed.
+ */
+export function planGroupRename(
+  roles: Array<{ id: string; careerGroup: string }>,
+  from: string,
+  to: string,
+):
+  | { ok: true; changes: Array<{ id: string; careerGroup: string }> }
+  | { ok: false; error: "name-required" | "same-name" | "name-taken" | "not-found" | "group-too-long" } {
+  const prepared = prepareCareerGroup(to);
+  if (!prepared.ok) return prepared;
+  const next = prepared.value;
+  if (!next) return { ok: false, error: "name-required" };
+  const key = careerGroupKey(from);
+  const members = key ? roles.filter((role) => careerGroupKey(role.careerGroup) === key) : [];
+  if (members.length === 0) return { ok: false, error: "not-found" };
+  if (careerGroupKey(next) !== key && roles.some((role) => careerGroupKey(role.careerGroup) === careerGroupKey(next))) {
+    return { ok: false, error: "name-taken" };
+  }
+  if (members.every((role) => role.careerGroup === next)) return { ok: false, error: "same-name" };
+  return { ok: true, changes: members.map((role) => ({ id: role.id, careerGroup: next })) };
+}
+
+/**
+ * The published page's hidden groups after a group is renamed: the old key gives
+ * way to the new one. Null when nothing changes (the group wasn't hidden, or only
+ * its case changed).
+ */
+export function renamedHiddenGroups(hidden: string[], from: string, to: string): string[] | null {
+  const was = careerGroupKey(from);
+  const now = careerGroupKey(to);
+  if (was === now || !hidden.includes(was)) return null;
+  return [...new Set(hidden.map((key) => (key === was ? now : key)))];
+}

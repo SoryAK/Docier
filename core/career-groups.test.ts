@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { careerGroupKey, careerGroupsInUse, mergedCareerGroup, prepareCareerGroup } from "./career-groups";
+import { careerGroupKey, careerGroupsInUse, mergedCareerGroup, planGroupRename, prepareCareerGroup, renamedHiddenGroups } from "./career-groups";
 
 describe("prepareCareerGroup", () => {
   it("tidies spaces and keeps the spelling", () => {
@@ -49,5 +49,54 @@ describe("mergedCareerGroup", () => {
   it("takes the first dropped copy that has a group when several are merged into one", () => {
     expect(mergedCareerGroup("", "", " Care ", "Technical")).toBe("Care");
     expect(mergedCareerGroup("Technical", "Care", "Other")).toBe("Technical");
+  });
+});
+
+describe("planGroupRename", () => {
+  const roles = [
+    { id: "a", careerGroup: "care" },
+    { id: "b", careerGroup: "Care " },
+    { id: "c", careerGroup: "Food" },
+    { id: "d", careerGroup: "" },
+  ];
+
+  it("renames every role in the group, however each spelled it", () => {
+    expect(planGroupRename(roles, "Care", "  Nursing ")).toEqual({
+      ok: true,
+      changes: [
+        { id: "a", careerGroup: "Nursing" },
+        { id: "b", careerGroup: "Nursing" },
+      ],
+    });
+  });
+
+  it("refuses a name another group already has", () => {
+    expect(planGroupRename(roles, "Care", "food")).toEqual({ ok: false, error: "name-taken" });
+  });
+
+  it("allows changing only the case", () => {
+    const plan = planGroupRename(roles, "care", "CARE");
+    expect(plan.ok && plan.changes.map((change) => change.careerGroup)).toEqual(["CARE", "CARE"]);
+  });
+
+  it("refuses an empty name, the same name, and a group no role has", () => {
+    expect(planGroupRename(roles, "Care", "   ")).toEqual({ ok: false, error: "name-required" });
+    expect(planGroupRename([{ id: "c", careerGroup: "Food" }], "Food", " Food ")).toEqual({ ok: false, error: "same-name" });
+    expect(planGroupRename(roles, "Retail", "Shops")).toEqual({ ok: false, error: "not-found" });
+  });
+
+  it("refuses a name longer than a group can be", () => {
+    expect(planGroupRename(roles, "Care", "x".repeat(41))).toEqual({ ok: false, error: "group-too-long" });
+  });
+});
+
+describe("renamedHiddenGroups", () => {
+  it("carries a hidden group to its new name", () => {
+    expect(renamedHiddenGroups(["food", "care"], "Food ", "Kitchen")).toEqual(["kitchen", "care"]);
+  });
+
+  it("says nothing changed when the group wasn't hidden or only its case changed", () => {
+    expect(renamedHiddenGroups(["care"], "Food", "Kitchen")).toBeNull();
+    expect(renamedHiddenGroups(["food"], "food", "FOOD")).toBeNull();
   });
 });

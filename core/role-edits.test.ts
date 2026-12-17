@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { describeDetailsChange, describeRoleFieldsChange, undoBlock, type RoleFields } from "./role-edits";
+import { describeDetailsChange, describeRoleFieldsChange, editChanges, undoBlock, type RoleFields } from "./role-edits";
 import { EMPTY_WORK_MAP_DETAILS } from "./work-map";
 
 const fields: RoleFields = {
@@ -73,7 +73,7 @@ describe("when an edit can be undone", () => {
 });
 
 describe("edits in a role's history", () => {
-  it("show only under Edits, newest first, with no role-year label", async () => {
+  it("show under All and under Edits, newest first; under Edits with no role-year label", async () => {
     const { roleHistory } = await import("./role-history");
     const role = {
       id: "r1",
@@ -92,11 +92,33 @@ describe("edits in a role's history", () => {
         { id: "e1", at: "2026-11-23T22:32:00.000Z", area: "details", summary: "Added a note: Nights", canUndo: false, blocked: "changed-since" },
       ],
     } as never;
-    expect(roleHistory(role).flatMap((year) => year.items).some((item) => item.kind === "edit")).toBe(false);
+    expect(roleHistory(role).flatMap((year) => year.items).some((item) => item.kind === "edit")).toBe(true);
     const years = roleHistory(role, { filter: "edit" });
     expect(years).toHaveLength(1);
     expect(years[0]!.label).toBe("");
     expect(years[0]!.items.map((item) => item.id)).toEqual(["e2", "e1"]);
     expect(years[0]!.items[1]!.edit).toMatchObject({ canUndo: false, blocked: "changed-since" });
+  });
+});
+
+describe("what a change replaced", () => {
+  it("lists each plain field a save changed, as it was and as it is now", () => {
+    expect(
+      editChanges("role", ["title", "startDate", "isCurrent", "achievements"], { title: "Tech", startDate: "2021", isCurrent: true, achievements: [] }, { title: "Lead tech", startDate: "2021-03", isCurrent: false, achievements: [{ id: "a" }] }),
+    ).toEqual([
+      { label: "Title", was: "Tech", now: "Lead tech" },
+      { label: "Start date", was: "2021", now: "2021-03" },
+      { label: "Current", was: "Yes", now: "No" },
+    ]);
+  });
+
+  it("names a detail by its label and leaves lists and pay to the summary", () => {
+    expect(
+      editChanges("details", ["summary", "notes", "compensation"], { summary: "", notes: [], compensation: { amount: 1 } }, { summary: "Nights", notes: [{ id: "n" }], compensation: { amount: 2 } }),
+    ).toEqual([{ label: "Summary", was: "", now: "Nights" }]);
+  });
+
+  it("has nothing to list for a change that was only logged", () => {
+    expect(editChanges("people", [], null, null)).toEqual([]);
   });
 });

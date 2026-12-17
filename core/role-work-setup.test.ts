@@ -55,9 +55,10 @@ describe("work setup", () => {
   });
 
   it("labels shifts in 12-hour time and marks overnight ones", () => {
-    expect(shiftLabel({ start: "23:00", end: "07:00" })).toBe("11 PM – 7 AM (overnight)");
-    expect(shiftLabel({ start: "07:00", end: "15:30" })).toBe("7 AM – 3:30 PM");
-    expect(shiftLabel({ start: "00:00", end: "12:00" })).toBe("12 AM – 12 PM");
+    expect(shiftLabel({ start: "23:00", end: "07:00" }, "12h")).toBe("11 PM – 7 AM (overnight)");
+    expect(shiftLabel({ start: "07:00", end: "15:30" }, "12h")).toBe("7 AM – 3:30 PM");
+    expect(shiftLabel({ start: "00:00", end: "12:00" }, "12h")).toBe("12 AM – 12 PM");
+    expect(shiftLabel({ start: "23:00", end: "07:00" }, "24h")).toBe("23:00 – 07:00 (overnight)");
   });
 
   it("sums the setup up in one line", () => {

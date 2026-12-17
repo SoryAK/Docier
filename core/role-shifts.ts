@@ -1,3 +1,4 @@
+import { clockRange, type TimeFormat } from "./clock";
 /** Reading and checking a work shift: a day, a start and an end, wall-clock local time. */
 import { localDay } from "./home-schedule";
 
@@ -67,10 +68,29 @@ export function prepareRepeat(
   return { ok: true, days: weeklyDays(day, until as string) };
 }
 
-export function shiftTimes(start: string, end: string): string {
-  return `${start}–${end}`;
+/** A shift's times, "19:00–07:00" or "7 PM–7 AM". */
+export function shiftTimes(start: string, end: string, format: TimeFormat = "24h"): string {
+  return clockRange(start, end, format);
 }
 
 export function isOvernight(start: string, end: string): boolean {
   return end < start;
+}
+
+/** The last day a repeat with no end date is filled to: a year from today. */
+export function openRepeatHorizon(today: string): string {
+  const from = readDay(today);
+  if (!from) return today;
+  return localDay(new Date(from[0], from[1] - 1, from[2] + REPEAT_MAX_DAYS));
+}
+
+/** A repeat with no end date: every seventh day from `day`, a year ahead of today. */
+export function openRepeatDays(day: string, today: string): string[] {
+  const horizon = openRepeatHorizon(today);
+  return day > horizon ? [day] : weeklyDays(day, horizon);
+}
+
+/** The weeks to add after `through`, the last day already filled, to stay a year ahead of today. */
+export function openRepeatTopUp(through: string, today: string): string[] {
+  return weeklyDays(through, openRepeatHorizon(today)).slice(1);
 }

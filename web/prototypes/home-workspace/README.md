@@ -14,7 +14,7 @@ brings back the default.
 | 2 | `02-drag-anywhere.html` | See round 2 below. | Dragging kept. Activity should not scroll twice, and stacked panels need a little room between them (both fixed in this round). |
 | 3 | `03-with-activity-feed.html` | See round 3 below. | Liked much better. Next: each panel's header line can carry its own controls, starting with Schedule's. |
 | 4 | `04-panel-toolbars.html` | See round 4 below. | Toolbar kept. Activity's header should get useful controls too. |
-| 5 | `05-activity-toolbar.html` | See round 5 below. | Waiting for review. |
+| 5 | `05-activity-toolbar.html` | See round 5 below. | **Approved** (2026-12-16) and kept as `index.html`. Next: build it into the app. |
 
 ## Round 1
 

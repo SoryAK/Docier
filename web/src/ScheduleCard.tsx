@@ -297,6 +297,8 @@ export function ScheduleCard({
   function step(by: number) {
     setStart((current) => stepPeriod(mode, current, by));
     setStop(null);
+    // A picked day belongs to the period it was picked in.
+    setPicked(null);
   }
 
   /** Shows another view, at the period that holds what was on show (or today, when that held today). */
@@ -306,7 +308,9 @@ export function ScheduleCard({
     writeView(view);
     setStart(periodStart(view, anchor));
     setStop(null);
+    setPicked(null);
   }
+  const nextRef = useRef<HTMLButtonElement>(null);
   const atToday = holdsToday(mode, start, todayDay);
 
   const inGrid = (day: string) => days.some((cell) => cell.iso === day);
@@ -477,10 +481,14 @@ export function ScheduleCard({
             <button type="button" className="sched-step-btn" aria-label={`Previous ${STEP_NAMES[mode]}`} title={`Previous ${STEP_NAMES[mode]}`} onClick={() => step(-1)}>
               <ChevronLeft size={14} aria-hidden="true" />
             </button>
-            <button type="button" className="sched-step-btn sched-today" aria-label="Back to today" title="Back to today" disabled={atToday} onClick={() => choose(mode, todayDay)}>
+            <button type="button" className="sched-step-btn sched-today" aria-label="Back to today" title="Back to today" disabled={atToday} onClick={() => {
+                choose(mode, todayDay);
+                // Today turns itself off; the keyboard stays in the control.
+                nextRef.current?.focus();
+              }}>
               Today
             </button>
-            <button type="button" className="sched-step-btn" aria-label={`Next ${STEP_NAMES[mode]}`} title={`Next ${STEP_NAMES[mode]}`} onClick={() => step(1)}>
+            <button ref={nextRef} type="button" className="sched-step-btn" aria-label={`Next ${STEP_NAMES[mode]}`} title={`Next ${STEP_NAMES[mode]}`} onClick={() => step(1)}>
               <ChevronRight size={14} aria-hidden="true" />
             </button>
           </span>
@@ -562,7 +570,7 @@ export function ScheduleCard({
         <h3 className="sched-period" aria-live="polite">
           {mode === "week" ? weekTitle(start) : mode === "year" ? start.slice(0, 4) : navigation.monthYearLabel}
         </h3>
-        {weekMinutes > 0 ? <span className="sched-week-hours">{`${hoursLabel(weekMinutes)} this week`}</span> : null}
+        {weekMinutes > 0 && atToday ? <span className="sched-week-hours">{`${hoursLabel(weekMinutes)} this week`}</span> : null}
       </div>
       {mode === "week" ? (
         <ScheduleWeek items={items} today={todayDay} start={start} rest={rest} onOpen={(item) => setForm({ kind: item.kind, id: item.id })} />

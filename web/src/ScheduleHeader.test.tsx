@@ -52,10 +52,15 @@ describe("Schedule's header", () => {
     const region = await showCard();
     await chooseView(region, "Week");
     const user = userEvent.setup();
+    expect(today(region).disabled).toBe(true);
     await user.click(within(region).getByRole("button", { name: "Next week" }));
     expect(within(region).getByRole("heading", { name: "20 – 26 Dec" })).toBeTruthy();
+    expect(today(region).disabled).toBe(false);
     await user.click(today(region));
     expect(within(region).getByRole("heading", { name: "13 – 19 Dec" })).toBeTruthy();
+    expect(today(region).disabled).toBe(true);
+    // Today turned itself off; the keyboard stays in the control.
+    expect(document.activeElement).toBe(within(region).getByRole("button", { name: "Next week" }));
   });
 
   it("steps a year, and Today brings it back", async () => {
@@ -63,10 +68,13 @@ describe("Schedule's header", () => {
     await chooseView(region, "Year");
     const user = userEvent.setup();
     expect(within(region).getByRole("heading", { name: "2026" })).toBeTruthy();
+    expect(today(region).disabled).toBe(true);
     await user.click(within(region).getByRole("button", { name: "Next year" }));
     expect(within(region).getByRole("heading", { name: "2027" })).toBeTruthy();
+    expect(today(region).disabled).toBe(false);
     await user.click(today(region));
     expect(within(region).getByRole("heading", { name: "2026" })).toBeTruthy();
+    expect(today(region).disabled).toBe(true);
   });
 
   it("offers Week, Month and Year, and remembers the pick", async () => {
@@ -93,6 +101,34 @@ describe("Schedule's header", () => {
     await user.click(again);
     expect(within(region).getByRole("button", { name: "Interview" })).toBeTruthy();
     expect(within(region).getByRole("button", { name: "Offer decision" })).toBeTruthy();
+  });
+});
+
+describe("what follows the period on show", () => {
+  it("drops a picked day when the calendar steps or changes view", async () => {
+    await seedShift("2026-12-15");
+    const region = await showCard();
+    const user = userEvent.setup();
+    await user.click(within(region).getByRole("button", { name: /^Tuesday, December 15, 1 item/ }));
+    expect(within(region).getByRole("heading", { name: "Tuesday 15" })).toBeTruthy();
+    await user.click(within(region).getByRole("button", { name: "Next month" }));
+    expect(within(region).queryByRole("heading", { name: "Tuesday 15" })).toBeNull();
+    await user.click(today(region));
+    expect(within(region).getByRole("button", { name: /^Tuesday, December 15, 1 item/ }).getAttribute("aria-pressed")).toBe("false");
+    await user.click(within(region).getByRole("button", { name: /^Tuesday, December 15, 1 item/ }));
+    await chooseView(region, "Week");
+    expect(within(region).queryByRole("heading", { name: "Tuesday 15" })).toBeNull();
+  });
+
+  it("shows this week's hours only beside a period that holds today", async () => {
+    await seedShift("2026-12-15");
+    const region = await showCard();
+    expect(within(region).getByText(/this week$/)).toBeTruthy();
+    const user = userEvent.setup();
+    await user.click(within(region).getByRole("button", { name: "Next month" }));
+    expect(within(region).queryByText(/this week$/)).toBeNull();
+    await user.click(today(region));
+    expect(within(region).getByText(/this week$/)).toBeTruthy();
   });
 });
 

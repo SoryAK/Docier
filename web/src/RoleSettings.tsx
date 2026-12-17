@@ -153,6 +153,7 @@ const ERROR_PANEL: Record<string, { panel: RoleSettingsPanel; message: string }>
   "hours-invalid": { panel: "schedule", message: "Hours a week run from 1 to 168." },
   "shift-name-required": { panel: "shifts", message: "Give every shift a name." },
   "shift-time-invalid": { panel: "shifts", message: "Give every shift a start and an end time." },
+  "shift-name-taken": { panel: "shifts", message: "Give each shift a different name." },
   "team-size-invalid": { panel: "team", message: "Team size is a whole number, 1 or more." },
   "promotion-title-required": { panel: "growth", message: "Give every promotion its new title." },
   "promotion-date-invalid": { panel: "growth", message: "Give every promotion a month." },

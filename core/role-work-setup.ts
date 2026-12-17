@@ -53,6 +53,7 @@ export type WorkSetupError =
   | "hours-invalid"
   | "shift-name-required"
   | "shift-time-invalid"
+  | "shift-name-taken"
   | "team-size-invalid"
   | "promotion-title-required"
   | "promotion-date-invalid";
@@ -100,6 +101,26 @@ function idOr(value: unknown, makeId: () => string): string {
   return id || makeId();
 }
 
+/** Checks a job's named shifts: each has a name, used once (case ignored), and a start and an end. New ones get ids. */
+export function prepareShiftTypes(
+  input: unknown,
+  makeId: () => string,
+): { ok: true; value: RoleShift[] } | { ok: false; error: "shift-name-required" | "shift-time-invalid" | "shift-name-taken" } {
+  const shifts: RoleShift[] = [];
+  const names = new Set<string>();
+  for (const item of list(input)) {
+    const name = line(item.name, 80);
+    if (!name) return { ok: false, error: "shift-name-required" };
+    if (names.has(name.toLowerCase())) return { ok: false, error: "shift-name-taken" };
+    names.add(name.toLowerCase());
+    const start = line(item.start);
+    const end = line(item.end);
+    if (!TIME.test(start) || !TIME.test(end)) return { ok: false, error: "shift-time-invalid" };
+    shifts.push({ id: idOr(item.id, makeId), name, start, end });
+  }
+  return { ok: true, value: shifts };
+}
+
 /** Checks a whole work setup, as the form sends it. New shifts and promotions get ids. */
 export function prepareWorkSetup(
   input: Partial<Record<keyof WorkSetup, unknown>>,
@@ -126,15 +147,9 @@ export function prepareWorkSetup(
     shift: line(scheduleIn.shift, NOTES_MAX),
   };
 
-  const shifts: RoleShift[] = [];
-  for (const item of list(input.shifts)) {
-    const name = line(item.name, 80);
-    if (!name) return { ok: false, error: "shift-name-required" };
-    const start = line(item.start);
-    const end = line(item.end);
-    if (!TIME.test(start) || !TIME.test(end)) return { ok: false, error: "shift-time-invalid" };
-    shifts.push({ id: idOr(item.id, makeId), name, start, end });
-  }
+  const preparedShifts = prepareShiftTypes(input.shifts, makeId);
+  if (!preparedShifts.ok) return preparedShifts;
+  const shifts = preparedShifts.value;
 
   const teamIn = record(input.team);
   const size = wholeNumber(teamIn.size, 1, 100000);

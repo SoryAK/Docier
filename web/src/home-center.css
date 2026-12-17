@@ -230,98 +230,6 @@
   border-radius: 6px;
 }
 
-.home-story-mapfoot {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  margin-top: 0.45rem;
-  color: #5b5b61;
-  font-size: 0.8125rem;
-}
-
-.home-story-panel .home-story-mapfoot button {
-  display: inline-flex;
-  width: auto;
-  padding: 0.15rem 0.4rem;
-  border: 0;
-  border-radius: 6px;
-  background: transparent;
-  color: #171717;
-  font-size: 0.8125rem;
-  font-weight: 600;
-  cursor: pointer;
-}
-
-.home-story-panel .home-story-mapfoot button:hover,
-.home-story-panel .home-story-mapfoot button:focus-visible {
-  background: #ececee;
-}
-
-.home-story-gaps header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.75rem;
-}
-
-.home-story-gaps ul {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
-  gap: 0.4rem 0.75rem;
-  margin: 0.45rem 0 0.2rem;
-}
-
-.home-story-panel.home-story-gaps li + li {
-  border-top: 0;
-}
-
-.home-story-panel.home-story-gaps button span {
-  display: inline;
-}
-
-.home-story-panel.home-story-gaps button {
-  flex-direction: row;
-  align-items: center;
-  gap: 0.5rem;
-  padding: 0.45rem 0.55rem;
-  border: 1px solid #e4e4e7;
-  border-radius: 6px;
-  color: #171717;
-  font-size: 0.8125rem;
-}
-
-.home-story-panel.home-story-gaps button:hover,
-.home-story-panel.home-story-gaps button:focus-visible {
-  background: #f7f7f8;
-}
-
-.home-story-gaps-note {
-  margin: 0.35rem 0 0.2rem;
-  color: #5b5b61;
-  font-size: 0.8125rem;
-}
-
-.home-story-gaps-note:empty {
-  margin: 0;
-}
-
-.home-story-panel.home-story-gaps .home-story-gaps-all {
-  width: auto;
-  flex: none;
-  padding: 0.2rem 0.45rem;
-  border-color: transparent;
-  color: #5b5b61;
-}
-
-.home-story-panel.home-story-gaps li span {
-  color: #171717;
-}
-
-.home-story-panel.home-story-gaps li .home-story-gap-go {
-  margin-left: auto;
-  color: #5b5b61;
-}
-
 .home-story-recent {
   display: flex;
   flex-direction: column;
@@ -1129,7 +1037,7 @@
     margin-top: 0;
   }
 
-  .home-sheet:not(.is-right-open) .home-center.is-split .home-story-layout > :first-child {
+  .home-sheet:not(.is-right-open) .home-center.is-split .home-story-layout > :first-child:not(.home-workspace) {
     padding: 0.2rem 0.85rem 1rem 1.05rem;
     border: 1px solid #e4e4e7;
     border-radius: 8px;
@@ -1314,35 +1222,4 @@
   color: #52525b;
   font-size: 0.95rem;
   text-align: center;
-}
-
-/* Home's title, the same as the other pages' titles. */
-.home-story-title {
-  grid-column: 1 / -1;
-  margin: 1rem 0 0.35rem;
-}
-
-.home-story-title h1 {
-  margin: 0;
-  color: #171717;
-  font-size: 1.375rem;
-  font-weight: 650;
-  letter-spacing: -0.01em;
-}
-
-.home-story-title p {
-  margin: 4px 0 0;
-  color: #5b5b61;
-  font-size: 0.875rem;
-}
-
-/* With room to spare, Home starts where My Network, My Docs and My Tools start. */
-@media (min-width: 1100px) {
-  .home-sheet:not(.is-right-open) .home-center.is-split .home-story-layout > .home-story:has(> .home-story-title) {
-    padding: 39px 41px 1.5rem;
-  }
-
-  .home-story-title {
-    margin-top: 0;
-  }
 }

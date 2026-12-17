@@ -2,7 +2,8 @@ import type { WorkMapRole } from "./work-map";
 
 /** Where a search hit opens on its role. */
 export type RoleSearchTarget =
-  | { tab: "setup" | "documents" }
+  | { tab: "setup" | "documents" | "overview" | "achievements" }
+  | { settings: "basics" }
   | { achievement: string }
   | { person: string };
 

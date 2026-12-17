@@ -42,16 +42,19 @@ describe("Home with one job", () => {
     const missing = await screen.findByRole("region", { name: "Next steps" });
     expect(await within(missing).findByRole("button", { name: "Add skills to Penn Medicine" })).toBeTruthy();
     expect(within(missing).queryByText(/1 role/)).toBeNull();
-    expect(missing.querySelector(".home-story-gap-box")).toBeNull();
   });
 
-  it("puts three next steps above the timeline, most useful first, with the rest a click away", async () => {
+  it("puts three next steps under the timeline, most useful first, with the rest a click away", async () => {
     await oneJob();
     await showHome();
     const steps = await screen.findByRole("region", { name: "Next steps" });
     const timeline = screen.getByRole("region", { name: "Career timeline" });
-    expect(steps.compareDocumentPosition(timeline) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    const labels = () => within(steps).getAllByRole("listitem").map((item) => item.textContent?.replace("›", ""));
+    expect(timeline.compareDocumentPosition(steps) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    // Each row also says why; the step itself is its button.
+    const labels = () =>
+      within(steps)
+        .getAllByRole("listitem")
+        .map((item) => within(item).getByRole("button").textContent?.replace("›", ""));
     expect(labels()).toEqual([
       "Write what you did for Penn Medicine",
       "Add a workplace to Penn Medicine",

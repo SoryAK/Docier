@@ -439,3 +439,28 @@ describe("Home's panels", () => {
     expect((await screen.findByRole("region", { name: "Schedule" })).getAttribute("data-tour")).toBe("schedule");
   });
 });
+
+describe("View and Home's panels", () => {
+  it("brings back a closed panel, and resets them all", async () => {
+    await twoJobs();
+    await showHome();
+    const user = userEvent.setup();
+    const activity = await screen.findByRole("region", { name: "Activity" });
+    await user.click(within(activity).getByRole("button", { name: "Close Activity" }));
+    expect(screen.queryByRole("region", { name: "Activity" })).toBeNull();
+
+    await user.click(screen.getByRole("button", { name: "View menu" }));
+    await user.click(screen.getByRole("menuitem", { name: "Show Activity" }));
+    expect(await screen.findByRole("region", { name: "Activity" })).toBeTruthy();
+
+    await user.click(screen.getByRole("button", { name: "View menu" }));
+    expect(screen.queryByRole("menuitem", { name: "Reset Home's panels" })).toBeNull();
+    await user.keyboard("{Escape}");
+
+    const schedule = screen.getByRole("region", { name: "Schedule" });
+    await user.click(within(schedule).getByRole("button", { name: "Fold Schedule" }));
+    await user.click(screen.getByRole("button", { name: "View menu" }));
+    await user.click(screen.getByRole("menuitem", { name: "Reset Home's panels" }));
+    expect(within(screen.getByRole("region", { name: "Schedule" })).getByRole("button", { name: "Fold Schedule" }).getAttribute("aria-expanded")).toBe("true");
+  });
+});

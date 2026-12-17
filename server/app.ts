@@ -119,6 +119,7 @@ import {
   sendCommandTurn,
   updateCommandSession,
 } from "./command-session";
+import { addShifts, changeShift, listShifts, removeShift } from "./role-shifts";
 import { ensureOccupant, readProfile, type ProfileRow } from "./occupant";
 import {
   ModelConnectionError,
@@ -208,6 +209,7 @@ import {
   createOffer,
   createOpportunity,
   createPlan,
+  createTask,
   cancelExternalAction,
   removeInterview,
   removeOffer,
@@ -216,6 +218,8 @@ import {
   updateOpportunity,
   removePlan,
   updatePlan,
+  updateTask,
+  removeTask,
   promoteOpportunityToNetwork,
   proposeExternalAction,
   readCareerManagement,
@@ -2961,7 +2965,7 @@ export function createApp(db: DatabaseSync, options: AppOptions = {}): Hono {
     }
   });
 
-  const notFound = new Set(["not-found", "evidence-missing", "change-set-missing", "action-missing"]);
+  const notFound = new Set(["not-found", "role-not-current", "evidence-missing", "change-set-missing", "action-missing"]);
   const careerError = (c: Context, error: unknown) => {
     if (error instanceof CareerManagementStoreError || error instanceof CareerMemoryStoreError) {
       const status = notFound.has(error.code) ? 404 : error.code === "evidence-cited" ? 409 : 400;
@@ -3093,6 +3097,96 @@ export function createApp(db: DatabaseSync, options: AppOptions = {}): Hono {
         return c.json({ error: error.code }, 404);
       }
       throw error;
+    }
+  });
+
+  app.post("/api/plans/:id/tasks", async (c) => {
+    const occupant = ensureOccupant(db);
+    try {
+      const task = createTask(
+        db,
+        occupant.id,
+        c.req.param("id"),
+        (await c.req.json()) as Record<string, unknown>,
+      );
+      return c.json({ task }, 201);
+    } catch (error) {
+      return careerError(c, error);
+    }
+  });
+
+  app.put("/api/tasks/:id", async (c) => {
+    const occupant = ensureOccupant(db);
+    try {
+      const task = updateTask(
+        db,
+        occupant.id,
+        c.req.param("id"),
+        (await c.req.json()) as Record<string, unknown>,
+      );
+      return c.json({ task });
+    } catch (error) {
+      return careerError(c, error);
+    }
+  });
+
+  app.delete("/api/tasks/:id", (c) => {
+    const occupant = ensureOccupant(db);
+    try {
+      removeTask(db, occupant.id, c.req.param("id"));
+      return c.json({ ok: true });
+    } catch (error) {
+      return careerError(c, error);
+    }
+  });
+
+  app.get("/api/shifts", (c) => {
+    const occupant = ensureOccupant(db);
+    return c.json(listShifts(db, occupant.id));
+  });
+
+  app.post("/api/roles/:id/shifts", async (c) => {
+    const occupant = ensureOccupant(db);
+    try {
+      const shifts = addShifts(
+        db,
+        occupant.id,
+        c.req.param("id"),
+        (await c.req.json()) as Record<string, unknown>,
+      );
+      return c.json({ shifts }, 201);
+    } catch (error) {
+      return careerError(c, error);
+    }
+  });
+
+  app.put("/api/shifts/:id", async (c) => {
+    const occupant = ensureOccupant(db);
+    try {
+      const shift = changeShift(
+        db,
+        occupant.id,
+        c.req.param("id"),
+        (await c.req.json()) as Record<string, unknown>,
+      );
+      return c.json({ shift });
+    } catch (error) {
+      return careerError(c, error);
+    }
+  });
+
+  app.delete("/api/shifts/:id", (c) => {
+    const occupant = ensureOccupant(db);
+    try {
+      const removed = removeShift(
+        db,
+        occupant.id,
+        c.req.param("id"),
+        c.req.query("scope") === "following" ? "following" : "one",
+      );
+      return c.json({ ok: true, removed });
+    } catch (error) {
+      return careerError(c, error);
     }
   });
 

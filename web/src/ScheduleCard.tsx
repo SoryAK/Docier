@@ -1,0 +1,522 @@
+import { useCallback, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { SegmentedControl, SegmentedControlItem } from "@astryxdesign/core/SegmentedControl";
+import { ChevronDown, ChevronLeft, ChevronRight, Plus, TriangleAlert } from "lucide-react";
+import {
+  comingUp,
+  filterSchedule,
+  hoursLabel,
+  itemsOn,
+  localDay,
+  monthGrid,
+  scheduleFilters,
+  scheduleItems,
+  shiftClashes,
+  weekHours,
+  type ScheduleFeed,
+  type ScheduleFilter,
+  type ScheduleItem,
+  type ScheduleKind,
+} from "@core/home-schedule";
+import { shiftTimes } from "@core/role-shifts";
+import { InterviewForm, OfferForm, ShiftForm, TaskForm, type ShiftRole } from "./ScheduleForms";
+import "./schedule-card.css";
+
+/** How many items Coming up shows before "Show all". */
+const FIRST_ITEMS = 4;
+
+/** Whether Coming up is folded, kept on this computer. */
+const FOLDED_KEY = "docier:schedule-coming-up-folded";
+
+function readFolded(): boolean {
+  try {
+    return window.localStorage.getItem(FOLDED_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
+
+/** Which of the card's filters is picked, kept on this computer. */
+const FILTER_KEY = "docier:schedule-filter";
+
+function readFilter(): ScheduleFilter {
+  try {
+    const saved = window.localStorage.getItem(FILTER_KEY);
+    return saved === "shifts" || saved === "rest" ? saved : "all";
+  } catch {
+    return "all";
+  }
+}
+
+function writeFilter(filter: ScheduleFilter) {
+  try {
+    if (filter === "all") window.localStorage.removeItem(FILTER_KEY);
+    else window.localStorage.setItem(FILTER_KEY, filter);
+  } catch {
+    // Storage can be unavailable; the filter then lasts only while Home is open.
+  }
+}
+
+function writeFolded(folded: boolean) {
+  try {
+    if (folded) window.localStorage.setItem(FOLDED_KEY, "1");
+    else window.localStorage.removeItem(FOLDED_KEY);
+  } catch {
+    // Storage can be unavailable; the fold then lasts only while Home is open.
+  }
+}
+
+const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+const WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+const WEEKDAY_LETTERS = ["S", "M", "T", "W", "T", "F", "S"];
+
+function parseDay(day: string): Date {
+  const [y, m, d] = day.split("-").map(Number) as [number, number, number];
+  return new Date(y, m - 1, d);
+}
+
+function shiftDay(day: string, by: number): string {
+  const date = parseDay(day);
+  return localDay(new Date(date.getFullYear(), date.getMonth(), date.getDate() + by));
+}
+
+function dayName(day: string): string {
+  const date = parseDay(day);
+  return `${WEEKDAYS[date.getDay()]}, ${MONTHS[date.getMonth()]} ${date.getDate()}`;
+}
+
+function shortDay(day: string): string {
+  const date = parseDay(day);
+  return `${WEEKDAYS[date.getDay()]!.slice(0, 3)} ${date.getDate()}`;
+}
+
+function kindName(kind: ScheduleKind): string {
+  return kind === "shift" ? "Shift" : kind === "interview" ? "Interview" : kind === "offer" ? "Offer decision" : "Task";
+}
+
+/** The month, and what is coming up, from shifts, interviews, offer decisions and dated tasks. */
+export function ScheduleCard({
+  today,
+  canAddApplicationItems,
+  onOpenOpportunities,
+  onSetUpShifts,
+}: {
+  today: Date;
+  canAddApplicationItems: boolean;
+  onOpenOpportunities: () => void;
+  /** Opens a role's named shifts in its settings, from the shift form. */
+  onSetUpShifts?: (roleId: string) => void;
+}) {
+  const todayDay = localDay(today);
+  const [feed, setFeed] = useState<ScheduleFeed | null>(null);
+  const [roles, setRoles] = useState<ShiftRole[]>([]);
+  const [failed, setFailed] = useState(false);
+  const [view, setView] = useState({ year: today.getFullYear(), month: today.getMonth() });
+  const [picked, setPicked] = useState<string | null>(null);
+  const [all, setAll] = useState(false);
+  const [folded, setFolded] = useState(readFolded);
+  const listId = useId();
+
+  function toggleFolded() {
+    const next = !folded;
+    setFolded(next);
+    writeFolded(next);
+  }
+  const [focusDay, setFocusDay] = useState<string | null>(null);
+  const [stop, setStop] = useState<string | null>(null);
+  const cells = useRef(new Map<string, HTMLButtonElement>());
+  const live = useRef(true);
+  const latest = useRef(0);
+  const [form, setForm] = useState<{ kind: ScheduleKind; id: string | null } | null>(null);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const menuId = useId();
+  const wrapRef = useRef<HTMLDivElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    if (!menuOpen) return;
+    function onKey(event: globalThis.KeyboardEvent) {
+      if (event.key !== "Escape") return;
+      setMenuOpen(false);
+      triggerRef.current?.focus();
+    }
+    function onPointer(event: PointerEvent) {
+      if (!wrapRef.current?.contains(event.target as Node)) setMenuOpen(false);
+    }
+    document.addEventListener("keydown", onKey);
+    document.addEventListener("pointerdown", onPointer);
+    return () => {
+      document.removeEventListener("keydown", onKey);
+      document.removeEventListener("pointerdown", onPointer);
+    };
+  }, [menuOpen]);
+
+  /** Loads the schedule again. Forms call it after a change. */
+  const reload = useCallback(async () => {
+    const request = ++latest.current;
+    try {
+      const [response, shiftResponse] = await Promise.all([fetch("/api/career-management"), fetch("/api/shifts")]);
+      if (!response.ok || !shiftResponse.ok) throw new Error("load failed");
+      const body = (await response.json()) as ScheduleFeed;
+      const shiftBody = (await shiftResponse.json()) as { shifts: NonNullable<ScheduleFeed["shifts"]>; roles: ShiftRole[] };
+      if (live.current && request === latest.current) {
+        setFeed({ ...body, shifts: shiftBody.shifts });
+        setRoles(shiftBody.roles);
+        setFailed(false);
+      }
+    } catch {
+      if (live.current && request === latest.current) setFailed(true);
+    }
+  }, []);
+
+  useEffect(() => {
+    live.current = true;
+    void reload();
+    return () => {
+      live.current = false;
+    };
+  }, [reload]);
+
+  const [filter, setFilter] = useState<ScheduleFilter>(readFilter);
+  const allItems = useMemo(() => (feed ? scheduleItems(feed) : []), [feed]);
+  const filters = useMemo(() => scheduleFilters(allItems, canAddApplicationItems), [allItems, canAddApplicationItems]);
+  // With nothing to tell apart, a saved filter doesn't hide anything.
+  const shown = filters.length > 0 ? filter : "all";
+  const items = useMemo(() => filterSchedule(allItems, shown), [allItems, shown]);
+  const clashes = useMemo(() => shiftClashes(allItems), [allItems]);
+  const weekMinutes = useMemo(() => (feed ? weekHours(feed, todayDay) : 0), [feed, todayDay]);
+  const grid = useMemo(() => monthGrid(view.year, view.month, items, todayDay), [view, items, todayDay]);
+  const upcoming = useMemo(() => comingUp(items, todayDay), [items, todayDay]);
+
+  useEffect(() => {
+    if (!focusDay) return;
+    const node = cells.current.get(focusDay);
+    if (node) {
+      node.focus();
+      setFocusDay(null);
+    }
+  }, [focusDay, grid]);
+
+  function step(by: number) {
+    const date = new Date(view.year, view.month + by, 1);
+    setView({ year: date.getFullYear(), month: date.getMonth() });
+    setStop(null);
+  }
+
+  const inGrid = (day: string) => grid.some((cell) => cell.day === day);
+  const firstOfMonth = grid.find((cell) => cell.inMonth)?.day ?? grid[0]?.day ?? null;
+  const tabStop = stop && inGrid(stop) ? stop : picked && inGrid(picked) ? picked : inGrid(todayDay) ? todayDay : firstOfMonth;
+
+  function move(day: string, event: KeyboardEvent<HTMLButtonElement>) {
+    const by = event.key === "ArrowLeft" ? -1 : event.key === "ArrowRight" ? 1 : event.key === "ArrowUp" ? -7 : event.key === "ArrowDown" ? 7 : 0;
+    if (by === 0) return;
+    event.preventDefault();
+    const target = shiftDay(day, by);
+    if (!inGrid(target)) {
+      const date = parseDay(target);
+      setView({ year: date.getFullYear(), month: date.getMonth() });
+    }
+    setStop(target);
+    setFocusDay(target);
+  }
+
+  const emptyText = canAddApplicationItems
+    ? "Nothing scheduled. Add a shift, an interview, an offer decision or a task."
+    : "Nothing scheduled. Add a shift or a task with a due date.";
+
+  function row(item: ScheduleItem) {
+    const range = item.kind === "shift" && item.time && item.until ? shiftTimes(item.time, item.until) : null;
+    const time = range ?? item.time ?? "Due";
+    const overlaps = clashes.get(item.id) ?? [];
+    const spoken = overlaps.map((c) => `, overlaps ${c.with.title} ${c.from}–${c.to}`).join("");
+    return (
+      <li key={`${item.kind}-${item.id}`}>
+        <button
+          type="button"
+          className={`sched-item is-${item.kind}${item.done ? " is-done" : ""}${overlaps.length > 0 ? " is-clash" : ""}`}
+          aria-label={`${item.title}, ${item.detail}, ${range ?? item.time ?? "due"}${spoken}`}
+          onClick={() => setForm({ kind: item.kind, id: item.id })}
+        >
+          <span className="sched-time">{time}</span>
+          <span className={`sched-mark is-${item.kind}`} title={kindName(item.kind)} aria-hidden="true" />
+          <span className="sched-text">
+            <span className="sched-title">{item.title}</span>
+            <span className="sched-detail">{item.detail}</span>
+            {overlaps.map((c) => (
+              <span key={c.with.id} className="sched-clash-note" aria-hidden="true">
+                <TriangleAlert size={12} aria-hidden="true" />
+                {`Overlaps ${c.with.title} · ${c.with.detail}, ${c.from}–${c.to}`}
+              </span>
+            ))}
+          </span>
+        </button>
+      </li>
+    );
+  }
+
+  function list() {
+    if (failed) return <p className="sched-note">Could not load your schedule.</p>;
+    if (!feed) return null;
+    if (picked) {
+      const day = itemsOn(items, picked);
+      return (
+        <>
+          <div className="sched-list-head">
+            <h3 className="sched-heading">{`${WEEKDAYS[parseDay(picked).getDay()]} ${parseDay(picked).getDate()}`}</h3>
+            <button type="button" className="sched-link" onClick={() => setPicked(null)}>
+              Coming up
+            </button>
+          </div>
+          {day.length === 0 ? <p className="sched-note">Nothing on this day.</p> : <ul className="sched-items">{day.map(row)}</ul>}
+        </>
+      );
+    }
+    if (items.length === 0) return <p className="sched-note">{emptyText}</p>;
+    const total = upcoming.overdue.length + upcoming.days.reduce((n, d) => n + d.items.length, 0);
+    if (total === 0) {
+      return (
+        <>
+          <h3 className="sched-heading">Coming up</h3>
+          <p className="sched-note">Nothing coming up.</p>
+        </>
+      );
+    }
+    const overdueCount = upcoming.overdue.length;
+    const foldedLabel = `Coming up · ${total}${overdueCount > 0 ? ` · ${overdueCount} overdue` : ""}`;
+    const head = (
+      <div className="sched-list-head">
+        <h3 className="sched-heading">
+          <button
+            type="button"
+            className="sched-fold"
+            aria-expanded={!folded}
+            aria-controls={folded ? undefined : listId}
+            aria-label={folded ? foldedLabel : "Coming up"}
+            onClick={toggleFolded}
+          >
+            <ChevronDown size={14} aria-hidden="true" className={folded ? "sched-fold-icon is-folded" : "sched-fold-icon"} />
+            Coming up
+            {folded ? <span className="sched-fold-count">{` · ${total}`}</span> : null}
+            {folded && overdueCount > 0 ? <span className="sched-fold-overdue">{` · ${overdueCount} overdue`}</span> : null}
+          </button>
+        </h3>
+        {!folded && total > FIRST_ITEMS ? (
+          <button type="button" className="sched-link" onClick={() => setAll(!all)}>
+            {all ? "Show fewer" : `Show all ${total}`}
+          </button>
+        ) : null}
+      </div>
+    );
+    if (folded) return head;
+    let room = all ? Infinity : FIRST_ITEMS;
+    const take = (list: ScheduleItem[]) => {
+      const part = list.slice(0, room);
+      room -= part.length;
+      return part;
+    };
+    const overdue = take(upcoming.overdue);
+    const days = upcoming.days.map((d) => ({ day: d.day, items: take(d.items) })).filter((d) => d.items.length > 0);
+    return (
+      <>
+        {head}
+        <div id={listId}>
+        {overdue.length > 0 ? (
+          <>
+            <h4 className="sched-day is-overdue">Overdue</h4>
+            <ul className="sched-items">{overdue.map(row)}</ul>
+          </>
+        ) : null}
+        {days.map((d) => (
+          <div key={d.day}>
+            <h4 className="sched-day">{d.day === todayDay ? `Today · ${shortDay(d.day)}` : shortDay(d.day)}</h4>
+            <ul className="sched-items">{d.items.map(row)}</ul>
+          </div>
+        ))}
+        </div>
+      </>
+    );
+  }
+
+  const weeks: (typeof grid)[] = [];
+  for (let i = 0; i < grid.length; i += 7) weeks.push(grid.slice(i, i + 7));
+
+  return (
+    <section className="home-ws-card sched" aria-label="Schedule">
+      <header className="sched-head">
+        <div className="sched-title">
+          <h2 className="home-ws-title">Schedule</h2>
+          {weekMinutes > 0 ? <span className="sched-week-hours">{`${hoursLabel(weekMinutes)} this week`}</span> : null}
+        </div>
+        <div
+          className="sched-add-wrap"
+          ref={wrapRef}
+          onBlur={(event) => {
+            // Focus left the button and its list: the list closes.
+            if (!wrapRef.current?.contains(event.relatedTarget as Node | null)) setMenuOpen(false);
+          }}
+        >
+          <button
+            ref={triggerRef}
+            type="button"
+            className="sched-add"
+            aria-label="Add to schedule"
+            aria-expanded={menuOpen}
+            aria-controls={menuOpen ? menuId : undefined}
+            onClick={() => setMenuOpen(!menuOpen)}
+          >
+            <Plus size={14} aria-hidden="true" /> Add
+          </button>
+          {menuOpen ? (
+            // Pressing a choice doesn't move focus first, so the list stays open for the click.
+            <div className="sched-add-menu" id={menuId} onMouseDown={(event) => event.preventDefault()}>
+              {(canAddApplicationItems ? (["shift", "interview", "offer", "task"] as const) : (["shift", "task"] as const)).map((kind) => (
+                <button
+                  key={kind}
+                  type="button"
+                  onClick={() => {
+                    setMenuOpen(false);
+                    setForm({ kind, id: null });
+                  }}
+                >
+                  {kindName(kind)}
+                </button>
+              ))}
+            </div>
+          ) : null}
+        </div>
+      </header>
+      {filters.length > 0 ? (
+        <SegmentedControl
+          label="Show"
+          size="sm"
+          value={shown}
+          onChange={(value) => {
+            const next: ScheduleFilter = value === "shifts" || value === "rest" ? value : "all";
+            setFilter(next);
+            writeFilter(next);
+          }}
+        >
+          {filters.map((item) => (
+            <SegmentedControlItem
+              key={item.value}
+              value={item.value}
+              label={item.label}
+              icon={
+                item.value === "all" ? undefined : (
+                  <span aria-hidden="true" className={`sched-dot ${item.value === "shifts" ? "is-shift" : "is-task"}`} />
+                )
+              }
+            />
+          ))}
+        </SegmentedControl>
+      ) : null}
+      <div className="sched-month">
+        <button type="button" className="sched-nav" aria-label="Previous month" onClick={() => step(-1)}>
+          <ChevronLeft size={16} aria-hidden="true" />
+        </button>
+        <span className="sched-month-title" aria-live="polite">
+          {MONTHS[view.month]} {view.year}
+        </span>
+        <button type="button" className="sched-nav" aria-label="Next month" onClick={() => step(1)}>
+          <ChevronRight size={16} aria-hidden="true" />
+        </button>
+      </div>
+      <div role="grid" className="sched-grid" aria-label={`${MONTHS[view.month]} ${view.year}`}>
+        <div role="row" className="sched-week">
+          {WEEKDAY_LETTERS.map((letter, i) => (
+            <span key={i} role="columnheader" className="sched-weekday" aria-label={WEEKDAYS[i]}>
+              {letter}
+            </span>
+          ))}
+        </div>
+        {weeks.map((week) => (
+          <div key={week[0]!.day} role="row" className="sched-week">
+            {week.map((cell) => {
+              const onDay = itemsOn(items, cell.day);
+              const count = onDay.length;
+              const clash = onDay.some((item) => clashes.has(item.id));
+              const name = `${dayName(cell.day)}${count > 0 ? `, ${count} ${count === 1 ? "item" : "items"}` : ""}${clash ? ", shifts overlap" : ""}`;
+              const classes = ["sched-day-cell"];
+              if (clash) classes.push("is-clash");
+              if (!cell.inMonth) classes.push("is-outside");
+              if (cell.isToday) classes.push("is-today");
+              if (cell.day === picked) classes.push("is-picked");
+              return (
+                <span key={cell.day} role="gridcell" className="sched-cell">
+                  <button
+                    type="button"
+                    className={classes.join(" ")}
+                    ref={(node) => {
+                      if (node) cells.current.set(cell.day, node);
+                      else cells.current.delete(cell.day);
+                    }}
+                    aria-label={name}
+                    aria-pressed={cell.day === picked}
+                    aria-current={cell.isToday ? "date" : undefined}
+                    tabIndex={cell.day === tabStop ? 0 : -1}
+                    onClick={() => {
+                      setPicked(cell.day === picked ? null : cell.day);
+                      setStop(cell.day);
+                    }}
+                    onKeyDown={(event) => move(cell.day, event)}
+                  >
+                    <span className="sched-num" aria-hidden="true">
+                      {parseDay(cell.day).getDate()}
+                    </span>
+                    <span className="sched-dots" aria-hidden="true">
+                      {cell.kinds.slice(0, 3).map((kind) => (
+                        <span key={kind} className={`sched-dot is-${kind}`} />
+                      ))}
+                    </span>
+                  </button>
+                </span>
+              );
+            })}
+          </div>
+        ))}
+      </div>
+      <div className="sched-list">{list()}</div>
+      {feed ? (
+        <>
+          <ShiftForm
+            feed={feed}
+            roles={roles}
+            editing={form?.kind === "shift" && form.id ? { shiftId: form.id } : null}
+            isOpen={form?.kind === "shift"}
+            onClose={() => setForm(null)}
+            onSaved={() => void reload()}
+            onSetUpShifts={onSetUpShifts}
+          />
+          <TaskForm
+            feed={feed}
+            editing={form?.kind === "task" && form.id ? { taskId: form.id } : null}
+            isOpen={form?.kind === "task"}
+            onClose={() => setForm(null)}
+            onSaved={() => void reload()}
+          />
+          <InterviewForm
+            feed={feed}
+            editing={form?.kind === "interview" && form.id ? { interviewId: form.id } : null}
+            isOpen={form?.kind === "interview"}
+            onClose={() => setForm(null)}
+            onSaved={() => void reload()}
+            onOpenOpportunities={() => {
+              setForm(null);
+              onOpenOpportunities();
+            }}
+          />
+          <OfferForm
+            feed={feed}
+            editing={form?.kind === "offer" && form.id ? { offerId: form.id } : null}
+            isOpen={form?.kind === "offer"}
+            onClose={() => setForm(null)}
+            onSaved={() => void reload()}
+            onOpenOpportunities={() => {
+              setForm(null);
+              onOpenOpportunities();
+            }}
+          />
+        </>
+      ) : null}
+    </section>
+  );
+}

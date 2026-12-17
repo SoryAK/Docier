@@ -75,7 +75,9 @@ describe("WorkspaceTimeline", () => {
   it("narrows to five years", async () => {
     render(<WorkspaceTimeline roles={grouped} now={now} selectedId={null} onSelect={() => {}} />);
     expect(bar(/Aide · Elm House/)).not.toBeNull();
-    await userEvent.click(screen.getByRole("radio", { name: "5 years" }));
+    // A plain click: this page has no layout, so the range control's tap
+    // tracking would credit a pointer press to its first segment, All.
+    fireEvent.click(screen.getByRole("radio", { name: "5 years" }));
     expect(bar(/Aide · Elm House/)).toBeNull();
     expect(bar(/Engineer · Acme/)).not.toBeNull();
   });

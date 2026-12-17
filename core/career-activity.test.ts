@@ -138,11 +138,18 @@ describe("activityWhen", () => {
 });
 
 describe("isNewActivity", () => {
-  const item = { id: "x", roleId: "r", organization: "o", kind: "note" as const, text: "t", stamp: "", at: at(16), when: "" };
+  const item = { id: "x", roleId: "r", organization: "o", kind: "edit" as const, text: "t", stamp: "", at: at(16), when: "" };
   it("is new only when recorded after the last visit", () => {
     expect(isNewActivity(item, null)).toBe(false);
     expect(isNewActivity(item, at(15))).toBe(true);
     expect(isNewActivity(item, at(16, 11))).toBe(false);
     expect(isNewActivity({ ...item, kind: "now" }, at(1))).toBe(false);
+  });
+
+  it("goes by when a change was saved, never by the date a note or milestone is about", () => {
+    // A milestone dated ahead would otherwise stay new after everything is marked seen,
+    // and a note dated last month, added today, would never be new.
+    expect(isNewActivity({ ...item, kind: "milestone", at: "2027-03-01" }, at(16, 11))).toBe(false);
+    expect(isNewActivity({ ...item, kind: "note", at: "2026-12-16" }, at(15))).toBe(false);
   });
 });

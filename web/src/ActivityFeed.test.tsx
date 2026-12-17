@@ -170,6 +170,22 @@ describe("the reading pane", () => {
     expect(within(region).queryByRole("region", { name: "Entry" })).toBeNull();
   });
 
+  it("keeps the keyboard in the pane while it covers a narrow list, and back on the row once closed", async () => {
+    const region = show();
+    const user = userEvent.setup();
+    await user.click(within(region).getByRole("button", { name: /^Change · Sharp Packaging · Changed the title/ }));
+    const list = within(region).getByLabelText("Activity entries");
+    expect(list.closest("[inert]")).not.toBeNull();
+    const pane = () => within(region).getByRole("region", { name: "Entry" });
+    expect(pane().contains(document.activeElement)).toBe(true);
+    await user.keyboard("{ArrowDown}");
+    expect(within(pane()).getByRole("heading", { name: "Asked about days" })).toBeTruthy();
+    expect(pane().contains(document.activeElement)).toBe(true);
+    await user.keyboard("{Escape}");
+    expect(list.closest("[inert]")).toBeNull();
+    expect(document.activeElement).toBe(within(region).getByRole("button", { name: /^Note · Sharp Packaging · Asked about days/ }));
+  });
+
   it("closes when a filter hides the entry it shows", async () => {
     const region = show();
     const user = userEvent.setup();

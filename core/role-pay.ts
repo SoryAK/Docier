@@ -60,6 +60,8 @@ export type RolePay = {
   differentials: PayDifferential[];
   bonusNotes: string;
   equityNotes: string;
+  /** The pay schedule this job is paid on, or null. Its frequency then comes from the schedule. */
+  payScheduleId: string | null;
 };
 
 /** A dated change: a raise or cut to a new rate, a one-time bonus, or an adjustment. */
@@ -103,9 +105,19 @@ export const EMPTY_PAY: RolePay = {
   differentials: [],
   bonusNotes: "",
   equityNotes: "",
+  payScheduleId: null,
 };
 
 const MONTH = /^\d{4}-(0[1-9]|1[0-2])$/;
+const DAY = /^\d{4}-(0[1-9]|1[0-2])-\d{2}$/;
+
+/** A pay change's date: a day, or a month from before changes were dated by day. */
+function isChangeDate(value: string): boolean {
+  if (MONTH.test(value)) return true;
+  if (!DAY.test(value)) return false;
+  const [y, m, d] = value.split("-").map(Number) as [number, number, number];
+  return new Date(Date.UTC(y, m - 1, d)).toISOString().slice(0, 10) === value;
+}
 const LIST_MAX = 100;
 
 function record(value: unknown): Record<string, unknown> {
@@ -174,8 +186,8 @@ export function preparePayAndBenefits(
 
   const payHistory: PayEvent[] = [];
   for (const item of list(input.payHistory)) {
-    const date = text(item.date, 7);
-    if (!MONTH.test(date)) return { ok: false, error: "pay-event-date-invalid" };
+    const date = text(item.date, 10);
+    if (!isChangeDate(date)) return { ok: false, error: "pay-event-date-invalid" };
     const kind = oneOf(item.kind, PAY_EVENT_KINDS);
     if (!kind) return { ok: false, error: "pay-event-kind-invalid" };
     const value = amountOf(item.amount, 0, 100_000_000);
@@ -218,6 +230,7 @@ export function preparePayAndBenefits(
         differentials,
         bonusNotes: text(pay.bonusNotes),
         equityNotes: text(pay.equityNotes),
+        payScheduleId: text(pay.payScheduleId, 80) || null,
       },
       payHistory,
       benefits: benefits.slice(0, 50),
@@ -283,4 +296,60 @@ export function paySummary(value: Pick<PayAndBenefits, "compensation" | "benefit
     if (left != null) parts.push(`${left} ${TIME_OFF_LABEL[latest.kind]} day${left === 1 ? "" : "s"} left (${latest.year})`);
   }
   return parts.join(" · ");
+}
+
+/** Kinds of pay change that set a new rate. A bonus is a one-time amount and never does. */
+export const RATE_KINDS: readonly PayEventKind[] = ["raise", "cut", "adjustment"];
+
+/** Whether a changed rate starts on a day, or reaches back to earlier paydays too. */
+export type RateFrom = "now" | "earlier";
+
+/** The date of the latest change that set a rate, or null when none is logged. */
+export function rateSince(history: PayEvent[]): string | null {
+  const rates = history.filter((event) => RATE_KINDS.includes(event.kind) && event.amount != null);
+  return rates.length ? rates.reduce((latest, event) => (event.date > latest.date ? event : latest)).date : null;
+}
+
+/**
+ * Logs a changed rate in the pay history, so each payday is paid at the rate in force then.
+ * - "now": the new rate starts on `day`. A change already dated that day has its rate replaced.
+ *   With no rate logged before that day, the old rate is first kept as the starting rate, dated
+ *   the job's start, so earlier shifts keep it.
+ * - "earlier": the new rate replaces the latest logged change's rate, so every payday since it
+ *   uses the new one; with none logged, every payday already uses the stored rate.
+ * A first rate, a cleared rate or an unchanged one logs nothing.
+ */
+export function applyRateChange(
+  next: PayAndBenefits,
+  saved: PayAndBenefits,
+  rateFrom: RateFrom,
+  day: string,
+  startDay: string,
+  makeId: () => string,
+): PayAndBenefits {
+  const before = saved.compensation.amount;
+  const after = next.compensation.amount;
+  if (before == null || after == null || before === after) return next;
+  const history = next.payHistory.map((event) => ({ ...event }));
+  const sets = (event: PayEvent) => RATE_KINDS.includes(event.kind) && event.amount != null;
+
+  if (rateFrom === "earlier") {
+    const since = rateSince(history);
+    if (since == null) return next;
+    const latest = [...history].reverse().find((event) => sets(event) && event.date === since)!;
+    latest.amount = after;
+    return { ...next, payHistory: history };
+  }
+
+  const sameDay = history.find((event) => sets(event) && event.date === day);
+  if (sameDay) {
+    sameDay.amount = after;
+    return { ...next, payHistory: history };
+  }
+  if (!history.some((event) => sets(event) && event.date < day) && startDay < day) {
+    history.push({ id: makeId(), date: startDay, kind: "adjustment", amount: before, note: "Starting rate" });
+  }
+  history.push({ id: makeId(), date: day, kind: after > before ? "raise" : "cut", amount: after, note: "" });
+  history.sort((a, b) => a.date.localeCompare(b.date));
+  return { ...next, payHistory: history };
 }

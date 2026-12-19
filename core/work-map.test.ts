@@ -311,7 +311,7 @@ describe("Work Map publication snapshots", () => {
               period: "annual",
               amount: 150_000,
               visibility: "public",
-              payType: "", frequency: "", overtimeRate: null, differentials: [], bonusNotes: "", equityNotes: "",
+              payType: "", frequency: "", overtimeRate: null, differentials: [], bonusNotes: "", equityNotes: "", payScheduleId: null,
             },
             share: {
               growth: true,
@@ -1292,7 +1292,7 @@ function sampleRole(overrides: Partial<WorkMapRole> = {}): WorkMapRole {
         period: "annual",
         amount: 150_000,
         visibility: "private",
-        payType: "", frequency: "", overtimeRate: null, differentials: [], bonusNotes: "", equityNotes: "",
+        payType: "", frequency: "", overtimeRate: null, differentials: [], bonusNotes: "", equityNotes: "", payScheduleId: null,
       },
       schedule: {
         type: "",

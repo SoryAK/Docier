@@ -165,3 +165,23 @@ Stacked on `feat/workspace-layouts` (5a, #261). Branch `feat/workspace-resizing`
 - Fresh review; fix Important findings test-first.
 - Run the suite in four chained pieces, and the build.
 - Push and open a pull request on `feat/workspace-layouts`.
+
+## After the browser check and the review
+
+**Changed rulings:**
+
+- **Ruling 8 (narrow windows).** Under 900px with Fill on, each panel fits its content instead. A stacked column has no height to share, so panels had collapsed to 80px. Fill's gaps hide there.
+- **Ruling 2 (column gaps).**
+  - The main column keeps `min-width: 240px`, so a stored side width the row can't give no longer squeezes it.
+  - The gap measures the width on the page first and falls back to the stored width only when nothing is drawn.
+
+**Fixes, each test-first:**
+
+- A gap reports the size on the page once it is drawn, and again on focus. Before, it reported 0.
+- A change to the layout during a drag (Undo, another window, a closed panel) ends the drag, so its preview can't hide that change.
+- Enter or double-click clears only the size the page uses: the height in Fit, the share in Fill.
+
+**Deferred minors:**
+
+- In Fill, panels on either side of a folded one can't trade height, because there is no gap across the folded one.
+- On a narrow window with Fill on, heights set in Fit don't show. Fit is what the occupant switched away from.

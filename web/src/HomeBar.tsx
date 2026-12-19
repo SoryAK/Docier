@@ -1,3 +1,4 @@
+import { HomeLayoutMenu } from "./HomeLayoutMenu";
 import { useEffect, useId, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import { publishCareerPage } from "./publish-page";
 import { photosLeftOutNote } from "@core/career-page";
@@ -38,6 +39,7 @@ export function HomeBar({
   onRequests,
   onAdd,
   addRequest = 0,
+  layoutControls = false,
   assistant,
   bioMode,
   onBioMode,
@@ -69,6 +71,8 @@ export function HomeBar({
   onAdd?: (kind: CareerHistorySectionKey) => void;
   /** Goes up by one each time something outside the bar asks to open the Add menu. */
   addRequest?: number;
+  /** Home's workspace controls: the bottom strip toggle and the Layout menu. */
+  layoutControls?: boolean;
   assistant?: AssistantState;
   bioMode: HomeBioMode;
   onBioMode: (mode: HomeBioMode) => void;
@@ -630,6 +634,7 @@ export function HomeBar({
         {/* Add, then Requests, right beside the search box. Both open to the right. */}
         {onAdd ? <AddMenu onAdd={onAdd} openRequest={addRequest} /> : null}
         {onRequests ? <RequestsMenu onRequests={(tab) => onRequests(tab)} /> : null}
+        {layoutControls ? <HomeLayoutMenu /> : null}
         {/* The Relay's menus open from the status bar's Relay box; this holds them above it. */}
         <div className={`home-sync is-${relayState ?? "unknown"} is-from-status`}>
           {menu === "relay" ? (

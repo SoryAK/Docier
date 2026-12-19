@@ -9,7 +9,7 @@ const OLD_KEY = "docier:home-panels";
 
 export type HomeLayout = WorkspaceLayout<HomePanelId>;
 /** A note after a change, with Undo. `id` tells one note from the next with the same words. */
-export type LayoutNote = { id: number; text: string };
+export type LayoutNote = { id: number; text: string; undo?: false };
 
 const listeners = new Set<() => void>();
 let cache: { raw: string | null; layout: HomeLayout } | null = null;
@@ -119,6 +119,12 @@ function undo(): boolean {
   return true;
 }
 
+/** A note that changes nothing and so offers no Undo, such as saying why a key did nothing. */
+function say(text: string) {
+  note = { id: ++noteCount, text, undo: false };
+  notify();
+}
+
 function dismiss() {
   if (!note) return;
   note = null;
@@ -146,11 +152,12 @@ export function useHomeLayout(): {
   undo: () => boolean;
   note: LayoutNote | null;
   dismissNote: () => void;
+  say: (text: string) => void;
 } {
   const layout = useSyncExternalStore(subscribe, snapshot, () => DEFAULT_HOME_LAYOUT);
   const current = useSyncExternalStore(subscribe, getNote, () => null);
   const changeLayout = useCallback((fn: (layout: HomeLayout) => HomeLayout, text?: string, merge?: string) => change(fn, text, merge), []);
-  return { layout, change: changeLayout, undo, note: current, dismissNote: dismiss };
+  return { layout, change: changeLayout, undo, note: current, dismissNote: dismiss, say };
 }
 
 let groupCount = 0;

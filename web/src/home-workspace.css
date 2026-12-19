@@ -1265,3 +1265,69 @@
     display: none;
   }
 }
+
+/* ---------- The bar's workspace controls on Home: the bottom strip toggle and the Layout menu ---------- */
+.home-bar-bottom[aria-pressed="true"] {
+  background: #eef2f7;
+  color: #0d345e;
+}
+
+.home-layout-btn {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+  height: 24px;
+  max-width: 13rem;
+  padding: 0 8px;
+  border: 1px solid #e4e4e7;
+  border-radius: 6px;
+  background: #fff;
+  color: #3f3f46;
+  font-size: 12px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.home-layout-btn > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.home-layout-btn:hover,
+.home-layout-btn[aria-expanded="true"] {
+  background: #f4f4f5;
+}
+
+.home-layouts-row {
+  display: grid;
+  gap: 6px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid #ececef;
+}
+
+.home-layouts-row:last-child {
+  border-bottom: 0;
+}
+
+.home-layouts-name {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.home-layouts-name > :first-child {
+  flex: 1;
+  min-width: 0;
+}
+
+.home-layouts-error {
+  margin: 0;
+  color: #b42318;
+  font-size: 12.5px;
+}
+
+.home-layouts-none {
+  margin: 0;
+  color: #6b6b72;
+}

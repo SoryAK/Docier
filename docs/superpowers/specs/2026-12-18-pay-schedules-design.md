@@ -234,3 +234,32 @@ settled here as the builder's calls; two wait for the occupant.
      the raises and cuts the job records, or today's rate?
    - How is a contract job estimated: hourly when its rate is per hour,
      and from its total otherwise?
+
+## The occupant's answers (2026-12-19)
+
+**A past job's paydays show on Schedule too.** No payday is made after the
+job's end date, so once a job ends, its paydays stop coming and fade out of
+Schedule as time passes. They stay under the "Pay" kind in Schedule's
+Filter, like every other payday.
+
+**An estimate uses the rate in force on the period's payday.**
+- The job's pay history already logs raises and cuts with a date. The rate
+  for a period is the one set by the latest change on or before that
+  period ends; before any change, the job's starting rate.
+- Changing the rate in a job's pay settings is logged too, dated the day
+  it's made, so the new rate applies from then on and earlier periods keep
+  the old one.
+- When the rate is changed, the same dialog asks whether earlier paydays
+  should use it as well:
+  - **From today on** (the default): earlier periods keep their rate.
+  - **For earlier paydays too**: the change is dated back to the job's
+    start, so every period's estimate uses the new rate.
+  - The fields that set the rate are the same when adding and changing it,
+    and the question shows every time the amount changes.
+
+Left to the builder: whether a raise's `amount` in the pay history is the
+new rate or the size of the raise (read the code and its tests), and
+showing the period's rate beside each estimate so it's clear which one was
+used.
+
+**Still open: how a contract job is estimated.** Asked again.

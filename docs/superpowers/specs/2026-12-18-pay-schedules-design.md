@@ -262,4 +262,4 @@ new rate or the size of the raise (read the code and its tests), and
 showing the period's rate beside each estimate so it's clear which one was
 used.
 
-**Still open: how a contract job is estimated.** Asked again.
+**A contract job shows its pay periods and hours, with no dollar estimate for now.** Contract pay can change a lot between periods. How to estimate it is left for later, in issue #264: one idea is to ask for the rate each period, with a quick option to reuse the previous one.

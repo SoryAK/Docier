@@ -636,7 +636,6 @@ export function HomeBar({
         {/* Add, then Requests, right beside the search box. Both open to the right. */}
         {onAdd ? <AddMenu onAdd={onAdd} openRequest={addRequest} /> : null}
         {onRequests ? <RequestsMenu onRequests={(tab) => onRequests(tab)} /> : null}
-        {layoutControls && panelsShown ? <HomeLayoutMenu /> : null}
         {/* The Relay's menus open from the status bar's Relay box; this holds them above it. */}
         <div className={`home-sync is-${relayState ?? "unknown"} is-from-status`}>
           {menu === "relay" ? (
@@ -894,6 +893,8 @@ export function HomeBar({
             {publishNote || notice}
           </p>
         ) : null}
+        {/* Home's layout controls sit beside the right panel's button, as a row of layout buttons. */}
+        {layoutControls && panelsShown ? <HomeLayoutMenu /> : null}
         {onAssist && assistant ? (
           <AssistantToggle open={assistant.open} onAssist={onAssist} />
         ) : null}

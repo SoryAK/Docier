@@ -15,7 +15,7 @@ import { HStack } from "@astryxdesign/core/HStack";
 import { Layout, LayoutContent, LayoutFooter } from "@astryxdesign/core/Layout";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { VStack } from "@astryxdesign/core/VStack";
-import { ChevronDown, PanelBottom } from "lucide-react";
+import { PanelBottom, PanelsLeftBottom } from "lucide-react";
 import { DEFAULT_HOME_LAYOUT, HOME_PANELS, HOME_PANEL_NAMES } from "@core/home-panels";
 import { closedPanels, sameLayout, setFill, showPanel, toggleBottom } from "@core/workspace-layout";
 import { layoutName, SAVED_NAME_MAX, type SavedNameError } from "@core/workspace-saved";
@@ -55,24 +55,10 @@ export function HomeLayoutMenu() {
 
   return (
     <>
-      <button
-        type="button"
-        className="home-bar-nav home-bar-bottom"
-        aria-label={bottomShows ? "Hide the bottom strip" : "Show the bottom strip"}
-        aria-pressed={bottomShows}
-        title="Bottom strip (Ctrl+J)"
-        onClick={() => {
-          if (!layout.bottom) say(BOTTOM_EMPTY_NOTE);
-          else change((now) => toggleBottom(now), bottomShows ? "Hid the bottom strip" : "Showed the bottom strip");
-        }}
-      >
-        <PanelBottom size={16} strokeWidth={1.5} aria-hidden="true" />
-      </button>
       <DropdownMenu
         renderTrigger={(props) => (
-          <button {...props} type="button" className="home-layout-btn" title="Layouts for Home">
-            <span>Layout: {label}</span>
-            <ChevronDown size={13} strokeWidth={1.6} aria-hidden="true" />
+          <button {...props} type="button" className="home-bar-nav home-layout-btn" aria-label={`Layout: ${label}`} title={`Layout: ${label}`}>
+            <PanelsLeftBottom size={16} strokeWidth={1.5} aria-hidden="true" />
           </button>
         )}
         alignment="end"
@@ -116,6 +102,19 @@ export function HomeLayoutMenu() {
           ))}
         </DropdownMenuGroup>
       </DropdownMenu>
+      <button
+        type="button"
+        className="home-bar-nav home-bar-bottom"
+        aria-label={bottomShows ? "Hide the bottom strip" : "Show the bottom strip"}
+        aria-pressed={bottomShows}
+        title="Bottom strip (Ctrl+J)"
+        onClick={() => {
+          if (!layout.bottom) say(BOTTOM_EMPTY_NOTE);
+          else change((now) => toggleBottom(now), bottomShows ? "Hid the bottom strip" : "Showed the bottom strip");
+        }}
+      >
+        <PanelBottom size={16} strokeWidth={1.5} aria-hidden="true" />
+      </button>
       {naming ? (
         <NameDialog
           onClose={() => setNaming(false)}

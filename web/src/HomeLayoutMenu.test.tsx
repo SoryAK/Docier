@@ -238,3 +238,24 @@ describe("Review fixes for the Layout menu", () => {
     expect(stored().bottomHidden).toBeUndefined();
   });
 });
+
+describe("The Layout button", () => {
+  it("is an icon that names the layout to a screen reader and on hover, not in words on the bar", async () => {
+    await showHome();
+    const button = screen.getByRole("button", { name: "Layout: Default" });
+    expect(button.textContent).toBe("");
+    expect(button.querySelector("svg")).not.toBeNull();
+    expect(button.getAttribute("title")).toBe("Layout: Default");
+  });
+});
+
+describe("Where the layout controls sit", () => {
+  it("puts the Layout icon and the strip toggle at the bar's right end, just before the assistant panel button", async () => {
+    await showHome();
+    const end = document.querySelector(".home-bar-end") as HTMLElement;
+    const buttons = within(end).getAllByRole("button").map((button) => button.getAttribute("aria-label"));
+    const panel = buttons.findIndex((label) => /assistant panel$/.test(label ?? ""));
+    expect(panel).toBeGreaterThan(1);
+    expect(buttons.slice(panel - 2, panel)).toEqual(["Layout: Default", "Show the bottom strip"]);
+  });
+});

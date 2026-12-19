@@ -29,7 +29,7 @@ import {
   type PanelGroup,
 } from "@core/workspace-layout";
 import type { PanelControls } from "./HomePanel";
-import { newGroupId, useHomeLayout, type HomeLayout } from "./home-panels-store";
+import { newGroupId, useHomeLayout, useHomePanelsOnScreen, type HomeLayout } from "./home-panels-store";
 import { ActivityCard } from "./ActivityCard";
 import { ScheduleCard } from "./ScheduleCard";
 import { WorkspaceSteps } from "./WorkspaceSteps";
@@ -93,6 +93,7 @@ export function HomeWorkspace({
   const asideSteps = useMemo(() => setAsideSteps(roles, unknownPlaces, setAsides ?? [], today), [roles, unknownPlaces, setAsides, today]);
 
   const { layout: kept, change, undo, note, dismissNote, say } = useHomeLayout();
+  useHomePanelsOnScreen();
   // While a gap is dragged, the page shows the size it would get; it is kept only when the drag ends.
   const [preview, setPreview] = useState<HomeLayout | null>(null);
   const layout = preview ?? kept;
@@ -114,6 +115,9 @@ export function HomeWorkspace({
       if ((key !== "z" && key !== "j") || !(event.ctrlKey || event.metaKey) || event.shiftKey || event.altKey || event.defaultPrevented) return;
       const target = event.target;
       if (target instanceof HTMLElement && (target.matches("input, textarea, select") || target.isContentEditable)) return;
+      // An open dialog or menu keeps the keys too: the layout behind it is not what the occupant is working on.
+      if (document.querySelector("dialog[open], [role='dialog'][aria-modal='true']")) return;
+      if (target instanceof Element && target.closest("[role='menu']")) return;
       if (key === "j") {
         event.preventDefault();
         const now = keptNow.current;

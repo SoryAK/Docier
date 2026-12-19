@@ -1,4 +1,4 @@
-import { useCallback, useSyncExternalStore } from "react";
+import { useCallback, useLayoutEffect, useSyncExternalStore } from "react";
 import { DEFAULT_HOME_LAYOUT, HOME_PANELS, fromPanelsState, type HomePanelId } from "@core/home-panels";
 import { readLayout, sameLayout, type WorkspaceLayout } from "@core/workspace-layout";
 
@@ -165,4 +165,38 @@ let groupCount = 0;
 export function newGroupId(): string {
   groupCount += 1;
   return `g-${Date.now().toString(36)}-${groupCount}`;
+}
+
+/*
+ * Whether Home's panels are on screen. Home's bar offers the layout controls only then: with a
+ * role open, the map showing or no roles yet, they would change a layout nobody can see.
+ */
+let onScreen = 0;
+const screenListeners = new Set<() => void>();
+function announceScreen() {
+  for (const listener of screenListeners) listener();
+}
+
+/** Marks Home's panels as on screen while the calling component is mounted. */
+export function useHomePanelsOnScreen() {
+  useLayoutEffect(() => {
+    onScreen += 1;
+    announceScreen();
+    return () => {
+      onScreen -= 1;
+      announceScreen();
+    };
+  }, []);
+}
+
+/** True while Home's panels are on screen. */
+export function useHomePanelsShown(): boolean {
+  return useSyncExternalStore(
+    (listener) => {
+      screenListeners.add(listener);
+      return () => screenListeners.delete(listener);
+    },
+    () => onScreen > 0,
+    () => false,
+  );
 }

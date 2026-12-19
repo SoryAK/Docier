@@ -1,4 +1,4 @@
-import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { CareerFile } from "@core/career-file";
@@ -205,5 +205,36 @@ describe("Naming a layout", () => {
     await waitFor(() => expect(document.activeElement).toBe(field));
     await user.keyboard("Planning{Enter}");
     await waitFor(() => expect(saved().map((item: { name: string }) => item.name)).toEqual(["Planning"]));
+  });
+});
+
+describe("Review fixes for the Layout menu", () => {
+  it("stays out of the bar while Home has no panels on screen", async () => {
+    server.close();
+    server = useRealApp();
+    await send("PUT", "/api/profile", { fullName: "Avery Tester" });
+    const me = (await (await fetch("/api/me")).json()) as { profile: Parameters<typeof Home>[0]["profile"] };
+    const career = (await (await fetch("/api/history")).json()) as CareerFile;
+    render(<Home profile={me.profile} career={career} careerError={null} onProfileSaved={() => {}} />);
+    await screen.findByRole("heading", { name: "Start your story" });
+    expect(screen.queryByRole("button", { name: /^Layout: / })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Show the bottom strip" })).toBeNull();
+  });
+
+  it("leaves Ctrl+J and Ctrl+Z alone while a dialog is open", async () => {
+    await showHome();
+    const user = userEvent.setup();
+    await moveToBottom(user, "Activity");
+    await openLayout(user);
+    await user.click(await screen.findByRole("menuitem", { name: "Save this layout as…" }));
+    const dialog = await screen.findByRole("dialog", { name: "Save this layout" });
+    await waitFor(() => expect(document.activeElement).toBe(within(dialog).getByRole("textbox", { name: "Name" })));
+    within(dialog).getByRole("button", { name: "Cancel" }).focus();
+    expect(document.activeElement?.textContent).toBe("Cancel");
+    // Whether or not the dialog lets a key reach the page, Home's keys wait while it is open.
+    fireEvent.keyDown(document.body, { key: "j", ctrlKey: true });
+    fireEvent.keyDown(document.body, { key: "z", ctrlKey: true });
+    expect(stored().bottom.tabs).toEqual(["activity"]);
+    expect(stored().bottomHidden).toBeUndefined();
   });
 });

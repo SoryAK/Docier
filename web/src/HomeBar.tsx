@@ -1,3 +1,4 @@
+import { useHomePanelsShown } from "./home-panels-store";
 import { HomeLayoutMenu } from "./HomeLayoutMenu";
 import { useEffect, useId, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import { publishCareerPage } from "./publish-page";
@@ -84,6 +85,7 @@ export function HomeBar({
   relayRequest?: number;
   revision?: number;
 }) {
+  const panelsShown = useHomePanelsShown();
   const [menu, setMenu] = useState<BarMenu | null>(null);
   const [publishing, setPublishing] = useState(false);
   const [publication, setPublication] = useState<PublicationDraft | null>(null);
@@ -634,7 +636,7 @@ export function HomeBar({
         {/* Add, then Requests, right beside the search box. Both open to the right. */}
         {onAdd ? <AddMenu onAdd={onAdd} openRequest={addRequest} /> : null}
         {onRequests ? <RequestsMenu onRequests={(tab) => onRequests(tab)} /> : null}
-        {layoutControls ? <HomeLayoutMenu /> : null}
+        {layoutControls && panelsShown ? <HomeLayoutMenu /> : null}
         {/* The Relay's menus open from the status bar's Relay box; this holds them above it. */}
         <div className={`home-sync is-${relayState ?? "unknown"} is-from-status`}>
           {menu === "relay" ? (

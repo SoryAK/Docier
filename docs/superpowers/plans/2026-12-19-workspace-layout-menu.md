@@ -130,3 +130,27 @@ The Layout button reads "Layout: <name>" with a ChevronDown.
 - Fresh review; fix Important findings test-first.
 - Run the suite in four chained pieces, and the build.
 - Push, and open a pull request on `feat/workspace-resizing`.
+
+## After building, the browser check and the review
+
+Rulings made in building:
+
+- **"Default" as a name gets its own reason.** The plan said `name-taken`; the code says `name-default`, shown as "Default is Home's own layout. Pick another name.", because "You already have a layout called Default" would be untrue.
+- **A taken name is named as it was saved.** Saving "planning" beside "Planning" says "You already have a layout called Planning."
+- **The Manage dialog closes with Done**, so its button doesn't share a name with the dialog's own close button.
+- **Saving starts in the Name field**, and Enter saves (found in the browser check: focus first landed on the dialog's title).
+- **The empty-Home message keeps "Bring them back from View."** View still brings panels back; a strip that is only hidden says "Home's panels are on the hidden bottom strip. Show it with Ctrl+J."
+
+Fixed after the review (Important):
+
+- The controls showed on Home while no panels were on screen (no roles yet, a role open, or the map), where they changed a layout nobody could see and their notes never showed. They now show only while Home's panels are on screen.
+- Ctrl+J and Ctrl+Z acted on the layout behind an open dialog or menu. Both now wait while a dialog is open or the key comes from a menu. The real browser showed it; jsdom's dialog doesn't pass the keys on, so the test fires them at the page directly.
+
+Deferred minors:
+
+- The toggle reads "Hide the bottom strip" when the strip holds only an empty Next steps that hides itself.
+- A layout saved while on Default never shows as current: the label stays "Layout: Default". Two identical saved layouts always show the first one's name.
+- Enter in an unchanged name still "renames" it, with the note "Renamed Planning to Planning".
+- In Manage, a rename error stays until the next rename; Replace on a layout removed in another window fails without a message.
+- If storage refuses a write, the saved list lives in memory only until the next edit re-reads storage.
+- The toggle has both a changing name and aria-pressed; the name error isn't tied to its field; focus after Remove or Replace may fall to the dialog itself.

@@ -21,7 +21,8 @@ import {
 } from "./role-edits";
 import { prepareShiftTypes, prepareWorkSetup, type RoleShift, type WorkSetupError } from "../core/role-work-setup";
 import { undoBlock, type RoleEditBlock, type RoleFields } from "../core/role-edits";
-import { preparePayAndBenefits, type PayError } from "../core/role-pay";
+import { applyRateChange, isDayDate, preparePayAndBenefits, type PayError, type PayFrequency } from "../core/role-pay";
+import type { PayJob } from "../core/pay-estimate";
 import { equipmentFromNames, prepareGear, type EquipmentItem, type GearError } from "../core/role-gear";
 import { prepareReflection, type ReflectionError } from "../core/role-reflection";
 import { createHash, randomUUID } from "node:crypto";
@@ -578,20 +579,86 @@ export function saveShiftTypes(
   return { ok: true, shifts: prepared.value };
 }
 
-/** Saves a role's pay and benefits. Whether pay is published is left as it was. */
+/** Whether a pay schedule is still kept. */
+function payScheduleExists(db: DatabaseSync, occupantId: string, id: string): boolean {
+  return Boolean(db.prepare("SELECT id FROM pay_schedules WHERE id = ? AND occupant_id = ?").get(id, occupantId));
+}
+
+/** Today as the occupant's local day, YYYY-MM-DD. */
+function localToday(): string {
+  const now = new Date();
+  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+}
+
+
+/**
+ * Saves a role's pay and benefits. Whether pay is published is left as it was.
+ * A changed rate is logged in the pay history: from `rateDay` (today by default), or, with
+ * `rateFrom: "earlier"`, for earlier paydays too. A pay schedule named must exist.
+ */
 export function savePayAndBenefits(
   db: DatabaseSync,
   occupantId: string,
   roleId: string,
   input: JsonObject,
-): { ok: true; details: WorkMapRoleDetails } | { ok: false; error: PayError } {
+): { ok: true; details: WorkMapRoleDetails } | { ok: false; error: PayError | "pay-schedule-not-found" } {
   requireRole(db, occupantId, roleId);
   const current = readDetails(db, occupantId, roleId);
   const prepared = preparePayAndBenefits(input, current.compensation, randomUUID);
   if (!prepared.ok) return prepared;
-  const details: WorkMapRoleDetails = { ...current, ...prepared.value };
+  const scheduleId = prepared.value.compensation.payScheduleId;
+  if (scheduleId && !payScheduleExists(db, occupantId, scheduleId)) {
+    // A link to a removed schedule (brought back by undo) is sent back as it was: it means none.
+    if (scheduleId !== current.compensation.payScheduleId) return { ok: false, error: "pay-schedule-not-found" };
+    prepared.value.compensation.payScheduleId = null;
+  }
+  const rateDay = input.rateDay === undefined ? localToday() : input.rateDay;
+  if (typeof rateDay !== "string" || !isDayDate(rateDay)) return { ok: false, error: "pay-event-date-invalid" };
+  const rateFrom = input.rateFrom === "earlier" ? "earlier" : "now";
+  const role = db.prepare("SELECT start_date FROM work_history WHERE id = ? AND occupant_id = ?").get(roleId, occupantId) as { start_date: string };
+  const startDay = role.start_date.length === 7 ? `${role.start_date}-01` : role.start_date.slice(0, 10);
+  const saved = { compensation: current.compensation, payHistory: current.payHistory } as Parameters<typeof applyRateChange>[1];
+  const value = applyRateChange(prepared.value, saved, rateFrom, rateDay, startDay, randomUUID);
+  const details: WorkMapRoleDetails = { ...current, ...value };
   writeDetails(db, occupantId, roleId, details);
   return { ok: true, details };
+}
+
+/** Every job's pay, for pay schedules: Schedule's paydays and a job's estimate. */
+export function listPayJobs(db: DatabaseSync, occupantId: string): PayJob[] {
+  const rows = db
+    .prepare(
+      `SELECT id, title, company, start_date, end_date, is_current FROM work_history
+       WHERE occupant_id = ? AND kind = 'job' ORDER BY start_date DESC, created_at DESC`,
+    )
+    .all(occupantId) as { id: string; title: string; company: string; start_date: string; end_date: string; is_current: number }[];
+  return rows.map((row) => {
+    const details = readDetails(db, occupantId, row.id);
+    return {
+      id: row.id,
+      title: row.title,
+      organization: row.company,
+      current: row.is_current === 1,
+      startDate: row.start_date,
+      endDate: row.is_current === 1 ? "" : row.end_date,
+      pay: { ...details.compensation, payScheduleId: details.compensation.payScheduleId && payScheduleExists(db, occupantId, details.compensation.payScheduleId) ? details.compensation.payScheduleId : null },
+      payHistory: details.payHistory,
+    };
+  });
+}
+
+/** Clears a removed pay schedule from its jobs, which keep `frequency` (when there is one). Returns their ids. */
+export function clearPaySchedule(db: DatabaseSync, occupantId: string, scheduleId: string, frequency: PayFrequency | ""): string[] {
+  const cleared: string[] = [];
+  const jobs = db.prepare("SELECT id FROM work_history WHERE occupant_id = ? AND kind = 'job'").all(occupantId) as { id: string }[];
+  for (const job of jobs) {
+    const current = readDetails(db, occupantId, job.id);
+    if (current.compensation.payScheduleId !== scheduleId) continue;
+    const compensation = { ...current.compensation, payScheduleId: null, frequency: frequency || current.compensation.frequency };
+    writeDetails(db, occupantId, job.id, { ...current, compensation });
+    cleared.push(job.id);
+  }
+  return cleared;
 }
 
 /** Saves a role's details, and records what changed. */

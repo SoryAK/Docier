@@ -344,3 +344,20 @@ The design's "Changing a payday" section. **The occupant asked that the screen n
 - [ ] **Step 3: Run them to see them fail**, implement, and run them to see them pass.
 - [ ] **Step 4: Write the failing web tests** from the picked mockup: "Change this payday…" on an opened payday; choosing "Not paid" shows only Why; saving marks the payday "Not paid" on Schedule and on the job's page; opening it again edits it; "Remove this change" asks first and puts the payday back.
 - [ ] **Step 5: Run them to see them fail**, implement, run them to see them pass, and commit — "A payday can be changed on its own, for a run of paydays, or from then on: not paid, paid late, a different amount or rate, or moved, with why"
+
+## After building Tasks 1–4: the review
+
+A fresh review of the core and server found no Critical findings. Period and payday arithmetic matched a brute-force check for every kind, payday gap and weekend rule.
+
+Fixed, each with a test that failed first:
+- A job with no start date logged no changed rate at all. It now logs the change, without a "Starting rate".
+- Adding a change in the history and changing the rate in the same save logged the raise twice. A rate the occupant logged themselves in that save is not logged again.
+- A rate day like 2026-02-30 was accepted. It must now be a real day.
+- A pay save that leaves out `payScheduleId` (today's pay settings form) cleared the job's schedule. It now keeps it.
+- Undo could bring back a link to a removed schedule, and the next save then failed. A link to a removed schedule now reads as none and saves as none.
+
+Deferred minors (for Task 5 or later):
+- Pay settings still show history dates as a month input and say "Give every change a month". Task 5 changes both to a day.
+- Twice a month on the 30th and 31st (or 29th and 30th) gives a month-long February period and a one-day March period. The schedule form in Task 5 should steer away from days that close together.
+- "Earlier paydays too" keeps the old change's kind, so a raise rewritten lower still reads "Raise to $22/hr".
+- Restoring a backup beside a schedule with the same name but a different id leaves two with that name, and saving either asks for a new name.

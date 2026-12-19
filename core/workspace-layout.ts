@@ -26,6 +26,8 @@ export type WorkspaceLayout<P extends string> = {
   bottom: PanelGroup<P> | null;
   /** The group that fills the space, or null. */
   filled: string | null;
+  /** The bottom strip is hidden; its panels stay on it for when it shows again. */
+  bottomHidden?: true;
   /** Panels share each column's height; unset means each fits its content. */
   fill?: true;
 };
@@ -47,6 +49,7 @@ function copy<P extends string>(layout: WorkspaceLayout<P>): WorkspaceLayout<P> 
     filled: layout.filled,
   };
   if (layout.fill) next.fill = true;
+  if (layout.bottomHidden) next.bottomHidden = true;
   return next;
 }
 
@@ -83,6 +86,7 @@ function clean<P extends string>(layout: WorkspaceLayout<P>): WorkspaceLayout<P>
   if (layout.columns.length > 1) layout.columns = layout.columns.filter((col) => col.groups.length > 0);
   if (layout.columns.length === 0) layout.columns = [{ id: "main", groups: [] }];
   if (layout.bottom && layout.bottom.tabs.length === 0) layout.bottom = null;
+  if (!layout.bottom) delete layout.bottomHidden;
   if (layout.bottom && !layout.bottom.tabs.includes(layout.bottom.active)) layout.bottom.active = layout.bottom.tabs[0];
   if (layout.filled && !findGroup(layout, layout.filled)) layout.filled = null;
   return layout;
@@ -144,6 +148,8 @@ export function place<P extends string>(layout: WorkspaceLayout<P>, panel: P, ta
       next.bottom.folded = false;
     } else next.bottom = fresh();
     landed = next.bottom;
+    // A panel moved onto a hidden strip shows it.
+    delete next.bottomHidden;
   }
   takeOut(next, panel, landed);
   if (carriesFill) next.filled = landed.id;
@@ -319,6 +325,18 @@ export function clearSize<P extends string>(
   return next;
 }
 
+/** Hides the bottom strip, or shows it again. With nothing on the strip, nothing changes. Hiding it ends a fill there. */
+export function toggleBottom<P extends string>(layout: WorkspaceLayout<P>): WorkspaceLayout<P> {
+  if (!layout.bottom) return layout;
+  const next = copy(layout);
+  if (next.bottomHidden) delete next.bottomHidden;
+  else {
+    next.bottomHidden = true;
+    if (next.filled === next.bottom!.id) next.filled = null;
+  }
+  return next;
+}
+
 /** Fill the column (true), or Fit to content (false). */
 export function setFill<P extends string>(layout: WorkspaceLayout<P>, fill: boolean): WorkspaceLayout<P> {
   if ((layout.fill === true) === fill) return layout;
@@ -362,6 +380,7 @@ export function readLayout<P extends string>(raw: unknown, all: readonly P[], de
   const layout: WorkspaceLayout<P> = { columns, bottom: readGroup(body.bottom), filled: typeof body.filled === "string" ? body.filled : null };
   if (layout.bottom?.size !== undefined) layout.bottom.size = clamp(layout.bottom.size, SIZES.bottomMin, SIZES.bottomMax);
   if (body.fill === true) layout.fill = true;
+  if (body.bottomHidden === true) layout.bottomHidden = true;
   return clean(layout);
 }
 
@@ -375,6 +394,7 @@ export function sameLayout<P extends string>(a: WorkspaceLayout<P>, b: Workspace
       bottom: layout.bottom ? sized(layout.bottom) : null,
       filled: layout.filled,
       fill: layout.fill === true,
+      bottomHidden: layout.bottomHidden === true,
     });
   return key(a) === key(b);
 }

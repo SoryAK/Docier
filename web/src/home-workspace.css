@@ -1123,3 +1123,145 @@
   flex: 1;
   overflow: auto;
 }
+
+/* ---------- Resizing: a gap you drag sits in the 8px between panels and takes no room ---------- */
+.home-ws-gap {
+  position: absolute;
+  z-index: 4;
+  touch-action: none;
+  border-radius: 4px;
+  outline: none;
+}
+
+.home-ws-gap.is-x {
+  top: 0;
+  right: -8px;
+  bottom: 0;
+  width: 8px;
+  cursor: col-resize;
+}
+
+.home-ws-gap.is-y {
+  right: 0;
+  bottom: -8px;
+  left: 0;
+  height: 8px;
+  cursor: row-resize;
+}
+
+.home-ws-gap.is-bottom {
+  top: -8px;
+  bottom: auto;
+}
+
+/* A thin gold line in the middle of the gap on hover, focus or while dragging, as the drop outline is gold. */
+.home-ws-gap::after {
+  content: "";
+  position: absolute;
+  border-radius: 1px;
+  background: transparent;
+}
+
+.home-ws-gap.is-x::after {
+  top: 0;
+  bottom: 0;
+  left: 3px;
+  width: 2px;
+}
+
+.home-ws-gap.is-y::after {
+  top: 3px;
+  right: 0;
+  left: 0;
+  height: 2px;
+}
+
+.home-ws-gap:hover::after,
+.home-ws-gap:focus-visible::after,
+.home-ws-gap.is-dragging::after {
+  background: #cd9f5b;
+}
+
+.home-ws-gap:focus-visible {
+  background: rgb(205 159 91 / 14%);
+}
+
+/* A column you made wider or narrower keeps that width while the row has room. */
+.home-ws-cols:not(.is-one-column) > .home-ws-col.has-width {
+  flex: 0 1 var(--ws-col-width);
+}
+
+/* A panel you made taller or shorter keeps that height; what doesn't fit scrolls inside it. */
+.home-ws-group.is-sized > .home-panel:not([hidden]) {
+  flex: 1;
+  min-height: 0;
+}
+
+.home-ws-group.is-sized > .home-panel:not([hidden]) > .home-panel-body {
+  flex: 1;
+  overflow: auto;
+}
+
+/* Fill the column: the columns take Home's height, and each panel its share of its column. */
+.home-ws-cols.is-fill {
+  flex: 1;
+  align-items: stretch;
+  min-height: 0;
+}
+
+.home-ws-cols.is-fill > .home-ws-col {
+  min-height: 0;
+}
+
+.home-ws-cols.is-fill > .home-ws-col > .home-ws-group {
+  flex: var(--ws-grow, 1) 1 0;
+  min-height: 80px;
+}
+
+.home-ws-cols.is-fill > .home-ws-col > .home-ws-group:has(.home-panel.is-folded:not([hidden])) {
+  flex: none;
+  min-height: 0;
+}
+
+.home-ws-cols.is-fill > .home-ws-col > .home-ws-group > .home-panel:not([hidden]) {
+  flex: 1;
+  min-height: 0;
+}
+
+.home-ws-cols.is-fill > .home-ws-col > .home-ws-group > .home-panel:not([hidden]) > .home-panel-body {
+  flex: 1;
+  overflow: auto;
+}
+
+/* Narrow: the columns stack, so their widths and the gaps between them don't apply. */
+@container (max-width: 900px) {
+  .home-ws-cols:not(.is-one-column) > .home-ws-col.has-width {
+    flex: 1 1 auto;
+  }
+
+  .home-ws-gap.is-col {
+    display: none;
+  }
+
+  .home-ws-cols.is-fill {
+    flex: none;
+  }
+
+  /* Stacked, there is no column height to share: each panel fits its content as in Fit. */
+  .home-ws-cols.is-fill > .home-ws-col > .home-ws-group {
+    flex: none;
+    min-height: 0;
+  }
+}
+
+/* Beside a column with a width, the main column still keeps 240px; under 900px the columns stack instead. */
+.home-ws-cols:not(.is-one-column) > .home-ws-col.is-wide {
+  min-width: 240px;
+}
+
+@container (max-width: 900px) {
+  /* Stacked, Fill has no column height to share, so its gaps would move nothing. */
+  .home-ws-gap.is-share {
+    display: none;
+  }
+}

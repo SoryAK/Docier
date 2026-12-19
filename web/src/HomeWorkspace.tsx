@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import {
   homeNextSteps,
   setAsideSteps,
@@ -11,23 +11,30 @@ import type { WorkMapRole } from "@core/work-map";
 import { isHiddenArea } from "@core/release-areas";
 import { HOME_PANELS, HOME_PANEL_NAMES, type HomePanelId } from "@core/home-panels";
 import {
+  SIZES,
+  clearSize,
   closePanel,
   closedPanels,
   fillGroup,
   moveTargets,
   place,
+  resizeBottom,
+  resizeColumns,
+  resizePanel,
   selectTab,
+  shareColumn,
   toggleFold,
   type DropTarget,
   type PanelGroup,
 } from "@core/workspace-layout";
 import type { PanelControls } from "./HomePanel";
-import { newGroupId, useHomeLayout } from "./home-panels-store";
+import { newGroupId, useHomeLayout, type HomeLayout } from "./home-panels-store";
 import { ActivityCard } from "./ActivityCard";
 import { ScheduleCard } from "./ScheduleCard";
 import { WorkspaceSteps } from "./WorkspaceSteps";
 import { WorkspaceTimeline } from "./WorkspaceTimeline";
 import { DropZone } from "./WorkspaceDrop";
+import { ResizeGap } from "./WorkspaceResize";
 import "./home-workspace.css";
 
 /** The local calendar date as YYYY-MM-DD. */
@@ -83,7 +90,10 @@ export function HomeWorkspace({
   const steps = useMemo(() => homeNextSteps(roles, unknownPlaces, setAsides ?? [], today), [roles, unknownPlaces, setAsides, today]);
   const asideSteps = useMemo(() => setAsideSteps(roles, unknownPlaces, setAsides ?? [], today), [roles, unknownPlaces, setAsides, today]);
 
-  const { layout, change, undo, note, dismissNote } = useHomeLayout();
+  const { layout: kept, change, undo, note, dismissNote } = useHomeLayout();
+  // While a gap is dragged, the page shows the size it would get; it is kept only when the drag ends.
+  const [preview, setPreview] = useState<HomeLayout | null>(null);
+  const layout = preview ?? kept;
 
   // The note after a change shows for four seconds.
   useEffect(() => {
@@ -228,18 +238,75 @@ export function HomeWorkspace({
     return <ActivityCard roles={roles} now={now} refreshKey={`${refreshKey ?? 0}:${shiftSaves}`} onOpen={onOpenRole} panel={panel} />;
   }
 
-  function group(grp: PanelGroup<HomePanelId>, inBottom = false): ReactNode {
+  const fill = layout.fill === true;
+  // The gaps resize; they hide while a panel fills Home or is being moved.
+  const resizable = filled === null && dragging === null;
+
+  function group(grp: PanelGroup<HomePanelId>, inBottom = false, gapBelow: ReactNode = null): ReactNode {
     const tabs = showing(grp);
     if (tabs.length === 0) return null;
+    // A dragged height holds in Fit to content and on the bottom strip; in Fill the column a share does.
+    const height = !grp.folded && filled === null && grp.size !== undefined && (inBottom || !fill) ? grp.size : undefined;
+    const style = height !== undefined ? { height: `${height}px` } : !inBottom && fill && grp.grow !== undefined ? ({ "--ws-grow": grp.grow } as CSSProperties) : undefined;
     return (
-      <div className="home-ws-group" key={grp.id} data-group={grp.id} hidden={filled !== null && filled !== grp.id}>
+      <div className={`home-ws-group${height !== undefined ? " is-sized" : ""}`} key={grp.id} data-group={grp.id} hidden={filled !== null && filled !== grp.id} style={style}>
         {tabs.map((id) => (
           <Fragment key={id}>{element(id, controls(grp, id))}</Fragment>
         ))}
         {zone({ type: "tab", group: grp.id }, "is-tab")}
         {inBottom ? null : zone({ type: "split", group: grp.id, where: "before" }, "is-before")}
         {inBottom ? null : zone({ type: "split", group: grp.id, where: "after" }, "is-after")}
+        {gapBelow}
       </div>
+    );
+  }
+
+  // ---------- Resizing ----------
+  const resizing = useRef<((delta: number) => HomeLayout) | null>(null);
+  // A change from elsewhere during a drag (Undo, another window, a panel closed) ends the drag: its preview would hide that change.
+  useEffect(() => {
+    resizing.current = null;
+    setPreview(null);
+  }, [kept]);
+  const measure = (selector: string, axis: "width" | "height") => document.querySelector(selector)?.getBoundingClientRect()[axis] ?? 0;
+  function gap(spec: {
+    key: string;
+    axis: "x" | "y";
+    label: string;
+    value: number | (() => number);
+    min: number;
+    max: number | (() => number);
+    className?: string;
+    /** From the layout as it is, what a move of `delta` px makes of it. */
+    build: (from: HomeLayout) => (delta: number) => HomeLayout;
+    reset: (from: HomeLayout) => HomeLayout;
+  }): ReactNode {
+    return (
+      <ResizeGap
+        key={`gap:${spec.key}`}
+        axis={spec.axis}
+        label={spec.label}
+        value={spec.value}
+        min={spec.min}
+        max={spec.max}
+        className={spec.className}
+        onStart={() => {
+          resizing.current = spec.build(kept);
+        }}
+        onDrag={(delta) => setPreview(resizing.current ? resizing.current(delta) : null)}
+        onDrop={(delta) => {
+          const to = resizing.current;
+          resizing.current = null;
+          setPreview(null);
+          if (to) change(() => to(delta), "Resized");
+        }}
+        onCancel={() => {
+          resizing.current = null;
+          setPreview(null);
+        }}
+        onStep={(delta) => change((current) => spec.build(current)(delta), "Resized", `gap:${spec.key}`)}
+        onReset={() => change((current) => spec.reset(current), "Resized")}
+      />
     );
   }
 
@@ -249,6 +316,95 @@ export function HomeWorkspace({
   // The main column takes the room the others leave; the others keep the side column's width, as Home always had.
   const wideColumn = (columns.find((item) => item.col.id === "main") ?? columns[0])?.col.id;
   const bottom = layout.bottom && showing(layout.bottom).length > 0 ? layout.bottom : null;
+  const panelName = (grp: PanelGroup<HomePanelId>) => {
+    const tabs = showing(grp);
+    return HOME_PANEL_NAMES[tabs.includes(grp.active) ? grp.active : tabs[0]];
+  };
+
+  /** The gap after column `at`, between it and the next one shown. */
+  function columnGap(at: number): ReactNode {
+    const left = columns[at];
+    const right = columns[at + 1];
+    if (!resizable || !right || left.shown.length === 0 || right.shown.length === 0) return null;
+    // The column beside the gap that isn't the wide one takes the change.
+    const takes = right.col.id !== wideColumn ? right.col : left.col;
+    const width = (id: string, from: HomeLayout) =>
+      // The width on the page comes first: a stored width the row can't give isn't what the gap is beside.
+      measure(`.home-ws-col[data-col="${id}"]`, "width") || from.columns.find((col) => col.id === id)?.width || (id === wideColumn ? 2000 : 360);
+    return gap({
+      key: `col:${left.col.id}`,
+      axis: "x",
+      label: `Resize ${panelName(left.shown[0])} column`,
+      value: () => width(takes.id, kept),
+      min: SIZES.columnMin,
+      max: () => width(left.col.id, kept) + width(right.col.id, kept) - SIZES.columnMin,
+      className: "is-col",
+      build: (from) => {
+        const measured = { left: width(left.col.id, from), right: width(right.col.id, from) };
+        return (delta) => resizeColumns(from, left.col.id, right.col.id, wideColumn, measured, delta);
+      },
+      reset: (from) => clearSize(from, { column: takes.id }),
+    });
+  }
+
+  /** The gap under a panel in a column: its height in Fit to content, or the share with the next panel in Fill the column. */
+  function panelGap(shown: PanelGroup<HomePanelId>[], at: number): ReactNode {
+    const grp = shown[at];
+    const below = shown[at + 1];
+    if (!resizable || grp.folded) return null;
+    const height = (id: string) => measure(`.home-ws-group[data-group="${id}"]`, "height");
+    if (!fill) {
+      return gap({
+        key: `panel:${grp.id}`,
+        axis: "y",
+        label: `Resize ${panelName(grp)}`,
+        value: () => grp.size ?? height(grp.id),
+        min: SIZES.panelMin,
+        max: 4000,
+        className: "is-panel",
+        build: (from) => {
+          const start = from.columns.flatMap((col) => col.groups).find((item) => item.id === grp.id)?.size ?? height(grp.id);
+          return (delta) => resizePanel(from, grp.id, start + delta);
+        },
+        reset: (from) => clearSize(from, { group: grp.id }, "size"),
+      });
+    }
+    if (!below || below.folded) return null;
+    return gap({
+      key: `share:${grp.id}`,
+      axis: "y",
+      label: `Resize ${panelName(grp)}`,
+      value: () => height(grp.id),
+      min: SIZES.panelMin,
+      max: () => height(grp.id) + height(below.id) - SIZES.panelMin,
+      className: "is-panel is-share",
+      build: (from) => {
+        const measured = { a: height(grp.id), b: height(below.id) };
+        return (delta) => shareColumn(from, grp.id, below.id, measured, delta);
+      },
+      reset: (from) => clearSize(clearSize(from, { group: grp.id }, "grow"), { group: below.id }, "grow"),
+    });
+  }
+
+  function bottomGap(): ReactNode {
+    if (!resizable || !bottom || bottom.folded) return null;
+    const height = () => measure(".home-ws-bottom > .home-ws-group", "height");
+    return gap({
+      key: "bottom",
+      axis: "y",
+      label: "Resize the bottom strip",
+      value: () => bottom.size ?? height(),
+      min: SIZES.bottomMin,
+      max: SIZES.bottomMax,
+      className: "is-bottom",
+      // Up makes the strip taller.
+      build: (from) => {
+        const start = from.bottom?.size ?? height();
+        return (delta) => resizeBottom(from, start - delta);
+      },
+      reset: (from) => (from.bottom ? clearSize(from, { group: from.bottom.id }, "size") : from),
+    });
+  }
   const allClosed = closedPanels(layout, HOME_PANELS).length === HOME_PANELS.length;
 
   return (
@@ -258,16 +414,19 @@ export function HomeWorkspace({
       {groupsShown.length > 0 || dragging ? (
         <>
           <div
-            className={`home-ws-cols${filled ? " is-filled" : ""}${columns.length > 1 && !filled ? "" : " is-one-column"}`}
+            className={`home-ws-cols${filled ? " is-filled" : ""}${fill && !filled ? " is-fill" : ""}${columns.length > 1 && !filled ? "" : " is-one-column"}`}
             hidden={filled !== null && bottom !== null && filled === bottom.id}
           >
-            {columns.map(({ col, index, shown }) => (
+            {columns.map(({ col, index, shown }, at) => (
               <div
-                className={`home-ws-col${col.id === wideColumn ? " is-wide" : ""}`}
+                className={`home-ws-col${col.id === wideColumn ? " is-wide" : ""}${col.width !== undefined && col.id !== wideColumn ? " has-width" : ""}`}
                 key={col.id}
+                data-col={col.id}
                 hidden={filled !== null && !shown.some((grp) => grp.id === filled)}
+                style={col.width !== undefined && col.id !== wideColumn ? ({ "--ws-col-width": `${col.width}px` } as CSSProperties) : undefined}
               >
-                {shown.map((grp) => group(grp))}
+                {shown.map((grp, n) => group(grp, false, panelGap(shown, n)))}
+                {columnGap(at)}
                 {index === 0 ? zone({ type: "column", index: 0 }, "is-col-start") : null}
                 {zone({ type: "column", index: index + 1 }, "is-col-end", index + 1 === layout.columns.length ? "New column on the right" : undefined)}
               </div>
@@ -276,6 +435,7 @@ export function HomeWorkspace({
           {bottom ? (
             <div className={`home-ws-bottom${filled === bottom.id ? " is-filled" : ""}`} hidden={filled !== null && filled !== bottom.id}>
               {group(bottom, true)}
+              {bottomGap()}
             </div>
           ) : (
             zone({ type: "bottom" }, "is-bottom")

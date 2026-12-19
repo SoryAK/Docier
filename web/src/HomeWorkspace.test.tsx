@@ -856,3 +856,62 @@ describe("What a gap says it resizes", () => {
     }
   });
 });
+
+describe("Review fixes for resizing", () => {
+  const stored = () => JSON.parse(window.localStorage.getItem("docier:workspace:home") ?? "null");
+
+  it("moves a column gap from the width on the page, not a wider stored one the row can't give", async () => {
+    await twoJobs();
+    window.localStorage.setItem(
+      "docier:workspace:home",
+      JSON.stringify({
+        columns: [
+          { id: "main", groups: [{ id: "g-timeline", tabs: ["timeline"], active: "timeline" }, { id: "g-steps", tabs: ["steps"], active: "steps" }] },
+          { id: "side", width: 1200, groups: [{ id: "g-schedule", tabs: ["schedule"], active: "schedule" }, { id: "g-activity", tabs: ["activity"], active: "activity" }] },
+        ],
+        bottom: null,
+        filled: null,
+      }),
+    );
+    const real = HTMLElement.prototype.getBoundingClientRect;
+    const rect = vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+      if (this.dataset.col === "side") return new DOMRect(300, 0, 700, 600);
+      if (this.dataset.col === "main") return new DOMRect(0, 0, 292, 600);
+      return real.call(this);
+    });
+    try {
+      await showHome();
+      await screen.findByRole("region", { name: "Schedule" });
+      const gap = screen.getByRole("separator", { name: "Resize Timeline column" });
+      gap.focus();
+      await waitFor(() => expect(gap.getAttribute("aria-valuenow")).toBe("700"));
+      await userEvent.setup().keyboard("{ArrowRight}");
+      expect(stored().columns[1].width).toBe(684);
+    } finally {
+      rect.mockRestore();
+    }
+  });
+
+  it("drops a drag's preview when the layout changes under it", async () => {
+    await twoJobs();
+    await showHome();
+    const schedule = await screen.findByRole("region", { name: "Schedule" });
+    const gap = screen.getByRole("separator", { name: "Resize Schedule" });
+    fireEvent.pointerDown(gap, { pointerId: 1, clientX: 100, clientY: 300, button: 0 });
+    fireEvent.pointerMove(gap, { pointerId: 1, clientX: 100, clientY: 380 });
+    fireEvent.click(within(schedule).getByRole("button", { name: "Close Schedule" }));
+    await waitFor(() => expect(screen.queryByRole("region", { name: "Schedule" })).toBeNull());
+    expect(stored().columns[1].groups.map((grp: { tabs: string[] }) => grp.tabs[0])).toEqual(["activity"]);
+  });
+
+  it("marks Fill's gaps apart from Fit's, so a narrow window can hide the ones that share", async () => {
+    await twoJobs();
+    await showHome();
+    const user = userEvent.setup();
+    await screen.findByRole("region", { name: "Schedule" });
+    expect(screen.getByRole("separator", { name: "Resize Schedule" }).classList.contains("is-share")).toBe(false);
+    await user.click(screen.getByRole("button", { name: "View menu" }));
+    await user.click(screen.getByRole("menuitem", { name: "Fill each column" }));
+    expect(screen.getByRole("separator", { name: "Resize Schedule" }).classList.contains("is-share")).toBe(true);
+  });
+});

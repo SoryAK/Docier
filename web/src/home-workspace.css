@@ -1253,3 +1253,15 @@
     min-height: 0;
   }
 }
+
+/* Beside a column with a width, the main column still keeps 240px; under 900px the columns stack instead. */
+.home-ws-cols:not(.is-one-column) > .home-ws-col.is-wide {
+  min-width: 240px;
+}
+
+@container (max-width: 900px) {
+  /* Stacked, Fill has no column height to share, so its gaps would move nothing. */
+  .home-ws-gap.is-share {
+    display: none;
+  }
+}

@@ -293,8 +293,15 @@ export function resizeBottom<P extends string>(layout: WorkspaceLayout<P>, heigh
   return next;
 }
 
-/** Back to the size the page gives: a column's own width, or a panel fitting its content with an even share. */
-export function clearSize<P extends string>(layout: WorkspaceLayout<P>, target: { column: string } | { group: string }): WorkspaceLayout<P> {
+/**
+ * Back to the size the page gives: a column's own width, or a panel fitting its content with an even share.
+ * `only` clears just the panel's height (`size`) or just its share (`grow`), so the one the page isn't using stays.
+ */
+export function clearSize<P extends string>(
+  layout: WorkspaceLayout<P>,
+  target: { column: string } | { group: string },
+  only?: "size" | "grow",
+): WorkspaceLayout<P> {
   if ("column" in target) {
     const col = layout.columns.find((item) => item.id === target.column);
     if (!col || col.width === undefined) return layout;
@@ -303,11 +310,12 @@ export function clearSize<P extends string>(layout: WorkspaceLayout<P>, target: 
     return next;
   }
   const grp = findGroup(layout, target.group);
-  if (!grp || (grp.size === undefined && grp.grow === undefined)) return layout;
+  const clears = { size: only !== "grow", grow: only !== "size" };
+  if (!grp || ((!clears.size || grp.size === undefined) && (!clears.grow || grp.grow === undefined))) return layout;
   const next = copy(layout);
   const found = findGroup(next, target.group)!;
-  delete found.size;
-  delete found.grow;
+  if (clears.size) delete found.size;
+  if (clears.grow) delete found.grow;
   return next;
 }
 

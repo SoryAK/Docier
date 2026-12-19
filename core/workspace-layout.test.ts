@@ -318,3 +318,15 @@ describe("Sizes", () => {
     expect(sameLayout(start, clearSize(resizePanel(start, "g-schedule", 300), { group: "g-schedule" }))).toBe(true);
   });
 });
+
+describe("Review fixes for sizes", () => {
+  it("clears only the size the page is using: the height in Fit, the share in Fill", () => {
+    const both = shareColumn(setFill(resizePanel(defaults(), "g-schedule", 300), true), "g-schedule", "g-activity", { a: 300, b: 300 }, 50);
+    const noShare = clearSize(both, { group: "g-schedule" }, "grow");
+    expect(groupOf(noShare, "schedule")!.size).toBe(300);
+    expect(groupOf(noShare, "schedule")!.grow).toBeUndefined();
+    const noHeight = clearSize(both, { group: "g-schedule" }, "size");
+    expect(groupOf(noHeight, "schedule")!.size).toBeUndefined();
+    expect(groupOf(noHeight, "schedule")!.grow).toBeDefined();
+  });
+});

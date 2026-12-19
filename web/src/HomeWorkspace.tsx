@@ -263,6 +263,11 @@ export function HomeWorkspace({
 
   // ---------- Resizing ----------
   const resizing = useRef<((delta: number) => HomeLayout) | null>(null);
+  // A change from elsewhere during a drag (Undo, another window, a panel closed) ends the drag: its preview would hide that change.
+  useEffect(() => {
+    resizing.current = null;
+    setPreview(null);
+  }, [kept]);
   const measure = (selector: string, axis: "width" | "height") => document.querySelector(selector)?.getBoundingClientRect()[axis] ?? 0;
   function gap(spec: {
     key: string;
@@ -324,7 +329,8 @@ export function HomeWorkspace({
     // The column beside the gap that isn't the wide one takes the change.
     const takes = right.col.id !== wideColumn ? right.col : left.col;
     const width = (id: string, from: HomeLayout) =>
-      from.columns.find((col) => col.id === id)?.width ?? (measure(`.home-ws-col[data-col="${id}"]`, "width") || (id === wideColumn ? 2000 : 360));
+      // The width on the page comes first: a stored width the row can't give isn't what the gap is beside.
+      measure(`.home-ws-col[data-col="${id}"]`, "width") || from.columns.find((col) => col.id === id)?.width || (id === wideColumn ? 2000 : 360);
     return gap({
       key: `col:${left.col.id}`,
       axis: "x",
@@ -360,7 +366,7 @@ export function HomeWorkspace({
           const start = from.columns.flatMap((col) => col.groups).find((item) => item.id === grp.id)?.size ?? height(grp.id);
           return (delta) => resizePanel(from, grp.id, start + delta);
         },
-        reset: (from) => clearSize(from, { group: grp.id }),
+        reset: (from) => clearSize(from, { group: grp.id }, "size"),
       });
     }
     if (!below || below.folded) return null;
@@ -371,12 +377,12 @@ export function HomeWorkspace({
       value: () => height(grp.id),
       min: SIZES.panelMin,
       max: () => height(grp.id) + height(below.id) - SIZES.panelMin,
-      className: "is-panel",
+      className: "is-panel is-share",
       build: (from) => {
         const measured = { a: height(grp.id), b: height(below.id) };
         return (delta) => shareColumn(from, grp.id, below.id, measured, delta);
       },
-      reset: (from) => clearSize(clearSize(from, { group: grp.id }), { group: below.id }),
+      reset: (from) => clearSize(clearSize(from, { group: grp.id }, "grow"), { group: below.id }, "grow"),
     });
   }
 
@@ -396,7 +402,7 @@ export function HomeWorkspace({
         const start = from.bottom?.size ?? height();
         return (delta) => resizeBottom(from, start - delta);
       },
-      reset: (from) => (from.bottom ? clearSize(from, { group: from.bottom.id }) : from),
+      reset: (from) => (from.bottom ? clearSize(from, { group: from.bottom.id }, "size") : from),
     });
   }
   const allClosed = closedPanels(layout, HOME_PANELS).length === HOME_PANELS.length;

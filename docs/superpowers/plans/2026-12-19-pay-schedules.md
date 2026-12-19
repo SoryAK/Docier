@@ -30,11 +30,12 @@
 ## Rulings made in planning
 
 1. **The rate shown in pay settings is today's rate.** `compensation.amount` is what `paySummary` shows as the rate. A raise, cut or adjustment in `payHistory` stores the new rate (`payEventText` reads "Raise to $26/hr"; the form labels it "New rate"). A bonus is a one-time amount and never sets a rate.
-2. **A period's rate comes from its end month.** Changes are dated by month (`YYYY-MM`), so a period uses the latest raise, cut or adjustment dated in or before the month its last day falls in. With no changes at all, it uses `compensation.amount`. With changes but none that early, the rate isn't on record: the estimate shows hours only and says "No rate on record for this period". (The design's "rate in force on the period's payday" heading and "on or before that period ends" text disagree; the period's end wins, since the work was done then.)
-3. **Changing the rate, "From this month on"** (the default):
-   - logs a raise (higher) or cut (lower) dated this month, with the new rate; a raise, cut or adjustment already dated this month has its rate replaced instead of a second one being added;
-   - if no raise, cut or adjustment is dated before this month, it first logs the old rate as an adjustment dated the job's start month with the note "Starting rate", so earlier periods keep it (skipped when the job started this month).
-4. **Changing the rate, "Earlier paydays too"**: the new rate replaces the latest logged raise, cut or adjustment's rate, so every period since that change uses it; with none logged, every period uses it. The choice says how far back: "Earlier paydays too, since March 2024" or "Earlier paydays too, since the job started". Changes logged before that one stay as recorded.
+2. **Raises, cuts and adjustments are dated by day** (the occupant's ruling, 2026-12-19: a raise can start mid-month, two weeks after it's given). Pay history dates become `YYYY-MM-DD`; a change already saved with a month only (`YYYY-MM`) stays as it is and counts from the 1st of that month. The pay history's date field becomes a day picker, and its error reads "Give every change a date."
+3. **Each shift is paid at the rate in force on its day.** The rate on a day is the latest raise, cut or adjustment dated on or before it; with no changes at all, `compensation.amount`. So a raise starting mid-period pays the shifts before it at the old rate and the shifts from it at the new one, and the estimate shows both rates ("at $24.50–$26/hr"). A salaried job uses the rate on its period's last day. With changes but none that early, the rate isn't on record: those hours show without dollars and the estimate says "No rate on record for this period".
+4. **Changing the rate, "Starting on [day]"** (the default; the day defaults to today and can be moved, for a raise that starts later or started earlier):
+   - logs a raise (higher) or cut (lower) dated that day, with the new rate; a raise, cut or adjustment already dated that day has its rate replaced instead of a second one being added;
+   - if no raise, cut or adjustment is dated before that day, it first logs the old rate as an adjustment dated the job's start day with the note "Starting rate", so earlier shifts keep it (skipped when the job started that day or later).
+4a. **Changing the rate, "Earlier paydays too"**: the new rate replaces the latest logged raise, cut or adjustment's rate, so every shift since that change uses it; with none logged, every shift uses it. The choice says how far back: "Earlier paydays too, since Mar 15, 2024" or "Earlier paydays too, since the job started". Changes logged before that one stay as recorded.
 5. The rate question shows when the amount changes from one number to another. Setting a first rate, or clearing it, asks nothing.
 6. **Paydays on Schedule cover two years back and two years ahead of today.** Periods are endless; Schedule asks for that window. A job's page asks for its own window (Task 8).
 7. **One payday item per schedule and payday**, listing the jobs it pays that day: a job is paid on a payday when its period ends on or after the job's start and starts on or before its end (a current job has no end). Month-only dates count as the first (start) or last (end) day of their month. A payday that pays no job isn't shown.
@@ -127,15 +128,17 @@
   // core/role-pay.ts
   RolePay gains `payScheduleId: string | null` (EMPTY_PAY: null). preparePayAndBenefits keeps a string or null; it doesn't check that the schedule exists (the server does).
   export type RateFrom = "now" | "earlier";
-  export function applyRateChange(next: PayAndBenefits, saved: PayAndBenefits, rateFrom: RateFrom, month: string, startMonth: string, makeId: () => string): PayAndBenefits;
-  export function rateSince(history: PayEvent[]): string | null; // the latest raise/cut/adjustment month, or null
+  export function applyRateChange(next: PayAndBenefits, saved: PayAndBenefits, rateFrom: RateFrom, day: string, startDay: string, makeId: () => string): PayAndBenefits; // day: when "now" starts
+  export function rateSince(history: PayEvent[]): string | null; // the latest raise/cut/adjustment's date, or null
+  // preparePayAndBenefits accepts event dates as YYYY-MM-DD, and keeps a stored YYYY-MM as it is.
   // core/pay-estimate.ts
   export type PayJob = { id: string; title: string; organization: string; current: boolean; startDate: string; endDate: string; pay: RolePay; payHistory: PayEvent[] };
   export type PayShift = { role_id: string; day: string; start: string; end: string };
-  export type PayEstimate = { minutes: number; rate: number | null; amount: number | null; basis: "hourly" | "salary" | "contract" | "no-rate" | "rate-unknown" };
+  export type PayEstimate = { minutes: number; rates: number[]; amount: number | null; unknownMinutes: number; basis: "hourly" | "salary" | "contract" | "no-rate" | "rate-unknown" };
+  // rates: the distinct rates used, lowest first; unknownMinutes: hours on days with no rate on record
   export function shiftMinutes(start: string, end: string): number; // end <= start runs past midnight
   export function periodMinutes(shifts: PayShift[], jobId: string, period: PayPeriod): number;
-  export function rateOn(pay: RolePay, history: PayEvent[], month: string): number | null | "unknown";
+  export function rateOn(pay: RolePay, history: PayEvent[], day: string): number | null | "unknown"; // a YYYY-MM change counts from its 1st
   export function estimatePeriod(job: PayJob, schedule: PaySchedule, period: PayPeriod, shifts: PayShift[]): PayEstimate;
   export function jobPaidIn(job: PayJob, period: PayPeriod): boolean; // ruling 7
   export function estimateText(estimate: PayEstimate, currency: string): string;
@@ -145,13 +148,15 @@
   - `pay-estimate.test.ts`:
     - `shiftMinutes("19:00", "07:00")` is 720; `shiftMinutes("09:00", "17:30")` is 510.
     - `periodMinutes` counts a shift starting `2026-12-19` 19:00–07:00 in the period ending `2026-12-19` (720 minutes) and none of it in the next; ignores other jobs' shifts.
-    - `rateOn`: no history gives `compensation.amount`; history `[raise 2024-03 → 26]` with amount 26 gives 26 for `"2024-03"` and `"unknown"` for `"2024-02"`; with `[adjustment 2023-01 → 24.5 "Starting rate", raise 2024-03 → 26]`, `"2024-02"` gives 24.5; a bonus never sets the rate.
-    - `estimatePeriod`: hourly 36 h at 24.5 gives amount 882, basis `"hourly"`; salary 62000 on a two-weekly schedule gives `62000 / 26` rounded to cents, basis `"salary"`; `payType: "contract"` gives amount null, basis `"contract"`; no amount gives `"no-rate"`; a rate not on record gives `"rate-unknown"`.
+    - `rateOn`: no history gives `compensation.amount`; history `[raise 2024-03-15 → 26]` gives 26 for `"2024-03-15"` and `"unknown"` for `"2024-03-14"`; with `[adjustment 2023-01-09 → 24.5 "Starting rate", raise 2024-03-15 → 26]`, `"2024-03-14"` gives 24.5; an old month-only `raise 2024-03` counts from `"2024-03-01"`; a bonus never sets the rate.
+    - `estimatePeriod`: hourly 36 h at 24.5 gives amount 882, `rates: [24.5]`, basis `"hourly"`; a raise to 26 on the period's middle day pays 12 h before it at 24.5 and 24 h from it at 26 (amount 918, `rates: [24.5, 26]`); salary 62000 on a two-weekly schedule gives `62000 / 26` rounded to cents, basis `"salary"`; `payType: "contract"` gives amount null, basis `"contract"`; no amount gives `"no-rate"`; hours on days with no rate on record go to `unknownMinutes`, and when every hour is such, basis `"rate-unknown"`.
     - `jobPaidIn` with start `"2019-03"` and `"2019-03-01"` treats both as March 1; a past job ending `"2024-06"` is paid in a period starting `2024-06-30` but not one starting `2024-07-01`.
-    - `estimateText`: `"36 h · about $882.00 at $24.50/hr, estimate, before deductions"`, `"36 h · contract, no estimate"`, `"36 h · no rate"`, `"36 h · No rate on record for this period"`.
+    - `estimateText`: `"36 h · about $882.00 at $24.50/hr, estimate, before deductions"`, `"36 h · about $918.00 at $24.50–$26/hr, estimate, before deductions"`, `"36 h · contract, no estimate"`, `"36 h · no rate"`, `"36 h · No rate on record for this period"`.
   - `role-pay.test.ts`, `describe("Changing the rate")`:
-    - from 24.5 to 26, `"now"`, month `"2026-12"`, start `"2023-01"`, empty history: history becomes `[adjustment 2023-01 24.5 "Starting rate", raise 2026-12 26]`.
-    - the same with a raise already dated 2026-12: its rate is replaced, nothing added.
+    - from 24.5 to 26, `"now"`, day `"2026-12-21"`, start `"2023-01-09"`, empty history: history becomes `[adjustment 2023-01-09 24.5 "Starting rate", raise 2026-12-21 26]`.
+    - the same with a raise already dated 2026-12-21: its rate is replaced, nothing added.
+    - a day later than today (`"2027-01-04"`) is kept as given.
+    - pay history accepts `"2026-12-21"`, keeps a stored `"2024-03"`, and refuses `"2026-13-01"` (`pay-event-date-invalid`).
     - 26 to 25, `"now"`: logs a cut.
     - `"earlier"` with history `[raise 2024-03 → 26]`: that raise becomes 27; nothing added. With no history: history stays empty.
     - first rate (null → 24.5) or clearing: history unchanged.
@@ -185,14 +190,14 @@
   - `POST /api/pay-schedules` → 201 `{ schedule }`; 400 `{ error: PayScheduleError }`.
   - `PUT /api/pay-schedules/:id` → `{ schedule }`; 400; 404 `{ error: "not-found" }`.
   - `DELETE /api/pay-schedules/:id` → `{ cleared: string[] }` (job ids); 404.
-  - `PUT /api/work-map/roles/:id/pay` accepts `payScheduleId` (unknown id → 400 `{ error: "pay-schedule-not-found" }`) and `rateFrom: "now" | "earlier"` (default `"now"`).
+  - `PUT /api/work-map/roles/:id/pay` accepts `payScheduleId` (unknown id → 400 `{ error: "pay-schedule-not-found" }`), `rateFrom: "now" | "earlier"` (default `"now"`) and `rateDay: "YYYY-MM-DD"` (default the server's today; anything else → 400 `pay-event-date-invalid`).
 - Table `pay_schedules(occupant_id, id PRIMARY KEY, name, kind, period_start, month_days TEXT /* JSON */, every_days, payday_after, weekend, created_at)`, created with `CREATE TABLE IF NOT EXISTS` beside `role_shifts`.
 
 - [ ] **Step 1: Write the failing tests** in `server/pay-schedules.test.ts` (pattern of `server/role-pay.test.ts`):
   - add, list, change and remove a schedule; a duplicate name is 400 `name-taken`.
   - a job picks a schedule through the pay route; an unknown id is 400 `pay-schedule-not-found`.
   - removing a two-weekly schedule used by two jobs returns both ids, clears their `payScheduleId` and writes `frequency: "biweekly"`; removing an every-N-days schedule writes no frequency.
-  - changing the rate 24.5 → 26 through the pay route with no `rateFrom` logs the starting rate and a raise (month from the server's clock); with `rateFrom: "earlier"` it logs nothing.
+  - changing the rate 24.5 → 26 through the pay route with no `rateFrom` logs the starting rate and a raise dated the server's today; with `rateDay: "2027-01-04"` the raise is dated that day; with `rateFrom: "earlier"` it logs nothing.
   - a backup made with `createPortableArchive` and restored into a fresh database keeps the schedule and the job's link.
   - another occupant's schedule is neither listed nor changeable (404).
 
@@ -200,7 +205,7 @@
   Run: `pnpm exec vitest run server/pay-schedules.test.ts`
   Expected: FAIL.
 
-- [ ] **Step 3: Implement.** `server/pay-schedules.ts` holds `listPaySchedules`, `addPaySchedule`, `changePaySchedule`, `removePaySchedule` (one transaction: delete the row, then for each job whose details hold that id, clear it and write `legacyFrequency(kind)` when not empty) and `listPayJobs`. The job's start month for `applyRateChange` is its `start_date` sliced to 7 characters. Add `pay_schedules` to both portability lists, before `work_history_details`.
+- [ ] **Step 3: Implement.** `server/pay-schedules.ts` holds `listPaySchedules`, `addPaySchedule`, `changePaySchedule`, `removePaySchedule` (one transaction: delete the row, then for each job whose details hold that id, clear it and write `legacyFrequency(kind)` when not empty) and `listPayJobs`. The job's start day for `applyRateChange` is its `start_date`, with a month-only date read as its 1st. Add `pay_schedules` to both portability lists, before `work_history_details`.
 
 - [ ] **Step 4: Run them to see them pass**, plus `pnpm exec vitest run server/role-pay.test.ts server/current-confirmed.test.ts`.
   Expected: PASS.
@@ -222,7 +227,7 @@ Then: tsc, the chained suite, a fresh review of Tasks 1–4, push, and the first
 **Files:**
 - Create: `web/src/PayScheduleForm.tsx` (the add/change dialog, and the remove confirmation)
 - Create: `web/src/pay-schedules-store.ts` (`usePaySchedules(refreshKey)`: `{ schedules, jobs, reload, add, change, remove }` over the routes)
-- Modify: `web/src/RoleSettingsPay.tsx`, `web/src/RoleSettings.tsx`
+- Modify: `web/src/RoleSettingsPay.tsx` (the schedule picker; the pay history's date field becomes `type="date"`, its error "Give every change a date."), `web/src/RoleSettings.tsx` (the rate question)
 - Test: `web/src/PaySchedules.test.tsx`
 
 **Interfaces:**
@@ -236,7 +241,7 @@ Then: tsc, the chained suite, a fresh review of Tasks 1–4, push, and the first
   - "Edit" opens the same fields filled in; renaming saves.
   - "Remove" asks "Remove Penn biweekly?" with "Used by 2 jobs: Registered Nurse, Unit Clerk. They'll keep paying every two weeks, with no dates." (or "They'll keep their pay, with no dates." for Every N days, "No job uses it." for none). Confirming clears the picker to None.
   - A name already used shows "You already have a pay schedule called Penn biweekly." beside the field.
-  - Changing the rate from 24.50 to 26 and saving asks "Use $26/hr for…" with "From December 2026 on" (chosen) and "Earlier paydays too, since the job started"; choosing the second saves `rateFrom: "earlier"`. Setting a first rate asks nothing.
+  - Changing the rate from 24.50 to 26 and saving asks "Use $26/hr for…" with "Starting on" and a day picker set to today (chosen), and "Earlier paydays too, since the job started"; moving the day to Jan 4, 2027 saves `rateDay: "2027-01-04"`; choosing the second saves `rateFrom: "earlier"`. The pay history's date field is a day picker. Setting a first rate asks nothing.
 
 - [ ] **Step 2: Run them to see them fail**
   Run: `pnpm exec vitest run web/src/PaySchedules.test.tsx --testTimeout=30000`

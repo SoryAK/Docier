@@ -263,3 +263,48 @@ showing the period's rate beside each estimate so it's clear which one was
 used.
 
 **A contract job shows its pay periods and hours, with no dollar estimate for now.** Contract pay can change a lot between periods. How to estimate it is left for later, in issue #264: one idea is to ask for the rate each period, with a quick option to reuse the previous one.
+
+## Changing a payday (the occupant's request, 2026-12-19)
+
+A payday isn't fixed once its schedule is set. The occupant can change one
+payday, a run of them, or a payday and every one after, without touching
+the schedule or the job's rate.
+
+- **Where:** opening a payday, on Schedule or on a job's page, offers
+  **Change this payday…**.
+- **How many:** just this payday (the default); these paydays, from this
+  one through a later one; or this payday and every one after.
+- **What can change:**
+  - **What happened:** paid as expected, not paid, or paid late (with the
+    day it came);
+  - **amount actually paid**, shown beside the estimate;
+  - **a rate for these paydays only**, which isn't a raise: the regular
+    rate comes back after them;
+  - **paid on a different day**, for one payday only (a holiday, say). It
+    moves that payday for every job the schedule pays;
+  - **why**, in the occupant's words ("Payroll error, paid with the next
+    check").
+- Status, amount, rate and why are for one job; a moved day is for the
+  schedule.
+- A changed payday is marked on Schedule and on the job's page, e.g. "Not
+  paid". Opening it shows the change and its reason.
+- A change can be opened, edited and removed; removing it puts the paydays
+  back as the schedule makes them.
+- Changes are kept on this computer and in backups.
+
+**The occupant asked that this screen not be crammed.** It opens with one
+question, what happened, and shows only the fields that answer needs:
+
+- "Not paid" asks only why;
+- "Paid late" asks the day it came and, if wanted, the amount;
+- "Paid a different amount" asks the amount and why;
+- "Different rate for these paydays" asks the rate and how many paydays;
+- "Moved" asks the new day.
+
+How many paydays it covers is asked only where it makes sense, and
+optional fields stay folded until wanted. Mockups come first, kept in
+`web/prototypes/payday-changes/`, and nothing is built until the occupant
+picks one.
+
+This replaces two items in "Later": moving one payday, and recording what
+was actually paid (here, per payday, beside the estimate).

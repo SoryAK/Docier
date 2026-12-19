@@ -307,3 +307,40 @@ Then: tsc, the chained suite, a fresh review of Tasks 1–4, push, and the first
 ### After each pull request's tasks
 
 tsc; a browser check on the test copy (127.0.0.1:5174), never the occupant's own data; a fresh review on the most capable model; Important findings fixed test-first; the chained suite and the build; push; a stacked pull request with no "Generated with" line; `get_status`.
+
+### Task 9: Changing a payday (its own pull request, after Task 8)
+
+The design's "Changing a payday" section. **The occupant asked that the screen not be crammed; the screen is mocked up first and built only after they pick a round.**
+
+**Files:**
+- Create: `web/prototypes/payday-changes/` (rounds `1.html`, `2.html`, … then the picked one as `index.html`, and a README of what each tried and what was decided). Each opens on its own in a browser. Prototype commits stay local until approved and built.
+- Create: `core/payday-changes.ts`, `server/payday-changes.ts`, `web/src/PaydayChange.tsx`
+- Modify: `server/db.ts`, `server/app.ts`, `server/portability.ts`, `core/pay-estimate.ts`, `core/home-schedule.ts`, `web/src/ScheduleItemCard.tsx`, `web/src/RolePayPeriods.tsx`
+- Test: `core/payday-changes.test.ts`, `server/payday-changes.test.ts`, `web/src/PaydayChange.test.tsx`
+
+**Interfaces:**
+- Produces:
+  ```ts
+  export const PAYDAY_OUTCOMES = ["paid", "not-paid", "paid-late", "different-amount", "different-rate", "moved"] as const;
+  export type PaydayOutcome = (typeof PAYDAY_OUTCOMES)[number];
+  export type PaydayChange = {
+    id: string; scheduleId: string;
+    jobId: string | null;          // null only for "moved", which is the schedule's
+    from: string; through: string | null; // paydays as the schedule makes them; through null = every one after; through === from = just this one
+    outcome: PaydayOutcome;
+    paidOn: string | null;         // paid-late: the day it came; moved: the new payday
+    amount: number | null;         // paid-late (optional), different-amount
+    rate: number | null;           // different-rate
+    note: string; createdAt: string;
+  };
+  export function preparePaydayChange(input: unknown, makeId: () => string, now: string): { ok: true; value: PaydayChange } | { ok: false; error: PaydayChangeError };
+  export function changeFor(changes: PaydayChange[], scheduleId: string, jobId: string, payday: string): PaydayChange | null; // the latest made that covers it
+  ```
+  Routes: `GET/POST /api/payday-changes`, `PUT/DELETE /api/payday-changes/:id`; a `payday_changes` table, in both portability lists.
+- Rulings: "moved" is offered for one payday only; a payday covered by two changes for one job uses the one made last; `estimatePeriod` uses a "different-rate" change's rate for that payday's period in place of the logged rate.
+
+- [ ] **Step 1: Mock up two or three rounds** of the change screen in `web/prototypes/payday-changes/`, each opening with "What happened?" and showing only that answer's fields. Show them to the occupant and record the pick in the README. **Stop until they pick.**
+- [ ] **Step 2: Write the failing core and server tests:** each outcome's required fields (`not-paid` needs nothing but allows why; `paid-late` needs `paidOn`; `different-amount` needs `amount`; `different-rate` needs `rate`; `moved` needs `paidOn`, refuses a range and refuses a `jobId`); `changeFor` over just-this, a range and every-one-after; a moved payday shows on its new day in `scheduleItems`; a not-paid payday's item reads "Payday · Registered Nurse · Not paid"; a different-rate change sets that period's estimate; add, change and remove through the routes; a backup keeps the changes.
+- [ ] **Step 3: Run them to see them fail**, implement, and run them to see them pass.
+- [ ] **Step 4: Write the failing web tests** from the picked mockup: "Change this payday…" on an opened payday; choosing "Not paid" shows only Why; saving marks the payday "Not paid" on Schedule and on the job's page; opening it again edits it; "Remove this change" asks first and puts the payday back.
+- [ ] **Step 5: Run them to see them fail**, implement, run them to see them pass, and commit — "A payday can be changed on its own, for a run of paydays, or from then on: not paid, paid late, a different amount or rate, or moved, with why"

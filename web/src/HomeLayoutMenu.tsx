@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { AlertDialog } from "@astryxdesign/core/AlertDialog";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
@@ -138,6 +138,12 @@ function NameDialog({ onClose, onSave }: { onClose: () => void; onSave: (name: s
   const [name, setName] = useState("");
   const [error, setError] = useState<string | null>(null);
   const save = () => setError(onSave(name));
+  // The dialog puts focus on its title when it opens; the name is what there is to do, so it starts there.
+  const field = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const timer = window.setTimeout(() => field.current?.querySelector("input")?.focus(), 0);
+    return () => window.clearTimeout(timer);
+  }, []);
   return (
     <Dialog
       isOpen
@@ -160,7 +166,9 @@ function NameDialog({ onClose, onSave }: { onClose: () => void; onSave: (name: s
             >
               <VStack gap={3}>
                 {error ? <Banner status="error" title={error} container="section" collapsible={false} role="alert" /> : null}
-                <TextInput label="Name" placeholder="e.g. Planning, Catching up" value={name} onChange={setName} />
+                <div ref={field}>
+                  <TextInput label="Name" placeholder="e.g. Planning, Catching up" value={name} onChange={setName} />
+                </div>
               </VStack>
             </form>
           </LayoutContent>

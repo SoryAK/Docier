@@ -192,3 +192,18 @@ describe("The Layout menu", () => {
     expect(screen.getByRole("button", { name: "Layout: Default" })).toBeTruthy();
   });
 });
+
+describe("Naming a layout", () => {
+  it("starts in the Name field, and Enter saves", async () => {
+    await showHome();
+    const user = userEvent.setup();
+    await moveToBottom(user, "Activity");
+    await openLayout(user);
+    await user.click(await screen.findByRole("menuitem", { name: "Save this layout as…" }));
+    const dialog = await screen.findByRole("dialog", { name: "Save this layout" });
+    const field = within(dialog).getByRole("textbox", { name: "Name" });
+    await waitFor(() => expect(document.activeElement).toBe(field));
+    await user.keyboard("Planning{Enter}");
+    await waitFor(() => expect(saved().map((item: { name: string }) => item.name)).toEqual(["Planning"]));
+  });
+});

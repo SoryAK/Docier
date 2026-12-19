@@ -125,3 +125,42 @@ describe("Pay schedules on the server", () => {
     }
   });
 });
+
+describe("Review fixes for pay schedules on the server", () => {
+  it("logs a changed rate for a job with no start date", async () => {
+    const { send, pay } = await setup();
+    const id = (await send("POST", "/api/work-map/roles", { kind: "job", title: "Courier", organization: "Bay Freight", isCurrent: true })).body.role.id as string;
+    await send("PUT", `/api/work-map/roles/${id}/pay`, hourly(20));
+    await send("PUT", `/api/work-map/roles/${id}/pay`, { ...hourly(25), rateDay: "2026-12-21" });
+    expect((await pay(id)).payHistory.map(({ date, amount }: any) => ({ date, amount }))).toEqual([{ date: "2026-12-21", amount: 25 }]);
+  });
+
+  it("keeps a job's schedule when a save doesn't mention it, and refuses an impossible rate day", async () => {
+    const { send, addJob, pay } = await setup();
+    const nurse = await addJob("Registered Nurse");
+    const id = (await send("POST", "/api/pay-schedules", BIWEEKLY)).body.schedule.id as string;
+    await send("PUT", `/api/work-map/roles/${nurse}/pay`, hourly(24.5, { payScheduleId: id }));
+    await send("PUT", `/api/work-map/roles/${nurse}/pay`, { compensation: { amount: 24.5, payType: "hourly", overtimeRate: 1.5 } });
+    expect((await pay(nurse)).compensation.payScheduleId).toBe(id);
+    await send("PUT", `/api/work-map/roles/${nurse}/pay`, hourly(24.5, { payScheduleId: null }));
+    expect((await pay(nurse)).compensation.payScheduleId).toBeNull();
+    expect((await send("PUT", `/api/work-map/roles/${nurse}/pay`, { ...hourly(26), rateDay: "2026-02-30" })).body).toEqual({ error: "pay-event-date-invalid" });
+  });
+
+  it("treats a link to a removed schedule, brought back by undo, as no schedule", async () => {
+    const { send, addJob, pay } = await setup();
+    const nurse = await addJob("Registered Nurse");
+    const id = (await send("POST", "/api/pay-schedules", BIWEEKLY)).body.schedule.id as string;
+    await send("PUT", `/api/work-map/roles/${nurse}/pay`, hourly(24.5, { payScheduleId: id }));
+    await send("DELETE", `/api/pay-schedules/${id}`);
+    const role = ((await send("GET", "/api/work-map")).body.roles as any[]).find((item) => item.id === nurse)!;
+    const last = role.edits[0];
+    expect((await send("POST", `/api/work-map/roles/${nurse}/edits/${last.id}/undo`)).status).toBe(200);
+    expect((await pay(nurse)).compensation.payScheduleId).toBe(id);
+    const listed = (await send("GET", "/api/pay-schedules")).body;
+    expect(listed.jobs[0].pay.payScheduleId).toBeNull();
+    const saved = await send("PUT", `/api/work-map/roles/${nurse}/pay`, { compensation: { ...(await pay(nurse)).compensation } });
+    expect(saved.status).toBe(200);
+    expect((await pay(nurse)).compensation.payScheduleId).toBeNull();
+  });
+});

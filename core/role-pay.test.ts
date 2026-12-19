@@ -174,3 +174,27 @@ describe("Changing the rate", () => {
     expect(preparePayAndBenefits({ compensation: {}, payHistory: [{ date: "2026-02-30", kind: "raise" }] }, EMPTY_PAY, nextId)).toEqual({ ok: false, error: "pay-event-date-invalid" });
   });
 });
+
+describe("Review fixes for changing the rate", () => {
+  const hourly = (amount: number | null, payHistory: PayEvent[] = []): PayAndBenefits => ({
+    compensation: { ...EMPTY_PAY, payType: "hourly", period: "hourly", amount },
+    payHistory,
+    benefits: [],
+    benefitNotes: "",
+    timeOff: [],
+    paidTimeOff: "",
+  });
+  let id = 0;
+  const nextId = () => `f${++id}`;
+
+  it("logs the new rate even when the job has no start date, with no starting rate", () => {
+    const next = applyRateChange(hourly(25), hourly(20), "now", "2026-12-21", "", nextId);
+    expect(next.payHistory.map(({ date, kind, amount }) => ({ date, kind, amount }))).toEqual([{ date: "2026-12-21", kind: "raise", amount: 25 }]);
+  });
+
+  it("doesn't log a second raise when the occupant added that rate's change in the same save", () => {
+    const added: PayEvent = { id: "new", date: "2026-12-15", kind: "raise", amount: 25, note: "" };
+    const next = applyRateChange(hourly(25, [added]), hourly(20), "now", "2026-12-21", "2023-01-09", nextId);
+    expect(next.payHistory).toEqual([added]);
+  });
+});

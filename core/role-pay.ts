@@ -113,7 +113,11 @@ const DAY = /^\d{4}-(0[1-9]|1[0-2])-\d{2}$/;
 
 /** A pay change's date: a day, or a month from before changes were dated by day. */
 function isChangeDate(value: string): boolean {
-  if (MONTH.test(value)) return true;
+  return MONTH.test(value) || isDayDate(value);
+}
+
+/** A real calendar day, YYYY-MM-DD. */
+export function isDayDate(value: string): boolean {
   if (!DAY.test(value)) return false;
   const [y, m, d] = value.split("-").map(Number) as [number, number, number];
   return new Date(Date.UTC(y, m - 1, d)).toISOString().slice(0, 10) === value;
@@ -230,7 +234,7 @@ export function preparePayAndBenefits(
         differentials,
         bonusNotes: text(pay.bonusNotes),
         equityNotes: text(pay.equityNotes),
-        payScheduleId: text(pay.payScheduleId, 80) || null,
+        payScheduleId: pay.payScheduleId === undefined ? (saved.payScheduleId ?? null) : text(pay.payScheduleId, 80) || null,
       },
       payHistory,
       benefits: benefits.slice(0, 50),
@@ -332,6 +336,9 @@ export function applyRateChange(
   if (before == null || after == null || before === after) return next;
   const history = next.payHistory.map((event) => ({ ...event }));
   const sets = (event: PayEvent) => RATE_KINDS.includes(event.kind) && event.amount != null;
+  // The occupant logged this rate themselves in the same save: nothing more to log.
+  const savedIds = new Set(saved.payHistory.map((event) => event.id));
+  if (history.some((event) => sets(event) && event.amount === after && !savedIds.has(event.id))) return next;
 
   if (rateFrom === "earlier") {
     const since = rateSince(history);
@@ -346,7 +353,7 @@ export function applyRateChange(
     sameDay.amount = after;
     return { ...next, payHistory: history };
   }
-  if (!history.some((event) => sets(event) && event.date < day) && startDay < day) {
+  if (startDay && !history.some((event) => sets(event) && event.date < day) && startDay < day) {
     history.push({ id: makeId(), date: startDay, kind: "adjustment", amount: before, note: "Starting rate" });
   }
   history.push({ id: makeId(), date: day, kind: after > before ? "raise" : "cut", amount: after, note: "" });

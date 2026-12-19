@@ -21,7 +21,7 @@ import {
 } from "./role-edits";
 import { prepareShiftTypes, prepareWorkSetup, type RoleShift, type WorkSetupError } from "../core/role-work-setup";
 import { undoBlock, type RoleEditBlock, type RoleFields } from "../core/role-edits";
-import { applyRateChange, preparePayAndBenefits, type PayError, type PayFrequency } from "../core/role-pay";
+import { applyRateChange, isDayDate, preparePayAndBenefits, type PayError, type PayFrequency } from "../core/role-pay";
 import type { PayJob } from "../core/pay-estimate";
 import { equipmentFromNames, prepareGear, type EquipmentItem, type GearError } from "../core/role-gear";
 import { prepareReflection, type ReflectionError } from "../core/role-reflection";
@@ -579,13 +579,17 @@ export function saveShiftTypes(
   return { ok: true, shifts: prepared.value };
 }
 
+/** Whether a pay schedule is still kept. */
+function payScheduleExists(db: DatabaseSync, occupantId: string, id: string): boolean {
+  return Boolean(db.prepare("SELECT id FROM pay_schedules WHERE id = ? AND occupant_id = ?").get(id, occupantId));
+}
+
 /** Today as the occupant's local day, YYYY-MM-DD. */
 function localToday(): string {
   const now = new Date();
   return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
 }
 
-const DAY_DATE = /^\d{4}-\d{2}-\d{2}$/;
 
 /**
  * Saves a role's pay and benefits. Whether pay is published is left as it was.
@@ -603,16 +607,18 @@ export function savePayAndBenefits(
   const prepared = preparePayAndBenefits(input, current.compensation, randomUUID);
   if (!prepared.ok) return prepared;
   const scheduleId = prepared.value.compensation.payScheduleId;
-  if (scheduleId && !db.prepare("SELECT id FROM pay_schedules WHERE id = ? AND occupant_id = ?").get(scheduleId, occupantId)) {
-    return { ok: false, error: "pay-schedule-not-found" };
+  if (scheduleId && !payScheduleExists(db, occupantId, scheduleId)) {
+    // A link to a removed schedule (brought back by undo) is sent back as it was: it means none.
+    if (scheduleId !== current.compensation.payScheduleId) return { ok: false, error: "pay-schedule-not-found" };
+    prepared.value.compensation.payScheduleId = null;
   }
   const rateDay = input.rateDay === undefined ? localToday() : input.rateDay;
-  if (typeof rateDay !== "string" || !DAY_DATE.test(rateDay)) return { ok: false, error: "pay-event-date-invalid" };
+  if (typeof rateDay !== "string" || !isDayDate(rateDay)) return { ok: false, error: "pay-event-date-invalid" };
   const rateFrom = input.rateFrom === "earlier" ? "earlier" : "now";
   const role = db.prepare("SELECT start_date FROM work_history WHERE id = ? AND occupant_id = ?").get(roleId, occupantId) as { start_date: string };
   const startDay = role.start_date.length === 7 ? `${role.start_date}-01` : role.start_date.slice(0, 10);
   const saved = { compensation: current.compensation, payHistory: current.payHistory } as Parameters<typeof applyRateChange>[1];
-  const value = startDay ? applyRateChange(prepared.value, saved, rateFrom, rateDay, startDay, randomUUID) : prepared.value;
+  const value = applyRateChange(prepared.value, saved, rateFrom, rateDay, startDay, randomUUID);
   const details: WorkMapRoleDetails = { ...current, ...value };
   writeDetails(db, occupantId, roleId, details);
   return { ok: true, details };
@@ -635,7 +641,7 @@ export function listPayJobs(db: DatabaseSync, occupantId: string): PayJob[] {
       current: row.is_current === 1,
       startDate: row.start_date,
       endDate: row.is_current === 1 ? "" : row.end_date,
-      pay: details.compensation,
+      pay: { ...details.compensation, payScheduleId: details.compensation.payScheduleId && payScheduleExists(db, occupantId, details.compensation.payScheduleId) ? details.compensation.payScheduleId : null },
       payHistory: details.payHistory,
     };
   });
@@ -644,9 +650,10 @@ export function listPayJobs(db: DatabaseSync, occupantId: string): PayJob[] {
 /** Clears a removed pay schedule from its jobs, which keep `frequency` (when there is one). Returns their ids. */
 export function clearPaySchedule(db: DatabaseSync, occupantId: string, scheduleId: string, frequency: PayFrequency | ""): string[] {
   const cleared: string[] = [];
-  for (const job of listPayJobs(db, occupantId)) {
-    if (job.pay.payScheduleId !== scheduleId) continue;
+  const jobs = db.prepare("SELECT id FROM work_history WHERE occupant_id = ? AND kind = 'job'").all(occupantId) as { id: string }[];
+  for (const job of jobs) {
     const current = readDetails(db, occupantId, job.id);
+    if (current.compensation.payScheduleId !== scheduleId) continue;
     const compensation = { ...current.compensation, payScheduleId: null, frequency: frequency || current.compensation.frequency };
     writeDetails(db, occupantId, job.id, { ...current, compensation });
     cleared.push(job.id);

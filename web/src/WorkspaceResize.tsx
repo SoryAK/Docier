@@ -1,4 +1,8 @@
-import { useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
+import { useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
+
+/** A size known now, or one read from the page once it is laid out. */
+type Measure = number | (() => number);
+const sizeOf = (measure: Measure) => Math.round(typeof measure === "function" ? measure() : measure);
 
 /**
  * A gap between panels that resizes them: drag it, or focus it and use the arrow keys
@@ -22,9 +26,9 @@ export function ResizeGap({
   /** x moves left and right (between columns); y moves up and down. */
   axis: "x" | "y";
   label: string;
-  value: number;
+  value: Measure;
   min: number;
-  max: number;
+  max: Measure;
   className?: string;
   onStart: () => void;
   /** How far the gap has moved since the drag began, in px: right or down is positive. */
@@ -35,6 +39,13 @@ export function ResizeGap({
   onReset: () => void;
 }) {
   const start = useRef<{ id: number; at: number } | null>(null);
+  const self = useRef<HTMLDivElement>(null);
+  // Sizes read from the page are read after it is drawn, and again on focus, so they say what is there.
+  const report = () => {
+    self.current?.setAttribute("aria-valuenow", String(sizeOf(value)));
+    self.current?.setAttribute("aria-valuemax", String(Math.max(min, sizeOf(max))));
+  };
+  useLayoutEffect(report);
   const [dragging, setDragging] = useState(false);
   const along = (event: PointerEvent) => (axis === "x" ? event.clientX : event.clientY);
 
@@ -69,9 +80,9 @@ export function ResizeGap({
       tabIndex={0}
       aria-label={label}
       aria-orientation={axis === "x" ? "vertical" : "horizontal"}
-      aria-valuenow={Math.round(value)}
+      ref={self}
       aria-valuemin={min}
-      aria-valuemax={max}
+      onFocus={report}
       title={`${label}: drag, or use the arrow keys. Double-click to put it back.`}
       className={`home-ws-gap is-${axis}${dragging ? " is-dragging" : ""}${className ? ` ${className}` : ""}`}
       onPointerDown={(event) => {

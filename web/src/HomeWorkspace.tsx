@@ -268,9 +268,9 @@ export function HomeWorkspace({
     key: string;
     axis: "x" | "y";
     label: string;
-    value: number;
+    value: number | (() => number);
     min: number;
-    max: number;
+    max: number | (() => number);
     className?: string;
     /** From the layout as it is, what a move of `delta` px makes of it. */
     build: (from: HomeLayout) => (delta: number) => HomeLayout;
@@ -329,9 +329,9 @@ export function HomeWorkspace({
       key: `col:${left.col.id}`,
       axis: "x",
       label: `Resize ${panelName(left.shown[0])} column`,
-      value: width(takes.id, kept),
+      value: () => width(takes.id, kept),
       min: SIZES.columnMin,
-      max: Math.max(SIZES.columnMin, width(left.col.id, kept) + width(right.col.id, kept) - SIZES.columnMin),
+      max: () => width(left.col.id, kept) + width(right.col.id, kept) - SIZES.columnMin,
       className: "is-col",
       build: (from) => {
         const measured = { left: width(left.col.id, from), right: width(right.col.id, from) };
@@ -352,7 +352,7 @@ export function HomeWorkspace({
         key: `panel:${grp.id}`,
         axis: "y",
         label: `Resize ${panelName(grp)}`,
-        value: grp.size ?? height(grp.id),
+        value: () => grp.size ?? height(grp.id),
         min: SIZES.panelMin,
         max: 4000,
         className: "is-panel",
@@ -368,9 +368,9 @@ export function HomeWorkspace({
       key: `share:${grp.id}`,
       axis: "y",
       label: `Resize ${panelName(grp)}`,
-      value: height(grp.id),
+      value: () => height(grp.id),
       min: SIZES.panelMin,
-      max: Math.max(SIZES.panelMin, height(grp.id) + height(below.id) - SIZES.panelMin),
+      max: () => height(grp.id) + height(below.id) - SIZES.panelMin,
       className: "is-panel",
       build: (from) => {
         const measured = { a: height(grp.id), b: height(below.id) };
@@ -387,7 +387,7 @@ export function HomeWorkspace({
       key: "bottom",
       axis: "y",
       label: "Resize the bottom strip",
-      value: bottom.size ?? height(),
+      value: () => bottom.size ?? height(),
       min: SIZES.bottomMin,
       max: SIZES.bottomMax,
       className: "is-bottom",

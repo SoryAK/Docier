@@ -836,3 +836,23 @@ describe("Resizing Home's panels", () => {
     expect(screen.queryAllByRole("separator", { name: /^Resize/ })).toEqual([]);
   });
 });
+
+describe("What a gap says it resizes", () => {
+  it("reports a panel's height as it is on the page, after the page is laid out", async () => {
+    await twoJobs();
+    const real = HTMLElement.prototype.getBoundingClientRect;
+    const rect = vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+      return this.dataset.group === "g-schedule" ? new DOMRect(0, 0, 360, 420) : real.call(this);
+    });
+    try {
+      await showHome();
+      await screen.findByRole("region", { name: "Schedule" });
+      // A render that reads the page while drawing it sees nothing laid out yet; the gap must read it once it is.
+      const gap = screen.getByRole("separator", { name: "Resize Schedule" });
+      gap.focus();
+      await waitFor(() => expect(gap.getAttribute("aria-valuenow")).toBe("420"));
+    } finally {
+      rect.mockRestore();
+    }
+  });
+});

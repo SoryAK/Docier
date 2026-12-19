@@ -1246,4 +1246,10 @@
   .home-ws-cols.is-fill {
     flex: none;
   }
+
+  /* Stacked, there is no column height to share: each panel fits its content as in Fit. */
+  .home-ws-cols.is-fill > .home-ws-col > .home-ws-group {
+    flex: none;
+    min-height: 0;
+  }
 }

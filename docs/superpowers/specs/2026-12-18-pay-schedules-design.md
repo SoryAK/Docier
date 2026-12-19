@@ -203,3 +203,34 @@ job uses any more.
 - How the preview of the next three periods is laid out.
 - How to split the work into stacked pull requests: core and storage
   first, then the job's pay settings, then Schedule, then the job's page.
+
+## After a builder's read
+
+A builder read this design cold and asked five questions. Three are
+settled here as the builder's calls; two wait for the occupant.
+
+**Settled (builder's calls):**
+
+- **The job's frequency is worked out, not copied.**
+  - While a job has a schedule, its frequency is read from the schedule.
+    Editing a schedule changes every job using it, with nothing to keep
+    in step.
+  - Only when the schedule is removed is its frequency written into the
+    job. An Every N days schedule writes no frequency.
+  - Removing such a schedule says the jobs "keep their pay, with no dates".
+- **The job's page panel doesn't wait for part 5d.** If 5d hasn't landed,
+  the panel goes into today's job view, and 5d moves it like any other
+  panel.
+- **How far the job page's list reaches:**
+  - the next 10 items coming up;
+  - then the past, 10 at a time, with "Show more".
+
+**For the occupant:**
+
+1. **Do a past job's paydays show on Schedule, or only on its page?**
+   Schedule shows only current jobs' shifts today.
+2. **Which rate does an estimate use?**
+   - Should a past period use the rate in force then, worked out from
+     the raises and cuts the job records, or today's rate?
+   - How is a contract job estimated: hourly when its rate is per hour,
+     and from its total otherwise?

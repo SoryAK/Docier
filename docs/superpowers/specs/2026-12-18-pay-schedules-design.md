@@ -1,0 +1,205 @@
+# Pay schedules
+
+Status: design, for the occupant's approval. Nothing is built yet.
+
+## Why
+
+Schedule shows shifts, events and tasks, but not when pay periods run or
+when pay lands. The occupant wants those on the calendar, tied to the job
+they belong to. They also want a job to be the place where everything
+linked to it can be found: its shifts, its events, its pay periods.
+
+Several jobs often share pay periods: two roles at one employer, or two
+placements through one agency. Typing the same pay periods into each job
+would mean keeping copies in step by hand.
+
+## Goals
+
+- A **pay schedule** is a thing the occupant names and keeps. It says how
+  often pay periods run, where they start, and when pay lands.
+- A job picks a pay schedule. Several jobs can pick the same one.
+- A job with its own odd timing gets its own schedule, so there is always
+  room for a custom one.
+- Paydays show on Schedule as their own kind, with **Pay** in Schedule's
+  Filter, and follow the Filter's job choice.
+- A job's page shows:
+  - its pay schedule;
+  - the current period and the next payday;
+  - the hours its shifts add up to this period;
+  - an estimate of that period's pay.
+- A job's page lists what is linked to it: its shifts, its events and its
+  paydays.
+
+## Non-goals
+
+- Taxes, deductions, net pay or payslips. The estimate is base pay before
+  anything is taken out, and says so.
+- Recording what was actually paid. That can come later as its own design.
+- Holidays and one-off moved paydays, which are left for later (see "Later").
+- Overtime rules. The estimate uses the job's base rate only.
+
+## Anti-goals
+
+- Two places to say how often a job pays, which could disagree.
+- A pay period typed in by hand, one at a time.
+- A pay schedule that can be added but not changed or removed.
+
+## Approaches considered
+
+1. **Pay periods on each job.**
+   - Each job holds its own frequency and start date.
+   - This is simple, but jobs that share pay periods hold copies, and
+     changing one doesn't change the other.
+2. **Fixed kinds a job is assigned to** (Weekly, Biweekly, Twice a month,
+   Monthly), with jobs of the same kind grouped.
+   - This is close, but a kind isn't enough to share periods: two biweekly
+     employers usually start their periods on different weeks.
+3. **Named pay schedules the occupant keeps, which jobs pick.**
+   - The usual kinds are starting points that fill in the form.
+   - The schedule also holds where its periods start and when pay lands.
+   - Jobs that really share periods pick the same schedule.
+   - **Picked**, because it groups what is truly shared and leaves room for
+     custom timing. The occupant suggested shared kinds with room for
+     custom ones; this is that idea, plus the start date.
+
+## What a pay schedule holds
+
+| Field | Meaning |
+|---|---|
+| Name | The occupant's words, e.g. "Penn Medicine biweekly". Required. |
+| How often | Weekly, Every two weeks, Twice a month, Monthly, or Every N days. |
+| A period start | One day a period started. Used by weekly, every two weeks and every N days. Every other period follows from it, forwards and backwards. |
+| Days of the month | Twice a month: the two days periods start, by default the 1st and the 16th. Monthly: the one day, by default the 1st. A day past the month's end means its last day. |
+| Every N days | Only for Every N days: 1 to 90. |
+| Payday | How many days after a period ends pay lands, 0 to 31. Default 5, so a period ending Saturday pays the Thursday after. |
+| If payday is a weekend | Pay the Friday before (default), the Monday after, or keep the day. |
+
+Periods are never stored. They are worked out from the schedule for
+whatever days are on screen.
+
+## The job's existing "how often you're paid"
+
+A job's pay settings already hold a frequency (weekly, every two weeks,
+twice a month, monthly) as a label. That stays, for past jobs where only
+the frequency is remembered.
+
+When a job picks a pay schedule:
+
+- the job's frequency follows the schedule and isn't asked for separately,
+  so the two can't disagree;
+- a job with a frequency but no schedule keeps showing it as before.
+
+A job whose pay schedule is removed keeps the frequency it last had.
+
+## Where the occupant meets it
+
+**In a job's pay settings**, beside the rate:
+
+```
+Pay schedule   [ Penn Medicine biweekly  ▾ ]
+               Every two weeks · next payday Fri, Jan 1
+```
+
+- The picker lists the occupant's schedules, then **New pay schedule…**.
+- Beside the chosen one are **Edit** and **Remove**.
+- This is the same pattern as shift types in the shift form: add, change
+  and remove where the choice is made, using the same fields to add and to
+  change.
+
+**New pay schedule…** opens a small form:
+
+- the name;
+- how often;
+- then only the fields that kind needs;
+- a preview of the next three periods and paydays, so a wrong start date
+  shows at once.
+
+**Remove** asks first and names the jobs that use it ("Used by 2 jobs:
+Nurse, Unit clerk. They'll keep paying every two weeks, with no dates.").
+
+**In Schedule's settings**, a Pay schedules list shows every schedule with
+the jobs using it, with Edit and Remove. This is where to find one that no
+job uses any more.
+
+**On Schedule:**
+
+- A payday is a small marker on its day, labelled "Payday · Nurse", or
+  "Payday · 2 jobs" when one schedule pays several jobs.
+- Opening it shows the period it pays for, the jobs, and each job's
+  estimated pay for that period.
+- The Filter gains a **Pay** kind with its count. Its job choice shows only
+  paydays of that job's schedule.
+- Period boundaries are not drawn, to keep the calendar quiet. The opened
+  payday says which days the period covered.
+
+**On a job's page** (with Home part 5d, as a panel):
+
+- the pay schedule's name and how often;
+- this period's days and its payday;
+- hours worked this period, from the job's shifts;
+- estimated pay:
+  - an hourly job shows those hours times its hourly rate, marked
+    "estimate, before deductions";
+  - a salaried job shows its annual pay divided by the number of periods
+    in a year;
+  - a job with no rate shows hours only.
+- a list of the job's shifts, events and paydays: upcoming first, then
+  past. These are the same items Schedule shows.
+
+## Rules
+
+- A shift counts toward the period its start day falls in, even when it
+  runs past midnight.
+- Hours are the shift's clock length, with nothing taken off, since no
+  breaks are recorded today.
+- A job with no pay schedule shows no paydays and no period on its page.
+  Its page says where to pick one.
+- A past job (not current) still shows its schedule, but no paydays after
+  its end date.
+- Paydays before a job's start date aren't shown for that job.
+
+## Data and code
+
+- `core/pay-schedule.ts`:
+  - the schedule type, and reading and checking one;
+  - `periodOn(schedule, day)`, `periodsBetween(schedule, from, to)` and
+    `paydayOf(period, schedule)`;
+  - all dates are the occupant's local days (`YYYY-MM-DD`), as shifts
+    already are.
+- `core/pay-estimate.ts`: hours in a period from shifts, and the estimate
+  from the job's pay.
+- Server:
+  - a `pay_schedules` table holding the occupant, id, name, how often,
+    period start, days of the month, every N days, payday days after,
+    weekend rule, and when it was created;
+  - the job's pay gains `pay_schedule_id`;
+  - routes to list, add, change and remove schedules. Removing a schedule
+    clears it from its jobs in the same step.
+- Schedule's items gain a `payday` kind, and `ScheduleKindFilter` gains
+  `"pay"`.
+- Backup and export include pay schedules. Restoring keeps the links.
+
+## Audit (docs/audit.md)
+
+- **States:**
+  - no schedules yet;
+  - a schedule no job uses;
+  - a job with no schedule;
+  - a job with no rate;
+  - a past job.
+- **Privacy:** pay stays on this computer and is never sent anywhere.
+- **Backup:** pay schedules are in backups and restored with their jobs.
+- **Memory:** the Filter's Pay choice is remembered like its other kinds.
+
+## Later
+
+- Moving one payday, for a holiday, without changing the schedule.
+- Recording what was actually paid, and comparing it with the estimate.
+- Overtime and differentials in the estimate.
+
+## Left to the builder
+
+- The payday marker's exact look, within Schedule's existing styles.
+- How the preview of the next three periods is laid out.
+- How to split the work into stacked pull requests: core and storage
+  first, then the job's pay settings, then Schedule, then the job's page.

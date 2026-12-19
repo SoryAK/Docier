@@ -217,8 +217,8 @@
 **Files:**
 - Modify: `docs/audit.md`
 
-- [ ] **Step 1:** Add the design's Audit section under the features list: the five states, the privacy line, the backup line, and the memory line.
-- [ ] **Step 2: Commit** — "The audit lists pay schedules' states, privacy, backup and memory"
+- [x] **Ruling (in building):** `docs/audit.md` holds rules, not a list per feature, so nothing is added there. Its backup rule is checked by `server/portability-coverage.test.ts`, which passes with `pay_schedules` in both lists; the states, privacy and memory lines are checked in the browser check and the review of each pull request.
+
 
 Then: tsc, the chained suite, a fresh review of Tasks 1–4, push, and the first pull request.
 

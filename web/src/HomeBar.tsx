@@ -20,7 +20,7 @@ import { readPreviewPlacement } from "./preview-placement";
 import { announceRelayChange, useRelayStatus } from "./relay-status";
 import { WindowControls, startWindowDrag } from "./WindowBar";
 import { DEFAULT_HOME_LAYOUT, HOME_PANELS, HOME_PANEL_NAMES } from "@core/home-panels";
-import { closedPanels, sameLayout, showPanel } from "@core/workspace-layout";
+import { closedPanels, sameLayout, setFill, showPanel } from "@core/workspace-layout";
 import { newGroupId, useHomeLayout } from "./home-panels-store";
 
 export type HomeBioMode = "browse" | "preview" | "share";
@@ -456,6 +456,10 @@ export function HomeBar({
       label: `Show ${HOME_PANEL_NAMES[id]}`,
       run: () => changeHomeLayout((layout) => showPanel(layout, id, DEFAULT_HOME_LAYOUT, newGroupId), `Showed ${HOME_PANEL_NAMES[id]}`),
     })),
+    // Fit to content (the default) or Fill the column; the item names what it would switch to.
+    homeLayout.fill
+      ? { label: "Fit panels to their content", run: () => changeHomeLayout((layout) => setFill(layout, false), "Panels fit their content") }
+      : { label: "Fill each column", run: () => changeHomeLayout((layout) => setFill(layout, true), "Panels fill each column") },
     ...(sameLayout(homeLayout, DEFAULT_HOME_LAYOUT) ? [] : [{ label: "Reset Home's panels", run: () => changeHomeLayout(() => DEFAULT_HOME_LAYOUT, "Reset Home's panels") }]),
   ];
 

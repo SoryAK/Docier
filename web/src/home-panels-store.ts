@@ -15,7 +15,8 @@ const listeners = new Set<() => void>();
 let cache: { raw: string | null; layout: HomeLayout } | null = null;
 // Each change keeps the layout before it, and the text it wrote, so Undo can tell a stale entry
 // (the layout changed somewhere else since) and drop the history instead of undoing into it.
-let history: Array<{ before: HomeLayout; after: string | null }> = [];
+// Steps that share a `merge` key (arrow presses on one gap) make one entry while nothing else comes between.
+let history: Array<{ before: HomeLayout; after: string | null; merge?: string }> = [];
 let note: LayoutNote | null = null;
 let noteCount = 0;
 const HISTORY = 40;
@@ -84,22 +85,30 @@ function write(next: HomeLayout): string | null {
   return cache ? cache.raw : raw;
 }
 
-/** Changes the layout. A change that changes nothing is not kept, and shows no note. */
-function change(fn: (layout: HomeLayout) => HomeLayout, text?: string) {
+/** Changes the layout. A change that changes nothing is not kept, and shows no note. Changes with the same `merge` key in a row undo as one. */
+function change(fn: (layout: HomeLayout) => HomeLayout, text?: string, merge?: string) {
   const current = snapshot();
   const next = fn(current);
   if (next === current || sameLayout(next, current)) return;
+  const last = history[history.length - 1];
+  const joins = merge !== undefined && last?.merge === merge && isLatest(last);
   const after = write(next);
-  history = [...history.slice(-(HISTORY - 1)), { before: current, after }];
+  if (joins) history = [...history.slice(0, -1), { ...last, after }];
+  else history = [...history.slice(-(HISTORY - 1)), { before: current, after, merge }];
   note = text ? { id: ++noteCount, text } : null;
   notify();
+}
+
+/** Whether an entry's layout is still the one kept: nothing has changed it since. */
+function isLatest(entry: { after: string | null }): boolean {
+  return entry.after === read(KEY) || (cache !== null && cache.raw === entry.after);
 }
 
 function undo(): boolean {
   const last = history[history.length - 1];
   if (!last) return false;
   // The layout changed somewhere else (another window, or Reset): what was kept no longer leads here.
-  if (last.after !== read(KEY) && !(cache && cache.raw === last.after)) {
+  if (!isLatest(last)) {
     history = [];
     return false;
   }
@@ -133,14 +142,14 @@ const getNote = () => note;
 /** Home's layout, shared by Home and the top bar's View menu. */
 export function useHomeLayout(): {
   layout: HomeLayout;
-  change: (fn: (layout: HomeLayout) => HomeLayout, note?: string) => void;
+  change: (fn: (layout: HomeLayout) => HomeLayout, note?: string, merge?: string) => void;
   undo: () => boolean;
   note: LayoutNote | null;
   dismissNote: () => void;
 } {
   const layout = useSyncExternalStore(subscribe, snapshot, () => DEFAULT_HOME_LAYOUT);
   const current = useSyncExternalStore(subscribe, getNote, () => null);
-  const changeLayout = useCallback((fn: (layout: HomeLayout) => HomeLayout, text?: string) => change(fn, text), []);
+  const changeLayout = useCallback((fn: (layout: HomeLayout) => HomeLayout, text?: string, merge?: string) => change(fn, text, merge), []);
   return { layout, change: changeLayout, undo, note: current, dismissNote: dismiss };
 }
 

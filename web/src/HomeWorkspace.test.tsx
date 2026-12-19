@@ -740,3 +740,99 @@ describe("Review fixes for moving panels", () => {
     expect(types).not.toContain("text/plain");
   });
 });
+
+describe("Resizing Home's panels", () => {
+  const stored = () => JSON.parse(window.localStorage.getItem("docier:workspace:home") ?? "null");
+  const groupOf = (panel: string) => document.querySelector(`.home-ws-group:has(section[data-panel="${panel}"])`) as HTMLElement;
+
+  it("has a gap beside the main column and under each panel", async () => {
+    await twoJobs();
+    await showHome();
+    await screen.findByRole("region", { name: "Schedule" });
+    expect(screen.getByRole("separator", { name: "Resize Timeline column" }).getAttribute("aria-orientation")).toBe("vertical");
+    expect(screen.getByRole("separator", { name: "Resize Timeline" }).getAttribute("aria-orientation")).toBe("horizontal");
+    expect(screen.getByRole("separator", { name: "Resize Schedule" })).toBeTruthy();
+    expect(screen.queryByRole("separator", { name: /Activity column/ })).toBeNull();
+  });
+
+  it("widens Schedule's column from the keyboard, and one Undo takes back every step", async () => {
+    await twoJobs();
+    await showHome();
+    const user = userEvent.setup();
+    await screen.findByRole("region", { name: "Schedule" });
+    const gap = screen.getByRole("separator", { name: "Resize Timeline column" });
+    gap.focus();
+    await user.keyboard("{ArrowLeft}");
+    const first = stored().columns[1].width;
+    expect(first).toBeGreaterThanOrEqual(240);
+    expect(await screen.findByText("Resized")).toBeTruthy();
+    await user.keyboard("{ArrowLeft}{ArrowLeft}");
+    expect(stored().columns[1].width).toBe(first + 32);
+    await user.keyboard("{Control>}z{/Control}");
+    await waitFor(() => expect(stored()).toBeNull());
+  });
+
+  it("sets a panel's height by dragging the gap under it, once, and Enter fits it to its content again", async () => {
+    await twoJobs();
+    await showHome();
+    await screen.findByRole("region", { name: "Schedule" });
+    const gap = screen.getByRole("separator", { name: "Resize Schedule" });
+    const real = HTMLElement.prototype.getBoundingClientRect;
+    const rect = vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+      return this.classList.contains("home-ws-group") ? new DOMRect(0, 0, 360, 300) : real.call(this);
+    });
+    try {
+      fireEvent.pointerDown(gap, { pointerId: 1, clientX: 100, clientY: 300, button: 0 });
+      fireEvent.pointerMove(gap, { pointerId: 1, clientX: 100, clientY: 350 });
+      expect(groupOf("schedule").style.height).toBe("350px");
+      expect(stored()).toBeNull();
+      fireEvent.pointerUp(gap, { pointerId: 1, clientX: 100, clientY: 360 });
+    } finally {
+      rect.mockRestore();
+    }
+    const group = stored().columns[1].groups[0];
+    expect(group.size).toBe(360);
+    expect(groupOf("schedule").style.height).toBe("360px");
+    screen.getByRole("separator", { name: "Resize Schedule" }).focus();
+    await userEvent.setup().keyboard("{Enter}");
+    await waitFor(() => expect(stored()).toBeNull());
+    expect(groupOf("schedule").style.height).toBe("");
+  });
+
+  it("saves nothing when a drag is cancelled", async () => {
+    await twoJobs();
+    await showHome();
+    await screen.findByRole("region", { name: "Schedule" });
+    const gap = screen.getByRole("separator", { name: "Resize Schedule" });
+    fireEvent.pointerDown(gap, { pointerId: 1, clientX: 100, clientY: 300, button: 0 });
+    fireEvent.pointerMove(gap, { pointerId: 1, clientX: 100, clientY: 380 });
+    fireEvent.pointerCancel(gap, { pointerId: 1 });
+    expect(stored()).toBeNull();
+    expect(groupOf("schedule").style.height).toBe("");
+  });
+
+  it("fills each column from View, and has no gap under a column's last panel then", async () => {
+    await twoJobs();
+    await showHome();
+    const user = userEvent.setup();
+    await screen.findByRole("region", { name: "Schedule" });
+    await user.click(screen.getByRole("button", { name: "View menu" }));
+    await user.click(screen.getByRole("menuitem", { name: "Fill each column" }));
+    expect(stored().fill).toBe(true);
+    expect(document.querySelector(".home-ws-cols")!.classList.contains("is-fill")).toBe(true);
+    expect(screen.getByRole("separator", { name: "Resize Schedule" })).toBeTruthy();
+    expect(screen.queryByRole("separator", { name: "Resize Activity" })).toBeNull();
+    await user.click(screen.getByRole("button", { name: "View menu" }));
+    await user.click(screen.getByRole("menuitem", { name: "Fit panels to their content" }));
+    await waitFor(() => expect(stored()).toBeNull());
+  });
+
+  it("hides every gap while a panel fills Home", async () => {
+    await twoJobs();
+    await showHome();
+    const user = userEvent.setup();
+    const schedule = await screen.findByRole("region", { name: "Schedule" });
+    await user.click(within(schedule).getByRole("button", { name: "Fill the space with Schedule" }));
+    expect(screen.queryAllByRole("separator", { name: /^Resize/ })).toEqual([]);
+  });
+});

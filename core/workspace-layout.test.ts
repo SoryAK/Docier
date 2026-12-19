@@ -17,6 +17,7 @@ import {
   setFill,
   shareColumn,
   showPanel,
+  toggleBottom,
   toggleFold,
   type PanelGroup,
   type WorkspaceLayout,
@@ -328,5 +329,41 @@ describe("Review fixes for sizes", () => {
     const noHeight = clearSize(both, { group: "g-schedule" }, "size");
     expect(groupOf(noHeight, "schedule")!.size).toBeUndefined();
     expect(groupOf(noHeight, "schedule")!.grow).toBeDefined();
+  });
+});
+
+describe("Hiding the bottom strip", () => {
+  const withBottom = () => place(defaults(), "activity", { type: "bottom" }, ids());
+
+  it("hides and shows the strip, keeping its panels, and does nothing with no strip", () => {
+    const start = withBottom();
+    const hidden = toggleBottom(start);
+    expect(hidden.bottomHidden).toBe(true);
+    expect(hidden.bottom!.tabs).toEqual(["activity"]);
+    expect(closedPanels(hidden, ALL)).toEqual([]);
+    expect(toggleBottom(hidden).bottomHidden).toBeUndefined();
+    expect(toggleBottom(defaults())).toEqual(defaults());
+  });
+
+  it("ends a fill on the strip when it hides", () => {
+    const start = fillGroup(withBottom(), withBottom().bottom!.id);
+    expect(toggleBottom(start).filled).toBeNull();
+  });
+
+  it("shows the strip when a panel is moved onto it", () => {
+    const hidden = toggleBottom(withBottom());
+    expect(place(hidden, "schedule", { type: "bottom" }, ids()).bottomHidden).toBeUndefined();
+  });
+
+  it("forgets the hidden strip once nothing is on it", () => {
+    const hidden = toggleBottom(withBottom());
+    expect(closePanel(hidden, "activity").bottomHidden).toBeUndefined();
+  });
+
+  it("reads it back, and tells hidden from shown", () => {
+    const hidden = toggleBottom(withBottom());
+    expect(readLayout(JSON.parse(JSON.stringify(hidden)), ALL, defaults()).bottomHidden).toBe(true);
+    expect(readLayout({ ...defaults(), bottomHidden: true }, ALL, defaults()).bottomHidden).toBeUndefined();
+    expect(sameLayout(hidden, withBottom())).toBe(false);
   });
 });

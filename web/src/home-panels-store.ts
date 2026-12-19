@@ -1,4 +1,4 @@
-import { useCallback, useSyncExternalStore } from "react";
+import { useCallback, useLayoutEffect, useSyncExternalStore } from "react";
 import { DEFAULT_HOME_LAYOUT, HOME_PANELS, fromPanelsState, type HomePanelId } from "@core/home-panels";
 import { readLayout, sameLayout, type WorkspaceLayout } from "@core/workspace-layout";
 
@@ -9,7 +9,7 @@ const OLD_KEY = "docier:home-panels";
 
 export type HomeLayout = WorkspaceLayout<HomePanelId>;
 /** A note after a change, with Undo. `id` tells one note from the next with the same words. */
-export type LayoutNote = { id: number; text: string };
+export type LayoutNote = { id: number; text: string; undo?: false };
 
 const listeners = new Set<() => void>();
 let cache: { raw: string | null; layout: HomeLayout } | null = null;
@@ -119,6 +119,12 @@ function undo(): boolean {
   return true;
 }
 
+/** A note that changes nothing and so offers no Undo, such as saying why a key did nothing. */
+function say(text: string) {
+  note = { id: ++noteCount, text, undo: false };
+  notify();
+}
+
 function dismiss() {
   if (!note) return;
   note = null;
@@ -146,11 +152,12 @@ export function useHomeLayout(): {
   undo: () => boolean;
   note: LayoutNote | null;
   dismissNote: () => void;
+  say: (text: string) => void;
 } {
   const layout = useSyncExternalStore(subscribe, snapshot, () => DEFAULT_HOME_LAYOUT);
   const current = useSyncExternalStore(subscribe, getNote, () => null);
   const changeLayout = useCallback((fn: (layout: HomeLayout) => HomeLayout, text?: string, merge?: string) => change(fn, text, merge), []);
-  return { layout, change: changeLayout, undo, note: current, dismissNote: dismiss };
+  return { layout, change: changeLayout, undo, note: current, dismissNote: dismiss, say };
 }
 
 let groupCount = 0;
@@ -158,4 +165,38 @@ let groupCount = 0;
 export function newGroupId(): string {
   groupCount += 1;
   return `g-${Date.now().toString(36)}-${groupCount}`;
+}
+
+/*
+ * Whether Home's panels are on screen. Home's bar offers the layout controls only then: with a
+ * role open, the map showing or no roles yet, they would change a layout nobody can see.
+ */
+let onScreen = 0;
+const screenListeners = new Set<() => void>();
+function announceScreen() {
+  for (const listener of screenListeners) listener();
+}
+
+/** Marks Home's panels as on screen while the calling component is mounted. */
+export function useHomePanelsOnScreen() {
+  useLayoutEffect(() => {
+    onScreen += 1;
+    announceScreen();
+    return () => {
+      onScreen -= 1;
+      announceScreen();
+    };
+  }, []);
+}
+
+/** True while Home's panels are on screen. */
+export function useHomePanelsShown(): boolean {
+  return useSyncExternalStore(
+    (listener) => {
+      screenListeners.add(listener);
+      return () => screenListeners.delete(listener);
+    },
+    () => onScreen > 0,
+    () => false,
+  );
 }

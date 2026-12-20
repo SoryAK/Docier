@@ -22,6 +22,7 @@ import {
   scheduleKinds,
   paydayWindow,
   scheduleItems,
+  undatedItems,
   shiftClashes,
   weekHours,
   type ScheduleFeed,
@@ -293,6 +294,9 @@ export function ScheduleCard({
   );
   const filtersOn = shown.kinds.length + (shown.job ? 1 : 0);
   const items = useMemo(() => filterSchedule(allItems, shown), [allItems, shown]);
+  // Open tasks and offers with no date: the calendar can't place them, so Coming up lists them last.
+  const allUndated = useMemo(() => (feed ? undatedItems(feed) : []), [feed]);
+  const undated = useMemo(() => filterSchedule(allUndated, shown), [allUndated, shown]);
 
   function changeFilter(next: ScheduleShow) {
     setFilter(next);
@@ -304,14 +308,14 @@ export function ScheduleCard({
       if (!current) return current;
       // A payday keeps its id when it moves, so its card follows it to the new day's cell.
       const pay = current.item.kind === "pay";
-      const fresh = allItems.find((item) => item.kind === current.item.kind && item.id === current.item.id && (pay || item.day === current.item.day));
+      const fresh = [...allItems, ...allUndated].find((item) => item.kind === current.item.kind && item.id === current.item.id && (pay || item.day === current.item.day));
       if (!fresh) return null;
       if (fresh === current.item) return current;
       if (fresh.day === current.item.day) return { ...current, item: fresh };
       const anchor = cells.current.get(fresh.day) ?? (current.anchor.isConnected ? current.anchor : null);
       return anchor ? { item: fresh, anchor } : null;
     });
-  }, [allItems]);
+  }, [allItems, allUndated]);
   // Until the minimum arrives there are no notes, so a wrong default never flashes.
   const rest = useMemo(() => (restMinimum === null ? new Map() : restGaps(allItems, restMinimum)), [allItems, restMinimum]);
   const weekMinutes = useMemo(() => (feed ? weekHours(feed, todayDay) : 0), [feed, todayDay]);
@@ -418,6 +422,7 @@ export function ScheduleCard({
       return item.time ? clock(item.time, timeFormat) : "All day";
     }
     if (item.kind === "pay") return "Payday";
+    if (!item.day) return "No date";
     return item.time ? clock(item.time, timeFormat) : "Due";
   }
 
@@ -483,7 +488,7 @@ export function ScheduleCard({
       );
     }
     // With nothing ahead, the calendar says enough on its own.
-    const total = upcoming.overdue.length + upcoming.days.reduce((n, d) => n + d.items.length, 0);
+    const total = upcoming.overdue.length + upcoming.days.reduce((n, d) => n + d.items.length, 0) + undated.length;
     if (total === 0) return null;
     const overdueCount = upcoming.overdue.length;
     const foldedLabel = `Coming up · ${total}${overdueCount > 0 ? ` · ${overdueCount} overdue` : ""}`;
@@ -525,6 +530,12 @@ export function ScheduleCard({
             <ul className="sched-items">{d.items.map(row)}</ul>
           </div>
         ))}
+        {undated.length > 0 ? (
+          <>
+            <h4 className="sched-day">No date</h4>
+            <ul className="sched-items">{undated.map(row)}</ul>
+          </>
+        ) : null}
         </div>
       </>
     );

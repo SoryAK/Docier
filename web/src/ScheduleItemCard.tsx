@@ -35,8 +35,8 @@ function whenOf(item: ScheduleItem, feed: ScheduleFeed, format: ReturnType<typeo
     return [dayText(item.day), `${clockRange(item.time ?? "", item.until ?? "", format)}${overnight ? ", ends the next day" : ""}`];
   }
   if (item.kind === "pay") return [paydayText(item.day), item.period ? `Pays for ${periodDaysText(item.period)}` : ""];
-  if (item.kind === "task") return [`Due ${dayText(item.day)}`, item.done ? "Done" : ""];
-  if (item.kind === "offer") return [`Decide by ${dayText(item.day)}`, ""];
+  if (item.kind === "task") return [item.day ? `Due ${dayText(item.day)}` : "No due date", item.done ? "Done" : ""];
+  if (item.kind === "offer") return [item.day ? `Decide by ${dayText(item.day)}` : "No decide-by date", ""];
   return [dayText(item.day), item.time ? clock(item.time, format) : ""];
 }
 

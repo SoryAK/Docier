@@ -184,6 +184,7 @@ export function PayScheduleFields({
             status={error?.field === "name" ? { type: "error", message: error.message } : undefined}
           />
         </div>
+        <div className="pay-sched-wide">
         <Selector
           label="How often"
           size="sm"
@@ -192,6 +193,7 @@ export function PayScheduleFields({
           onChange={(value) => typeof value === "string" && edit({ kind: value as PayScheduleKind })}
           options={PAY_SCHEDULE_KINDS.map((kind) => ({ value: kind, label: PAY_SCHEDULE_KIND_LABEL[kind] }))}
         />
+        </div>
         {draft.kind === "every-n-days" ? (
           <NumberInput label="Every" size="sm" width="100%" isIntegerOnly min={1} max={EVERY_DAYS_MAX} units="days" value={draft.everyDays} onChange={(everyDays) => edit({ everyDays })} />
         ) : null}
@@ -219,6 +221,7 @@ export function PayScheduleFields({
           value={draft.paydayAfter}
           onChange={(paydayAfter) => edit({ paydayAfter })}
         />
+        <div className="pay-sched-wide">
         <Selector
           label="If payday is a weekend"
           size="sm"
@@ -227,6 +230,7 @@ export function PayScheduleFields({
           onChange={(value) => typeof value === "string" && edit({ weekend: value as WeekendRule })}
           options={WEEKEND_RULES.map((rule) => ({ value: rule, label: WEEKEND_RULE_LABEL[rule] }))}
         />
+        </div>
       </div>
       {draft.kind === "semimonthly" || draft.kind === "monthly" ? (
         <p className="pay-sched-note">A day past a month's end is that month's last day.</p>

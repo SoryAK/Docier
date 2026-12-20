@@ -139,7 +139,7 @@ export function payBody(draft: PayDraft) {
 }
 
 /** The pay panels of a role's settings. Nothing here is ever published. */
-export function PayPanels({ panel, draft, edit }: { panel: PayPanel; draft: PayDraft; edit: (patch: Partial<PayDraft>) => void }) {
+export function PayPanels({ jobId, panel, draft, edit }: { jobId: string; panel: PayPanel; draft: PayDraft; edit: (patch: Partial<PayDraft>) => void }) {
   const paySchedules = usePaySchedules();
   const [scheduleBox, setScheduleBox] = useState<"none" | "new" | "edit" | "remove">("none");
   const chosen = paySchedules.schedules.find((item) => item.id === draft.payScheduleId);
@@ -248,7 +248,8 @@ export function PayPanels({ panel, draft, edit }: { panel: PayPanel; draft: PayD
               ) : scheduleBox === "remove" && chosen ? (
                 <RemovePayScheduleAsk
                   schedule={chosen}
-                  jobs={paySchedules.jobs}
+                  // This job counts by its pick here, saved or not.
+                  jobs={paySchedules.jobs.map((job) => (job.id === jobId ? { ...job, pay: { ...job.pay, payScheduleId: draft.payScheduleId } } : job))}
                   onKeep={() => setScheduleBox("none")}
                   onRemove={async () => {
                     const ok = await paySchedules.remove(chosen.id);

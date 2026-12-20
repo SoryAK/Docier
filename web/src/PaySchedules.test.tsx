@@ -156,6 +156,19 @@ describe("A job's pay schedule in its pay settings", () => {
   });
 });
 
+describe("Removing a schedule the job has only just picked", () => {
+  it("counts this job as using it, though its settings aren't saved yet", async () => {
+    const nurse = await addJob("Registered Nurse");
+    await addSchedule(BIWEEKLY);
+    const dialog = await openPay(nurse);
+    const user = userEvent.setup();
+    await pick(dialog, "Pay schedule", "Penn biweekly");
+    await user.click(dialog.getByRole("button", { name: "Remove" }));
+    const ask = within(dialog.getByRole("group", { name: "Remove Penn biweekly?" }));
+    expect(ask.getByText("Used by 1 job: Registered Nurse. It'll keep paying every two weeks, with no dates.")).toBeTruthy();
+  });
+});
+
 describe("Dating a changed rate by day", () => {
   it("asks which day a changed rate starts, today unless moved, and saves that day", async () => {
     const nurse = await addJob("Registered Nurse");

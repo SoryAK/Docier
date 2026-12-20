@@ -206,7 +206,8 @@ export function PaydayPanel({
             {error}
           </p>
         ) : null}
-        {unchanged.length > 0 || !moved ? (
+        {/* A new change needs a job with none yet; a changed one is changed with its own Edit. */}
+        {unchanged.length > 0 ? (
           <div className="payday-row">
             <button type="button" className="payday-btn is-primary" onClick={() => start(null)}>
               Change this payday…

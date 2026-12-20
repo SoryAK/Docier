@@ -69,6 +69,8 @@ describe("Changing a payday on Schedule", () => {
     const { region, card, user } = await openPayday(/^Payday · Registered Nurse · Not paid/);
     expect(card.getByText("Changed · Not paid")).toBeTruthy();
     expect(card.getByText("Why: Payroll error")).toBeTruthy();
+    // Its one job is changed already: Edit changes it, so there's nothing new to start.
+    expect(card.queryByRole("button", { name: "Change this payday…" })).toBeNull();
 
     await user.click(card.getByRole("button", { name: "✎ Edit" }));
     const asked = within(card.getByRole("group", { name: "Edit this change: what happened?" }));

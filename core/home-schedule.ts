@@ -269,6 +269,16 @@ export function scheduleItems(feed: ScheduleFeed): ScheduleItem[] {
   return items.sort(byOrder);
 }
 
+/**
+ * A job's own items, as its page lists them: what's coming (today on, soonest
+ * first) and what's past (latest first). An event over several days is listed
+ * once, on its first day.
+ */
+export function itemsForJob(items: ScheduleItem[], jobId: string, today: string): { next: ScheduleItem[]; past: ScheduleItem[] } {
+  const own = items.filter((item) => jobsOf(item).includes(jobId) && (!item.span || item.span.index === 0)).sort(byOrder);
+  return { next: own.filter((item) => item.day >= today), past: own.filter((item) => item.day < today).reverse() };
+}
+
 /** Paydays on Schedule run two years back and two years ahead of today. */
 export function paydayWindow(today: string): { from: string; to: string } {
   const [y, m, d] = today.split("-").map(Number) as [number, number, number];

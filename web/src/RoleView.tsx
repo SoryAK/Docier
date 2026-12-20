@@ -20,6 +20,7 @@ import { RoleSettings, type RoleSettingsPanel } from "./RoleSettings";
 import { RoleEvents } from "./RoleEvents";
 import { RoleHistoryCard, type HistoryTarget } from "./RoleHistoryCard";
 import { RoleReflectionSection } from "./RoleMoreSections";
+import { RolePayPeriods } from "./RolePayPeriods";
 import { RolePaySection } from "./RolePaySection";
 import { RolePlaces } from "./RolePlaces";
 import { RoleWorkSetup } from "./RoleWorkSetup";
@@ -31,7 +32,7 @@ import "./role-view.css";
 // How many achievements the card lists before "See all".
 const SHORT_ACHIEVEMENTS = 4;
 
-type RoleTab = "overview" | "achievements" | "setup" | "pay" | "colleagues" | "documents";
+type RoleTab = "overview" | "achievements" | "setup" | "pay" | "periods" | "colleagues" | "documents";
 
 const GLANCE_ICON: Record<GlanceKind, LucideIcon> = {
   work: BriefcaseBusiness,
@@ -68,7 +69,7 @@ export function RoleView({
   mapSettings?: MapSettings | null;
 }) {
   // Setup and Pay start folded to one line each; the card a request asked for gets the keyboard.
-  const [unfolded, setUnfolded] = useState<Array<"setup" | "pay">>([]);
+  const [unfolded, setUnfolded] = useState<Array<"setup" | "pay" | "periods">>([]);
   const [focusCard, setFocusCard] = useState<{ id: RoleTab; nonce: number } | null>(null);
   const [settings, setSettings] = useState<RoleSettingsPanel | null>(null);
   const galleryRef = useRef<HTMLDialogElement>(null);
@@ -205,7 +206,7 @@ export function RoleView({
   const cardId = (id: RoleTab) => `${role.id}-card-${id}`;
 
   function openTab(next: RoleTab) {
-    if (next === "setup" || next === "pay") setUnfolded((list) => (list.includes(next) ? list : [...list, next]));
+    if (next === "setup" || next === "pay" || next === "periods") setUnfolded((list) => (list.includes(next) ? list : [...list, next]));
     if (next !== "achievements") setOpenAchievement(null);
     setFocusCard({ id: next, nonce: Math.random() });
   }
@@ -452,11 +453,11 @@ export function RoleView({
           </section>
 
           {isJob
-            ? (["setup", "pay"] as const).map((part) => (
+            ? (["setup", "pay", "periods"] as const).map((part) => (
                 <section key={part} className="role-ws-card role-ws-fold" id={cardId(part)} tabIndex={-1} aria-labelledby={`${role.id}-${part}`}>
                   <div className="role-view-section-head">
-                    <h2 id={`${role.id}-${part}`}>{part === "setup" ? "Setup" : "Pay & benefits"}</h2>
-                    {part === "pay" ? <Lock size={12} aria-label="Only you see this" className="role-view-tab-lock" /> : null}
+                    <h2 id={`${role.id}-${part}`}>{part === "setup" ? "Setup" : part === "pay" ? "Pay & benefits" : "Pay periods"}</h2>
+                    {part !== "setup" ? <Lock size={12} aria-label="Only you see this" className="role-view-tab-lock" /> : null}
                     <button
                       type="button"
                       className="role-view-text role-ws-fold-toggle"
@@ -471,8 +472,10 @@ export function RoleView({
                     <div className="role-ws-fold-body" id={`${cardId(part)}-body`}>
                       {part === "setup" ? (
                         <RoleWorkSetup role={role} onEdit={setSettings} />
-                      ) : (
+                      ) : part === "pay" ? (
                         <RolePaySection role={role} onEdit={setSettings} onSaved={onSaved} />
+                      ) : (
+                        <RolePayPeriods role={role} onEdit={setSettings} />
                       )}
                     </div>
                   ) : null}

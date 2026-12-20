@@ -2,7 +2,7 @@
  * The jobs a pay schedule pays, for Schedule's paydays. A payday shows as that job's payday,
  * with no hours or estimated pay: those wait until hours can be trusted (see the design).
  */
-import type { PayPeriod } from "./pay-schedule";
+import { periodOn, type PayPeriod, type PaySchedule } from "./pay-schedule";
 import type { PayEvent, RolePay } from "./role-pay";
 
 /** What paydays need of a job. */
@@ -28,6 +28,22 @@ function throughDay(date: string): string {
   if (date.length !== 7) return date;
   const [y, m] = date.split("-").map(Number) as [number, number];
   return new Date(Date.UTC(y, m, 0)).toISOString().slice(0, 10);
+}
+
+/**
+ * The period a job's page shows: the one holding today while the job is held,
+ * or a past job's last one, holding the day it ended. A past job with no end
+ * date has none.
+ */
+export function jobPeriod(job: Pick<PayJob, "current" | "endDate">, schedule: PaySchedule, today: string): { label: "This period" | "Last period"; period: PayPeriod } | null {
+  if (job.current) return { label: "This period", period: periodOn(schedule, today) };
+  if (!job.endDate) return null;
+  return { label: "Last period", period: periodOn(schedule, throughDay(job.endDate)) };
+}
+
+/** The first day a job was held, month-only dates counting from the 1st; "" when unknown. */
+export function jobFirstDay(job: Pick<PayJob, "startDate">): string {
+  return job.startDate ? fromDay(job.startDate) : "";
 }
 
 /** Whether a job is paid for a period: the period overlaps the days it was held. A past job needs its end date. */

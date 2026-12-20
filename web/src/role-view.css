@@ -3441,3 +3441,66 @@ img.role-view-avatar {
   background: #fff;
   color: #a33;
 }
+
+/* A job's pay periods: its schedule and this period, then what's linked to the job. */
+.role-pay-periods-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 14px;
+  margin: 0 0 14px;
+  padding: 12px 14px;
+  border: 1px solid var(--rv-line, #ebe8e4);
+  border-radius: 10px;
+  background: var(--rv-soft, #f6f5f3);
+}
+
+.role-pay-periods-head b {
+  display: block;
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.role-pay-periods-head span {
+  display: block;
+  color: var(--rv-muted, #6b6b70);
+  font-size: 0.8125rem;
+}
+
+.role-pay-periods-title {
+  margin: 12px 0 4px;
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--rv-muted, #6b6b70);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.role-pay-periods-list {
+  margin: 0 0 6px;
+  padding: 0;
+  list-style: none;
+}
+
+.role-pay-periods-item {
+  display: flex;
+  gap: 12px;
+  padding: 5px 0;
+  border-bottom: 1px solid var(--rv-line, #ebe8e4);
+  font-size: 0.8125rem;
+}
+
+.role-pay-periods-day {
+  flex: none;
+  width: 92px;
+  color: var(--rv-muted, #6b6b70);
+}
+
+.role-pay-periods-item.is-pay span:last-child {
+  color: #2f7a55;
+}
+
+.role-pay-periods-empty {
+  color: var(--rv-muted, #6b6b70);
+  font-size: 0.8125rem;
+}

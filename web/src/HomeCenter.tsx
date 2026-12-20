@@ -14,6 +14,8 @@ import type { MapFitMode } from "./map-camera";
 import { RoleView, type RoleFocusRequest } from "./RoleView";
 import { RoleScrollbar } from "./RoleScrollbar";
 import type { RoleSearchTarget } from "@core/role-search";
+import { isHiddenArea } from "@core/release-areas";
+import { ScheduleCard } from "./ScheduleCard";
 import "./home-center.css";
 
 /** The set-aside next steps, or null when they couldn't be read. */
@@ -302,6 +304,18 @@ export function HomeCenter({
                     </div>
                     </div>
                     <StartPreview />
+                    {/* Tasks and events can outlive every job: while one is on it, Schedule stays reachable here. */}
+                    <div className="home-center-start-schedule">
+                      <ScheduleCard
+                        today={now}
+                        refreshKey={fresh + scheduleRevision}
+                        canAddApplicationItems={!isHiddenArea("opportunities")}
+                        onOpenOpportunities={() => {
+                          window.location.hash = "#opportunities";
+                        }}
+                        hideWhenEmpty
+                      />
+                    </div>
                   </section>
                 )
               )}

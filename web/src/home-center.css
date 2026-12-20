@@ -1286,3 +1286,13 @@
     box-shadow: -8px 0 24px rgba(0, 0, 0, 0.08);
   }
 }
+
+/* Schedule under the start card, while a task or event outlives every job. */
+.home-center-start-schedule {
+  margin-top: 1.5rem;
+  text-align: left;
+}
+
+.home-center-start-schedule:empty {
+  display: none;
+}

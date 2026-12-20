@@ -160,6 +160,7 @@ export function ScheduleCard({
   onOpenOpportunities,
   onShiftsChanged,
   panel,
+  hideWhenEmpty = false,
 }: {
   today: Date;
   /** A change reloads the schedule; while a form is open the reload waits for it to close. */
@@ -170,6 +171,8 @@ export function ScheduleCard({
   onShiftsChanged?: () => void;
   /** On Home: fold, fill and close. */
   panel?: PanelControls;
+  /** Shows only once loaded with something on it (Home with no jobs or schools: a task or event can outlive its job). */
+  hideWhenEmpty?: boolean;
 }) {
   const todayDay = localDay(today);
   const timeFormat = useTimeFormat();
@@ -542,6 +545,7 @@ export function ScheduleCard({
   }
 
   const listed = list();
+  if (hideWhenEmpty && (!feed || (allItems.length === 0 && allUndated.length === 0))) return null;
 
   // Week, Month or Year, in the panel's header.
   const viewMenu = (

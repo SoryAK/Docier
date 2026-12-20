@@ -29,11 +29,12 @@ const feed: ScheduleFeed = {
 };
 
 describe("Tasks and offers with no date", () => {
-  it("lists open ones with no date, so they can still be opened, changed and removed", () => {
+  it("lists open offers and every task with no date, done ones marked, so they can still be opened, changed and removed", () => {
     const items = undatedItems(feed);
-    expect(items.map((item) => [item.kind, item.id, item.title, item.day])).toEqual([
-      ["offer", "f1", "Offer decision · Mercy Hospital", ""],
-      ["task", "t1", "Ask about the night differential", ""],
+    expect(items.map((item) => [item.kind, item.id, item.title, item.day, item.done])).toEqual([
+      ["offer", "f1", "Offer decision · Mercy Hospital", "", false],
+      ["task", "t1", "Ask about the night differential", "", false],
+      ["task", "t3", "Finished", "", true],
     ]);
     expect(items.find((item) => item.kind === "task")?.detail).toBe("Task · Job search plan");
   });

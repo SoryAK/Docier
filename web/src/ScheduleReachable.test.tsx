@@ -46,11 +46,24 @@ describe("Tasks and offers with no date on Schedule", () => {
     expect(card.getByText("No due date")).toBeTruthy();
     await user.click(card.getByRole("button", { name: "Edit" }));
     const form = within(await screen.findByRole("dialog"));
-    expect(form.getByText("Without a due date, it's listed under No date in Coming up.")).toBeTruthy();
+    expect(form.getByText("Without a due date, it's listed under No date.")).toBeTruthy();
     await user.type(form.getByLabelText("Due date"), "2026-12-16");
     await user.click(form.getByRole("button", { name: "Save" }));
     await waitFor(() => expect(within(region).queryByRole("heading", { name: "No date" })).toBeNull());
     expect(within(region).getByText("Wed 16")).toBeTruthy();
+  });
+
+  it("keeps a task with no date listed after it is marked done, so it can be reopened or removed", async () => {
+    await send("POST", "/api/plans", { title: "Job search plan", horizon: "90 days", tasks: [{ title: "Ask about the night differential", dueOn: "" }] });
+    const region = await showCard();
+    const user = userEvent.setup();
+    await user.click(await within(region).findByRole("button", { name: /^Ask about the night differential/ }));
+    await user.click(within(await screen.findByRole("dialog", { name: "Ask about the night differential" })).getByRole("button", { name: "Edit" }));
+    const form = within(await screen.findByRole("dialog"));
+    await user.click(form.getByRole("checkbox", { name: "Done" }));
+    await user.click(form.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(within(region).getByRole("button", { name: /^Ask about the night differential/ }).className).toContain("is-done"));
+    expect(within(region).getByRole("heading", { name: "No date" })).toBeTruthy();
   });
 
   it("lists an offer decision with no decide-by date while Opportunities is hidden", async () => {

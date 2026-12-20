@@ -304,7 +304,7 @@ export function paydayWindow(today: string): { from: string; to: string } {
 }
 
 /**
- * Open tasks and offer decisions with no date (or none that reads). The calendar
+ * Tasks and open offer decisions with no date (or none that reads). The calendar
  * can't place them, so Coming up lists them under "No date", where they open,
  * change and remove like the rest. Their `day` is "".
  */
@@ -322,8 +322,9 @@ export function undatedItems(feed: ScheduleFeed): ScheduleItem[] {
   for (const plan of feed.plans) {
     if (plan.status === "completed") continue;
     for (const t of plan.tasks) {
-      if (t.status === "done" || readScheduleDate(t.due_on)) continue;
-      items.push({ kind: "task", id: t.id, parentId: plan.id, day: "", time: null, until: null, title: t.title, detail: `Task · ${plan.title}`, done: false, open: true });
+      // A done one stays too, marked done, as a dated one stays on the calendar: it can be reopened or removed.
+      if (readScheduleDate(t.due_on)) continue;
+      items.push({ kind: "task", id: t.id, parentId: plan.id, day: "", time: null, until: null, title: t.title, detail: `Task · ${plan.title}`, done: t.status === "done", open: true });
     }
   }
   return items;

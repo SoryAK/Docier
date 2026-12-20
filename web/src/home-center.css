@@ -649,7 +649,8 @@
   line-height: 1.2;
 }
 
-.home-center-start p {
+/* The start card's own words, not Schedule's notes when it shows below. */
+.home-center-start p:not(.home-center-start-schedule p) {
   margin-top: 0.5rem;
   margin-bottom: 0;
   color: #5b5b61;

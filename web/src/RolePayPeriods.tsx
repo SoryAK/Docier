@@ -216,7 +216,11 @@ export function RolePayPeriods({ role, onEdit }: { role: WorkMapRole; onEdit: (p
         roles={shiftRoles}
         editing={editingShift ? { shiftId: editingShift } : null}
         isOpen={editingShift !== null}
-        onClose={() => setEditingShift(null)}
+        onClose={() => {
+          // Shift types saved in the form are there the next time it opens.
+          setEditingShift(null);
+          setShiftLoads((count) => count + 1);
+        }}
         onSaved={() => {
           setEditingShift(null);
           setShiftLoads((count) => count + 1);

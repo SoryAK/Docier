@@ -317,3 +317,7 @@ An estimate is only as good as the hours behind it, and Docier has no way yet to
 - No hours, no estimated pay and no rate range anywhere. This replaces every mention of an estimate above, including the estimate line on a period and next to the amount when changing a payday.
 - Raises and cuts stay dated by day in the job's pay history, and a changed rate is still logged there.
 - Estimates come back once hours can be trusted. One way there is uploading pay stubs, so each payday records what was actually paid (issue #266).
+
+## The payday change screen: round 2 (the occupant's pick, 2026-12-19)
+
+Of the three mockups in `web/prototypes/payday-changes/`, the occupant picked round 2: the opened payday card grows in place beside its day, with no dialog. "What happened?" is a row of chips, and only that answer's fields show beneath. The approved mockup is that folder's `index.html`. Task 9 builds it, with no estimate shown.

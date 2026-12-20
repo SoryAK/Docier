@@ -278,11 +278,9 @@ export function ScheduleCard({
   }, [stale, formOpen, reload]);
 
   const [filter, setFilter] = useState<ScheduleShow>(readFilter);
-  // Paydays run two years each way from today; the feed carries no window of its own.
-  const allItems = useMemo(
-    () => (feed ? scheduleItems(feed.pay ? { ...feed, pay: { ...feed.pay, ...paydayWindow(todayDay) } } : feed) : []),
-    [feed, todayDay],
-  );
+  // Paydays run two years each way from today. Every part of the card reads this one feed, so all see the same paydays.
+  const windowed = useMemo(() => (feed?.pay ? { ...feed, pay: { ...feed.pay, ...paydayWindow(todayDay) } } : feed), [feed, todayDay]);
+  const allItems = useMemo(() => (windowed ? scheduleItems(windowed) : []), [windowed]);
   const kindChoices = useMemo(() => scheduleKinds(allItems, canAddApplicationItems), [allItems, canAddApplicationItems]);
   const jobIds = useMemo(() => scheduleJobIds(allItems), [allItems]);
   // A kept kind or job that isn't on the calendar now narrows nothing; the choice stays for when it is.
@@ -629,7 +627,8 @@ export function ScheduleCard({
                 >
                   <DropdownMenuRadioItem value="all" label="All jobs" />
                   {jobIds.map((id) => {
-                    const role = roles.find((item) => item.id === id);
+                    // A job with only paydays, such as a past one, isn't among the shift roles: its pay names it.
+                    const role = roles.find((item) => item.id === id) ?? feed?.pay?.jobs.find((item) => item.id === id);
                     return (
                       <DropdownMenuRadioItem
                         key={id}
@@ -774,7 +773,7 @@ export function ScheduleCard({
       {feed ? (
         <>
           <EventForm
-            feed={feed}
+            feed={windowed!}
             roles={roles}
             editing={form?.kind === "event" && form.id ? { eventId: form.id } : null}
             isOpen={form?.kind === "event"}
@@ -785,7 +784,7 @@ export function ScheduleCard({
             onTitle={(title) => setDraft((current) => ({ ...current, title }))}
           />
           <ShiftForm
-            feed={feed}
+            feed={windowed!}
             roles={roles}
             restMinimumHours={restMinimum}
             onTypesSaved={(roleId, types) => setRoles((all) => all.map((item) => (item.id === roleId ? { ...item, namedShifts: types } : item)))}
@@ -800,7 +799,7 @@ export function ScheduleCard({
             seed={draft}
           />
           <TaskForm
-            feed={feed}
+            feed={windowed!}
             editing={form?.kind === "task" && form.id ? { taskId: form.id } : null}
             isOpen={form?.kind === "task"}
             onClose={closeForm}
@@ -810,7 +809,7 @@ export function ScheduleCard({
             onTitle={(title) => setDraft((current) => ({ ...current, title }))}
           />
           <InterviewForm
-            feed={feed}
+            feed={windowed!}
             editing={form?.kind === "interview" && form.id ? { interviewId: form.id } : null}
             isOpen={form?.kind === "interview" && form.id !== null}
             onClose={closeForm}
@@ -818,7 +817,7 @@ export function ScheduleCard({
             onOpenOpportunities={closeForm}
           />
           <OfferForm
-            feed={feed}
+            feed={windowed!}
             editing={form?.kind === "offer" && form.id ? { offerId: form.id } : null}
             isOpen={form?.kind === "offer" && form.id !== null}
             onClose={closeForm}
@@ -830,7 +829,7 @@ export function ScheduleCard({
               key={`${reading.item.kind}-${reading.item.id}-${reading.item.day}`}
               item={reading.item}
               anchor={reading.anchor}
-              feed={feed}
+              feed={windowed!}
               onClose={(refocus) => {
                 const back = reading.anchor;
                 setReading(null);

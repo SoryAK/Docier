@@ -30,8 +30,10 @@ function throughDay(date: string): string {
   return new Date(Date.UTC(y, m, 0)).toISOString().slice(0, 10);
 }
 
-/** Whether a job is paid for a period: the period overlaps the days it was held. */
+/** Whether a job is paid for a period: the period overlaps the days it was held. A past job needs its end date. */
 export function jobPaidIn(job: PayJob, period: PayPeriod): boolean {
+  // A past job with no end date: when it ended isn't known, so no payday can be placed.
+  if (!job.current && !job.endDate) return false;
   if (job.startDate && period.end < fromDay(job.startDate)) return false;
   if (!job.current && job.endDate && period.start > throughDay(job.endDate)) return false;
   return true;

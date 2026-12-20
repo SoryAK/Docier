@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { filterSchedule, jobsOf, paydayWindow, scheduleItems, scheduleJobIds, scheduleKinds, type ScheduleFeed } from "./home-schedule";
+import { comingUp, filterSchedule, jobsOf, paydayWindow, scheduleItems, scheduleJobIds, scheduleKinds, type ScheduleFeed } from "./home-schedule";
 import type { PayJob } from "./pay-jobs";
 import type { PaySchedule } from "./pay-schedule";
 import { EMPTY_PAY } from "./role-pay";
@@ -76,6 +76,23 @@ describe("Paydays on Schedule", () => {
     expect(scheduleKinds(items, false).map((kind) => kind.label)).toEqual(["Shifts", "Pay"]);
     expect(scheduleKinds(scheduleItems({ ...feed([]), pay: undefined }), false).map((kind) => kind.label)).toEqual(["Shifts"]);
     expect(scheduleJobIds(items)).toEqual(["nurse", "clerk"]);
+  });
+
+  it("shows no paydays, and doesn't fail, when it isn't given days to show them for", () => {
+    const f = feed([job("nurse", "Registered Nurse")], [schedule], "", "");
+    expect(() => scheduleItems(f)).not.toThrow();
+    expect(paydays(f)).toEqual([]);
+  });
+
+  it("shows no paydays for a past job with no end date, since when it ended isn't known", () => {
+    expect(paydays(feed([job("nurse", "Registered Nurse", { current: false, endDate: "" })]))).toEqual([]);
+  });
+
+  it("lists only each schedule's next payday in Coming up", () => {
+    const clerk = job("clerk", "Unit Clerk", { pay: { ...EMPTY_PAY, payScheduleId: "s2" } });
+    const items = scheduleItems(feed([job("nurse", "Registered Nurse"), clerk], [schedule, { ...schedule, id: "s2", name: "Second", periodStart: "2026-12-13" }], "2026-12-01", "2027-06-30"));
+    const listed = comingUp(items, "2026-12-14").days.flatMap((day) => day.items).filter((item) => item.kind === "pay");
+    expect(listed.map((item) => item.id)).toEqual(["pay:s2:2026-12-17", "pay:s1:2026-12-24"]);
   });
 
   it("asks for two years before and after today", () => {

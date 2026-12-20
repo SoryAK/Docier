@@ -79,6 +79,7 @@ const KIND_ORDER: ScheduleKind[] = ["event", "shift", "pay", "interview", "offer
 const DECIDED_STAGES = new Set(["accepted", "declined", "withdrawn", "rejected"]);
 
 const pad = (n: number) => String(n).padStart(2, "0");
+const DAY = /^\d{4}-\d{2}-\d{2}$/;
 
 export function localDay(date: Date): string {
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
@@ -240,11 +241,12 @@ export function scheduleItems(feed: ScheduleFeed): ScheduleItem[] {
     }
   }
 
-  // One payday per schedule and day, naming the jobs it pays then.
-  for (const schedule of feed.pay?.schedules ?? []) {
-    const jobs = (feed.pay?.jobs ?? []).filter((job) => job.pay.payScheduleId === schedule.id);
+  // One payday per schedule and day, naming the jobs it pays then; none without real days to show them for.
+  const window = feed.pay && DAY.test(feed.pay.from) && DAY.test(feed.pay.to) ? feed.pay : null;
+  for (const schedule of window?.schedules ?? []) {
+    const jobs = window!.jobs.filter((job) => job.pay.payScheduleId === schedule.id);
     if (jobs.length === 0) continue;
-    for (const period of periodsBetween(schedule, feed.pay!.from, feed.pay!.to)) {
+    for (const period of periodsBetween(schedule, window!.from, window!.to)) {
       const paid = jobs.filter((job) => jobPaidIn(job, period));
       if (paid.length === 0) continue;
       items.push({
@@ -285,8 +287,15 @@ export function comingUp(
     .filter((i) => i.day < today && ((i.kind === "task" && !i.done) || (i.kind === "offer" && i.open)))
     .sort(byOrder);
   const days: Array<{ day: string; items: ScheduleItem[] }> = [];
+  // Paydays run two years ahead; Coming up lists only each schedule's next one.
+  const paySeen = new Set<string>();
   for (const item of [...items].sort(byOrder)) {
     if (item.day < today) continue;
+    if (item.kind === "pay") {
+      const schedule = item.id.slice(0, item.id.lastIndexOf(":"));
+      if (paySeen.has(schedule)) continue;
+      paySeen.add(schedule);
+    }
     // A range is listed once: on its first day, or on today while it runs.
     if (item.span && item.span.index > 0 && item.day !== today) continue;
     if (item.kind === "task" && item.done) continue;

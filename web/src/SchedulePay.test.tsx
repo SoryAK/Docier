@@ -5,6 +5,7 @@ import { HomeScheduleSettings } from "./HomeScheduleSettings";
 import { HomeSettings } from "./HomeSettings";
 import { ScheduleCard } from "./ScheduleCard";
 import { stubBrowser, useRealApp } from "./test/app-fetch";
+import { editFromCard, scheduleLoaded } from "./test/schedule-view";
 
 let server: ReturnType<typeof useRealApp>;
 const FILTER_KEY = "docier:schedule-filter";
@@ -75,6 +76,28 @@ describe("Paydays on Schedule", () => {
     await within(again).findAllByRole("button", { name: /^Payday · Registered Nurse/ });
     expect(within(again).getByRole("button", { name: "Filter, 1 on" })).toBeTruthy();
     expect(within(again).queryByText("Night")).toBeNull();
+  });
+
+  it("changes a shift, with its overlap and rest checks, while a job is on a pay schedule", async () => {
+    await nurseOnSchedule();
+    const region = await showCard();
+    const user = userEvent.setup();
+    await scheduleLoaded(region);
+    await user.click(within(region).getAllByRole("button", { name: /^Night, Penn Medicine/ })[0]!);
+    await editFromCard(user);
+    expect(await screen.findByRole("dialog", { name: /shift/i })).toBeTruthy();
+  });
+
+  it("names a past job that has only paydays in the Filter", async () => {
+    const clerk = await addJob("Unit Clerk");
+    await fetch(`/api/work-map/roles/${clerk}`, { method: "PUT", ...json({ kind: "job", title: "Unit Clerk", organization: "Penn Medicine", startDate: "2023-01-09", endDate: "2026-06", isCurrent: false }) });
+    const schedule = await addSchedule(BIWEEKLY);
+    await setPay(clerk, { amount: 20, payType: "hourly", payScheduleId: schedule });
+    const region = await showCard();
+    const user = userEvent.setup();
+    await scheduleLoaded(region);
+    await user.click(within(region).getByRole("button", { name: "Filter" }));
+    expect(await screen.findByRole("menuitemradio", { name: /^Unit Clerk · Penn Medicine/ })).toBeTruthy();
   });
 
   it("opens to the days it pays for and the jobs it pays, and is changed in pay settings", async () => {

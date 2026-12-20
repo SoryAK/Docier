@@ -171,9 +171,12 @@ export type WeekBar = {
   continued: boolean;
   clash: boolean;
   rest: RestGap | null;
+  /** Which of the row's lanes it sits in, from 0: overlapping bars never share one. */
+  lane: number;
 };
 
-export type WeekRow = { day: string; isToday: boolean; bars: WeekBar[]; dots: ScheduleItem[] };
+/** `lanes`: how many lanes the row's bars need, at least 1. */
+export type WeekRow = { day: string; isToday: boolean; bars: WeekBar[]; dots: ScheduleItem[]; lanes: number };
 
 /** Seven rows from `start`; an overnight shift continues onto the next day's row. */
 export function weekRows(
@@ -206,13 +209,21 @@ export function weekRows(
           continued: false,
           clash,
           rest: rest.get(item.id) ?? null,
+          lane: 0,
         });
       } else if (item.day === yesterday && span.end > midnight) {
-        bars.push({ item, from: 0, to: span.end - midnight, continued: true, clash, rest: null });
+        bars.push({ item, from: 0, to: span.end - midnight, continued: true, clash, rest: null, lane: 0 });
       }
     }
     bars.sort((a, b) => a.from - b.from);
-    rows.push({ day, isToday: day === today, bars, dots });
+    // Each bar takes the first lane free by its start, so overlapping ones stack.
+    const laneEnds: number[] = [];
+    for (const bar of bars) {
+      const free = laneEnds.findIndex((end) => end <= bar.from);
+      bar.lane = free === -1 ? laneEnds.length : free;
+      laneEnds[bar.lane] = bar.to;
+    }
+    rows.push({ day, isToday: day === today, bars, dots, lanes: Math.max(1, laneEnds.length) });
   }
   return rows;
 }

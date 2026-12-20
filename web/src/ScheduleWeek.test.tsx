@@ -113,6 +113,17 @@ describe("the Week view", () => {
     expect(within(wed).getByRole("button", { name: "Night, Penn Medicine, until 07:00, overlaps another shift" })).toBeTruthy();
   });
 
+  it("stacks two shifts at the same time in their own lanes, so each can be clicked", async () => {
+    const role = await seedRole();
+    await addShifts(role, { day: "2026-12-15", start: "07:00", end: "19:00", name: "Day" });
+    await addShifts(role, { day: "2026-12-15", start: "07:00", end: "19:00", name: "Cover" });
+    const region = await showWeek();
+    const tue = rowOf(region, /^Tuesday, December 15/);
+    const [first, second] = within(tue).getAllByRole("button");
+    expect(first.style.top).not.toBe(second.style.top);
+    expect((first.parentElement as HTMLElement).style.height).toBe("3rem");
+  });
+
   it("puts a task as a dot that opens it", async () => {
     await seedRole();
     await addTask("Renew licence", "2026-12-16");

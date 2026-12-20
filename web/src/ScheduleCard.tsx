@@ -20,6 +20,7 @@ import {
   localDay,
   scheduleJobIds,
   scheduleKinds,
+  paydayWindow,
   scheduleItems,
   shiftClashes,
   weekHours,
@@ -57,7 +58,7 @@ function readFolded(): boolean {
 
 /** What the card's Filter narrows to, kept on this computer. */
 const FILTER_KEY = "docier:schedule-filter";
-const KIND_FILTERS: ScheduleKindFilter[] = ["shifts", "events", "rest"];
+const KIND_FILTERS: ScheduleKindFilter[] = ["shifts", "events", "pay", "rest"];
 const SHOW_EVERYTHING: ScheduleShow = { kinds: [], job: "" };
 
 function readFilter(): ScheduleShow {
@@ -147,7 +148,7 @@ function shortDay(day: string): string {
 }
 
 function kindName(kind: ScheduleKind): string {
-  return kind === "event" ? "Event" : kind === "shift" ? "Shift" : kind === "interview" ? "Interview" : kind === "offer" ? "Offer decision" : "Task";
+  return kind === "event" ? "Event" : kind === "shift" ? "Shift" : kind === "pay" ? "Payday" : kind === "interview" ? "Interview" : kind === "offer" ? "Offer decision" : "Task";
 }
 
 /** The month, and what is coming up, from events, shifts, interviews, offer decisions and dated tasks. */
@@ -222,24 +223,27 @@ export function ScheduleCard({
   const reload = useCallback(async () => {
     const request = ++latest.current;
     try {
-      const [response, shiftResponse, settingsResponse, eventResponse] = await Promise.all([
+      const [response, shiftResponse, settingsResponse, eventResponse, payResponse] = await Promise.all([
         fetch("/api/career-management"),
         fetch("/api/shifts"),
         fetch("/api/home-settings"),
         fetch("/api/schedule-events"),
+        // Paydays are extra: Schedule still shows without them.
+        fetch("/api/pay-schedules").catch(() => null),
       ]);
       if (!response.ok || !shiftResponse.ok || !settingsResponse.ok || !eventResponse.ok) throw new Error("load failed");
       const eventBody = (await eventResponse.json()) as { events: NonNullable<ScheduleFeed["events"]> };
       const settingsBody = (await settingsResponse.json()) as { settings: { restMinimumHours: number } };
       const body = (await response.json()) as ScheduleFeed;
       const shiftBody = (await shiftResponse.json()) as { shifts: NonNullable<ScheduleFeed["shifts"]>; roles: ShiftRole[] };
+      const payBody = payResponse?.ok ? ((await payResponse.json().catch(() => null)) as Omit<NonNullable<ScheduleFeed["pay"]>, "from" | "to"> | null) : null;
       if (live.current && request === latest.current) {
         if (formOpenNow.current && loaded.current) {
           // Started before the form opened; load again once it closes.
           setStale(true);
           return;
         }
-        setFeed({ ...body, shifts: shiftBody.shifts, events: eventBody.events });
+        setFeed({ ...body, shifts: shiftBody.shifts, events: eventBody.events, pay: payBody ? { ...payBody, from: "", to: "" } : undefined });
         setRoles(shiftBody.roles);
         setRestMinimum(settingsBody.settings.restMinimumHours);
         loaded.current = true;
@@ -274,7 +278,11 @@ export function ScheduleCard({
   }, [stale, formOpen, reload]);
 
   const [filter, setFilter] = useState<ScheduleShow>(readFilter);
-  const allItems = useMemo(() => (feed ? scheduleItems(feed) : []), [feed]);
+  // Paydays run two years each way from today; the feed carries no window of its own.
+  const allItems = useMemo(
+    () => (feed ? scheduleItems(feed.pay ? { ...feed, pay: { ...feed.pay, ...paydayWindow(todayDay) } } : feed) : []),
+    [feed, todayDay],
+  );
   const kindChoices = useMemo(() => scheduleKinds(allItems, canAddApplicationItems), [allItems, canAddApplicationItems]);
   const jobIds = useMemo(() => scheduleJobIds(allItems), [allItems]);
   // A kept kind or job that isn't on the calendar now narrows nothing; the choice stays for when it is.
@@ -363,6 +371,8 @@ export function ScheduleCard({
   }
 
   function editItem(item: ScheduleItem) {
+    // A payday is changed in pay settings, never here.
+    if (item.kind === "pay") return;
     setEditedFrom(reading);
     setReading(null);
     setForm({ kind: item.kind, id: item.id });
@@ -403,6 +413,7 @@ export function ScheduleCard({
       if (day) return day;
       return item.time ? clock(item.time, timeFormat) : "All day";
     }
+    if (item.kind === "pay") return "Payday";
     return item.time ? clock(item.time, timeFormat) : "Due";
   }
 
@@ -416,7 +427,7 @@ export function ScheduleCard({
         <button
           type="button"
           className={`sched-item is-${item.kind}${item.done ? " is-done" : ""}${overlaps.length > 0 ? " is-clash" : ""}`}
-          aria-label={`${item.title}, ${item.detail}, ${time === "Due" ? "due" : time}${spoken}`}
+          aria-label={`${item.title}, ${item.detail}, ${time === "Due" || time === "Payday" ? time.toLowerCase() : time}${spoken}`}
           onClick={(event) => openItem(item, event.currentTarget)}
         >
           <span className="sched-time">{time}</span>

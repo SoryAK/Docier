@@ -1,0 +1,139 @@
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { WorkMapRole } from "@core/work-map";
+import { RolePayPeriods } from "./RolePayPeriods";
+import { ScheduleCard } from "./ScheduleCard";
+import { stubBrowser, useRealApp } from "./test/app-fetch";
+
+let server: ReturnType<typeof useRealApp>;
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(new Date(2026, 11, 19, 10, 0));
+  stubBrowser();
+  server = useRealApp();
+  window.localStorage.removeItem("docier:schedule-filter");
+});
+afterEach(() => {
+  cleanup();
+  server.close();
+  vi.useRealTimers();
+});
+
+const TODAY = new Date(2026, 11, 19);
+const json = (body: unknown) => ({ headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+const changes = async () => ((await (await fetch("/api/payday-changes")).json()) as { changes: Array<Record<string, unknown>> }).changes;
+
+async function addJob(title = "Registered Nurse"): Promise<string> {
+  const response = await fetch("/api/work-map/roles", { method: "POST", ...json({ kind: "job", title, organization: "Penn Medicine", startDate: "2023-01-09", isCurrent: true }) });
+  return ((await response.json()) as { role: { id: string } }).role.id;
+}
+async function onSchedule(jobs: string[]): Promise<string> {
+  const response = await fetch("/api/pay-schedules", { method: "POST", ...json({ name: "Penn biweekly", kind: "biweekly", periodStart: "2026-12-06" }) });
+  const id = ((await response.json()) as { schedule: { id: string } }).schedule.id;
+  for (const job of jobs) await fetch(`/api/work-map/roles/${job}/pay`, { method: "PUT", ...json({ compensation: { amount: 24.5, payType: "hourly", payScheduleId: id } }) });
+  return id;
+}
+
+async function openPayday(name: RegExp = /^Payday · Registered Nurse/) {
+  render(<ScheduleCard today={TODAY} canAddApplicationItems={false} onOpenOpportunities={() => {}} />);
+  const region = await screen.findByRole("region", { name: "Schedule" });
+  const user = userEvent.setup();
+  await user.click((await within(region).findAllByRole("button", { name }))[0]!);
+  const card = within(await screen.findByRole("dialog", { name }));
+  return { region, card, user };
+}
+
+describe("Changing a payday on Schedule", () => {
+  it("asks what happened, shows only that answer's fields, and marks the payday Not paid", async () => {
+    await onSchedule([await addJob()]);
+    const { region, card, user } = await openPayday();
+    await user.click(card.getByRole("button", { name: "Change this payday…" }));
+    const asked = within(card.getByRole("group", { name: "What happened?" }));
+    expect(asked.getAllByRole("button").map((chip) => chip.textContent)).toEqual(["Paid as expected", "Not paid", "Paid late", "Different amount", "Different rate", "Moved"]);
+    await user.click(asked.getByRole("button", { name: "Not paid" }));
+    expect(asked.getByRole("button", { name: "Not paid" }).getAttribute("aria-pressed")).toBe("true");
+    expect(card.getByRole("textbox", { name: /Why/ })).toBeTruthy();
+    expect(card.queryByLabelText("The day it came")).toBeNull();
+    expect(card.queryByLabelText(/Amount/)).toBeNull();
+    await user.type(card.getByRole("textbox", { name: /Why/ }), "Payroll error, paid with the next check");
+    await user.click(card.getByRole("button", { name: "Save" }));
+    expect((await within(region).findAllByRole("button", { name: /^Payday · Registered Nurse · Not paid/ })).length).toBeGreaterThan(0);
+    expect(await changes()).toEqual([expect.objectContaining({ outcome: "not-paid", from: "2026-12-24", through: "2026-12-24", note: "Payroll error, paid with the next check" })]);
+  });
+
+  it("opens a changed payday to the change and its reason, edits it with the same fields, and removes it after asking", async () => {
+    const nurse = await addJob();
+    const schedule = await onSchedule([nurse]);
+    await fetch("/api/payday-changes", { method: "POST", ...json({ scheduleId: schedule, jobId: nurse, outcome: "not-paid", from: "2026-12-24", through: "2026-12-24", note: "Payroll error" }) });
+    const { region, card, user } = await openPayday(/^Payday · Registered Nurse · Not paid/);
+    expect(card.getByText("Changed · Not paid")).toBeTruthy();
+    expect(card.getByText("Why: Payroll error")).toBeTruthy();
+
+    await user.click(card.getByRole("button", { name: "✎ Edit" }));
+    const asked = within(card.getByRole("group", { name: "Edit this change: what happened?" }));
+    expect(asked.getByRole("button", { name: "Not paid" }).getAttribute("aria-pressed")).toBe("true");
+    expect((card.getByRole("textbox", { name: /Why/ }) as HTMLTextAreaElement).value).toBe("Payroll error");
+    await user.click(card.getByRole("button", { name: "Cancel" }));
+
+    await user.click(card.getByRole("button", { name: "Remove this change" }));
+    expect(card.getByText("Remove this change? The payday goes back to how the schedule makes it.")).toBeTruthy();
+    await user.click(card.getByRole("button", { name: "Remove" }));
+    await waitFor(async () => expect(await changes()).toEqual([]));
+    await waitFor(() => expect(within(region).queryAllByRole("button", { name: /^Payday · Registered Nurse · Not paid/ })).toHaveLength(0));
+  });
+
+  it("covers a run of paydays when Not paid is for more than this one", async () => {
+    await onSchedule([await addJob()]);
+    const { card, user } = await openPayday();
+    await user.click(card.getByRole("button", { name: "Change this payday…" }));
+    await user.click(card.getByRole("button", { name: "Not paid" }));
+    await user.click(card.getByRole("button", { name: "＋ Not paid for more than this payday" }));
+    await user.click(card.getByRole("radio", { name: "This one and every one after" }));
+    await user.click(card.getByRole("button", { name: "Save" }));
+    await waitFor(async () => expect(await changes()).toEqual([expect.objectContaining({ outcome: "not-paid", from: "2026-12-24", through: null })]));
+  });
+
+  it("moves a payday to another day for the whole schedule", async () => {
+    await onSchedule([await addJob(), await addJob("Unit Clerk")]);
+    const { region, card, user } = await openPayday(/^Payday · 2 jobs/);
+    await user.click(card.getByRole("button", { name: "Change this payday…" }));
+    await user.click(card.getByRole("button", { name: "Moved" }));
+    expect(card.queryByRole("combobox", { name: "For" })).toBeNull();
+    expect(card.getByText(/It moves Thu, Dec 24 for Registered Nurse and Unit Clerk/)).toBeTruthy();
+    fireEvent.change(card.getByLabelText("The new day"), { target: { value: "2026-12-23" } });
+    await user.click(card.getByRole("button", { name: "Save" }));
+    expect(await within(region).findByRole("button", { name: "Wednesday, December 23, 1 item" })).toBeTruthy();
+    expect(await changes()).toEqual([expect.objectContaining({ outcome: "moved", jobId: null, paidOn: "2026-12-23" })]);
+  });
+
+  it("asks which job when a payday pays more than one", async () => {
+    const nurse = await addJob();
+    const clerk = await addJob("Unit Clerk");
+    await onSchedule([nurse, clerk]);
+    const { card, user } = await openPayday(/^Payday · 2 jobs/);
+    await user.click(card.getByRole("button", { name: "Change this payday…" }));
+    await user.click(card.getByRole("button", { name: "Paid late" }));
+    fireEvent.change(card.getByRole("combobox", { name: "For" }), { target: { value: clerk } });
+    fireEvent.change(card.getByLabelText("The day it came"), { target: { value: "2026-12-28" } });
+    await user.click(card.getByRole("button", { name: "Save" }));
+    await waitFor(async () => expect(await changes()).toEqual([expect.objectContaining({ outcome: "paid-late", jobId: clerk, paidOn: "2026-12-28" })]));
+  });
+});
+
+describe("Changing a payday on a job's page", () => {
+  it("marks a changed payday and opens it to change there too", async () => {
+    const nurse = await addJob();
+    const schedule = await onSchedule([nurse]);
+    await fetch("/api/payday-changes", { method: "POST", ...json({ scheduleId: schedule, jobId: nurse, outcome: "not-paid", from: "2026-12-24", through: "2026-12-24", note: "Payroll error" }) });
+    const role = ((await (await fetch("/api/work-map")).json()) as { roles: WorkMapRole[] }).roles.find((item) => item.id === nurse)!;
+    render(<RolePayPeriods role={role} onEdit={vi.fn()} />);
+    const next = within(await screen.findByRole("list", { name: "Coming up for this job" }));
+    const row = await next.findByRole("button", { name: /Payday · pays for Dec 6 – Dec 19 · Not paid/ });
+    const user = userEvent.setup();
+    await user.click(row);
+    expect(row.getAttribute("aria-expanded")).toBe("true");
+    expect(await screen.findByText("Changed · Not paid")).toBeTruthy();
+    expect(screen.getByText("Why: Payroll error")).toBeTruthy();
+  });
+});

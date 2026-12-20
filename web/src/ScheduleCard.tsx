@@ -841,6 +841,7 @@ export function ScheduleCard({
                 onOpenOpportunities();
               }}
               applicationShown={canAddApplicationItems}
+              onPayChanged={() => void reload()}
               onRemoved={() => {
                 refocus(reading.anchor);
                 setReading(null);

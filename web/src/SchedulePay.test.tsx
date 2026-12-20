@@ -100,7 +100,7 @@ describe("Paydays on Schedule", () => {
     expect(await screen.findByRole("menuitemradio", { name: /^Unit Clerk · Penn Medicine/ })).toBeTruthy();
   });
 
-  it("opens to the days it pays for and the jobs it pays, and is changed in pay settings", async () => {
+  it("opens to the days it pays for and the jobs it pays, and is changed from Change this payday, not Edit", async () => {
     await nurseOnSchedule();
     const region = await showCard();
     const user = userEvent.setup();
@@ -110,7 +110,7 @@ describe("Paydays on Schedule", () => {
     expect(card.getByText("Pays for Dec 6 – Dec 19")).toBeTruthy();
     expect(card.getByText("Registered Nurse · Penn Medicine")).toBeTruthy();
     expect(card.getByText("Penn biweekly, every two weeks")).toBeTruthy();
-    expect(card.getByText("Change it in the job's pay settings, or in Schedule's settings.")).toBeTruthy();
+    expect(card.getByRole("button", { name: "Change this payday…" })).toBeTruthy();
     expect(card.queryByRole("button", { name: "Edit" })).toBeNull();
     expect(card.queryByRole("button", { name: "Delete" })).toBeNull();
   });

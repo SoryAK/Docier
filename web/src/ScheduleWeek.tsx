@@ -79,9 +79,11 @@ export function ScheduleWeek({
                 ) : null}
                 {row.bars.map((bar) => {
                   const { item } = bar;
+                  // A clash is said and marked, not shown by colour alone.
+                  const overlaps = bar.clash ? ", overlaps another shift" : "";
                   const label = bar.continued
-                    ? `${item.title}, ${item.detail}, until ${clock(item.until ?? "", timeFormat)}`
-                    : `${item.title}, ${item.detail}, ${shiftTimes(item.time ?? "", item.until ?? "", timeFormat)}${bar.rest ? `, ${restLabel(bar.rest)}` : ""}`;
+                    ? `${item.title}, ${item.detail}, until ${clock(item.until ?? "", timeFormat)}${overlaps}`
+                    : `${item.title}, ${item.detail}, ${shiftTimes(item.time ?? "", item.until ?? "", timeFormat)}${bar.rest ? `, ${restLabel(bar.rest)}` : ""}${overlaps}`;
                   return (
                     <button
                       key={`${item.id}-${bar.continued ? "c" : "s"}`}
@@ -93,6 +95,11 @@ export function ScheduleWeek({
                       onClick={(event) => onOpen(item, event.currentTarget)}
                     >
                       {bar.rest ? <span className="sched-rest-mark" aria-hidden="true" /> : null}
+                      {bar.clash ? (
+                        <span className="sched-clash-mark" aria-hidden="true">
+                          !
+                        </span>
+                      ) : null}
                       <span aria-hidden="true">{bar.continued ? `→ ${clock(item.until ?? "", timeFormat)}` : item.title}</span>
                     </button>
                   );

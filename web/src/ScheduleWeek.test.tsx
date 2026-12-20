@@ -106,6 +106,11 @@ describe("the Week view", () => {
     const bars = within(tue).getAllByRole("button");
     expect(bars.length).toBe(2);
     for (const bar of bars) expect(bar.className).toContain("is-clash");
+    // Not by colour alone: each bar says it overlaps, and shows a mark.
+    expect(within(tue).getByRole("button", { name: "Late, Penn Medicine, 21:00–23:00, overlaps another shift" })).toBeTruthy();
+    for (const bar of bars) expect(bar.querySelector(".sched-clash-mark")).toBeTruthy();
+    const wed = rowOf(region, /^Wednesday, December 16/);
+    expect(within(wed).getByRole("button", { name: "Night, Penn Medicine, until 07:00, overlaps another shift" })).toBeTruthy();
   });
 
   it("puts a task as a dot that opens it", async () => {

@@ -22,7 +22,7 @@ import {
 import { prepareShiftTypes, prepareWorkSetup, type RoleShift, type WorkSetupError } from "../core/role-work-setup";
 import { undoBlock, type RoleEditBlock, type RoleFields } from "../core/role-edits";
 import { applyRateChange, isDayDate, preparePayAndBenefits, type PayError, type PayFrequency } from "../core/role-pay";
-import type { PayJob } from "../core/pay-estimate";
+import type { PayJob } from "../core/pay-jobs";
 import { equipmentFromNames, prepareGear, type EquipmentItem, type GearError } from "../core/role-gear";
 import { prepareReflection, type ReflectionError } from "../core/role-reflection";
 import { createHash, randomUUID } from "node:crypto";

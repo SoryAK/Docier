@@ -308,3 +308,12 @@ picks one.
 
 This replaces two items in "Later": moving one payday, and recording what
 was actually paid (here, per payday, beside the estimate).
+
+## Simpler for now: paydays without estimates (the occupant's decision, 2026-12-19)
+
+An estimate is only as good as the hours behind it, and Docier has no way yet to know the hours actually worked: a shift that runs long or is cut short makes the figure wrong. So for now a payday says only that it is that job's payday.
+
+- Schedule shows "Payday · Registered Nurse", and a job's page shows its pay periods and paydays.
+- No hours, no estimated pay and no rate range anywhere. This replaces every mention of an estimate above, including the estimate line on a period and next to the amount when changing a payday.
+- Raises and cuts stay dated by day in the job's pay history, and a changed rate is still logged there.
+- Estimates come back once hours can be trusted; that waits on its own issue.

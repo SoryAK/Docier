@@ -361,3 +361,12 @@ Deferred minors (for Task 5 or later):
 - Twice a month on the 30th and 31st (or 29th and 30th) gives a month-long February period and a one-day March period. The schedule form in Task 5 should steer away from days that close together.
 - "Earlier paydays too" keeps the old change's kind, so a raise rewritten lower still reads "Raise to $22/hr".
 - Restoring a backup beside a schedule with the same name but a different id leaves two with that name, and saving either asks for a new name.
+
+## Change of scope: no estimates for now (2026-12-19)
+
+The occupant decided a payday shows only as that job's payday, with no hours or estimated pay, because Docier can't yet know the hours actually worked (see the design's "Simpler for now"). So:
+- Task 2's estimate (`shiftMinutes`, `periodMinutes`, `rateOn`, `estimatePeriod`, `estimateText`) was removed. What later tasks need of it, the `PayJob` type and `jobPaidIn`, moved to `core/pay-jobs.ts`.
+- Task 5 asks no rate question ("Earlier paydays too"); a changed rate is logged from today, or the day picked.
+- Task 8 lists a job's periods and paydays with no hours or estimate line.
+- Task 9's change form shows no estimate beside the amount.
+- Ruling 3 (each shift at its day's rate) and Ruling 4a no longer reach a screen.

@@ -370,3 +370,27 @@ The occupant decided a payday shows only as that job's payday, with no hours or 
 - Task 8 lists a job's periods and paydays with no hours or estimate line.
 - Task 9's change form shows no estimate beside the amount.
 - Ruling 3 (each shift at its day's rate) and Ruling 4a no longer reach a screen.
+
+## After building Task 5: the browser check and the review
+
+In building:
+- Task 5 asks no rate question, by the change of scope. A changed rate shows "Starting on", today unless moved, and saves `rateDay`.
+- The schedule box opens in place in the Rate card, as shift types do in the shift form, rather than a dialog over the settings dialog. "How often" and the weekend rule take the full width so they read in full (found in the browser check).
+- How often a job is paid follows its schedule on the server, when the job picks it and when the schedule changes, so the job page and settings agree.
+
+Fixed from the review, each with a test that failed first:
+- Removing a schedule left the job's old "how often", against what the question said. It now keeps the schedule's.
+- A job on an every-N-days schedule kept an old frequency on the job page. It now shows none.
+- Removing or changing a schedule and then closing settings left the job page stale, and a later save could fail. The job now reloads when a schedule is saved or removed.
+- A failed request left the remove buttons disabled for good. It now says it failed and can be tried again.
+- Removing a schedule the job had only just picked said "No job uses it" (found in the browser check).
+
+Deferred minors:
+- A cleared "Starting on" day opens Pay history with "Give every change a date", not the Pay panel.
+- "Starting on" takes a day before the job started, and is ignored when the same rate is added in Pay history.
+- The picker shows "None" for a moment each time Pay opens, while the schedules load; going to another panel and back reopens an open schedule box empty.
+- A schedule change records a pay edit on each job that follows it.
+- Saving pay rewrites an older month-only change to the 1st of its month.
+- Focus drops to the page when the schedule box closes, Edit and Remove don't name the schedule, and field errors aren't tied to their field.
+- An every-90-days schedule previews fewer than three paydays.
+- The job page could say "Every 10 days" for an every-N-days schedule instead of nothing.

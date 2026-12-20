@@ -1,0 +1,98 @@
+/* A pay schedule added, changed or removed where it's picked. */
+.pay-sched-box {
+  margin: 0;
+  padding: 0.5rem 0.75rem 0.75rem;
+  border: 1px solid #dcdce0;
+  border-radius: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+  min-width: 0;
+}
+
+.pay-sched-box.is-danger {
+  border-color: #e7c3bf;
+  background: #fdf7f6;
+}
+
+.pay-sched-box legend {
+  padding: 0 0.25rem;
+  font-weight: 600;
+}
+
+.pay-sched-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.6rem 0.75rem;
+  align-items: end;
+}
+
+.pay-sched-wide {
+  grid-column: 1 / -1;
+}
+
+.pay-sched-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 0.8125rem;
+  font-weight: 500;
+}
+
+.pay-sched-field input {
+  height: 32px;
+  padding: 0 0.5rem;
+  border: 1px solid #c9c9cf;
+  border-radius: 6px;
+  font: inherit;
+  font-weight: 400;
+}
+
+.pay-sched-note {
+  margin: 0;
+  font-size: 0.8125rem;
+  color: #5f6068;
+}
+
+.pay-sched-preview ul {
+  margin: 0.25rem 0 0;
+  padding-left: 1.1rem;
+  font-size: 0.8125rem;
+}
+
+.pay-sched-error {
+  margin: 0;
+  font-size: 0.8125rem;
+  color: #a3352b;
+}
+
+.pay-sched-btns {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.5rem;
+}
+
+.pay-sched-links {
+  display: flex;
+  gap: 0.75rem;
+}
+
+.pay-sched-link {
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-size: 0.8125rem;
+  color: #0d5ea8;
+  cursor: pointer;
+}
+
+.pay-sched-link.is-danger {
+  color: #a3352b;
+}
+
+.pay-sched-link:focus-visible {
+  outline: 2px solid #0d5ea8;
+  outline-offset: 2px;
+  border-radius: 2px;
+}

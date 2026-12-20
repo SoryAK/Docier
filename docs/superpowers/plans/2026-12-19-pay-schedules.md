@@ -416,3 +416,24 @@ Deferred minors:
 - Focus drops to the page when the Pay schedules settings box closes.
 - The opened payday's hint isn't a link to the pay settings.
 - The Filter's Pay count is every payday in the four-year window (104 for one two-weekly schedule).
+
+## After building Task 8: the browser check and the review
+
+In building:
+- A job's page has a third folding card, "Pay periods", after Setup and Pay & benefits, marked as yours alone. It shows the schedule's name and summary with Change, and this period with its payday; then "Coming up" and "Past" lists of the job's shifts, events and paydays, ten at a time with Show more (ruling 12). No hours or estimate (the change of scope).
+- The browser check found the card's heading reading the role as first loaded while its list read the fresh pay schedules, so it could say "No pay schedule yet." over a list of paydays. Both now come from one load, and the card loads again when the job is saved.
+
+Fixed from the review, each with a test that failed first:
+- A job not yet started showed a "This period" its list didn't have. It now shows its "First period".
+- A past job with no start date could name a last period its list didn't reach. The list now reaches back to it.
+- Internships could pick a schedule but got no paydays, and weren't followed or cleared with it. They're now paid on schedules like jobs.
+- A past job's page listed none of its shifts. Its own page now keeps them; Schedule still leaves them out.
+- The job page's folding cards reset every time (a project rule). Which are open is now kept, for every job.
+
+Deferred minors:
+- Dates have no year, so rows from different years look alike.
+- The card's region repeats its section's name for screen readers.
+- Show more counts carry over when another job opens in the same page.
+- An event under way since yesterday shows only in Past.
+- A schedule changed in Schedule's settings, or a shift added from Home, shows on an open job page only once it loads again.
+- A stored start date that isn't a date hides every payday.

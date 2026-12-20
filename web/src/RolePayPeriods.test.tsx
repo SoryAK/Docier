@@ -96,6 +96,26 @@ describe("A job's pay periods", () => {
     expect(next.getAllByRole("listitem")).toHaveLength(20);
   });
 
+  it("names the schedule the job is on now, even when the page loaded before it was picked", async () => {
+    const job = await addJob();
+    const before = await roleOf(job);
+    await onSchedule(job);
+    render(<RolePayPeriods role={before} onEdit={vi.fn()} />);
+    const card = within(await screen.findByRole("region", { name: "Pay periods" }));
+    expect(await card.findByText("Penn biweekly")).toBeTruthy();
+    expect(card.queryByText("No pay schedule yet.")).toBeNull();
+  });
+
+  it("loads again when the job is saved, so a schedule picked in its pay settings shows", async () => {
+    const job = await addJob();
+    const { rerender } = render(<RolePayPeriods role={await roleOf(job)} onEdit={vi.fn()} />);
+    const card = within(await screen.findByRole("region", { name: "Pay periods" }));
+    await card.findByText("No pay schedule yet.");
+    await onSchedule(job);
+    rerender(<RolePayPeriods role={await roleOf(job)} onEdit={vi.fn()} />);
+    expect(await card.findByText("Penn biweekly")).toBeTruthy();
+  });
+
   it("leaves out another job's shifts and paydays", async () => {
     const job = await addJob();
     const other = await addJob({ title: "Unit Clerk" });

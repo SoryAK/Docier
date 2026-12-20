@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { clockRange } from "@core/clock";
 import { itemsForJob, paydayWindow, scheduleItems, type ScheduleFeed, type ScheduleItem } from "@core/home-schedule";
 import { jobFirstDay, jobPeriod } from "@core/pay-jobs";
@@ -40,15 +40,23 @@ function useEvents(refreshKey: unknown): Events {
  */
 export function RolePayPeriods({ role, onEdit }: { role: WorkMapRole; onEdit: (panel: RoleSettingsPanel) => void }) {
   const store = usePaySchedules();
-  const shifts = useShifts(role.id);
-  const events = useEvents(role.id);
+  const shifts = useShifts(role);
+  const events = useEvents(role);
   const format = useTimeFormat();
   // "Show more" starts fresh each visit: it pages a list, it isn't a view the occupant picks.
   const [nextShown, setNextShown] = useState(PAGE);
   const [pastShown, setPastShown] = useState(PAGE);
   const day = today();
+  // The job page loads again after its settings are saved; the schedules and jobs load again with it.
+  const { reload } = store;
+  const first = useRef(true);
+  useEffect(() => {
+    if (first.current) first.current = false;
+    else void reload();
+  }, [role, reload]);
   const job = store.jobs.find((item) => item.id === role.id);
-  const schedule = store.schedules.find((item) => item.id === role.details.compensation.payScheduleId);
+  // The schedule comes from the same load as the list below, so the two always agree.
+  const schedule = store.schedules.find((item) => item.id === (job ? job.pay.payScheduleId : role.details.compensation.payScheduleId));
 
   const { next, past } = useMemo(() => {
     const ahead = paydayWindow(day);

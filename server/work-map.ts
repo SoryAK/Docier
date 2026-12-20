@@ -619,7 +619,7 @@ export function savePayAndBenefits(
   } else if (scheduleId) {
     // How often the job is paid comes from its schedule, so the two never disagree.
     const frequency = legacyFrequency(payScheduleKind(db, occupantId, scheduleId) as PayScheduleKind);
-    if (frequency) prepared.value.compensation.frequency = frequency;
+    prepared.value.compensation.frequency = frequency;
   }
   const rateDay = input.rateDay === undefined ? localToday() : input.rateDay;
   if (typeof rateDay !== "string" || !isDayDate(rateDay)) return { ok: false, error: "pay-event-date-invalid" };
@@ -656,9 +656,8 @@ export function listPayJobs(db: DatabaseSync, occupantId: string): PayJob[] {
   });
 }
 
-/** Sets how often a schedule's jobs are paid after the schedule changed. Every N days has no frequency, so jobs keep theirs. */
+/** Sets how often a schedule's jobs are paid after the schedule changed. Every N days has none, so its jobs show none. */
 export function followPaySchedule(db: DatabaseSync, occupantId: string, scheduleId: string, frequency: PayFrequency | ""): void {
-  if (!frequency) return;
   const jobs = db.prepare("SELECT id FROM work_history WHERE occupant_id = ? AND kind = 'job'").all(occupantId) as { id: string }[];
   for (const job of jobs) {
     const current = readDetails(db, occupantId, job.id);

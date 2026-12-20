@@ -814,7 +814,7 @@ export function RoleSettings({
         <ReflectionPanels panel={panel as ReflectionPanel} draft={reflection} edit={(patch) => setReflection((current) => ({ ...current, ...patch }))} />
       ) : null}
       {(PAY_PANELS as readonly string[]).includes(panel) ? (
-        <PayPanels jobId={role.id} panel={panel as PayPanel} draft={pay} edit={(patch) => setPay((current) => ({ ...current, ...patch }))} />
+        <PayPanels jobId={role.id} onSchedulesChanged={onSaved} panel={panel as PayPanel} draft={pay} edit={(patch) => setPay((current) => ({ ...current, ...patch }))} />
       ) : null}
       {footer}
     </VStack>

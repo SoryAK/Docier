@@ -35,9 +35,12 @@ const setPay = (id: string, compensation: Record<string, unknown>) => fetch(`/ap
 const BIWEEKLY = { name: "Penn biweekly", kind: "biweekly", periodStart: "2026-12-06" };
 
 /** A job's settings at its Pay panel, reloading the job after each save as the job page does. */
-function Harness({ roleId, panel = "pay" }: { roleId: string; panel?: "pay" | "pay-history" }) {
+function Harness({ roleId, panel = "pay", onReload }: { roleId: string; panel?: "pay" | "pay-history"; onReload?: () => void }) {
   const [role, setRole] = useState<WorkMapRole | null>(null);
-  const load = () => void roleOf(roleId).then(setRole);
+  const load = () => {
+    onReload?.();
+    void roleOf(roleId).then(setRole);
+  };
   useEffect(load, [roleId]);
   return role ? <RoleSettings role={role} panel={panel} onClose={() => {}} onSaved={load} /> : null;
 }
@@ -153,6 +156,52 @@ describe("A job's pay schedule in its pay settings", () => {
     await user.click(within(dialog.getByRole("group", { name: "Remove Penn biweekly?" })).getByRole("button", { name: "Remove schedule" }));
     await waitFor(() => expect(dialog.getByRole("combobox", { name: "Pay schedule" }).textContent).toContain("None"));
     expect((await roleOf(clerk)).details.compensation).toMatchObject({ payScheduleId: null, frequency: "biweekly" });
+  });
+});
+
+describe("After the review", () => {
+  it("removing a schedule leaves the job paid as the schedule paid, as the question said", async () => {
+    const nurse = await addJob("Registered Nurse");
+    await addSchedule(BIWEEKLY);
+    await setPay(nurse, { amount: 24.5, payType: "hourly", frequency: "monthly" });
+    const dialog = await openPay(nurse);
+    const user = userEvent.setup();
+    await pick(dialog, "Pay schedule", "Penn biweekly");
+    await user.click(dialog.getByRole("button", { name: "Remove" }));
+    await user.click(within(dialog.getByRole("group", { name: "Remove Penn biweekly?" })).getByRole("button", { name: "Remove schedule" }));
+    await waitFor(() => expect(dialog.getByRole("combobox", { name: "How often you were paid" }).textContent).toContain("Every two weeks"));
+    await user.click(dialog.getByRole("button", { name: "Save" }));
+    await waitFor(async () => expect((await roleOf(nurse)).details.compensation).toMatchObject({ payScheduleId: null, frequency: "biweekly" }));
+  });
+
+  it("reloads the job when a schedule is removed, so closing settings without saving leaves nothing stale", async () => {
+    const nurse = await addJob("Registered Nurse");
+    const id = await addSchedule(BIWEEKLY);
+    await setPay(nurse, { amount: 24.5, payType: "hourly", payScheduleId: id });
+    const reloads = vi.fn();
+    render(<Harness roleId={nurse} onReload={reloads} />);
+    const dialog = within(await screen.findByRole("dialog"));
+    const user = userEvent.setup();
+    await user.click(await dialog.findByRole("button", { name: "Remove" }));
+    const before = reloads.mock.calls.length;
+    await user.click(within(dialog.getByRole("group", { name: "Remove Penn biweekly?" })).getByRole("button", { name: "Remove schedule" }));
+    await waitFor(() => expect(reloads.mock.calls.length).toBeGreaterThan(before));
+  });
+
+  it("says so when a schedule can't be removed, and lets you try again", async () => {
+    const nurse = await addJob("Registered Nurse");
+    const id = await addSchedule(BIWEEKLY);
+    await setPay(nurse, { amount: 24.5, payType: "hourly", payScheduleId: id });
+    const dialog = await openPay(nurse);
+    const user = userEvent.setup();
+    const real = globalThis.fetch;
+    const offline = vi.spyOn(globalThis, "fetch").mockImplementation((input, init) => (init?.method === "DELETE" ? Promise.reject(new TypeError("offline")) : real(input, init)));
+    await user.click(await dialog.findByRole("button", { name: "Remove" }));
+    const ask = within(dialog.getByRole("group", { name: "Remove Penn biweekly?" }));
+    await user.click(ask.getByRole("button", { name: "Remove schedule" }));
+    expect(await ask.findByText("The pay schedule could not be removed. Try again.")).toBeTruthy();
+    expect((ask.getByRole("button", { name: "Remove schedule" }) as HTMLButtonElement).disabled).toBe(false);
+    offline.mockRestore();
   });
 });
 

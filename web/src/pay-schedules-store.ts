@@ -6,12 +6,17 @@ export type PayScheduleInput = Omit<PaySchedule, "id" | "createdAt">;
 export type PayScheduleSaved = { ok: true; schedule: PaySchedule } | { ok: false; error: string };
 
 async function send(method: string, path: string, body?: unknown): Promise<{ ok: boolean; body: Record<string, unknown> }> {
-  const response = await fetch(path, {
-    method,
-    headers: { "content-type": "application/json" },
-    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-  });
-  return { ok: response.ok, body: (await response.json().catch(() => ({}))) as Record<string, unknown> };
+  try {
+    const response = await fetch(path, {
+      method,
+      headers: { "content-type": "application/json" },
+      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+    });
+    return { ok: response.ok, body: (await response.json().catch(() => ({}))) as Record<string, unknown> };
+  } catch {
+    // Offline or the app stopped: say it failed, so nothing waits forever.
+    return { ok: false, body: {} };
+  }
 }
 
 /** The occupant's pay schedules and every job's pay, with add, change and remove. */

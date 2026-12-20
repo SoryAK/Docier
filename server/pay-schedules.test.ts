@@ -174,7 +174,10 @@ describe("A job's frequency follows its pay schedule", () => {
     expect((await pay(nurse)).compensation.frequency).toBe("biweekly");
     await send("PUT", `/api/pay-schedules/${id}`, { name: "Penn monthly", kind: "monthly", monthDays: [1] });
     expect((await pay(nurse)).compensation).toMatchObject({ payScheduleId: id, frequency: "monthly" });
+    // Every N days has no frequency of its own, so the job shows none rather than an old one.
     await send("PUT", `/api/pay-schedules/${id}`, { name: "Penn every ten", kind: "every-n-days", periodStart: "2026-01-01", everyDays: 10 });
-    expect((await pay(nurse)).compensation.frequency).toBe("monthly");
+    expect((await pay(nurse)).compensation.frequency).toBe("");
+    await send("PUT", `/api/work-map/roles/${nurse}/pay`, hourly(24.5, { payScheduleId: id, frequency: "monthly" }));
+    expect((await pay(nurse)).compensation.frequency).toBe("");
   });
 });

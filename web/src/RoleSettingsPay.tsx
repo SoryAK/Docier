@@ -42,7 +42,7 @@ import {
   type PayType,
   type TimeOffKind,
 } from "@core/role-pay";
-import { payScheduleKindText } from "@core/pay-schedule";
+import { legacyFrequency, payScheduleKindText, type PaySchedule } from "@core/pay-schedule";
 import type { WorkMapRole } from "@core/work-map";
 import { PayScheduleFields, RemovePayScheduleAsk, nextPaydayLine, today } from "./PayScheduleBox";
 import { usePaySchedules } from "./pay-schedules-store";
@@ -139,10 +139,25 @@ export function payBody(draft: PayDraft) {
 }
 
 /** The pay panels of a role's settings. Nothing here is ever published. */
-export function PayPanels({ jobId, panel, draft, edit }: { jobId: string; panel: PayPanel; draft: PayDraft; edit: (patch: Partial<PayDraft>) => void }) {
+export function PayPanels({
+  jobId,
+  panel,
+  draft,
+  edit,
+  onSchedulesChanged,
+}: {
+  jobId: string;
+  panel: PayPanel;
+  draft: PayDraft;
+  edit: (patch: Partial<PayDraft>) => void;
+  /** A schedule was saved or removed on the spot: the job page reloads, whether or not settings are saved. */
+  onSchedulesChanged?: () => void;
+}) {
   const paySchedules = usePaySchedules();
   const [scheduleBox, setScheduleBox] = useState<"none" | "new" | "edit" | "remove">("none");
   const chosen = paySchedules.schedules.find((item) => item.id === draft.payScheduleId);
+  /** How often the job is paid follows the schedule; every N days has no frequency, so the job keeps its own. */
+  const follow = (schedule: PaySchedule) => legacyFrequency(schedule.kind) || draft.frequency;
   const privateNote = (
     <HStack gap={1} align="center">
       <Icon icon={LockClosedIcon} size="sm" color="secondary" />
@@ -223,7 +238,8 @@ export function PayPanels({ jobId, panel, draft, edit }: { jobId: string; panel:
                   if (typeof value !== "string") return;
                   if (value === NEW_SCHEDULE) return setScheduleBox("new");
                   setScheduleBox("none");
-                  edit({ payScheduleId: value === "none" ? null : value });
+                  const next = paySchedules.schedules.find((item) => item.id === value);
+                  edit(next ? { payScheduleId: next.id, frequency: follow(next) } : { payScheduleId: null });
                 }}
                 options={[
                   { value: "none", label: "None" },
@@ -241,7 +257,8 @@ export function PayPanels({ jobId, panel, draft, edit }: { jobId: string; panel:
                   onSave={paySchedules.save}
                   onSaved={(saved) => {
                     setScheduleBox("none");
-                    edit({ payScheduleId: saved.id });
+                    edit({ payScheduleId: saved.id, frequency: follow(saved) });
+                    onSchedulesChanged?.();
                   }}
                   onCancel={() => setScheduleBox("none")}
                 />
@@ -255,7 +272,8 @@ export function PayPanels({ jobId, panel, draft, edit }: { jobId: string; panel:
                     const ok = await paySchedules.remove(chosen.id);
                     if (ok) {
                       setScheduleBox("none");
-                      edit({ payScheduleId: null });
+                      edit({ payScheduleId: null, frequency: follow(chosen) });
+                      onSchedulesChanged?.();
                     }
                     return ok;
                   }}

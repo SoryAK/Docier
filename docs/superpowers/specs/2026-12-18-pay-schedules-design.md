@@ -316,4 +316,4 @@ An estimate is only as good as the hours behind it, and Docier has no way yet to
 - Schedule shows "Payday · Registered Nurse", and a job's page shows its pay periods and paydays.
 - No hours, no estimated pay and no rate range anywhere. This replaces every mention of an estimate above, including the estimate line on a period and next to the amount when changing a payday.
 - Raises and cuts stay dated by day in the job's pay history, and a changed rate is still logged there.
-- Estimates come back once hours can be trusted; that waits on its own issue.
+- Estimates come back once hours can be trusted. One way there is uploading pay stubs, so each payday records what was actually paid (issue #266).

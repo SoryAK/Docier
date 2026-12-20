@@ -321,3 +321,5 @@ An estimate is only as good as the hours behind it, and Docier has no way yet to
 ## The payday change screen: round 2 (the occupant's pick, 2026-12-19)
 
 Of the three mockups in `web/prototypes/payday-changes/`, the occupant picked round 2: the opened payday card grows in place beside its day, with no dialog. "What happened?" is a row of chips, and only that answer's fields show beneath. The approved mockup is that folder's `index.html`. Task 9 builds it, with no estimate shown.
+
+"Not paid" can cover one payday or a run of them; the occupant chooses. As in the mockup, it starts with this payday only, and "Not paid for more than this payday" opens the choice of a run or this one and every one after.

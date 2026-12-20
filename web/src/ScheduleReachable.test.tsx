@@ -38,11 +38,15 @@ describe("Tasks and offers with no date on Schedule", () => {
     const region = await showCard();
     expect(await within(region).findByRole("heading", { name: "No date" })).toBeTruthy();
     const user = userEvent.setup();
-    await user.click(within(region).getByRole("button", { name: /^Ask about the night differential/ }));
+    const row = within(region).getByRole("button", { name: "Ask about the night differential, Task · Job search plan, No date" });
+    // The group's heading says No date; the narrow time cell stays empty rather than wrap.
+    expect(row.querySelector(".sched-time")?.textContent).toBe("");
+    await user.click(row);
     const card = within(await screen.findByRole("dialog", { name: "Ask about the night differential" }));
     expect(card.getByText("No due date")).toBeTruthy();
     await user.click(card.getByRole("button", { name: "Edit" }));
     const form = within(await screen.findByRole("dialog"));
+    expect(form.getByText("Without a due date, it's listed under No date in Coming up.")).toBeTruthy();
     await user.type(form.getByLabelText("Due date"), "2026-12-16");
     await user.click(form.getByRole("button", { name: "Save" }));
     await waitFor(() => expect(within(region).queryByRole("heading", { name: "No date" })).toBeNull());

@@ -442,7 +442,7 @@ export function ScheduleCard({
           aria-label={`${item.title}, ${item.detail}, ${time === "Due" || time === "Payday" ? time.toLowerCase() : time}${spoken}`}
           onClick={(event) => openItem(item, event.currentTarget)}
         >
-          <span className="sched-time">{time}</span>
+          <span className="sched-time">{item.day ? time : ""}</span>
           <span className={`sched-mark is-${item.kind}`} title={kindName(item.kind)} aria-hidden="true" />
           <span className="sched-text">
             <span className="sched-title">{item.title}</span>

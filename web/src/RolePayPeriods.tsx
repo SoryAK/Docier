@@ -58,9 +58,13 @@ export function RolePayPeriods({ role, onEdit }: { role: WorkMapRole; onEdit: (p
   // The schedule comes from the same load as the list below, so the two always agree.
   const schedule = store.schedules.find((item) => item.id === (job ? job.pay.payScheduleId : role.details.compensation.payScheduleId));
 
+  const shown = job && schedule ? jobPeriod(job, schedule, day) : null;
+  const shownStart = shown?.period.start;
+
   const { next, past } = useMemo(() => {
     const ahead = paydayWindow(day);
-    const from = (job && jobFirstDay(job)) || ahead.from;
+    // From the job's first day; with none, far enough back to hold the period shown above.
+    const from = (job && jobFirstDay(job)) || (shownStart && shownStart < ahead.from ? shownStart : ahead.from);
     const feed: ScheduleFeed = {
       opportunities: [],
       applications: [],
@@ -71,10 +75,9 @@ export function RolePayPeriods({ role, onEdit }: { role: WorkMapRole; onEdit: (p
       events,
       pay: { schedules: store.schedules, jobs: store.jobs, from: from < ahead.to ? from : ahead.from, to: ahead.to },
     };
-    return itemsForJob(scheduleItems(feed), role.id, day);
-  }, [shifts, events, store.schedules, store.jobs, job, role.id, day]);
-
-  const shown = job && schedule ? jobPeriod(job, schedule, day) : null;
+    // A past job's page keeps its own shifts, which Schedule leaves out.
+    return itemsForJob(scheduleItems(feed, { pastRoles: true }), role.id, day);
+  }, [shifts, events, store.schedules, store.jobs, job, role.id, day, shownStart]);
 
   function row(item: ScheduleItem) {
     let what = item.title;

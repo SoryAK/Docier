@@ -134,7 +134,8 @@ function byOrder(a: ScheduleItem, b: ScheduleItem): number {
   return a.title < b.title ? -1 : a.title > b.title ? 1 : 0;
 }
 
-export function scheduleItems(feed: ScheduleFeed): ScheduleItem[] {
+/** `pastRoles` keeps the shifts of jobs no longer held, for a job's own page; Schedule leaves them out. */
+export function scheduleItems(feed: ScheduleFeed, options: { pastRoles?: boolean } = {}): ScheduleItem[] {
   const opps = new Map(feed.opportunities.map((o) => [o.id, o]));
   const apps = new Map(feed.applications.map((a) => [a.id, a]));
   const oppOf = (applicationId: string) => {
@@ -201,7 +202,7 @@ export function scheduleItems(feed: ScheduleFeed): ScheduleItem[] {
   }
 
   for (const sh of feed.shifts ?? []) {
-    if (!sh.role_current) continue;
+    if (!sh.role_current && !options.pastRoles) continue;
     const when = readScheduleDate(sh.day);
     if (!when || when.time !== null) continue;
     items.push({

@@ -116,6 +116,34 @@ describe("A job's pay periods", () => {
     expect(await card.findByText("Penn biweekly")).toBeTruthy();
   });
 
+  it("shows a job that hasn't started yet its first period, which its list has too", async () => {
+    const job = await addJob({ startDate: "2027-02-01" });
+    await onSchedule(job);
+    const { card } = await show(job);
+    expect(await card.findByText("First period: Jan 31 – Feb 13 · payday Thu, Feb 18")).toBeTruthy();
+    const next = within(card.getByRole("list", { name: "Coming up for this job" }));
+    expect(next.getAllByRole("listitem")[0]!.textContent).toContain("Thu, Feb 18");
+  });
+
+  it("lists the paydays of a past job with no start date back to its last period", async () => {
+    const job = await addJob({ startDate: "", endDate: "2019-05", isCurrent: false });
+    await onSchedule(job);
+    const { card } = await show(job);
+    const last = await card.findByText(/^Last period: /);
+    const past = within(card.getByRole("list", { name: "Past for this job" }));
+    const payday = last.textContent!.split("payday ")[1]!;
+    expect(past.getAllByRole("listitem")[0]!.textContent).toContain(payday);
+  });
+
+  it("lists a past job's own shifts", async () => {
+    const job = await addJob();
+    await addShift(job, "2026-12-01");
+    await fetch(`/api/work-map/roles/${job}`, { method: "PUT", ...json({ kind: "job", title: "Registered Nurse", organization: "Penn Medicine", startDate: "2023-01-09", endDate: "2026-12-10", isCurrent: false }) });
+    const { card } = await show(job);
+    const past = within(await card.findByRole("list", { name: "Past for this job" }));
+    expect(past.getAllByRole("listitem")[0]!.textContent).toContain("Night");
+  });
+
   it("leaves out another job's shifts and paydays", async () => {
     const job = await addJob();
     const other = await addJob({ title: "Unit Clerk" });
@@ -127,6 +155,21 @@ describe("A job's pay periods", () => {
 });
 
 describe("The job page's Pay periods card", () => {
+  it("stays open the next time a job's page opens, as the occupant left it", async () => {
+    window.localStorage.removeItem("docier:role-open-parts");
+    const job = await addJob();
+    const roles = ((await (await fetch("/api/work-map")).json()) as { roles: WorkMapRole[] }).roles;
+    const role = roles.find((item) => item.id === job)!;
+    render(<RoleView role={role} roles={roles} onSaved={() => {}} />);
+    const card = screen.getByRole("heading", { level: 2, name: "Pay periods" }).closest("section")!;
+    await userEvent.setup().click(within(card).getByRole("button", { name: /Open/ }));
+    cleanup();
+    render(<RoleView role={role} roles={roles} onSaved={() => {}} />);
+    const again = screen.getByRole("heading", { level: 2, name: "Pay periods" }).closest("section")!;
+    expect(within(again).getByRole("button", { name: /Close/ }).getAttribute("aria-expanded")).toBe("true");
+    window.localStorage.removeItem("docier:role-open-parts");
+  });
+
   it("folds like Pay & benefits and stays marked as yours alone", async () => {
     const job = await addJob();
     const role = await roleOf(job);

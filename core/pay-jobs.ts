@@ -32,10 +32,16 @@ function throughDay(date: string): string {
 
 /**
  * The period a job's page shows: the one holding today while the job is held,
- * or a past job's last one, holding the day it ended. A past job with no end
- * date has none.
+ * its first one while it hasn't started, or a past job's last one, holding the
+ * day it ended. A past job with no end date has none.
  */
-export function jobPeriod(job: Pick<PayJob, "current" | "endDate">, schedule: PaySchedule, today: string): { label: "This period" | "Last period"; period: PayPeriod } | null {
+export function jobPeriod(
+  job: Pick<PayJob, "current" | "startDate" | "endDate">,
+  schedule: PaySchedule,
+  today: string,
+): { label: "This period" | "First period" | "Last period"; period: PayPeriod } | null {
+  const first = jobFirstDay(job);
+  if (job.current && first > today) return { label: "First period", period: periodOn(schedule, first) };
   if (job.current) return { label: "This period", period: periodOn(schedule, today) };
   if (!job.endDate) return null;
   return { label: "Last period", period: periodOn(schedule, throughDay(job.endDate)) };

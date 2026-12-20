@@ -32,6 +32,28 @@ import "./role-view.css";
 // How many achievements the card lists before "See all".
 const SHORT_ACHIEVEMENTS = 4;
 
+type FoldPart = "setup" | "pay" | "periods";
+const OPEN_PARTS_KEY = "docier:role-open-parts";
+const FOLD_PARTS: FoldPart[] = ["setup", "pay", "periods"];
+
+function readOpenParts(): FoldPart[] {
+  try {
+    const saved = JSON.parse(window.localStorage.getItem(OPEN_PARTS_KEY) ?? "[]") as unknown;
+    return Array.isArray(saved) ? FOLD_PARTS.filter((part) => saved.includes(part)) : [];
+  } catch {
+    return [];
+  }
+}
+
+function writeOpenParts(parts: FoldPart[]) {
+  try {
+    if (parts.length === 0) window.localStorage.removeItem(OPEN_PARTS_KEY);
+    else window.localStorage.setItem(OPEN_PARTS_KEY, JSON.stringify(parts));
+  } catch {
+    // Storage can be unavailable; the cards then stay as left only while the page is open.
+  }
+}
+
 type RoleTab = "overview" | "achievements" | "setup" | "pay" | "periods" | "colleagues" | "documents";
 
 const GLANCE_ICON: Record<GlanceKind, LucideIcon> = {
@@ -69,7 +91,14 @@ export function RoleView({
   mapSettings?: MapSettings | null;
 }) {
   // Setup and Pay start folded to one line each; the card a request asked for gets the keyboard.
-  const [unfolded, setUnfolded] = useState<Array<"setup" | "pay" | "periods">>([]);
+  // Which of Setup, Pay & benefits and Pay periods are open, kept as the occupant left them, for every job.
+  const [unfolded, setUnfoldedState] = useState<FoldPart[]>(readOpenParts);
+  const setUnfolded = (change: (list: FoldPart[]) => FoldPart[]) =>
+    setUnfoldedState((list) => {
+      const next = change(list);
+      writeOpenParts(next);
+      return next;
+    });
   const [focusCard, setFocusCard] = useState<{ id: RoleTab; nonce: number } | null>(null);
   const [settings, setSettings] = useState<RoleSettingsPanel | null>(null);
   const galleryRef = useRef<HTMLDialogElement>(null);
@@ -116,10 +145,9 @@ export function RoleView({
     }
   }
 
-  // A different role starts with nothing left open. This runs before the focus
-  // request below, so a request made with the role still lands.
+  // A different role starts with no settings or achievement open; the folding cards stay as the occupant left them.
+  // This runs before the focus request below, so a request made with the role still lands.
   useEffect(() => {
-    setUnfolded([]);
     setSettings(null);
     setOpenAchievement(null);
     achievementsRef.current?.close();

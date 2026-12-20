@@ -5,6 +5,7 @@
 import { randomUUID } from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
 import { legacyFrequency, preparePaySchedule, type PaySchedule, type PayScheduleError } from "../core/pay-schedule";
+import { removeScheduleChanges } from "./payday-changes";
 import { clearPaySchedule, followPaySchedule } from "./work-map";
 
 type Row = {
@@ -85,7 +86,7 @@ export function changePaySchedule(db: DatabaseSync, occupantId: string, id: stri
   return { ok: true, schedule: prepared.value };
 }
 
-/** Removes a schedule and clears it from its jobs, which keep its frequency. Returns those jobs' ids. */
+/** Removes a schedule and its payday changes, and clears it from its jobs, which keep its frequency. Returns those jobs' ids. */
 export function removePaySchedule(db: DatabaseSync, occupantId: string, id: string): { ok: true; cleared: string[] } | { ok: false; error: "not-found" } {
   const saved = listPaySchedules(db, occupantId).find((schedule) => schedule.id === id);
   if (!saved) return { ok: false, error: "not-found" };
@@ -93,6 +94,7 @@ export function removePaySchedule(db: DatabaseSync, occupantId: string, id: stri
   try {
     db.prepare("DELETE FROM pay_schedules WHERE id = ? AND occupant_id = ?").run(id, occupantId);
     const cleared = clearPaySchedule(db, occupantId, id, legacyFrequency(saved.kind));
+    removeScheduleChanges(db, occupantId, id);
     db.exec("COMMIT");
     return { ok: true, cleared };
   } catch (error) {

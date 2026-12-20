@@ -1,6 +1,7 @@
 /** Schedule items for Home: events, shifts, paydays, interviews, offer decisions and dated tasks. */
 import { jobPaidIn, type PayJob } from "./pay-jobs";
 import { periodsBetween, type PaySchedule } from "./pay-schedule";
+import { changeFor, moveFor, paydayMark, type PaydayChange } from "./payday-changes";
 
 export type ScheduleKind = "event" | "shift" | "pay" | "interview" | "offer" | "task";
 
@@ -43,7 +44,7 @@ export type ScheduleFeed = {
     organization: string | null;
   }>;
   /** Pay schedules and every job's pay, and the days to show paydays for. */
-  pay?: { schedules: PaySchedule[]; jobs: PayJob[]; from: string; to: string };
+  pay?: { schedules: PaySchedule[]; jobs: PayJob[]; from: string; to: string; changes?: PaydayChange[] };
 };
 
 /** Where a day falls in an event that runs across days. */
@@ -66,6 +67,8 @@ export type ScheduleItem = {
   /** Paydays only: the jobs it pays, and the days the period ran. */
   jobs?: string[];
   period?: { start: string; end: string };
+  /** Paydays only: the day the schedule makes it, which a move puts on another `day`. */
+  payday?: string;
 };
 
 export const INTERVIEW_KINDS: ReadonlyArray<{ value: string; label: string }> = [
@@ -250,14 +253,24 @@ export function scheduleItems(feed: ScheduleFeed, options: { pastRoles?: boolean
     for (const period of periodsBetween(schedule, window!.from, window!.to)) {
       const paid = jobs.filter((job) => jobPaidIn(job, period));
       if (paid.length === 0) continue;
+      // A changed payday says so: one job's mark, or how many of its jobs were changed; a moved one shows on its new day.
+      const changes = window!.changes ?? [];
+      const moved = moveFor(changes, schedule.id, period.payday);
+      const changed = paid.map((job) => ({ job, change: changeFor(changes, schedule.id, job.id, period.payday) })).filter((entry) => entry.change);
+      const marks: string[] = [];
+      if (paid.length === 1 && changed[0]) marks.push(paydayMark(changed[0].change!, changed[0].job.pay.currency));
+      if (moved) marks.push("Moved");
+      if (paid.length > 1 && changed.length > 0) marks.push(`${changed.length} changed`);
+      const name = paid.length === 1 ? `Payday · ${paid[0]!.title}` : `Payday · ${paid.length} jobs`;
       items.push({
         kind: "pay",
         id: `pay:${schedule.id}:${period.payday}`,
         parentId: "",
-        day: period.payday,
+        day: moved?.paidOn ?? period.payday,
+        payday: period.payday,
         time: null,
         until: null,
-        title: paid.length === 1 ? `Payday · ${paid[0]!.title}` : `Payday · ${paid.length} jobs`,
+        title: [name, ...marks].join(" · "),
         detail: schedule.name,
         done: false,
         open: false,

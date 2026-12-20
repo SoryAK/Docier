@@ -105,12 +105,11 @@ export function ScheduleWeek({
                       onClick={(event) => onOpen(item, event.currentTarget)}
                     >
                       {bar.rest ? <span className="sched-rest-mark" aria-hidden="true" /> : null}
-                      {bar.clash ? (
-                        <span className="sched-clash-mark" aria-hidden="true">
-                          !
-                        </span>
-                      ) : null}
-                      <span aria-hidden="true">{bar.continued ? `→ ${clock(item.until ?? "", timeFormat)}` : item.title}</span>
+                      <span aria-hidden="true">
+                        {/* In the title, so it steps past a rest dot with it. */}
+                        {bar.clash ? <span className="sched-clash-mark">!</span> : null}
+                        {bar.continued ? `→ ${clock(item.until ?? "", timeFormat)}` : item.title}
+                      </span>
                     </button>
                   );
                 })}

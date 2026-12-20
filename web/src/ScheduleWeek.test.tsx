@@ -113,6 +113,19 @@ describe("the Week view", () => {
     expect(within(wed).getByRole("button", { name: "Night, Penn Medicine, until 07:00, overlaps another shift" })).toBeTruthy();
   });
 
+  it("keeps the clash mark beside the title when the bar also has a rest mark", async () => {
+    const role = await seedRole();
+    await addShifts(role, { day: "2026-12-15", start: "07:00", end: "15:00", name: "Early" });
+    await addShifts(role, { day: "2026-12-15", start: "17:00", end: "23:00", name: "Late" });
+    await addShifts(role, { day: "2026-12-15", start: "20:00", end: "22:00", name: "Cover" });
+    const region = await showWeek();
+    const tue = rowOf(region, /^Tuesday, December 15/);
+    const late = within(tue).getByRole("button", { name: /^Late, .*overlaps another shift$/ });
+    expect(late.className).toContain("has-rest");
+    // The rest dot sits over the bar's left edge; the mark rides in the title, which steps past it.
+    expect(late.lastElementChild?.querySelector(".sched-clash-mark")).toBeTruthy();
+  });
+
   it("stacks two shifts at the same time in their own lanes, so each can be clicked", async () => {
     const role = await seedRole();
     await addShifts(role, { day: "2026-12-15", start: "07:00", end: "19:00", name: "Day" });

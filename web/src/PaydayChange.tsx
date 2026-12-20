@@ -1,11 +1,12 @@
-import { useEffect, useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import type { PayJob } from "@core/pay-jobs";
 import { addDays, periodsBetween, type PaySchedule } from "@core/pay-schedule";
 import {
   PAYDAY_OUTCOMES,
   PAYDAY_OUTCOME_LABEL,
-  changeFor,
+  changesFor,
   changeSummary,
+  moneyText,
   moveFor,
   shortDay,
   weekdayDay,
@@ -58,6 +59,7 @@ export function PaydayPanel({
   schedule,
   payday,
   jobs,
+  scheduleJobs = jobs,
   changes,
   onChanged,
   onEditing,
@@ -67,9 +69,11 @@ export function PaydayPanel({
   payday: string;
   /** The jobs it pays (on a job's page, just that job). */
   jobs: PayJob[];
+  /** Every job the schedule pays on this payday, which a move moves; on a job's page, more than `jobs`. */
+  scheduleJobs?: PayJob[];
   changes: PaydayChange[];
   onChanged: () => void;
-  /** Whether the change form is open, so the card around it stays open. */
+  /** Whether the change form or a remove question is open, so the card around it stays open. */
   onEditing?: (editing: boolean) => void;
 }) {
   const headId = useId();
@@ -78,25 +82,42 @@ export function PaydayPanel({
   const [removing, setRemoving] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  useEffect(() => onEditing?.(draft !== null), [draft, onEditing]);
+  const panel = useRef<HTMLDivElement>(null);
+  useEffect(() => onEditing?.(draft !== null || removing !== null), [draft, removing, onEditing]);
 
-  const jobChanges = jobs.map((job) => ({ job, change: changeFor(changes, schedule.id, job.id, payday) }));
+  // The keyboard follows the form: onto the answers when it opens, back to the payday when it closes.
+  const formOpen = draft !== null;
+  const wasOpen = useRef(false);
+  useEffect(() => {
+    const root = panel.current;
+    if (formOpen && !wasOpen.current) (root?.querySelector<HTMLElement>(".payday-chip[aria-pressed='true']") ?? root?.querySelector<HTMLElement>(".payday-chip"))?.focus();
+    if (!formOpen && wasOpen.current) root?.querySelector<HTMLElement>(".payday-btn")?.focus();
+    wasOpen.current = formOpen;
+  }, [formOpen]);
+
+  // Every change covering this payday for each job: the one in effect first, then any a newer one covers.
+  const jobChanges = jobs.map((job) => ({ job, covering: changesFor(changes, schedule.id, job.id, payday) }));
   const moved = moveFor(changes, schedule.id, payday);
-  const unchanged = jobChanges.filter((entry) => !entry.change).map((entry) => entry.job);
-  const later = periodsBetween(schedule, addDays(payday, 1), addDays(payday, 400))
-    .map((period) => period.payday)
-    .slice(0, 26);
+  // A job can take a change of its own here unless one already starts on this payday (that one is edited instead).
+  const free = jobChanges.filter((entry) => !entry.covering.some((change) => change.from === payday)).map((entry) => entry.job);
+  const laterThan = (day: string) =>
+    periodsBetween(schedule, addDays(day, 1), addDays(day, 400))
+      .map((period) => period.payday)
+      .filter((later) => later > day)
+      .slice(0, 26);
+  const later = laterThan(editing?.from ?? payday);
 
   function start(change: PaydayChange | null) {
     setEditing(change);
     setError("");
     setRemoving(null);
     const from = change?.from ?? payday;
+    const after = laterThan(from);
     setDraft({
       outcome: change?.outcome ?? null,
-      jobId: change?.jobId ?? unchanged[0]?.id ?? jobs[0]?.id ?? "",
+      jobId: change?.jobId ?? free[0]?.id ?? jobs[0]?.id ?? "",
       range: !change || change.through === change.from ? "one" : change.through === null ? "after" : "through",
-      through: change?.through && change.through !== change.from ? change.through : (later[1] ?? later[0] ?? from),
+      through: change?.through && change.through !== change.from ? change.through : (after[1] ?? after[0] ?? from),
       paidOn: change?.paidOn ?? "",
       amount: change?.amount != null ? String(change.amount) : "",
       rate: change?.rate != null ? String(change.rate) : "",
@@ -157,7 +178,7 @@ export function PaydayPanel({
     onChanged();
   }
 
-  function changeBlock(change: PaydayChange, job: PayJob | null) {
+  function changeBlock(change: PaydayChange, job: PayJob | null, covered = false) {
     const title = change.outcome === "moved" ? "Moved, for the schedule" : `Changed · ${PAYDAY_OUTCOME_LABEL[change.outcome].full}${job && jobs.length > 1 ? ` · ${job.title}` : ""}`;
     return (
       <div key={change.id} className="payday-changed">
@@ -166,6 +187,7 @@ export function PaydayPanel({
           <p key={line}>{line}</p>
         ))}
         {change.note ? <p className="payday-why">{`Why: ${change.note}`}</p> : null}
+        {covered ? <p className="payday-why">A newer change covers this payday.</p> : null}
         {removing === change.id ? (
           <div className="payday-confirm">
             <p>
@@ -198,16 +220,16 @@ export function PaydayPanel({
 
   if (!draft) {
     return (
-      <div className="payday-panel">
-        {jobChanges.map(({ job, change }) => (change ? changeBlock(change, job) : null))}
+      <div className="payday-panel" ref={panel}>
+        {jobChanges.flatMap(({ job, covering }) => covering.map((change, index) => changeBlock(change, job, index > 0)))}
         {moved ? changeBlock(moved, null) : null}
         {error ? (
           <p className="payday-error" role="alert">
             {error}
           </p>
         ) : null}
-        {/* A new change needs a job with none yet; a changed one is changed with its own Edit. */}
-        {unchanged.length > 0 ? (
+        {/* A new change needs a job with none starting here; one that starts here is changed with its own Edit. */}
+        {free.length > 0 ? (
           <div className="payday-row">
             <button type="button" className="payday-btn is-primary" onClick={() => start(null)}>
               Change this payday…
@@ -220,9 +242,11 @@ export function PaydayPanel({
 
   const from = editing?.from ?? payday;
   const outcome = draft.outcome;
-  // Answers for a job need a job without a change here, unless a change is being edited.
-  const forJobs = editing ? jobs.filter((job) => job.id === editing.jobId) : unchanged;
-  const choices = PAYDAY_OUTCOMES.filter((choice) => choice === "moved" ? !moved || editing?.id === moved.id : forJobs.length > 0 || editing?.jobId);
+  // Answers for a job need a job free to take one; an edited change stays what it is: a job's, or the schedule's move.
+  const forJobs = editing ? jobs.filter((job) => job.id === editing.jobId) : free;
+  const choices = PAYDAY_OUTCOMES.filter((choice) =>
+    editing ? (choice === "moved") === (editing.outcome === "moved") : choice === "moved" ? !moved : forJobs.length > 0,
+  );
   const job = jobs.find((item) => item.id === draft.jobId);
   const why = (label = "Why", placeholder = "Payroll error, paid with the next check") => (
     <label className="payday-field">
@@ -303,7 +327,7 @@ export function PaydayPanel({
           <span>Rate for these paydays</span>
           <span className="payday-money">
             <input type="text" inputMode="decimal" placeholder="0.00" value={draft.rate} onChange={(event) => edit({ rate: event.target.value })} />
-            <span className="payday-hint">{usual ? `per hour · usual $${usual.toFixed(2)}/hr` : "per hour"}</span>
+            <span className="payday-hint">{usual ? `per hour · usual ${moneyText(usual, job?.pay.currency || undefined)}/hr` : "per hour"}</span>
           </span>
         </label>
         {range}
@@ -320,13 +344,14 @@ export function PaydayPanel({
           <span>The new day</span>
           <input type="date" value={draft.paidOn || addDays(from, -1)} onChange={(event) => edit({ paidOn: event.target.value })} />
         </label>
-        <p className="payday-aside">{`One payday only. It moves ${weekdayDay(from)} for ${listNames(jobs.map((item) => item.title))}, which ${schedule.name} pays.`}</p>
+        <p className="payday-aside">{`One payday only. It moves ${weekdayDay(from)} for ${listNames(scheduleJobs.map((item) => item.title))}, which ${schedule.name} pays.`}</p>
         {fold("note", "Add why", why("Why", "Christmas Eve, payroll runs a day early"))}
       </>
     );
 
   return (
     <div
+      ref={panel}
       className="payday-panel is-changing"
       onKeyDown={(event) => {
         // Escape lets the change go first; the card around it closes on the next one.

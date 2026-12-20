@@ -114,7 +114,14 @@ export function RolePayPeriods({ role, onEdit }: { role: WorkMapRole; onEdit: (p
         {open && paying && job ? (
           <div className="role-pay-periods-change">
             {moved ? <p className="role-pay-periods-moved">{`Moved from ${paydayText(payday)}.`}</p> : null}
-            <PaydayPanel schedule={paying} payday={payday} jobs={[job]} changes={store.changes} onChanged={() => void reload()} />
+            <PaydayPanel
+              schedule={paying}
+              payday={payday}
+              jobs={[job]}
+              scheduleJobs={store.jobs.filter((other) => item.jobs?.includes(other.id))}
+              changes={store.changes}
+              onChanged={() => void reload()}
+            />
           </div>
         ) : null}
       </li>

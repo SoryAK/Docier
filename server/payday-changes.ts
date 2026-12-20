@@ -5,7 +5,8 @@
  */
 import { randomUUID } from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
-import { preparePaydayChange, type PaydayChange, type PaydayChangeError } from "../core/payday-changes";
+import { addDays, periodsBetween, type PaySchedule } from "../core/pay-schedule";
+import { PAYDAY_OUTCOMES, preparePaydayChange, type PaydayChange, type PaydayChangeError } from "../core/payday-changes";
 import { listPaySchedules } from "./pay-schedules";
 import { listPayJobs } from "./work-map";
 
@@ -38,8 +39,9 @@ const fromRow = (row: Row): PaydayChange => ({
 });
 
 export function listPaydayChanges(db: DatabaseSync, occupantId: string): PaydayChange[] {
-  const rows = db.prepare("SELECT * FROM payday_changes WHERE occupant_id = ? ORDER BY created_at, id").all(occupantId) as Row[];
-  return rows.map(fromRow);
+  // In the order made; a restored row with an answer Docier doesn't know is left out.
+  const rows = db.prepare("SELECT * FROM payday_changes WHERE occupant_id = ? ORDER BY created_at, rowid").all(occupantId) as Row[];
+  return rows.filter((row) => (PAYDAY_OUTCOMES as readonly string[]).includes(row.outcome)).map(fromRow);
 }
 
 type Saved = { ok: true; change: PaydayChange } | { ok: false; error: PaydayChangeError | "pay-schedule-not-found" | "job-not-found" | "not-found" };
@@ -72,6 +74,20 @@ export function changePaydayChange(db: DatabaseSync, occupantId: string, id: str
 
 export function removePaydayChange(db: DatabaseSync, occupantId: string, id: string): boolean {
   return Number(db.prepare("DELETE FROM payday_changes WHERE id = ? AND occupant_id = ?").run(id, occupantId).changes) > 0;
+}
+
+/**
+ * After a schedule changes, a change that covers none of its paydays any more
+ * (a one-payday change or a move on a day it no longer pays) would be kept out
+ * of sight with no way to reach it, so it goes. Runs that still cover a payday stay.
+ */
+export function dropStrandedChanges(db: DatabaseSync, occupantId: string, schedule: PaySchedule) {
+  for (const change of listPaydayChanges(db, occupantId)) {
+    if (change.scheduleId !== schedule.id) continue;
+    const through = change.through ?? addDays(change.from, 400);
+    const covers = periodsBetween(schedule, addDays(change.from, -40), addDays(through, 40)).some((period) => period.payday >= change.from && period.payday <= through);
+    if (!covers) removePaydayChange(db, occupantId, change.id);
+  }
 }
 
 /** A removed schedule's changes go with it. */

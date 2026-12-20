@@ -3,7 +3,7 @@ import { scheduleItems, type ScheduleFeed } from "./home-schedule";
 import type { PayJob } from "./pay-jobs";
 import type { PaySchedule } from "./pay-schedule";
 import { EMPTY_PAY } from "./role-pay";
-import { changeFor, changeSummary, moveFor, paydayMark, preparePaydayChange, type PaydayChange } from "./payday-changes";
+import { changeFor, changesFor, changeSummary, moveFor, paydayMark, preparePaydayChange, type PaydayChange } from "./payday-changes";
 
 const NOW = "2026-12-19T10:00:00.000Z";
 let n = 0;
@@ -91,6 +91,16 @@ describe("Which change covers a payday", () => {
     expect(changeFor([newer, older, moved], "s1", "nurse", "2026-12-24")?.id).toBe("newer");
     expect(moveFor([newer, older, moved], "s1", "2026-12-24")?.id).toBe("moved");
     expect(moveFor([newer, older, moved], "s1", "2027-01-07")).toBeNull();
+  });
+});
+
+describe("Every change covering a payday", () => {
+  it("lists them newest first, so one a newer run covers can still be read, changed and removed", () => {
+    const late = change({ id: "late", from: "2027-01-07", through: "2027-01-07", outcome: "paid-late", paidOn: "2027-01-08", createdAt: "2026-12-01T00:00:00.000Z" });
+    const run = change({ id: "run", from: "2026-12-24", through: null, createdAt: "2026-12-18T00:00:00.000Z" });
+    const moved = change({ id: "moved", jobId: null, outcome: "moved", from: "2027-01-07", through: "2027-01-07", paidOn: "2027-01-06" });
+    expect(changesFor([late, run, moved], "s1", "nurse", "2027-01-07").map((c) => c.id)).toEqual(["run", "late"]);
+    expect(changesFor([late, run, moved], "s1", "nurse", "2026-12-10")).toEqual([]);
   });
 });
 

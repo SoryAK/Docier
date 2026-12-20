@@ -139,3 +139,96 @@ describe("Changing a payday on a job's page", () => {
     expect(screen.getByText("Why: Payroll error")).toBeTruthy();
   });
 });
+
+async function jobPage(jobId: string) {
+  const role = ((await (await fetch("/api/work-map")).json()) as { roles: WorkMapRole[] }).roles.find((item) => item.id === jobId)!;
+  render(<RolePayPeriods role={role} onEdit={vi.fn()} />);
+  return within(await screen.findByRole("list", { name: "Coming up for this job" }));
+}
+const post = (body: Record<string, unknown>) => fetch("/api/payday-changes", { method: "POST", ...json({ note: "", ...body }) });
+
+describe("Review fixes for changing a payday", () => {
+  it("shows a change a newer run covers, so it can still be changed or removed", async () => {
+    const nurse = await addJob();
+    const schedule = await onSchedule([nurse]);
+    await post({ scheduleId: schedule, jobId: nurse, outcome: "paid-late", from: "2027-01-07", through: "2027-01-07", paidOn: "2027-01-08" });
+    vi.setSystemTime(new Date(2026, 11, 19, 11, 0));
+    await post({ scheduleId: schedule, jobId: nurse, outcome: "not-paid", from: "2026-12-24", through: null });
+    const next = await jobPage(nurse);
+    const user = userEvent.setup();
+    await user.click(await next.findByRole("button", { name: /Payday · pays for Dec 20 – Jan 2 · Not paid/ }));
+    expect(await screen.findByText("Changed · Not paid")).toBeTruthy();
+    expect(screen.getByText("Changed · Paid late")).toBeTruthy();
+    expect(screen.getByText("A newer change covers this payday.")).toBeTruthy();
+    expect(screen.getAllByRole("button", { name: "✎ Edit" })).toHaveLength(2);
+  });
+
+  it("lets a payday inside a run take a change of its own, which wins", async () => {
+    const nurse = await addJob();
+    const schedule = await onSchedule([nurse]);
+    await post({ scheduleId: schedule, jobId: nurse, outcome: "different-rate", rate: 26, from: "2026-12-24", through: null });
+    vi.setSystemTime(new Date(2026, 11, 19, 11, 0));
+    const next = await jobPage(nurse);
+    const user = userEvent.setup();
+    await user.click(await next.findByRole("button", { name: /Payday · pays for Jan 17 – Jan 30/ }));
+    await user.click(await screen.findByRole("button", { name: "Change this payday…" }));
+    await user.click(screen.getByRole("button", { name: "Not paid" }));
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    expect(await next.findByRole("button", { name: /Payday · pays for Jan 17 – Jan 30 · Not paid/ })).toBeTruthy();
+    expect(next.getByRole("button", { name: /Payday · pays for Jan 3 – Jan 16 · \$26\.00\/hr/ })).toBeTruthy();
+  });
+
+  it("puts the keyboard on the answers when the form opens, and Escape goes back to the payday", async () => {
+    await onSchedule([await addJob()]);
+    const { card, user } = await openPayday();
+    await user.click(card.getByRole("button", { name: "Change this payday…" }));
+    expect(document.activeElement).toBe(card.getByRole("button", { name: "Paid as expected" }));
+    await user.keyboard("{Escape}");
+    expect(card.queryByRole("group", { name: "What happened?" })).toBeNull();
+    expect(document.activeElement).toBe(card.getByRole("button", { name: "Change this payday…" }));
+  });
+
+  it("keeps the card open while it asks whether to remove a change", async () => {
+    const nurse = await addJob();
+    const schedule = await onSchedule([nurse]);
+    await post({ scheduleId: schedule, jobId: nurse, outcome: "not-paid", from: "2026-12-24", through: "2026-12-24" });
+    const { card, user } = await openPayday(/^Payday · Registered Nurse · Not paid/);
+    await user.click(card.getByRole("button", { name: "Remove this change" }));
+    await user.keyboard("{Escape}");
+    expect(screen.getByRole("dialog", { name: /^Payday · Registered Nurse · Not paid/ })).toBeTruthy();
+  });
+
+  it("keeps a moved payday's card open on its new day", async () => {
+    await onSchedule([await addJob()]);
+    const { card, user } = await openPayday();
+    await user.click(card.getByRole("button", { name: "Change this payday…" }));
+    await user.click(card.getByRole("button", { name: "Moved" }));
+    fireEvent.change(card.getByLabelText("The new day"), { target: { value: "2026-12-23" } });
+    await user.click(card.getByRole("button", { name: "Save" }));
+    const moved = within(await screen.findByRole("dialog", { name: /^Payday · Registered Nurse · Moved/ }));
+    expect(moved.getByText("Moved from Thu, Dec 24.")).toBeTruthy();
+  });
+
+  it("edits a run from any of its paydays with its own last payday, and keeps a job's change a job's", async () => {
+    const nurse = await addJob();
+    const schedule = await onSchedule([nurse]);
+    await post({ scheduleId: schedule, jobId: nurse, outcome: "not-paid", from: "2026-12-24", through: "2027-01-21" });
+    const next = await jobPage(nurse);
+    const user = userEvent.setup();
+    await user.click(await next.findByRole("button", { name: /Payday · pays for Jan 3 – Jan 16 · Not paid/ }));
+    await user.click(await screen.findByRole("button", { name: "✎ Edit" }));
+    expect((screen.getByRole("combobox", { name: "Last payday" }) as HTMLSelectElement).value).toBe("2027-01-21");
+    expect(screen.queryByRole("button", { name: "Moved" })).toBeNull();
+  });
+
+  it("names every job a move moves, from a job's page too", async () => {
+    const nurse = await addJob();
+    await onSchedule([nurse, await addJob("Unit Clerk")]);
+    const next = await jobPage(nurse);
+    const user = userEvent.setup();
+    await user.click(await next.findByRole("button", { name: /Payday · pays for Dec 6 – Dec 19/ }));
+    await user.click(await screen.findByRole("button", { name: "Change this payday…" }));
+    await user.click(screen.getByRole("button", { name: "Moved" }));
+    expect(screen.getByText(/It moves Thu, Dec 24 for Registered Nurse and Unit Clerk/)).toBeTruthy();
+  });
+});

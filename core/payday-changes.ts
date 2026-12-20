@@ -139,9 +139,20 @@ function latest(changes: PaydayChange[]): PaydayChange | null {
   return found;
 }
 
+const forJob = (changes: PaydayChange[], scheduleId: string, jobId: string, payday: string) =>
+  changes.filter((change) => change.outcome !== "moved" && change.scheduleId === scheduleId && change.jobId === jobId && covers(change, payday));
+
 /** The change, made last, that covers a job's payday on a schedule; a move never covers a job. */
 export function changeFor(changes: PaydayChange[], scheduleId: string, jobId: string, payday: string): PaydayChange | null {
-  return latest(changes.filter((change) => change.outcome !== "moved" && change.scheduleId === scheduleId && change.jobId === jobId && covers(change, payday)));
+  return latest(forJob(changes, scheduleId, jobId, payday));
+}
+
+/** Every change covering a job's payday, the one in effect first, then older ones in the order made last. */
+export function changesFor(changes: PaydayChange[], scheduleId: string, jobId: string, payday: string): PaydayChange[] {
+  return forJob(changes, scheduleId, jobId, payday)
+    .map((change, index) => ({ change, index }))
+    .sort((a, b) => (a.change.createdAt === b.change.createdAt ? b.index - a.index : a.change.createdAt < b.change.createdAt ? 1 : -1))
+    .map((entry) => entry.change);
 }
 
 /** The move, made last, of a schedule's payday. */
@@ -149,7 +160,8 @@ export function moveFor(changes: PaydayChange[], scheduleId: string, payday: str
   return latest(changes.filter((change) => change.outcome === "moved" && change.scheduleId === scheduleId && change.from === payday));
 }
 
-function moneyText(amount: number, currency = "USD"): string {
+/** "$24.50", in the job's currency. */
+export function moneyText(amount: number, currency = "USD"): string {
   try {
     return new Intl.NumberFormat("en-US", { style: "currency", currency, minimumFractionDigits: 2 }).format(amount);
   } catch {

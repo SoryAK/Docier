@@ -58,6 +58,24 @@ describe("Payday changes on the server", () => {
     expect((await send("GET", "/api/payday-changes")).body.changes).toEqual([]);
   });
 
+  it("removes a job's changes with the job", async () => {
+    const { send, nurse, schedule } = await setup();
+    await send("POST", "/api/payday-changes", { ...NOT_PAID, scheduleId: schedule, jobId: nurse });
+    await send("POST", "/api/payday-changes", { scheduleId: schedule, jobId: null, outcome: "moved", from: "2027-01-07", through: "2027-01-07", paidOn: "2027-01-06", note: "" });
+    expect((await send("DELETE", `/api/work-map/roles/${nurse}`)).status).toBe(200);
+    expect((await send("GET", "/api/payday-changes")).body.changes).toEqual([expect.objectContaining({ outcome: "moved" })]);
+  });
+
+  it("drops a one-payday change or a move whose day the changed schedule no longer pays, and keeps the rest", async () => {
+    const { send, nurse, schedule } = await setup();
+    await send("POST", "/api/payday-changes", { ...NOT_PAID, scheduleId: schedule, jobId: nurse });
+    await send("POST", "/api/payday-changes", { scheduleId: schedule, jobId: null, outcome: "moved", from: "2027-01-07", through: "2027-01-07", paidOn: "2027-01-06", note: "" });
+    await send("POST", "/api/payday-changes", { ...NOT_PAID, scheduleId: schedule, jobId: nurse, from: "2027-02-04", through: null });
+    // A week later: Dec 24 and Jan 7 are no longer paydays; the run from Feb 4 still covers paydays.
+    expect((await send("PUT", `/api/pay-schedules/${schedule}`, { name: "Penn biweekly", kind: "biweekly", periodStart: "2026-12-13" })).status).toBe(200);
+    expect((await send("GET", "/api/payday-changes")).body.changes).toEqual([expect.objectContaining({ from: "2027-02-04", through: null })]);
+  });
+
   it("keeps the changes in a backup", async () => {
     const { db, send, nurse, schedule } = await setup();
     const id = (await send("POST", "/api/payday-changes", { ...NOT_PAID, scheduleId: schedule, jobId: nurse })).body.change.id as string;

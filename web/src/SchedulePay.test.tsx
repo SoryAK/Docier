@@ -2,6 +2,7 @@ import { cleanup, render, screen, waitFor, within } from "@testing-library/react
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { HomeScheduleSettings } from "./HomeScheduleSettings";
+import { HomeSettings } from "./HomeSettings";
 import { ScheduleCard } from "./ScheduleCard";
 import { stubBrowser, useRealApp } from "./test/app-fetch";
 
@@ -132,6 +133,20 @@ describe("Pay schedules in Schedule's settings", () => {
     await waitFor(() => expect(card.queryByText("Penn biweekly")).toBeNull());
     const left = (await (await fetch("/api/pay-schedules")).json()) as { schedules: Array<{ name: string }> };
     expect(left.schedules.map((item) => item.name)).toEqual(["Side gig"]);
+  });
+
+  it("comes after Save, since each change to a pay schedule is kept at once", async () => {
+    render(<HomeScheduleSettings />);
+    const card = await screen.findByRole("region", { name: "Pay schedules" });
+    const save = screen.getByRole("button", { name: "Save" });
+    expect(save.compareDocumentPosition(card) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it("is found by searching Settings for pay", async () => {
+    render(<HomeSettings open profile={{ name: "", headline: "", bio: "" } as never} onClose={() => {}} onProfileSaved={() => {}} />);
+    const user = userEvent.setup();
+    await user.type(await screen.findByRole("combobox", { name: "Search settings" }), "pay");
+    expect(await screen.findByRole("option", { name: /Pay schedules/ })).toBeTruthy();
   });
 
   it("says when there are none yet", async () => {

@@ -109,7 +109,6 @@ export function HomeScheduleSettings({ onSaved }: { onSaved?: () => void }) {
           }
         />
       </SettingsCard>
-      <PaySchedulesSettings onChanged={onSaved} />
       <SettingsStatus message={message} error={error} />
       <HStack>
         <Button
@@ -120,6 +119,8 @@ export function HomeScheduleSettings({ onSaved }: { onSaved?: () => void }) {
           onClick={() => void save()}
         />
       </HStack>
+      {/* After Save: a pay schedule is kept the moment it is changed, so Save is not for it. */}
+      <PaySchedulesSettings onChanged={onSaved} />
     </VStack>
   );
 }

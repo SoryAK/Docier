@@ -11,7 +11,25 @@ import { PaydayPanel } from "./PaydayChange";
 import { usePaySchedules } from "./pay-schedules-store";
 import type { RoleSettingsPanel } from "./RoleSettings";
 import { useTimeFormat } from "./time-format";
-import { useShifts } from "./use-shifts";
+import { ShiftForm, type ShiftRole } from "./ShiftForm";
+
+/** The shifts and the jobs they can be on, loaded again when `role` or `loads` changes. A failed load shows none. */
+function useShiftData(role: unknown, loads: number): { shifts: NonNullable<ScheduleFeed["shifts"]>; roles: ShiftRole[] } {
+  const [data, setData] = useState<{ shifts: NonNullable<ScheduleFeed["shifts"]>; roles: ShiftRole[] }>({ shifts: [], roles: [] });
+  useEffect(() => {
+    let live = true;
+    fetch("/api/shifts")
+      .then((response) => (response.ok ? (response.json() as Promise<{ shifts: NonNullable<ScheduleFeed["shifts"]>; roles: ShiftRole[] }>) : null))
+      .then((body) => {
+        if (live && body) setData({ shifts: body.shifts, roles: body.roles ?? [] });
+      })
+      .catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, [role, loads]);
+  return data;
+}
 
 /** How many items each list shows, and adds with "Show more". */
 const PAGE = 10;
@@ -42,7 +60,11 @@ function useEvents(refreshKey: unknown): Events {
  */
 export function RolePayPeriods({ role, onEdit }: { role: WorkMapRole; onEdit: (panel: RoleSettingsPanel) => void }) {
   const store = usePaySchedules();
-  const shifts = useShifts(role);
+  // Shifts load again when one is changed or removed here.
+  const [shiftLoads, setShiftLoads] = useState(0);
+  const { shifts, roles: shiftRoles } = useShiftData(role, shiftLoads);
+  // The shift open in its form: on a job's page too, since Schedule leaves out a past job's shifts.
+  const [editingShift, setEditingShift] = useState<string | null>(null);
   const events = useEvents(role);
   const format = useTimeFormat();
   // "Show more" starts fresh each visit: it pages a list, it isn't a view the occupant picks.
@@ -88,6 +110,15 @@ export function RolePayPeriods({ role, onEdit }: { role: WorkMapRole; onEdit: (p
     if (item.kind === "pay") return paydayRow(item);
     else if (item.kind === "shift" && item.time && item.until) what = `${item.title} · ${clockRange(item.time, item.until, format)}`;
     else if (item.kind === "event" && item.span && item.span.count > 1) what = `${item.title} · ${rangeText(item.span.first, item.span.last)}`;
+    if (item.kind === "shift")
+      return (
+        <li key={`${item.kind}-${item.id}-${item.day}`} className="role-pay-periods-item is-shift">
+          <button type="button" className="role-pay-periods-open" onClick={() => setEditingShift(item.id)}>
+            <span className="role-pay-periods-day">{rangeText(item.day, item.day)}</span>
+            <span>{what}</span>
+          </button>
+        </li>
+      );
     return (
       <li key={`${item.kind}-${item.id}-${item.day}`} className={`role-pay-periods-item is-${item.kind}`}>
         <span className="role-pay-periods-day">{rangeText(item.day, item.day)}</span>
@@ -180,6 +211,18 @@ export function RolePayPeriods({ role, onEdit }: { role: WorkMapRole; onEdit: (p
           ) : null}
         </>
       ) : null}
+      <ShiftForm
+        feed={{ opportunities: [], applications: [], interviews: [], offers: [], plans: [], shifts }}
+        roles={shiftRoles}
+        editing={editingShift ? { shiftId: editingShift } : null}
+        isOpen={editingShift !== null}
+        onClose={() => setEditingShift(null)}
+        onSaved={() => {
+          setEditingShift(null);
+          setShiftLoads((count) => count + 1);
+        }}
+        restMinimumHours={null}
+      />
     </section>
   );
 }

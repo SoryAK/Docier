@@ -144,6 +144,21 @@ describe("A job's pay periods", () => {
     expect(past.getAllByRole("listitem")[0]!.textContent).toContain("Night");
   });
 
+  it("opens a past job's shift to change or remove it there, since Schedule leaves it out", async () => {
+    const job = await addJob();
+    await addShift(job, "2026-12-01");
+    await fetch(`/api/work-map/roles/${job}`, { method: "PUT", ...json({ kind: "job", title: "Registered Nurse", organization: "Penn Medicine", startDate: "2023-01-09", endDate: "2026-12-10", isCurrent: false }) });
+    const { card } = await show(job);
+    const past = within(await card.findByRole("list", { name: "Past for this job" }));
+    const user = userEvent.setup();
+    await user.click(past.getByRole("button", { name: /Night · 19:00–07:00/ }));
+    const form = within(await screen.findByRole("dialog", { name: "Change shift" }));
+    await user.click(form.getByRole("button", { name: "Remove" }));
+    await user.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Remove" }));
+    await vi.waitFor(async () => expect(((await (await fetch("/api/shifts")).json()) as { shifts: unknown[] }).shifts).toEqual([]));
+    await vi.waitFor(() => expect(card.queryByRole("list", { name: "Past for this job" })).toBeNull());
+  });
+
   it("leaves out another job's shifts and paydays", async () => {
     const job = await addJob();
     const other = await addJob({ title: "Unit Clerk" });

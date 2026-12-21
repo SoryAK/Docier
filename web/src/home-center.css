@@ -548,12 +548,13 @@
 .home-center-ghost-art {
   display: grid;
   height: 8rem;
-  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr) minmax(0, 2fr);
   gap: 0.75rem;
 }
 
 .home-center-ghost-timeline,
-.home-center-ghost-map {
+.home-center-ghost-map,
+.home-center-ghost-schedule {
   position: relative;
   border: 1px dashed #dcdce0;
   border-radius: 8px;
@@ -610,6 +611,25 @@
 
 .home-center-ghost-map i:nth-child(1) { top: 35%; left: 30%; }
 .home-center-ghost-map i:nth-child(2) { top: 55%; left: 62%; }
+
+.home-center-ghost-schedule {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+  padding: 1rem;
+}
+
+.home-center-ghost-schedule span {
+  display: block;
+  height: 0.6rem;
+  border-radius: 999px;
+  background: #ececef;
+}
+
+.home-center-ghost-schedule span:nth-child(2) {
+  width: 60%;
+  background: #9a7412;
+}
 
 .home-center-ghost figcaption {
   color: #6b6b70;
@@ -1222,4 +1242,45 @@
   color: #52525b;
   font-size: 0.95rem;
   text-align: center;
+}
+
+/*
+ * Home's workspace with the activity panel open: the panel (History or Updates,
+ * with docked chat lying over it) slides over the workspace's right column
+ * instead of taking a column of its own, so the timeline keeps the width and the
+ * two columns it has with the panel closed. Career History and the story pages
+ * keep their column, and so does a Home too narrow for two columns.
+ * Source order matters: these rules tie on specificity with the split-screen
+ * rules above and must stay after them.
+ */
+@media (min-width: 801px) {
+  /* .home-center holds the layout. 945px: the workspace goes to one column at
+     924px (900px plus its 0.75rem padding each side), plus room for a classic
+     17px scrollbar. */
+  @container (min-width: 945px) {
+    .home-sheet:not(.is-panel-closed):not(.is-right-open) .home-story-layout:has(> .home-workspace) {
+      position: relative;
+      grid-template-columns: minmax(0, 1fr);
+      grid-template-rows: minmax(0, 1fr);
+    }
+
+    .home-sheet:not(.is-panel-closed):not(.is-right-open) .home-story-layout:has(> .home-workspace) > .home-story-recent {
+      position: absolute;
+      top: 0;
+      right: 0;
+      bottom: 0;
+      z-index: 6;
+      box-sizing: border-box;
+      width: calc(var(--home-ws-side) + 1.5rem);
+      margin: 0;
+      background: #fff;
+      box-shadow: -8px 0 24px rgba(0, 0, 0, 0.08);
+    }
+  }
+
+  /* Chat lies over that panel and follows its box, so it casts the same shadow
+     (outside .home-center, so a container query can't reach it). */
+  .home-sheet.is-chat-docked:has(.home-story-layout > .home-workspace) > .home-proforna.is-over-rail {
+    box-shadow: -8px 0 24px rgba(0, 0, 0, 0.08);
+  }
 }

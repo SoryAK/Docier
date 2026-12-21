@@ -151,14 +151,23 @@ function FormDialog({
       <Dialog
         isOpen={isOpen}
         onOpenChange={(next) => {
-          if (!next) onClose();
+          // Like Cancel, closing waits for a save or removal under way: its answer would land on the next form.
+          if (!next && !saving) onClose();
         }}
         width={440}
         purpose="form"
       >
         <Layout
           padding={4}
-          header={<DialogHeader title={title} onOpenChange={onClose} hasDivider={false} />}
+          header={
+            <DialogHeader
+              title={title}
+              onOpenChange={() => {
+                if (!saving) onClose();
+              }}
+              hasDivider={false}
+            />
+          }
           content={<LayoutContent label={label}>{children}</LayoutContent>}
           footer={
             <LayoutFooter>
@@ -173,6 +182,26 @@ function FormDialog({
       </Dialog>
       <RemoveConfirm title={removeTitle ?? ""} isOpen={removing} onClose={() => onRemoving(false)} onRemove={onRemove} choices={removeChoices} />
     </>
+  );
+}
+
+/** A stored date the date field can't show, such as "12/15/2026"; empty when it reads fine. */
+function unreadableDate(stored: string | null | undefined): string {
+  return stored?.trim() && !readScheduleDate(stored) ? stored.trim() : "";
+}
+
+/**
+ * Says what a stored date the field can't show is. The form keeps it as it is until you
+ * pick a date or clear it, so changing only the title doesn't lose it.
+ */
+function KeptDate({ id, value, onClear }: { id: string; value: string; onClear: () => void }) {
+  return (
+    <small id={id} className="sched-kept-date">
+      Saved as “{value}”, which isn't a date Docier can read. It stays until you pick a date.{" "}
+      <button type="button" className="sched-link" onClick={onClear}>
+        Clear it
+      </button>
+    </small>
   );
 }
 
@@ -249,6 +278,7 @@ export function TaskForm({
 
   const [title, setTitle] = useState("");
   const [dueOn, setDueOn] = useState("");
+  const [keptDue, setKeptDue] = useState("");
   const [done, setDone] = useState(false);
   const [plan, setPlan] = useState(NEW_PLAN);
   const [planTitle, setPlanTitle] = useState("");
@@ -262,6 +292,7 @@ export function TaskForm({
     if (!isOpen) return;
     setTitle(found?.task.title ?? "");
     setDueOn(readScheduleDate(found?.task.due_on)?.day ?? "");
+    setKeptDue(unreadableDate(found?.task.due_on));
     setDone(found?.task.status === "done");
     setPlan(choices[0]?.id ?? NEW_PLAN);
     setPlanTitle("");
@@ -290,7 +321,7 @@ export function TaskForm({
       async () => {
         if (found) {
           const status = done ? "done" : found.task.status === "done" ? "todo" : found.task.status;
-          await send(`/api/tasks/${found.task.id}`, "PUT", { title: title.trim(), dueOn, status });
+          await send(`/api/tasks/${found.task.id}`, "PUT", { title: title.trim(), dueOn: dueOn || keptDue, status });
           return;
         }
         let target = fixedPlan?.id ?? createdPlan?.id ?? plan;
@@ -337,8 +368,18 @@ export function TaskForm({
         <TextInput label="Title" isRequired value={title} onChange={setTitle} />
         <div className="sched-field">
           <label htmlFor="task-due-on">Due date</label>
-          <input id="task-due-on" type="date" value={dueOn} aria-describedby="task-due-note" onChange={(event) => setDueOn(event.target.value)} />
+          <input
+            id="task-due-on"
+            type="date"
+            value={dueOn}
+            aria-describedby={keptDue ? "task-due-note task-due-kept" : "task-due-note"}
+            onChange={(event) => {
+              setDueOn(event.target.value);
+              if (event.target.value) setKeptDue("");
+            }}
+          />
           <small id="task-due-note">A task without a due date won't appear on the schedule.</small>
+          {keptDue ? <KeptDate id="task-due-kept" value={keptDue} onClear={() => setKeptDue("")} /> : null}
         </div>
         {fixedPlan || createdPlan ? (
           <dl className="sched-fixed">
@@ -582,6 +623,7 @@ export function OfferForm({
   const [application, setApplication] = useState("");
   const [summary, setSummary] = useState("");
   const [decideBy, setDecideBy] = useState("");
+  const [keptDecide, setKeptDecide] = useState("");
   const [message, setMessage] = useState<string | null>(null);
   const [removing, setRemoving] = useState(false);
   const guard = useSaveGuard();
@@ -591,6 +633,7 @@ export function OfferForm({
     setApplication(target.initial);
     setSummary(found?.summary ?? "");
     setDecideBy(readScheduleDate(found?.decision_due_at)?.day ?? "");
+    setKeptDecide(unreadableDate(found?.decision_due_at));
     setMessage(null);
     setRemoving(false);
     guard.release();
@@ -604,7 +647,7 @@ export function OfferForm({
       setMessage("Write a short summary of the offer.");
       return;
     }
-    const body = { summary: summary.trim(), decisionDueAt: decideBy };
+    const body = { summary: summary.trim(), decisionDueAt: decideBy || keptDecide };
     await attempt(
       guard,
       setMessage,
@@ -651,8 +694,18 @@ export function OfferForm({
           <TextInput label="Summary" isRequired value={summary} onChange={setSummary} />
           <div className="sched-field">
             <label htmlFor="offer-decide-by">Decide by</label>
-            <input id="offer-decide-by" type="date" value={decideBy} aria-describedby="offer-decide-note" onChange={(event) => setDecideBy(event.target.value)} />
+            <input
+              id="offer-decide-by"
+              type="date"
+              value={decideBy}
+              aria-describedby={keptDecide ? "offer-decide-note offer-decide-kept" : "offer-decide-note"}
+              onChange={(event) => {
+                setDecideBy(event.target.value);
+                if (event.target.value) setKeptDecide("");
+              }}
+            />
             <small id="offer-decide-note">An offer without a decide-by date won't appear on the schedule.</small>
+            {keptDecide ? <KeptDate id="offer-decide-kept" value={keptDecide} onClear={() => setKeptDecide("")} /> : null}
           </div>
         </VStack>
       )}

@@ -67,6 +67,8 @@ export function HomeCenter({
   // The roles have loaded once, so an empty story is really empty.
   const [loaded, setLoaded] = useState(false);
   const [now, setNow] = useState(() => new Date());
+  // Bumps when Home comes back into view, so what changed elsewhere shows up.
+  const [fresh, setFresh] = useState(0);
   const [recentLens, setRecentLens] = useState<RecentLens>("recent");
   const [recentQuery, setRecentQuery] = useState("");
   const [recentFilter, setRecentFilter] = useState<RecentFilter>("all");
@@ -92,24 +94,29 @@ export function HomeCenter({
     setUpdateId(viewRequest.updateId);
   }, [viewRequest]);
 
+  // Both loaders below take a number from here, and only the latest one may change the roles:
+  // a focus refresh that started before a save's reload must not land after it.
+  const rolesRequest = useRef(0);
+
   useEffect(() => {
     const controller = new AbortController();
     let cancelled = false;
+    const mine = ++rolesRequest.current;
     void fetch("/api/work-map", { signal: controller.signal })
       .then(async (response) => {
-        if (cancelled) return;
+        if (cancelled || mine !== rolesRequest.current) return;
         if (!response.ok) {
           setError("The map could not be loaded.");
           return;
         }
         const body = (await response.json()) as { roles?: WorkMapRole[] };
-        if (cancelled) return;
+        if (cancelled || mine !== rolesRequest.current) return;
         setRoles(body.roles ?? []);
         setLoaded(true);
         setError("");
       })
       .catch((error: unknown) => {
-        if (cancelled || (error instanceof DOMException && error.name === "AbortError")) return;
+        if (cancelled || mine !== rolesRequest.current || (error instanceof DOMException && error.name === "AbortError")) return;
         setError("The map could not be loaded.");
       });
     void fetch("/api/maps", { signal: controller.signal })
@@ -128,6 +135,52 @@ export function HomeCenter({
       controller.abort();
     };
   }, [revision]);
+
+  useEffect(() => {
+    // Until the first load lands, that load is the fresh one, and an older response must not overwrite a newer.
+    if (fresh === 0 || !loaded) return;
+    const controller = new AbortController();
+    let cancelled = false;
+    setNow(new Date());
+    const mine = ++rolesRequest.current;
+    void fetch("/api/work-map", { signal: controller.signal })
+      .then(async (response) => {
+        if (cancelled || mine !== rolesRequest.current || !response.ok) return;
+        const body = (await response.json()) as { roles?: WorkMapRole[] };
+        if (cancelled || mine !== rolesRequest.current) return;
+        setRoles(body.roles ?? []);
+        // The roles are here now, so an earlier reload's failure no longer stands.
+        setError("");
+      })
+      .catch(() => {
+        // A failed refresh keeps what Home already shows.
+      });
+    return () => {
+      cancelled = true;
+      controller.abort();
+    };
+  }, [fresh, loaded]);
+
+  useEffect(() => {
+    const bump = () => setFresh((count) => count + 1);
+    const onVisible = () => {
+      if (document.visibilityState === "visible") bump();
+    };
+    document.addEventListener("visibilitychange", onVisible);
+    window.addEventListener("focus", bump);
+    return () => {
+      document.removeEventListener("visibilitychange", onVisible);
+      window.removeEventListener("focus", bump);
+    };
+  }, []);
+
+  // Home's workspace comes back into view: a tool page closes, or a role closes.
+  const wasAway = useRef(false);
+  useEffect(() => {
+    const away = Boolean(pageContent) || roleView;
+    if (wasAway.current && !away) setFresh((count) => count + 1);
+    wasAway.current = away;
+  }, [pageContent, roleView]);
 
   const focus = roles.find((role) => role.id === focusRoleId) ?? null;
   const showRole = roleView && Boolean(focus) && !pageContent;
@@ -225,6 +278,7 @@ export function HomeCenter({
               <HomeWorkspace
                 roles={roles}
                 now={now}
+                refreshKey={fresh}
                 settings={settings}
                 onStart={(action) => onStart?.(action)}
                 onSelectRole={onSelectRole}
@@ -245,8 +299,8 @@ export function HomeCenter({
                     <div className="home-center-start-lead" data-tour="start">
                     <h2 id="home-center-start-title">Start your story</h2>
                     <p>
-                      Add the jobs and schools you&apos;ve had. Each one becomes part of your story and your map, and
-                      you can add detail as you go.
+                      Add the jobs and schools you&apos;ve had. Each one becomes part of your story, your map and, for
+                      the job you&apos;re in now, your schedule.
                     </p>
                     <div className="home-center-start-actions">
                       {/* On Career History the empty list holds these, so they show once. */}
@@ -715,8 +769,12 @@ function StartPreview() {
           <i />
           <i />
         </div>
+        <div className="home-center-ghost-schedule">
+          <span />
+          <span />
+        </div>
       </div>
-      <figcaption>Your timeline and map fill in here as you add jobs.</figcaption>
+      <figcaption>Your timeline, map and schedule fill in here as you add jobs.</figcaption>
     </figure>
   );
 }

@@ -96,3 +96,62 @@ describe("Blank interview kind", () => {
     await screen.findByRole("button", { name: /^Interview · 2026-12-15/ });
   });
 });
+
+describe("A stored date the forms can't read", () => {
+  async function taskDue(): Promise<string | null> {
+    const body = (await (await send("GET", "/api/career-management")).json()) as { plans: Array<{ tasks: Array<{ title: string; due_on: string | null }> }> };
+    return body.plans.flatMap((plan) => plan.tasks).find((task) => task.title.startsWith("Call Mercy"))?.due_on ?? null;
+  }
+
+  it("keeps it when only the title changes, and says what it is", async () => {
+    await send("POST", "/api/plans", { title: "Job search plan", horizon: "90 days", tasks: [{ title: "Call Mercy HR", dueOn: "12/15/2026" }] });
+    render(<CareerWorkspace page="opportunities" />);
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("button", { name: /^Call Mercy HR/ }));
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).getByText(/12\/15\/2026/)).toBeTruthy();
+    await user.type(within(dialog).getByLabelText(/^Title/), " today");
+    await user.click(within(dialog).getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(await taskDue()).toBe("12/15/2026");
+  });
+
+  it("drops it only when you clear it or pick a date", async () => {
+    await send("POST", "/api/plans", { title: "Job search plan", horizon: "90 days", tasks: [{ title: "Call Mercy HR", dueOn: "12/15/2026" }] });
+    render(<CareerWorkspace page="opportunities" />);
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("button", { name: /^Call Mercy HR/ }));
+    let dialog = await screen.findByRole("dialog");
+    await user.click(within(dialog).getByRole("button", { name: "Clear it" }));
+    await user.click(within(dialog).getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(await taskDue()).toBeNull();
+
+    await send("POST", "/api/plans", { title: "Second plan", horizon: "90 days", tasks: [{ title: "Call Mercy again", dueOn: "soon" }] });
+    cleanup();
+    render(<CareerWorkspace page="opportunities" />);
+    await user.click(await screen.findByRole("button", { name: /^Call Mercy again/ }));
+    dialog = await screen.findByRole("dialog");
+    fireEvent.change(within(dialog).getByLabelText("Due date"), { target: { value: "2026-12-18" } });
+    expect(within(dialog).queryByText(/soon/)).toBeNull();
+    await user.click(within(dialog).getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(await taskDue()).toBe("2026-12-18");
+  });
+
+  it("keeps an offer's unreadable decide-by date when only the summary changes", async () => {
+    const applicationId = await seedApplication();
+    await send("POST", `/api/applications/${applicationId}/offers`, { summary: "Charge Nurse", decisionDueAt: "end of month" });
+    render(<CareerWorkspace page="opportunities" />);
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("button", { name: /^Offer decision/ }));
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).getByText(/end of month/)).toBeTruthy();
+    await user.type(within(dialog).getByLabelText(/^Summary/), ", nights");
+    await user.click(within(dialog).getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    const body = (await (await send("GET", "/api/career-management")).json()) as { offers?: Array<{ decision_due_at: string | null }> };
+    const stored = JSON.stringify(body);
+    expect(stored).toContain("end of month");
+  });
+});

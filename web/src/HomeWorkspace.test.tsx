@@ -1,6 +1,6 @@
 import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { CareerFile } from "@core/career-file";
 import { Home } from "./Home";
 import { send } from "./test/career-page";
@@ -39,13 +39,23 @@ async function twoJobs() {
 }
 
 describe("Home as a workspace", () => {
-  it("names the current role in the header", async () => {
+  it("shows Home's facts and names no role", async () => {
     await twoJobs();
     await showHome();
-    const header = await screen.findByRole("region", { name: "Current role" });
-    expect(within(header).getByText("Now")).toBeTruthy();
-    expect(within(header).getByText("Registered Nurse · Penn Medicine")).toBeTruthy();
+    const header = await screen.findByRole("banner", { name: "Home" });
     expect(within(header).getByText("2 jobs")).toBeTruthy();
+    expect(within(header).queryByText("Now")).toBeNull();
+    expect(within(header).queryByText("Registered Nurse · Penn Medicine")).toBeNull();
+  });
+
+  it("names no role with two current roles", async () => {
+    await twoJobs();
+    await send("POST", "/api/history", {
+      experience: [{ company: "CodeBridge", title: "Volunteer Web Tutor", startDate: "2021-01-01", isCurrent: true }],
+    });
+    await showHome();
+    const header = await screen.findByRole("banner", { name: "Home" });
+    expect(within(header).queryByText(/more current/)).toBeNull();
   });
 
   it("opens on the current role and switches when a bar is picked", async () => {
@@ -65,6 +75,87 @@ describe("Home as a workspace", () => {
     expect(window.location.hash).toBe(hash);
   });
 
+  it("folds the role panel to one line and keeps it folded", async () => {
+    await twoJobs();
+    await showHome();
+    const user = userEvent.setup();
+    const panel = await screen.findByRole("complementary", { name: "Selected role" });
+    const fold = within(panel).getByRole("button", { name: "Fold role panel" });
+    expect(fold.getAttribute("aria-expanded")).toBe("true");
+    await user.click(fold);
+    expect(within(panel).getByRole("heading", { level: 2 }).textContent).toBe("Registered Nurse · Penn Medicine");
+    expect(within(panel).queryByText(/Job$/)).toBeNull();
+    expect(within(panel).queryByText("Dates")).toBeNull();
+    expect(within(panel).queryByText("Open in Career History")).toBeNull();
+    const unfold = within(panel).getByRole("button", { name: "Unfold role panel" });
+    expect(unfold.getAttribute("aria-expanded")).toBe("false");
+    expect(window.localStorage.getItem("docier:home-role-folded")).toBe("1");
+
+    cleanup();
+    await showHome();
+    const again = await screen.findByRole("complementary", { name: "Selected role" });
+    expect(within(again).getByRole("button", { name: "Unfold role panel" })).toBeTruthy();
+    expect(within(again).queryByText("Dates")).toBeNull();
+  });
+
+  it("closes the activity panel when the tour starts, so the Schedule card is not covered", async () => {
+    await twoJobs();
+    // The test page has no layout; give the tour's anchors a box so its steps count as on screen.
+    const real = HTMLElement.prototype.getBoundingClientRect;
+    const rect = vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+      return this.hasAttribute("data-tour") ? new DOMRect(10, 10, 200, 100) : real.call(this);
+    });
+    await showHome();
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("button", { name: "Open the assistant panel" }));
+    expect(screen.getAllByRole("button", { name: "Close the assistant panel" }).length).toBeGreaterThan(0);
+    await user.click(screen.getByRole("button", { name: "Help menu" }));
+    await user.click(screen.getByRole("menuitem", { name: "Take the tour" }));
+    await waitFor(() => expect(screen.queryAllByRole("button", { name: "Open the assistant panel" }).length).toBeGreaterThan(0));
+    expect(document.querySelector(".home-sheet")?.classList.contains("is-panel-closed")).toBe(true);
+    expect(await screen.findByText("Your career at a glance")).toBeTruthy();
+    rect.mockRestore();
+  });
+
+  it("hides a floating chat during the tour and brings it back after", async () => {
+    await twoJobs();
+    window.localStorage.setItem("proforna.assistant", JSON.stringify({ chat: "floating", last: "floating" }));
+    const real = HTMLElement.prototype.getBoundingClientRect;
+    const rect = vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+      return this.hasAttribute("data-tour") ? new DOMRect(10, 10, 200, 100) : real.call(this);
+    });
+    try {
+      await showHome();
+      expect(await screen.findByRole("dialog", { name: "Chat" })).toBeTruthy();
+      const user = userEvent.setup();
+      await user.click(screen.getByRole("button", { name: "Help menu" }));
+      await user.click(screen.getByRole("menuitem", { name: "Take the tour" }));
+      expect(await screen.findByText("Your career at a glance")).toBeTruthy();
+      // Floating chat would sit over the Schedule card, and show through the tour's highlight.
+      expect(screen.queryByRole("dialog", { name: "Chat" })).toBeNull();
+      await user.keyboard("{Escape}");
+      await waitFor(() => expect(screen.queryByText("Your career at a glance")).toBeNull());
+      expect(await screen.findByRole("dialog", { name: "Chat" })).toBeTruthy();
+    } finally {
+      rect.mockRestore();
+    }
+  }, 15_000);
+
+  it("unfolds when another role is picked", async () => {
+    await twoJobs();
+    await showHome();
+    const user = userEvent.setup();
+    const panel = await screen.findByRole("complementary", { name: "Selected role" });
+    await user.click(within(panel).getByRole("button", { name: "Fold role panel" }));
+    expect(within(panel).queryByText("Dates")).toBeNull();
+    const timeline = screen.getByRole("region", { name: "Career timeline" });
+    await user.click(within(timeline).getByRole("button", { name: /^Nursing Assistant/ }));
+    await waitFor(() => expect(within(screen.getByRole("complementary", { name: "Selected role" })).getByText("Dates")).toBeTruthy());
+    expect(within(screen.getByRole("complementary", { name: "Selected role" })).getByRole("heading", { level: 2 }).textContent).toBe(
+      "Nursing Assistant",
+    );
+  });
+
   it("each next step says why", async () => {
     await twoJobs();
     await showHome();
@@ -77,7 +168,7 @@ describe("Home as a workspace", () => {
   it("adds a role from the header", async () => {
     await twoJobs();
     await showHome();
-    const header = await screen.findByRole("region", { name: "Current role" });
+    const header = await screen.findByRole("banner", { name: "Home" });
     const user = userEvent.setup();
     await user.click(within(header).getByRole("button", { name: "Add role" }));
     await user.click(within(header).getByRole("button", { name: "School" }));
@@ -89,7 +180,7 @@ describe("Home as a workspace", () => {
     await twoJobs();
     window.localStorage.setItem("proforna.navCollapsed", "1");
     await showHome();
-    const header = await screen.findByRole("region", { name: "Current role" });
+    const header = await screen.findByRole("banner", { name: "Home" });
     const user = userEvent.setup();
     await user.click(within(header).getByRole("button", { name: "Add role" }));
     await user.click(within(header).getByRole("button", { name: "Job" }));
@@ -131,11 +222,12 @@ describe("Home as a workspace", () => {
     expect(within(steps()).queryByRole("button", { name: "Put Harbor Foods on the map" })).toBeNull();
   }, 15_000);
 
-  it("keeps a page title for screen readers", async () => {
+  it("keeps a page title", async () => {
     await twoJobs();
     await showHome();
-    await screen.findByRole("region", { name: "Current role" });
+    await screen.findByRole("banner", { name: "Home" });
     expect(screen.getByRole("heading", { level: 1, name: "Home" })).toBeTruthy();
+    expect(screen.getAllByRole("heading", { level: 1, name: "Home" })).toHaveLength(1);
   });
 
   it("keeps the status note in place before it has anything to say", async () => {
@@ -148,7 +240,7 @@ describe("Home as a workspace", () => {
   it("closes the Add role list when focus leaves it", async () => {
     await twoJobs();
     await showHome();
-    const header = await screen.findByRole("region", { name: "Current role" });
+    const header = await screen.findByRole("banner", { name: "Home" });
     const user = userEvent.setup();
     await user.click(within(header).getByRole("button", { name: "Add role" }));
     expect(within(header).getByRole("button", { name: "Internship" })).toBeTruthy();
@@ -157,14 +249,12 @@ describe("Home as a workspace", () => {
     await waitFor(() => expect(within(header).queryByRole("button", { name: "Internship" })).toBeNull());
   });
 
-  it("names the header by what it shows, and leaves out jobs when there are only schools", async () => {
+  it("leaves out jobs when there are only schools", async () => {
     await send("POST", "/api/work-map/roles", { kind: "school", title: "BSN", organization: "Drexel University", startDate: "2012-09", endDate: "2016-06" });
     await showHome();
-    const header = await screen.findByRole("region", { name: "Last role" });
-    expect(within(header).getByText("Last")).toBeTruthy();
+    const header = await screen.findByRole("banner", { name: "Home" });
     expect(within(header).getByText("1 school")).toBeTruthy();
     expect(within(header).queryByText(/jobs?$/)).toBeNull();
-    expect(screen.queryByRole("region", { name: "Current role" })).toBeNull();
   });
 
   it("opens a next step's role without opening a folded sidebar", async () => {
@@ -220,5 +310,29 @@ describe("Home as a workspace", () => {
     const role = await screen.findByRole("complementary", { name: "Selected role" });
     const schedule = await screen.findByRole("region", { name: "Schedule" });
     expect(schedule.compareDocumentPosition(role) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it("shows a role added elsewhere when the window comes back", async () => {
+    await twoJobs();
+    await showHome();
+    await screen.findByRole("banner", { name: "Home" });
+    await send("POST", "/api/work-map/roles", { kind: "job", title: "Travel Nurse", organization: "Cooper", startDate: "2010-01", endDate: "2011-01" });
+    document.dispatchEvent(new Event("visibilitychange"));
+    const timeline = await screen.findByRole("region", { name: "Career timeline" });
+    await within(timeline).findByRole("button", { name: /^Travel Nurse/ });
+  });
+
+  it("shows a role added elsewhere when you come back from a tool page", async () => {
+    await twoJobs();
+    await showHome();
+    await screen.findByRole("banner", { name: "Home" });
+    const user = userEvent.setup();
+    const nav = screen.getByRole("navigation", { name: "Main" });
+    await user.click(within(nav).getByRole("button", { name: /My Tools/ }));
+    await waitFor(() => expect(screen.queryByRole("banner", { name: "Home" })).toBeNull());
+    await send("POST", "/api/work-map/roles", { kind: "job", title: "Travel Nurse", organization: "Cooper", startDate: "2010-01", endDate: "2011-01" });
+    await user.click(within(nav).getByRole("button", { name: /^Home/ }));
+    const timeline = await screen.findByRole("region", { name: "Career timeline" });
+    await within(timeline).findByRole("button", { name: /^Travel Nurse/ });
   });
 });

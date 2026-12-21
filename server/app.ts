@@ -132,6 +132,7 @@ import type { WorkMapPlace } from "../core/work-map";
 import { lookupGooglePlaces, reverseGooglePlace } from "./google-geocode";
 import { placeRoles } from "./role-places";
 import { MapSettingsError, readMapSettings, saveMapSettings } from "./map-settings";
+import { HomeSettingsError, readHomeSettings, saveHomeSettings } from "./home-settings";
 import { VaultKeyError } from "./vault-key";
 import { prepareProfile } from "../core/profile";
 import {
@@ -932,6 +933,28 @@ export function createApp(db: DatabaseSync, options: AppOptions = {}): Hono {
           "key-required": "Google Maps needs your API key.",
           "theme-invalid": "Choose a map theme.",
           "icon-invalid": "Choose a short mark for each kind.",
+        };
+        return c.json({ error: messages[err.code] ?? "Could not save." }, 400);
+      }
+      throw err;
+    }
+  });
+
+  app.get("/api/home-settings", (c) => {
+    const occupant = ensureOccupant(db);
+    return c.json({ settings: readHomeSettings(db, occupant.id) });
+  });
+
+  app.put("/api/home-settings", async (c) => {
+    const occupant = ensureOccupant(db);
+    const body = (await c.req.json()) as Record<string, unknown>;
+    try {
+      const settings = saveHomeSettings(db, occupant.id, body);
+      return c.json({ settings });
+    } catch (err) {
+      if (err instanceof HomeSettingsError) {
+        const messages: Record<string, string> = {
+          "rest-minimum-invalid": "Choose whole hours from 0 to 24.",
         };
         return c.json({ error: messages[err.code] ?? "Could not save." }, 400);
       }

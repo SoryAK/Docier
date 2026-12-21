@@ -302,17 +302,32 @@ function clockOf(minutes: number): string {
 }
 
 /**
+ * A shift's start and end as wall-clock minutes since the epoch: its day as a UTC
+ * date plus its clock time, so DST never moves it. An end at or before the start
+ * runs into the next day. Null for anything but a shift with a start and an end.
+ */
+export function shiftSpan(item: ScheduleItem): { start: number; end: number } | null {
+  if (item.kind !== "shift" || !item.time || !item.until) return null;
+  const [y, m, d] = item.day.split("-").map(Number);
+  const start = Date.UTC(y, m - 1, d) / 60000 + minutesOf(item.time);
+  const length = minutesOf(item.until) - minutesOf(item.time);
+  return { start, end: start + (length > 0 ? length : length + 1440) };
+}
+
+/** The local clock reading of a date as wall-clock minutes since the epoch. */
+export function wallMinutes(date: Date): number {
+  return Date.UTC(date.getFullYear(), date.getMonth(), date.getDate(), date.getHours(), date.getMinutes()) / 60000;
+}
+
+/**
  * Shifts that overlap another, by id. Wall-clock times on calendar days, so an
  * overnight shift runs into the next morning; one shift may end as the next begins.
  */
 export function shiftClashes(items: ScheduleItem[]): Map<string, ShiftClash[]> {
   const spans = items
-    .filter((item) => item.kind === "shift" && item.time && item.until)
-    .map((item) => {
-      const [y, m, d] = item.day.split("-").map(Number);
-      const start = (Date.UTC(y, m - 1, d) / 60000) + minutesOf(item.time!);
-      const length = minutesOf(item.until!) - minutesOf(item.time!);
-      return { item, start, end: start + (length > 0 ? length : length + 1440) };
+    .flatMap((item) => {
+      const span = shiftSpan(item);
+      return span ? [{ item, ...span }] : [];
     })
     .sort((a, b) => a.start - b.start);
   const clashes = new Map<string, ShiftClash[]>();

@@ -18,7 +18,10 @@ import {
   type ScheduleKind,
 } from "@core/home-schedule";
 import { shiftTimes } from "@core/role-shifts";
-import { InterviewForm, OfferForm, ShiftForm, TaskForm, type ShiftRole } from "./ScheduleForms";
+import { nextShift, restGaps, restLabel } from "@core/shift-week";
+import { ScheduleWeek } from "./ScheduleWeek";
+import { InterviewForm, OfferForm, TaskForm } from "./ScheduleForms";
+import { ShiftForm, type ShiftRole } from "./ShiftForm";
 import "./schedule-card.css";
 
 /** How many items Coming up shows before "Show all". */
@@ -53,6 +56,25 @@ function writeFilter(filter: ScheduleFilter) {
     else window.localStorage.setItem(FILTER_KEY, filter);
   } catch {
     // Storage can be unavailable; the filter then lasts only while Home is open.
+  }
+}
+
+/** Whether the card shows a week or a month, kept on this computer. */
+const VIEW_KEY = "docier:schedule-view";
+
+function readView(): "week" | "month" {
+  try {
+    return window.localStorage.getItem(VIEW_KEY) === "week" ? "week" : "month";
+  } catch {
+    return "month";
+  }
+}
+
+function writeView(view: "week" | "month") {
+  try {
+    window.localStorage.setItem(VIEW_KEY, view);
+  } catch {
+    // Storage can be unavailable; the view then lasts only while Home is open.
   }
 }
 
@@ -112,10 +134,12 @@ export function ScheduleCard({
   const todayDay = localDay(today);
   const [feed, setFeed] = useState<ScheduleFeed | null>(null);
   const [roles, setRoles] = useState<ShiftRole[]>([]);
+  const [restMinimum, setRestMinimum] = useState<number | null>(null);
   const [failed, setFailed] = useState(false);
   const [view, setView] = useState({ year: today.getFullYear(), month: today.getMonth() });
   const [picked, setPicked] = useState<string | null>(null);
   const [all, setAll] = useState(false);
+  const [mode, setMode] = useState<"week" | "month">(readView);
   const [folded, setFolded] = useState(readFolded);
   const listId = useId();
 
@@ -162,8 +186,13 @@ export function ScheduleCard({
   const reload = useCallback(async () => {
     const request = ++latest.current;
     try {
-      const [response, shiftResponse] = await Promise.all([fetch("/api/career-management"), fetch("/api/shifts")]);
-      if (!response.ok || !shiftResponse.ok) throw new Error("load failed");
+      const [response, shiftResponse, settingsResponse] = await Promise.all([
+        fetch("/api/career-management"),
+        fetch("/api/shifts"),
+        fetch("/api/home-settings"),
+      ]);
+      if (!response.ok || !shiftResponse.ok || !settingsResponse.ok) throw new Error("load failed");
+      const settingsBody = (await settingsResponse.json()) as { settings: { restMinimumHours: number } };
       const body = (await response.json()) as ScheduleFeed;
       const shiftBody = (await shiftResponse.json()) as { shifts: NonNullable<ScheduleFeed["shifts"]>; roles: ShiftRole[] };
       if (live.current && request === latest.current) {
@@ -174,6 +203,7 @@ export function ScheduleCard({
         }
         setFeed({ ...body, shifts: shiftBody.shifts });
         setRoles(shiftBody.roles);
+        setRestMinimum(settingsBody.settings.restMinimumHours);
         loaded.current = true;
         setFailed(false);
       }
@@ -212,9 +242,12 @@ export function ScheduleCard({
   const shown = filters.length > 0 ? filter : "all";
   const items = useMemo(() => filterSchedule(allItems, shown), [allItems, shown]);
   const clashes = useMemo(() => shiftClashes(allItems), [allItems]);
+  // Until the minimum arrives there are no notes, so a wrong default never flashes.
+  const rest = useMemo(() => (restMinimum === null ? new Map() : restGaps(allItems, restMinimum)), [allItems, restMinimum]);
   const weekMinutes = useMemo(() => (feed ? weekHours(feed, todayDay) : 0), [feed, todayDay]);
   const grid = useMemo(() => monthGrid(view.year, view.month, items, todayDay), [view, items, todayDay]);
   const upcoming = useMemo(() => comingUp(items, todayDay), [items, todayDay]);
+  const next = useMemo(() => nextShift(allItems, today), [allItems, today]);
 
   useEffect(() => {
     if (!focusDay) return;
@@ -256,7 +289,8 @@ export function ScheduleCard({
     const range = item.kind === "shift" && item.time && item.until ? shiftTimes(item.time, item.until) : null;
     const time = range ?? item.time ?? "Due";
     const overlaps = clashes.get(item.id) ?? [];
-    const spoken = overlaps.map((c) => `, overlaps ${c.with.title} ${c.from}–${c.to}`).join("");
+    const gap = rest.get(item.id);
+    const spoken = overlaps.map((c) => `, overlaps ${c.with.title} ${c.from}–${c.to}`).join("") + (gap ? `, ${restLabel(gap)}` : "");
     return (
       <li key={`${item.kind}-${item.id}`}>
         <button
@@ -276,6 +310,12 @@ export function ScheduleCard({
                 {`Overlaps ${c.with.title} · ${c.with.detail}, ${c.from}–${c.to}`}
               </span>
             ))}
+            {gap ? (
+              <span className="sched-rest-note" aria-hidden="true">
+                <TriangleAlert size={12} aria-hidden="true" />
+                {restLabel(gap)}
+              </span>
+            ) : null}
           </span>
         </button>
       </li>
@@ -415,6 +455,11 @@ export function ScheduleCard({
           ) : null}
         </div>
       </header>
+      {next ? (
+        <button type="button" className="sched-next" title={next.text} onClick={() => setForm({ kind: next.item.kind, id: next.item.id })}>
+          {next.text}
+        </button>
+      ) : null}
       {filters.length > 0 ? (
         <SegmentedControl
           label="Show"
@@ -440,6 +485,23 @@ export function ScheduleCard({
           ))}
         </SegmentedControl>
       ) : null}
+      <SegmentedControl
+        label="View"
+        size="sm"
+        value={mode}
+        onChange={(value) => {
+          const chosen = value === "week" ? "week" : "month";
+          setMode(chosen);
+          writeView(chosen);
+        }}
+      >
+        <SegmentedControlItem value="week" label="Week" />
+        <SegmentedControlItem value="month" label="Month" />
+      </SegmentedControl>
+      {mode === "week" ? (
+        <ScheduleWeek items={items} today={todayDay} rest={rest} onOpen={(item) => setForm({ kind: item.kind, id: item.id })} />
+      ) : (
+        <>
       <div className="sched-month">
         <button type="button" className="sched-nav" aria-label="Previous month" onClick={() => step(-1)}>
           <ChevronLeft size={16} aria-hidden="true" />
@@ -505,12 +567,15 @@ export function ScheduleCard({
           </div>
         ))}
       </div>
+        </>
+      )}
       <div className="sched-list">{list()}</div>
       {feed ? (
         <>
           <ShiftForm
             feed={feed}
             roles={roles}
+            restMinimumHours={restMinimum}
             editing={form?.kind === "shift" && form.id ? { shiftId: form.id } : null}
             isOpen={form?.kind === "shift"}
             onClose={() => setForm(null)}

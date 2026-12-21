@@ -1,0 +1,24 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { describe, expect, it } from "vitest";
+
+const css = readFileSync(join(__dirname, "home-workspace.css"), "utf8");
+
+/** Every declaration block whose selector list names `selector`. */
+function blocksFor(selector: string): string[] {
+  const blocks: string[] = [];
+  for (const match of css.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
+    const selectors = match[1]!.split(",").map((part) => part.trim());
+    if (selectors.includes(selector)) blocks.push(match[2]!);
+  }
+  return blocks;
+}
+
+describe("Next steps menu focus", () => {
+  it("keeps a contrasting outline on a focused menu item, not only a faint background", () => {
+    const blocks = blocksFor(".home-ws-step-menu button:focus-visible");
+    expect(blocks.length).toBeGreaterThan(0);
+    expect(blocks.some((block) => /outline:\s*none/.test(block))).toBe(false);
+    expect(blocks.some((block) => /outline:\s*2px solid #2d5e91/.test(block))).toBe(true);
+  });
+});

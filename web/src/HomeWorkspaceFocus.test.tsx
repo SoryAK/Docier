@@ -2,7 +2,8 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
-const css = readFileSync(join(__dirname, "home-workspace.css"), "utf8");
+// Comments out, so a rule's note isn't read as part of its selector.
+const css = readFileSync(join(__dirname, "home-workspace.css"), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
 
 /** Every declaration block whose selector list names `selector`. */
 function blocksFor(selector: string): string[] {

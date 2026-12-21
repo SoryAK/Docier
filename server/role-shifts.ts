@@ -1,0 +1,208 @@
+import { randomUUID } from "node:crypto";
+import type { DatabaseSync } from "node:sqlite";
+import { prepareRepeat, prepareShift } from "../core/role-shifts";
+import { normalizeWorkMapDetails, type WorkMapRoleDetails } from "../core/work-map";
+import { CareerManagementStoreError } from "./career-management";
+
+type JsonObject = Record<string, unknown>;
+
+type StoredShift = {
+  id: string;
+  role_id: string;
+  day: string;
+  start_time: string;
+  end_time: string;
+  name: string;
+  note: string;
+  series_id: string | null;
+};
+
+export type ShiftRow = {
+  id: string;
+  role_id: string;
+  day: string;
+  start: string;
+  end: string;
+  name: string;
+  note: string;
+  series_id: string | null;
+  role_title: string;
+  organization: string;
+  role_current: boolean;
+  series_size: number;
+};
+
+export type ShiftRole = {
+  id: string;
+  title: string;
+  organization: string;
+  current: boolean;
+  namedShifts: Array<{ id: string; name: string; start: string; end: string }>;
+};
+
+const SHIFT_COLUMNS = `s.id, s.role_id, s.day, s.start_time, s.end_time, s.name, s.note, s.series_id,
+  w.title AS role_title, w.company AS organization, w.is_current AS role_current,
+  CASE WHEN s.series_id IS NULL THEN 1 ELSE
+    (SELECT COUNT(*) FROM role_shifts x WHERE x.occupant_id = s.occupant_id AND x.series_id = s.series_id)
+  END AS series_size`;
+
+type JoinedShift = StoredShift & {
+  role_title: string;
+  organization: string;
+  role_current: number;
+  series_size: number;
+};
+
+function mapShift(row: JoinedShift): ShiftRow {
+  return {
+    id: row.id,
+    role_id: row.role_id,
+    day: row.day,
+    start: row.start_time,
+    end: row.end_time,
+    name: row.name,
+    note: row.note,
+    series_id: row.series_id,
+    role_title: row.role_title,
+    organization: row.organization,
+    role_current: Boolean(row.role_current),
+    series_size: Number(row.series_size),
+  };
+}
+
+function readShift(db: DatabaseSync, occupantId: string, id: string): ShiftRow {
+  const row = db
+    .prepare(
+      `SELECT ${SHIFT_COLUMNS}
+         FROM role_shifts s JOIN work_history w ON w.id = s.role_id AND w.occupant_id = s.occupant_id
+        WHERE s.id = ? AND s.occupant_id = ?`,
+    )
+    .get(id, occupantId) as JoinedShift | undefined;
+  if (!row) throw new CareerManagementStoreError("not-found");
+  return mapShift(row);
+}
+
+function namedShifts(db: DatabaseSync, occupantId: string, roleId: string) {
+  const row = db
+    .prepare(
+      `SELECT details_json FROM work_history_details
+       WHERE work_history_id = ? AND occupant_id = ?`,
+    )
+    .get(roleId, occupantId) as { details_json: string } | undefined;
+  if (!row) return [];
+  return normalizeWorkMapDetails(JSON.parse(row.details_json) as Partial<WorkMapRoleDetails>).shifts.map(
+    (shift) => ({ id: shift.id, name: shift.name, start: shift.start, end: shift.end }),
+  );
+}
+
+/** Every shift, by day then start, and the roles a shift can be put on. */
+export function listShifts(db: DatabaseSync, occupantId: string): { shifts: ShiftRow[]; roles: ShiftRole[] } {
+  const shifts = (
+    db
+      .prepare(
+        `SELECT ${SHIFT_COLUMNS}
+           FROM role_shifts s JOIN work_history w ON w.id = s.role_id AND w.occupant_id = s.occupant_id
+          WHERE s.occupant_id = ?
+          ORDER BY s.day, s.start_time, s.id`,
+      )
+      .all(occupantId) as JoinedShift[]
+  ).map(mapShift);
+  const roles = (
+    db
+      .prepare(
+        `SELECT id, title, company, is_current FROM work_history
+          WHERE occupant_id = ?
+            AND (is_current = 1 OR id IN (SELECT role_id FROM role_shifts WHERE occupant_id = ?))
+          ORDER BY title, id`,
+      )
+      .all(occupantId, occupantId) as Array<{ id: string; title: string; company: string; is_current: number }>
+  ).map((role) => ({
+    id: role.id,
+    title: role.title,
+    organization: role.company,
+    current: Boolean(role.is_current),
+    namedShifts: namedShifts(db, occupantId, role.id),
+  }));
+  return { shifts, roles };
+}
+
+function ownedRole(db: DatabaseSync, occupantId: string, roleId: string) {
+  const role = db
+    .prepare("SELECT id, is_current FROM work_history WHERE id = ? AND occupant_id = ?")
+    .get(roleId, occupantId) as { id: string; is_current: number } | undefined;
+  if (!role) throw new CareerManagementStoreError("not-found");
+  return role;
+}
+
+/** Adds a shift to a current role, and its weekly repeats as one series, in one transaction. */
+export function addShifts(db: DatabaseSync, occupantId: string, roleId: string, input: JsonObject): ShiftRow[] {
+  const role = ownedRole(db, occupantId, roleId);
+  if (!role.is_current) throw new CareerManagementStoreError("role-not-current");
+  const prepared = prepareShift(input);
+  if (!prepared.ok) throw new CareerManagementStoreError(prepared.error);
+  const repeat = prepareRepeat(prepared.value.day, input.repeatUntil);
+  if (!repeat.ok) throw new CareerManagementStoreError(repeat.error);
+  if (repeat.days.length === 0) throw new CareerManagementStoreError("shift-repeat-invalid");
+  const seriesId = repeat.days.length > 1 ? randomUUID() : null;
+  const now = new Date().toISOString();
+  const ids: string[] = [];
+  db.exec("BEGIN");
+  try {
+    const insert = db.prepare(
+      `INSERT INTO role_shifts
+         (id, occupant_id, role_id, day, start_time, end_time, name, note, series_id, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    );
+    for (const day of repeat.days) {
+      const id = randomUUID();
+      ids.push(id);
+      insert.run(id, occupantId, roleId, day, prepared.value.start, prepared.value.end, prepared.value.name, prepared.value.note, seriesId, now);
+    }
+    db.exec("COMMIT");
+  } catch (error) {
+    db.exec("ROLLBACK");
+    throw error;
+  }
+  return ids.map((id) => readShift(db, occupantId, id));
+}
+
+/** Changes one shift. A field left out keeps its value. Moving it to another role leaves its series. */
+export function changeShift(db: DatabaseSync, occupantId: string, shiftId: string, input: JsonObject): ShiftRow {
+  const current = readShift(db, occupantId, shiftId);
+  const roleId = "roleId" in input ? input.roleId : current.role_id;
+  if (typeof roleId !== "string") throw new CareerManagementStoreError("not-found");
+  ownedRole(db, occupantId, roleId);
+  const prepared = prepareShift({
+    day: "day" in input ? input.day : current.day,
+    start: "start" in input ? input.start : current.start,
+    end: "end" in input ? input.end : current.end,
+    name: "name" in input ? input.name : current.name,
+    note: "note" in input ? input.note : current.note,
+  });
+  if (!prepared.ok) throw new CareerManagementStoreError(prepared.error);
+  const seriesId = roleId === current.role_id ? current.series_id : null;
+  db.prepare(
+    `UPDATE role_shifts
+        SET role_id = ?, day = ?, start_time = ?, end_time = ?, name = ?, note = ?, series_id = ?
+      WHERE id = ? AND occupant_id = ?`,
+  ).run(roleId, prepared.value.day, prepared.value.start, prepared.value.end, prepared.value.name, prepared.value.note, seriesId, shiftId, occupantId);
+  return readShift(db, occupantId, shiftId);
+}
+
+/** Removes one shift, or it and the later shifts of its series. Returns how many went. */
+export function removeShift(
+  db: DatabaseSync,
+  occupantId: string,
+  shiftId: string,
+  scope: "one" | "following",
+): number {
+  const current = readShift(db, occupantId, shiftId);
+  if (scope === "following" && current.series_id) {
+    const result = db
+      .prepare("DELETE FROM role_shifts WHERE occupant_id = ? AND series_id = ? AND day >= ?")
+      .run(occupantId, current.series_id, current.day);
+    return Number(result.changes);
+  }
+  db.prepare("DELETE FROM role_shifts WHERE id = ? AND occupant_id = ?").run(shiftId, occupantId);
+  return 1;
+}

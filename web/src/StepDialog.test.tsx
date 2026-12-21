@@ -331,6 +331,90 @@ describe("The step dialog", () => {
     await waitFor(() => expect(document.activeElement).toBe(within(steps).getByRole("heading", { name: "Next steps" })));
   });
 
+  it("keeps the role when its pin can't be saved, so it can be tried again", async () => {
+    server.close();
+    server = useRealApp({
+      places: { lookup: async () => ({ label: "Camden Clinic", address: "Camden, New Jersey", latitude: 39.94, longitude: -75.12 }) },
+    });
+    await send("PUT", "/api/profile", { fullName: "Avery Tester" });
+    await twoJobs();
+    await showHome();
+    const { user, dialog } = await openStep(/^Add a workplace to 2 roles/);
+    await user.type(within(dialog).getByLabelText("Workplace"), "Camden");
+    await user.click(await within(dialog).findByRole("option", { name: "Camden, New Jersey" }, { timeout: 3000 }));
+    server.failWhen((method, path) => method === "POST" && path.endsWith("/locations"));
+    await user.click(within(dialog).getByRole("button", { name: "Save and next" }));
+    expect(await within(dialog).findByText("That couldn't be saved. Try again.")).toBeTruthy();
+    expect(within(dialog).getByText(/^1 of 2/)).toBeTruthy();
+    expect((within(dialog).getByLabelText("Workplace") as HTMLInputElement).value).toBe("Camden, New Jersey");
+  });
+
+  it("starts the next role blank when the role being answered is deleted elsewhere", async () => {
+    await twoJobs();
+    await showHome();
+    const { user, dialog } = await openStep(/^Write what you did for 2 roles/);
+    await user.type(within(dialog).getByLabelText("What you did"), "Ran the night shift.");
+    const all = (await (await fetch("/api/work-map")).json()) as { roles: Array<{ id: string; title: string }> };
+    await send("DELETE", `/api/work-map/roles/${all.roles.find((role) => role.title === "Registered Nurse")!.id}`);
+    // Coming back to the window reloads Home's roles, and the dialog skips the deleted one.
+    window.dispatchEvent(new Event("focus"));
+    expect(await within(dialog).findByText("2 of 2 · Nursing Assistant")).toBeTruthy();
+    expect((within(dialog).getByLabelText("What you did") as HTMLTextAreaElement).value).toBe("");
+  });
+
+  it("lets a save that lands after its dialog closed leave a newer dialog open", async () => {
+    await send("POST", "/api/history", {
+      experience: [{ company: "Penn Medicine", title: "Registered Nurse", startDate: "2019-03-01", isCurrent: true }],
+    });
+    await showHome();
+    let release = () => {};
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    const base = globalThis.fetch;
+    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      const path = typeof input === "string" ? input : input instanceof URL ? input.pathname : input.url;
+      if (init?.method === "PUT" && path.endsWith("/details") && String(init.body).includes("Cared.")) await gate;
+      return base(input, init);
+    }) as typeof fetch;
+    try {
+      const { user, dialog } = await openStep(/^Write what you did for Penn Medicine/);
+      await user.type(within(dialog).getByLabelText("What you did"), "Cared.");
+      await user.click(within(dialog).getByRole("button", { name: "Save and next" }));
+      await user.click(within(dialog).getByRole("button", { name: "Done for now" }));
+      await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+      const steps = screen.getByRole("region", { name: "Next steps" });
+      await user.click(within(steps).getByRole("button", { name: /^Add skills to Penn Medicine/ }));
+      const skills = await screen.findByRole("dialog");
+      await user.type(within(skills).getByLabelText("Skills"), "Triage");
+      release();
+      await new Promise((resolve) => setTimeout(resolve, 100));
+      expect(screen.getByRole("dialog")).toBe(skills);
+      expect((within(skills).getByLabelText("Skills") as HTMLTextAreaElement | HTMLInputElement).value).toBe("Triage");
+    } finally {
+      globalThis.fetch = base;
+    }
+  });
+
+  it("keeps somewhere for focus when the very last step is done", async () => {
+    await send("POST", "/api/history", {
+      experience: [{ company: "Penn Medicine", title: "Registered Nurse", startDate: "2019-03-01", isCurrent: true }],
+    });
+    const id = ((await (await fetch("/api/work-map")).json()) as { roles: Array<{ id: string }> }).roles[0]!.id;
+    // Everything but what you did is already there, so that is the only step.
+    await send("POST", `/api/work-map/roles/${id}/locations`, { kind: "primary", label: "Penn Medicine", address: "Philadelphia, PA", latitude: 39.95, longitude: -75.19 });
+    await send("PUT", `/api/work-map/roles/${id}/details`, { skills: ["Triage"], milestones: [{ id: "m1", date: "2020-01", title: "Charge nurse", detail: "", isPublic: false }] });
+    await send("POST", `/api/work-map/roles/${id}/media`, { url: "https://example.com/ward.jpg", title: "Ward" });
+    await showHome();
+    const { user, dialog } = await openStep(/^Write what you did for Penn Medicine/);
+    const steps = screen.getByRole("region", { name: "Next steps" });
+    expect(within(steps).getAllByRole("listitem").length).toBe(1);
+    await user.type(within(dialog).getByLabelText("What you did"), "Cared.");
+    await user.click(within(dialog).getByRole("button", { name: "Save and next" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    const done = await screen.findByText("That was the last next step.");
+    const region = done.closest("section") as HTMLElement;
+    await waitFor(() => expect(document.activeElement).toBe(within(region).getByRole("heading", { name: "Next steps" })));
+  });
+
   it("focuses the next role's field when the walk moves on", async () => {
     await twoJobs();
     await showHome();

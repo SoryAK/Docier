@@ -78,8 +78,8 @@ const FIELDS: Partial<Record<HomeNextStepKind, Field>> = {
       const place = text.trim();
       if (!(await sendJson(roleUrl(role.id), "PUT", { locationLabel: place }))) return false;
       if (pinned && pinned.address === text) {
-        // The role is saved either way; a pin that fails can be placed from the role later.
-        await sendJson(`${roleUrl(role.id)}/locations`, "POST", {
+        // A pin that fails fails the save: the answer and the chosen place stay, to try again.
+        return sendJson(`${roleUrl(role.id)}/locations`, "POST", {
           kind: "primary",
           label: role.organization.trim() || pinned.label,
           address: pinned.address,
@@ -128,6 +128,23 @@ export function StepDialog({
   let index = start;
   while (index < walk.length && !roles.some((item) => item.id === walk[index])) index++;
   const role = roles.find((item) => item.id === walk[index]);
+  // The draft belongs to one role: skipping past a deleted one starts the next one blank.
+  const [draftFor, setDraftFor] = useState(role?.id);
+  if (role && draftFor !== role.id) {
+    setDraftFor(role.id);
+    setText("");
+    setPinned(null);
+    setEnded(false);
+    setError("");
+  }
+  // Whether this dialog is still open: a save that lands after it closed mustn't close a newer one.
+  const live = useRef(true);
+  useEffect(() => {
+    live.current = true;
+    return () => {
+      live.current = false;
+    };
+  }, []);
 
   function next() {
     setText("");
@@ -157,6 +174,11 @@ export function StepDialog({
     setSaving(true);
     setError("");
     const ok = await write();
+    if (!live.current) {
+      // Closed while saving: Home still reloads what was saved, and nothing else moves.
+      if (ok) onSaved();
+      return;
+    }
     setSaving(false);
     if (!ok) {
       setError("That couldn't be saved. Try again.");

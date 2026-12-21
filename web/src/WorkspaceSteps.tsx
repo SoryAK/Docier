@@ -68,6 +68,8 @@ export function WorkspaceSteps({
   // The step whose dialog just closed, so focus can come back to it once Home has reloaded.
   const [returnTo, setReturnTo] = useState<HomeNextStepKind | null>(null);
   const restored = useRef<HomeNextStepKind | null>(null);
+  // Set once a dialog closes here: if that finished the last step, the card stays to say so and keep focus.
+  const [walked, setWalked] = useState(false);
 
   useEffect(() => {
     if (!menuFor) return;
@@ -130,7 +132,8 @@ export function WorkspaceSteps({
     }
   }
 
-  if (steps.length === 0 && setAside.length === 0) return null;
+  const allDone = steps.length === 0 && setAside.length === 0;
+  if (allDone && !walked) return null;
   return (
     <section className="home-ws-card home-ws-steps" aria-label="Next steps">
       <header className="home-ws-steps-head">
@@ -264,11 +267,12 @@ export function WorkspaceSteps({
         </footer>
       ) : null}
       <p className="home-ws-steps-note" role="status">
-        {note}
+        {note || (allDone ? "That was the last next step." : "")}
       </p>
       {dialogStep ? (
         <StepDialog step={dialogStep} roles={roles} onSaved={onRolesChanged} onClose={() => {
             setReturnTo(dialogStep.kind);
+            setWalked(true);
             setDialogStep(null);
           }} />
       ) : null}

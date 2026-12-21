@@ -28,6 +28,9 @@ const KIND_ICON: Record<HomeNextStepKind, LucideIcon> = {
 };
 
 /** What to add next, most useful first, each with why. Gone once nothing is missing. */
+/** Said when setting a step aside fails; the step stays. */
+const SET_ASIDE_FAILED = "That step couldn't be set aside. Try again.";
+
 export function WorkspaceSteps({
   steps,
   roles,
@@ -44,8 +47,9 @@ export function WorkspaceSteps({
   onRolesChanged: () => void;
   /** Steps with something to do that are set aside, in step order. */
   setAside: Array<{ step: HomeNextStep; until: string | null }>;
-  onSetAside: (kind: HomeNextStepKind, until: string | null) => Promise<void>;
-  onBringBack: (kind: HomeNextStepKind) => Promise<void>;
+  /** Resolves whether it worked, so a failure can say so. */
+  onSetAside: (kind: HomeNextStepKind, until: string | null) => Promise<boolean>;
+  onBringBack: (kind: HomeNextStepKind) => Promise<boolean>;
   onSelect: (id: string) => void;
   onPlaced: (unknown: string[]) => void;
 }) {
@@ -195,7 +199,9 @@ export function WorkspaceSteps({
                       onClick={() => {
                         setMenuFor(null);
                         headingRef.current?.focus();
-                        void onSetAside(step.kind, notNowUntil(localToday()));
+                        void onSetAside(step.kind, notNowUntil(localToday())).then((ok) => {
+                          if (!ok) setNote(SET_ASIDE_FAILED);
+                        });
                       }}
                     >
                       <span>Not now</span>
@@ -207,7 +213,9 @@ export function WorkspaceSteps({
                       onClick={() => {
                         setMenuFor(null);
                         headingRef.current?.focus();
-                        void onSetAside(step.kind, null);
+                        void onSetAside(step.kind, null).then((ok) => {
+                          if (!ok) setNote(SET_ASIDE_FAILED);
+                        });
                       }}
                     >
                       <span>Don't suggest this again</span>
@@ -243,7 +251,9 @@ export function WorkspaceSteps({
                   <span>{step.label}</span>
                   <button type="button" className="home-ws-link" onClick={() => {
                       headingRef.current?.focus();
-                      void onBringBack(step.kind);
+                      void onBringBack(step.kind).then((ok) => {
+                        if (!ok) setNote("That step couldn't be brought back. Try again.");
+                      });
                     }}>
                     Bring back
                   </button>

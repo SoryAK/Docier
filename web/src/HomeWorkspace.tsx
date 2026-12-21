@@ -95,18 +95,24 @@ export function HomeWorkspace({
   const steps = useMemo(() => homeNextSteps(roles, unknownPlaces, setAsides ?? [], today), [roles, unknownPlaces, setAsides, today]);
   const asideSteps = useMemo(() => setAsideSteps(roles, unknownPlaces, setAsides ?? [], today), [roles, unknownPlaces, setAsides, today]);
 
-  async function setAside(kind: HomeNextStepKind, until: string | null) {
-    await fetch(`/api/home-step-set-asides/${kind}`, {
+  /** Whether the step was set aside; the list reloads only when it was. */
+  async function setAside(kind: HomeNextStepKind, until: string | null): Promise<boolean> {
+    const response = await fetch(`/api/home-step-set-asides/${kind}`, {
       method: "PUT",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ until }),
     }).catch(() => null);
+    if (!response?.ok) return false;
     await onReloadSetAsides();
+    return true;
   }
 
-  async function bringBack(kind: HomeNextStepKind) {
-    await fetch(`/api/home-step-set-asides/${kind}`, { method: "DELETE" }).catch(() => null);
+  /** Whether the step came back; the list reloads only when it did. */
+  async function bringBack(kind: HomeNextStepKind): Promise<boolean> {
+    const response = await fetch(`/api/home-step-set-asides/${kind}`, { method: "DELETE" }).catch(() => null);
+    if (!response?.ok) return false;
     await onReloadSetAsides();
+    return true;
   }
   const laneLabel = useMemo(() => (selected ? laneLabelOf(roles, selected) : ""), [roles, selected]);
 

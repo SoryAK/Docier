@@ -114,6 +114,8 @@ export function HomeCenter({
   // Both loaders below take a number from here, and only the latest one may change the roles:
   // a focus refresh that started before a save's reload must not land after it.
   const rolesRequest = useRef(0);
+  // One count for every set-aside read, so an older read that lands late can't undo a newer one.
+  const setAsideRequest = useRef(0);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -136,8 +138,9 @@ export function HomeCenter({
         if (cancelled || mine !== rolesRequest.current || (error instanceof DOMException && error.name === "AbortError")) return;
         setError("The map could not be loaded.");
       });
+    const asideRead = ++setAsideRequest.current;
     void fetchSetAsides(controller.signal).then((list) => {
-      if (!cancelled) setSetAsides((current) => list ?? current ?? []);
+      if (!cancelled && asideRead === setAsideRequest.current) setSetAsides((current) => list ?? current ?? []);
     });
     void fetch("/api/maps", { signal: controller.signal })
       .then(async (response) => {
@@ -162,8 +165,9 @@ export function HomeCenter({
     const controller = new AbortController();
     let cancelled = false;
     setNow(new Date());
+    const asideRead = ++setAsideRequest.current;
     void fetchSetAsides(controller.signal).then((list) => {
-      if (!cancelled && list) setSetAsides(list);
+      if (!cancelled && list && asideRead === setAsideRequest.current) setSetAsides(list);
     });
     const mine = ++rolesRequest.current;
     void fetch("/api/work-map", { signal: controller.signal })
@@ -305,8 +309,10 @@ export function HomeCenter({
                 settings={settings}
                 setAsides={setAsides}
                 onReloadSetAsides={async () => {
+                  const asideRead = ++setAsideRequest.current;
                   const list = await fetchSetAsides();
-                  if (list) setSetAsides(list);
+                  // A failed read keeps the list on screen.
+                  if (list && asideRead === setAsideRequest.current) setSetAsides(list);
                 }}
                 onStart={(action) => onStart?.(action)}
                 onSelectRole={onSelectRole}

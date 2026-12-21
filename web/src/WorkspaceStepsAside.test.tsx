@@ -157,6 +157,12 @@ describe("Next steps set aside", () => {
     await user.click(within(steps).getByRole("menuitem", { name: /^Not now/ }));
     expect(await within(steps).findByText("That step couldn't be set aside. Try again.")).toBeTruthy();
     expect(within(steps).getByText("Add skills to 2 roles")).toBeTruthy();
+    // Trying again works, and the note goes with the step.
+    server.failWhen(null);
+    await user.click(within(steps).getByRole("button", { name: "More for Add skills to 2 roles" }));
+    await user.click(within(steps).getByRole("menuitem", { name: /^Not now/ }));
+    await waitFor(() => expect(within(steps).queryByText("Add skills to 2 roles")).toBeNull());
+    expect(within(steps).queryByText("That step couldn't be set aside. Try again.")).toBeNull();
   });
 
   it("says when a step couldn't be brought back, and keeps it aside", async () => {

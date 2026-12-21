@@ -140,7 +140,9 @@ export function HomeCenter({
       });
     const asideRead = ++setAsideRequest.current;
     void fetchSetAsides(controller.signal).then((list) => {
-      if (!cancelled && asideRead === setAsideRequest.current) setSetAsides((current) => list ?? current ?? []);
+      if (cancelled) return;
+      if (asideRead === setAsideRequest.current) setSetAsides((current) => list ?? current ?? []);
+      else if (!list) setSetAsides((current) => current ?? []);
     });
     void fetch("/api/maps", { signal: controller.signal })
       .then(async (response) => {
@@ -167,7 +169,10 @@ export function HomeCenter({
     setNow(new Date());
     const asideRead = ++setAsideRequest.current;
     void fetchSetAsides(controller.signal).then((list) => {
-      if (!cancelled && list && asideRead === setAsideRequest.current) setSetAsides(list);
+      if (cancelled) return;
+      if (list && asideRead === setAsideRequest.current) setSetAsides(list);
+      // A failed read never leaves the card waiting: with nothing read yet, there is nothing set aside.
+      else if (!list) setSetAsides((current) => current ?? []);
     });
     const mine = ++rolesRequest.current;
     void fetch("/api/work-map", { signal: controller.signal })
@@ -313,6 +318,7 @@ export function HomeCenter({
                   const list = await fetchSetAsides();
                   // A failed read keeps the list on screen.
                   if (list && asideRead === setAsideRequest.current) setSetAsides(list);
+                  else if (!list) setSetAsides((current) => current ?? []);
                 }}
                 onStart={(action) => onStart?.(action)}
                 onSelectRole={onSelectRole}

@@ -415,6 +415,57 @@ describe("The step dialog", () => {
     await waitFor(() => expect(document.activeElement).toBe(within(region).getByRole("heading", { name: "Next steps" })));
   });
 
+  it("says nothing about a last step when the steps ran out some other way", async () => {
+    await send("POST", "/api/history", {
+      experience: [{ company: "Penn Medicine", title: "Registered Nurse", startDate: "2019-03-01", isCurrent: true }],
+    });
+    const id = ((await (await fetch("/api/work-map")).json()) as { roles: Array<{ id: string }> }).roles[0]!.id;
+    await send("POST", `/api/work-map/roles/${id}/locations`, { kind: "primary", label: "Penn Medicine", address: "Philadelphia, PA", latitude: 39.95, longitude: -75.19 });
+    await send("PUT", `/api/work-map/roles/${id}/details`, { skills: ["Triage"], milestones: [{ id: "m1", date: "2020-01", title: "Charge nurse", detail: "", isPublic: false }] });
+    await send("POST", `/api/work-map/roles/${id}/media`, { url: "https://example.com/ward.jpg", title: "Ward" });
+    await showHome();
+    const { user, dialog } = await openStep(/^Write what you did for Penn Medicine/);
+    await user.click(within(dialog).getByRole("button", { name: "Done for now" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    // Written in the role's own settings instead, then Home reloads.
+    await send("PUT", `/api/work-map/roles/${id}/details`, { summary: "Cared." });
+    window.dispatchEvent(new Event("focus"));
+    await waitFor(() => expect(screen.queryByRole("region", { name: "Next steps" })).toBeNull());
+    expect(screen.queryByText("That was the last next step.")).toBeNull();
+  });
+
+  it("drops a save for a role deleted while it was saving, so the next role starts clean", async () => {
+    await twoJobs();
+    await showHome();
+    let release = () => {};
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    const base = globalThis.fetch;
+    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      const path = typeof input === "string" ? input : input instanceof URL ? input.pathname : input.url;
+      if (init?.method === "PUT" && path.endsWith("/details")) {
+        await gate;
+        return new Response(JSON.stringify({ error: "role-missing" }), { status: 404 });
+      }
+      return base(input, init);
+    }) as typeof fetch;
+    try {
+      const { user, dialog } = await openStep(/^Write what you did for 2 roles/);
+      await user.type(within(dialog).getByLabelText("What you did"), "Ran the night shift.");
+      await user.click(within(dialog).getByRole("button", { name: "Save and next" }));
+      const all = (await (await base("/api/work-map")).json()) as { roles: Array<{ id: string; title: string }> };
+      await base(`/api/work-map/roles/${all.roles.find((role) => role.title === "Registered Nurse")!.id}`, { method: "DELETE" });
+      window.dispatchEvent(new Event("focus"));
+      expect(await within(dialog).findByText("2 of 2 · Nursing Assistant")).toBeTruthy();
+      release();
+      await new Promise((resolve) => setTimeout(resolve, 100));
+      expect(within(dialog).queryByText("That couldn't be saved. Try again.")).toBeNull();
+      await user.type(within(dialog).getByLabelText("What you did"), "Lifted.");
+      expect((within(dialog).getByRole("button", { name: "Save and next" }) as HTMLButtonElement).disabled).toBe(false);
+    } finally {
+      globalThis.fetch = base;
+    }
+  });
+
   it("focuses the next role's field when the walk moves on", async () => {
     await twoJobs();
     await showHome();

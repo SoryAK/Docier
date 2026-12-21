@@ -27,10 +27,10 @@ const KIND_ICON: Record<HomeNextStepKind, LucideIcon> = {
   milestones: Flag,
 };
 
-/** What to add next, most useful first, each with why. Gone once nothing is missing. */
 /** Said when setting a step aside fails; the step stays. */
 const SET_ASIDE_FAILED = "That step couldn't be set aside. Try again.";
 
+/** What to add next, most useful first, each with why. Gone once nothing is missing. */
 export function WorkspaceSteps({
   steps,
   roles,
@@ -68,8 +68,12 @@ export function WorkspaceSteps({
   // The step whose dialog just closed, so focus can come back to it once Home has reloaded.
   const [returnTo, setReturnTo] = useState<HomeNextStepKind | null>(null);
   const restored = useRef<HomeNextStepKind | null>(null);
-  // Set once a dialog closes here: if that finished the last step, the card stays to say so and keep focus.
+  // Set when a save finishes the only step left, so the card stays to say so and keep focus.
+  // A newer list that still has steps clears it, so steps that run out some other way just let the card go.
   const [walked, setWalked] = useState(false);
+  const savedHere = useRef(false);
+  const closedOn = useRef<HomeNextStep[] | null>(null);
+  if (walked && steps.length > 0 && steps !== closedOn.current) setWalked(false);
 
   useEffect(() => {
     if (!menuFor) return;
@@ -202,6 +206,7 @@ export function WorkspaceSteps({
                       onClick={() => {
                         setMenuFor(null);
                         headingRef.current?.focus();
+                        setNote("");
                         void onSetAside(step.kind, notNowUntil(localToday())).then((ok) => {
                           if (!ok) setNote(SET_ASIDE_FAILED);
                         });
@@ -216,6 +221,7 @@ export function WorkspaceSteps({
                       onClick={() => {
                         setMenuFor(null);
                         headingRef.current?.focus();
+                        setNote("");
                         void onSetAside(step.kind, null).then((ok) => {
                           if (!ok) setNote(SET_ASIDE_FAILED);
                         });
@@ -254,6 +260,7 @@ export function WorkspaceSteps({
                   <span>{step.label}</span>
                   <button type="button" className="home-ws-link" onClick={() => {
                       headingRef.current?.focus();
+                      setNote("");
                       void onBringBack(step.kind).then((ok) => {
                         if (!ok) setNote("That step couldn't be brought back. Try again.");
                       });
@@ -270,9 +277,16 @@ export function WorkspaceSteps({
         {note || (allDone ? "That was the last next step." : "")}
       </p>
       {dialogStep ? (
-        <StepDialog step={dialogStep} roles={roles} onSaved={onRolesChanged} onClose={() => {
+        <StepDialog step={dialogStep} roles={roles} onSaved={() => {
+            savedHere.current = true;
+            onRolesChanged();
+          }} onClose={(finished) => {
+            if (finished && savedHere.current && steps.length === 1 && setAside.length === 0) {
+              closedOn.current = steps;
+              setWalked(true);
+            }
+            savedHere.current = false;
             setReturnTo(dialogStep.kind);
-            setWalked(true);
             setDialogStep(null);
           }} />
       ) : null}

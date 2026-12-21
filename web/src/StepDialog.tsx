@@ -109,7 +109,8 @@ export function StepDialog({
   step: HomeNextStep;
   roles: WorkMapRole[];
   onSaved: () => void;
-  onClose: () => void;
+  /** `finished` when the walk reached its end, not when it was closed partway. */
+  onClose: (finished?: boolean) => void;
 }) {
   // The walk keeps the list it opened with, even as Home reloads and the step shrinks.
   const walk = useRef(step.roleIds).current;
@@ -137,6 +138,9 @@ export function StepDialog({
     setEnded(false);
     setError("");
   }
+  // The role on screen now, for a save that started on another.
+  const currentRole = useRef(role?.id);
+  currentRole.current = role?.id;
   // Whether this dialog is still open: a save that lands after it closed mustn't close a newer one.
   const live = useRef(true);
   useEffect(() => {
@@ -151,7 +155,7 @@ export function StepDialog({
     setPinned(null);
     setEnded(false);
     setError("");
-    if (index + 1 >= walk.length) onClose();
+    if (index + 1 >= walk.length) onClose(true);
     else setIndex(index + 1);
   }
 
@@ -171,6 +175,7 @@ export function StepDialog({
 
   async function saveRole(write: () => Promise<boolean>) {
     if (saving) return;
+    const savingFor = role?.id;
     setSaving(true);
     setError("");
     const ok = await write();
@@ -180,6 +185,11 @@ export function StepDialog({
       return;
     }
     setSaving(false);
+    if (savingFor !== currentRole.current) {
+      // The role was deleted while saving and the walk has moved on: its result isn't the next role's.
+      if (ok) onSaved();
+      return;
+    }
     if (!ok) {
       setError("That couldn't be saved. Try again.");
       return;
@@ -230,7 +240,7 @@ export function StepDialog({
     >
       <Layout
         padding={4}
-        header={<DialogHeader title={title} onOpenChange={onClose} hasDivider={false} />}
+        header={<DialogHeader title={title} onOpenChange={() => onClose()} hasDivider={false} />}
         content={
           <LayoutContent label={title}>
             <VStack gap={3}>
@@ -281,7 +291,7 @@ export function StepDialog({
         footer={
           <LayoutFooter>
             <HStack gap={2} vAlign="center" hAlign="between">
-              <Button label="Done for now" variant="ghost" onClick={onClose} />
+              <Button label="Done for now" variant="ghost" onClick={() => onClose()} />
               <HStack gap={2} vAlign="center">
                 <Button label="Skip" variant="secondary" isDisabled={saving} onClick={next} />
                 {!asking || ended ? (

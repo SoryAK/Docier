@@ -127,6 +127,35 @@ describe("role confirmed as still current", () => {
     expect(missing.status).toBe(404);
   });
 
+  it("refuses an answer given to the role as it was before it ended and came back", async () => {
+    const id = await makeRole(source);
+    const seen = (await source.send("GET", "/api/work-map")).body.roles.find((r: any) => r.id === id).datesRevision;
+    expect(typeof seen).toBe("number");
+    // Elsewhere, the role ends and then is current again.
+    await source.send("PUT", `/api/work-map/roles/${id}`, { isCurrent: false, endDate: "2024-02" });
+    await source.send("PUT", `/api/work-map/roles/${id}`, { isCurrent: true, endDate: "" });
+    const late = await source.send("PUT", `/api/work-map/roles/${id}/current-confirmed`, { date: "2026-12-14", seenRevision: seen });
+    expect(late.status).toBe(409);
+    expect(late.body).toEqual({ error: "role-changed" });
+    const map = await source.send("GET", "/api/work-map");
+    const role = map.body.roles.find((r: any) => r.id === id);
+    expect(role.currentConfirmedAt).toBeNull();
+    // An answer to the role as it is now is taken.
+    const fresh = await source.send("PUT", `/api/work-map/roles/${id}/current-confirmed`, { date: "2026-12-14", seenRevision: role.datesRevision });
+    expect(fresh.status).toBe(200);
+  });
+
+  it("moves the dates revision only when the start, end or current changes", async () => {
+    const id = await makeRole(source);
+    const revision = async () => (await source.send("GET", "/api/work-map")).body.roles.find((r: any) => r.id === id).datesRevision;
+    const first = await revision();
+    await source.send("PUT", `/api/work-map/roles/${id}`, { title: "Senior Nursing Assistant" });
+    await source.send("PUT", `/api/work-map/roles/${id}/current-confirmed`, { date: "2026-12-14" });
+    expect(await revision()).toBe(first);
+    await source.send("PUT", `/api/work-map/roles/${id}`, { startDate: "2019-06-01" });
+    expect(await revision()).toBeGreaterThan(first);
+  });
+
   it("comes back from a backup, and an older backup is not confirmed", async () => {
     const id = await makeRole(source);
     await source.send("PUT", `/api/work-map/roles/${id}/current-confirmed`, { date: "2026-12-14" });

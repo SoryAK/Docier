@@ -286,6 +286,23 @@ describe("The step dialog", () => {
     await waitFor(() => expect(within(steps).queryByRole("button", { name: /still current/ })).toBeNull());
   });
 
+  it("asks again when the role changed elsewhere before Yes, still here arrived", async () => {
+    await unsureCurrent();
+    await showHome();
+    const { user, dialog } = await openStep(/^Check Penn Medicine is still current/);
+    const nurseId = (await roleIds()).find((role) => role.title === "Registered Nurse")!.id;
+    // In another view the role ends, then is current again.
+    await send("PUT", `/api/work-map/roles/${nurseId}`, { isCurrent: false, endDate: "2024-02" });
+    await send("PUT", `/api/work-map/roles/${nurseId}`, { isCurrent: true, endDate: "" });
+    await user.click(within(dialog).getByRole("button", { name: "Yes, still here" }));
+    expect(await within(dialog).findByText("This role changed since you opened it. Check it again.")).toBeTruthy();
+    expect((await fullRoles()).find((role) => role.title === "Registered Nurse")?.currentConfirmedAt).toBeNull();
+    // Answered again, about the role as it is now, it is taken.
+    await user.click(within(dialog).getByRole("button", { name: "Yes, still here" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect((await fullRoles()).find((role) => role.title === "Registered Nurse")?.currentConfirmedAt).toBe(localToday());
+  });
+
   it("ends a role at the month given", async () => {
     await unsureCurrent();
     await showHome();

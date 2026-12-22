@@ -394,6 +394,8 @@ export type WorkMapRole = {
   isCurrent: boolean;
   /** The date the occupant said this role is still current; null until they do. */
   currentConfirmedAt?: string | null;
+  /** Moves whenever the start, end or whether it is current changes, so an answer about an older version can be told apart. */
+  datesRevision?: number;
   description: string;
   achievements: string[];
   achievementIds?: string[];

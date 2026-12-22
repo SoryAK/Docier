@@ -108,7 +108,8 @@ export function readWorkMap(db: DatabaseSync, occupantId: string) {
   const records = db
     .prepare(
       `SELECT id, kind, title, company, location, start_date, end_date,
-              is_current, description, achievements_json, career_group, current_confirmed_at
+              is_current, description, achievements_json, career_group, current_confirmed_at,
+              dates_revision
        FROM work_history WHERE occupant_id = ? ORDER BY created_at, rowid`,
     )
     .all(occupantId) as JsonObject[];
@@ -218,13 +219,18 @@ export function confirmRoleCurrent(
   occupantId: string,
   roleId: string,
   date: string | null,
+  /** The dates revision the answer was given about; a different one means the role changed since. */
+  seenRevision?: number,
 ) {
   requireRole(db, occupantId, roleId);
   if (date !== null) {
     if (!isIsoDate(date)) throw new WorkMapStoreError("date-invalid");
     const row = db
-      .prepare("SELECT is_current, end_date FROM work_history WHERE id = ? AND occupant_id = ?")
+      .prepare("SELECT is_current, end_date, dates_revision FROM work_history WHERE id = ? AND occupant_id = ?")
       .get(roleId, occupantId) as JsonObject;
+    if (seenRevision !== undefined && Number(row.dates_revision) !== seenRevision) {
+      throw new WorkMapStoreError("role-changed");
+    }
     if (Number(row.is_current) !== 1 || String(row.end_date ?? "").trim() !== "") {
       throw new WorkMapStoreError("role-not-current");
     }
@@ -1572,6 +1578,7 @@ function mapRole(
     endDate: String(row.end_date),
     isCurrent: Number(row.is_current) === 1,
     currentConfirmedAt: row.current_confirmed_at ? String(row.current_confirmed_at) : null,
+    datesRevision: Number(row.dates_revision ?? 0),
     description: String(row.description),
     ...achievementFields,
     factId: null,

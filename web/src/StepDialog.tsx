@@ -186,7 +186,8 @@ export function StepDialog({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [role]);
 
-  async function saveRole(write: () => Promise<boolean | "partly">) {
+  /** `partly`: something saved, the rest must be tried again. `changed`: the role changed elsewhere first. */
+  async function saveRole(write: () => Promise<boolean | "partly" | "changed">) {
     if (saving) return;
     const savingFor = role?.id;
     setSaving(true);
@@ -202,6 +203,11 @@ export function StepDialog({
     if (savingFor !== currentRole.current) {
       // The role was deleted while saving and the walk has moved on: its result isn't the next role's.
       if (changed) onSaved();
+      return;
+    }
+    if (result === "changed") {
+      onSaved();
+      setError("This role changed since you opened it. Check it again.");
       return;
     }
     if (result !== true) {
@@ -234,7 +240,16 @@ export function StepDialog({
   }
 
   function confirmCurrent(current: WorkMapRole) {
-    return saveRole(() => sendJson(`${roleUrl(current.id)}/current-confirmed`, "PUT", { date: localToday() }));
+    return saveRole(async () => {
+      // The answer is about the role as shown; if it changed since, the server says so and Home reloads it.
+      const response = await fetch(`${roleUrl(current.id)}/current-confirmed`, {
+        method: "PUT",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ date: localToday(), seenRevision: current.datesRevision }),
+      }).catch(() => null);
+      if (response?.status === 409) return "changed";
+      return Boolean(response?.ok);
+    });
   }
 
   if (!role || (step.kind !== "current" && !field)) return null;

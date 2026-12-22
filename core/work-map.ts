@@ -392,6 +392,8 @@ export type WorkMapRole = {
   startDate: string;
   endDate: string;
   isCurrent: boolean;
+  /** The date the occupant said this role is still current; null until they do. */
+  currentConfirmedAt?: string | null;
   description: string;
   achievements: string[];
   achievementIds?: string[];

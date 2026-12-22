@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
-import { logRoleEvent, readRoleFields, recordFieldsEdit } from "./role-edits";
+import { clearConfirmationIfNotCurrent, logRoleEvent, readRoleFields, recordFieldsEdit } from "./role-edits";
 import {
   presentCareerFile,
   type CareerFile,
@@ -466,6 +466,7 @@ function reviseImportedJob(
     roleId,
     occupantId,
   );
+  clearConfirmationIfNotCurrent(db, occupantId, roleId);
   recordFieldsEdit(db, occupantId, roleId, before, readRoleFields(db, occupantId, roleId)!, { from: "resume" });
   if (job.site) reviseImportedSite(db, occupantId, roleId, job.site);
 }
@@ -493,6 +494,8 @@ function reviseImportedSchool(
     roleId,
     occupantId,
   );
+  // A school given an end date is no longer confirmed as still current, as for a job.
+  clearConfirmationIfNotCurrent(db, occupantId, roleId);
   if (before) recordFieldsEdit(db, occupantId, roleId, before, readRoleFields(db, occupantId, roleId)!, { from: "resume" });
   if (school.site) reviseImportedSite(db, occupantId, roleId, school.site);
 }
@@ -827,6 +830,7 @@ export async function applyComparedResume(
       role.id,
       occupantId,
     );
+    clearConfirmationIfNotCurrent(db, occupantId, role.id);
     recordFieldsEdit(db, occupantId, role.id, before, readRoleFields(db, occupantId, role.id)!, { from: "resume" });
     const kind = existing.kind === "school" ? "school" : existing.kind === "internship" ? "internship" : "job";
     const facts = readCareerMemory(db, occupantId).facts;

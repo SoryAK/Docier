@@ -12,6 +12,7 @@ import { formatHistoryPeriod, type CareerHistorySectionKey } from "@core/career-
 import { careerMonth } from "@core/career-timeline";
 import type { MapSettings } from "@core/map-settings";
 import { roleHasMapPlace } from "@core/home-workspace";
+import type { HomeStepSetAside } from "@core/home-next-steps";
 import type { WorkMapRole } from "@core/work-map";
 import { ArrowLeft, BriefcaseBusiness, FileText, GraduationCap, type LucideIcon } from "lucide-react";
 import { CareerMap } from "./CareerMap";
@@ -25,6 +26,17 @@ import type { RoleSearchTarget } from "@core/role-search";
 import { AssistantPanelHead } from "./AssistantPanel";
 import type { AssistantAction } from "@core/assistant-panel";
 import "./home-center.css";
+
+/** The set-aside next steps, or null when they couldn't be read. */
+async function fetchSetAsides(signal?: AbortSignal): Promise<HomeStepSetAside[] | null> {
+  try {
+    const response = await fetch("/api/home-step-set-asides", { signal });
+    if (!response.ok) return null;
+    return ((await response.json()) as { setAsides?: HomeStepSetAside[] }).setAsides ?? [];
+  } catch {
+    return null;
+  }
+}
 
 export function HomeCenter({
   revision = 0,
@@ -64,6 +76,8 @@ export function HomeCenter({
 }) {
   const [roles, setRoles] = useState<WorkMapRole[]>([]);
   const [settings, setSettings] = useState<MapSettings | null>(null);
+  // null until the first load ends; a failed load counts as an empty list, and a failed reload keeps the last list.
+  const [setAsides, setSetAsides] = useState<HomeStepSetAside[] | null>(null);
   const [view, setView] = useState<CenterView>("story");
   const [updateId, setUpdateId] = useState<string | null>(null);
   const [error, setError] = useState("");
@@ -100,6 +114,10 @@ export function HomeCenter({
   // Both loaders below take a number from here, and only the latest one may change the roles:
   // a focus refresh that started before a save's reload must not land after it.
   const rolesRequest = useRef(0);
+  // One count for every set-aside read, so an older read that lands late can't undo a newer one.
+  const setAsideRequest = useRef(0);
+  // The newest read that came back, so a failed older one can't replay its change over it.
+  const setAsideRead = useRef(0);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -122,6 +140,13 @@ export function HomeCenter({
         if (cancelled || mine !== rolesRequest.current || (error instanceof DOMException && error.name === "AbortError")) return;
         setError("The map could not be loaded.");
       });
+    const asideRead = ++setAsideRequest.current;
+    void fetchSetAsides(controller.signal).then((list) => {
+      if (cancelled) return;
+      if (list) setAsideRead.current = Math.max(setAsideRead.current, asideRead);
+      if (asideRead === setAsideRequest.current) setSetAsides((current) => list ?? current ?? []);
+      else if (!list) setSetAsides((current) => current ?? []);
+    });
     void fetch("/api/maps", { signal: controller.signal })
       .then(async (response) => {
         if (cancelled || !response.ok) return;
@@ -145,6 +170,14 @@ export function HomeCenter({
     const controller = new AbortController();
     let cancelled = false;
     setNow(new Date());
+    const asideRead = ++setAsideRequest.current;
+    void fetchSetAsides(controller.signal).then((list) => {
+      if (cancelled) return;
+      if (list) setAsideRead.current = Math.max(setAsideRead.current, asideRead);
+      if (list && asideRead === setAsideRequest.current) setSetAsides(list);
+      // A failed read never leaves the card waiting: with nothing read yet, there is nothing set aside.
+      else if (!list) setSetAsides((current) => current ?? []);
+    });
     const mine = ++rolesRequest.current;
     void fetch("/api/work-map", { signal: controller.signal })
       .then(async (response) => {
@@ -283,11 +316,22 @@ export function HomeCenter({
                 now={now}
                 refreshKey={fresh + scheduleRevision}
                 settings={settings}
+                setAsides={setAsides}
+                onReloadSetAsides={async (change) => {
+                  const asideRead = ++setAsideRequest.current;
+                  const list = await fetchSetAsides();
+                  if (list) setAsideRead.current = Math.max(setAsideRead.current, asideRead);
+                  if (list && asideRead === setAsideRequest.current) setSetAsides(list);
+                  // A failed read keeps the list on screen, with the change just saved applied to it,
+                  // unless a newer read has already come back with the truth.
+                  else if (!list && asideRead > setAsideRead.current) setSetAsides((current) => change(current ?? []));
+                }}
                 onStart={(action) => onStart?.(action)}
                 onSelectRole={onSelectRole}
                 onOpenRole={(id, target) => onOpenRole?.(id, target)}
                 onOpenMap={() => chooseStage("map")}
                 onPlaced={() => onRoleSaved?.()}
+                onRolesChanged={() => onRoleSaved?.()}
                 picked={homePick}
                 onPick={setHomePick}
                 unknownPlaces={unknownPlaces}

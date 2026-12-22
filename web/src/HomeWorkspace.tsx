@@ -1,7 +1,13 @@
 import { useMemo, useState } from "react";
 import type { CareerHistorySectionKey } from "@core/career-history";
 import { defaultInspectorRoleId, laneLabelOf } from "@core/home-workspace";
-import { homeNextSteps, unknownPlaceKey } from "@core/home-next-steps";
+import {
+  homeNextSteps,
+  setAsideSteps,
+  unknownPlaceKey,
+  type HomeNextStepKind,
+  type HomeStepSetAside,
+} from "@core/home-next-steps";
 import type { MapSettings } from "@core/map-settings";
 import type { RoleSearchTarget } from "@core/role-search";
 import type { WorkMapRole } from "@core/work-map";
@@ -33,17 +39,26 @@ function writeFolded(folded: boolean) {
   }
 }
 
+/** The local calendar date as YYYY-MM-DD. */
+function localIsoDate(date: Date): string {
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+}
+
 /** Home with roles in it: the role you're in, your timeline by group, what to add next, and the role you pick. */
 export function HomeWorkspace({
   roles,
   now,
   refreshKey,
   settings,
+  setAsides,
+  onReloadSetAsides,
   onStart,
   onSelectRole,
   onOpenRole,
   onOpenMap,
   onPlaced,
+  onRolesChanged,
   picked,
   onPick,
   unknownPlaces,
@@ -54,6 +69,10 @@ export function HomeWorkspace({
   /** Changes when Home comes back into view; the schedule reloads. */
   refreshKey?: number;
   settings: MapSettings | null;
+  /** The set-aside next steps; null until they have loaded, and the steps card waits for them. */
+  setAsides: HomeStepSetAside[] | null;
+  /** Reads the set-aside steps again; `change` is what was just saved, applied if the read fails. */
+  onReloadSetAsides: (change: (list: HomeStepSetAside[]) => HomeStepSetAside[]) => Promise<void>;
   onStart: (action: CareerHistorySectionKey | "import") => void;
   /** Opens a role in Career History, as any pick of a role does. */
   onSelectRole: (id: string) => void;
@@ -62,6 +81,8 @@ export function HomeWorkspace({
   onOpenMap: () => void;
   /** After the place lookup, with the ids of the roles whose written place wasn't found. */
   onPlaced: (unknown: string[]) => void;
+  /** After a role was saved from a next step, so Home reloads its roles. */
+  onRolesChanged: () => void;
   /** Home's own pick of a role. Kept by the page above, so the map and a role page don't clear it; it starts over on reload. */
   picked: string | null;
   onPick: (id: string) => void;
@@ -71,7 +92,29 @@ export function HomeWorkspace({
 }) {
   const [folded, setFolded] = useState(readFolded);
   const selected = roles.find((role) => role.id === picked) ?? roles.find((role) => role.id === defaultInspectorRoleId(roles)) ?? null;
-  const steps = useMemo(() => homeNextSteps(roles, unknownPlaces), [roles, unknownPlaces]);
+  const today = localIsoDate(now);
+  const steps = useMemo(() => homeNextSteps(roles, unknownPlaces, setAsides ?? [], today), [roles, unknownPlaces, setAsides, today]);
+  const asideSteps = useMemo(() => setAsideSteps(roles, unknownPlaces, setAsides ?? [], today), [roles, unknownPlaces, setAsides, today]);
+
+  /** Whether the step was set aside; the list reloads only when it was. */
+  async function setAside(kind: HomeNextStepKind, until: string | null): Promise<boolean> {
+    const response = await fetch(`/api/home-step-set-asides/${kind}`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ until }),
+    }).catch(() => null);
+    if (!response?.ok) return false;
+    await onReloadSetAsides((list) => [...list.filter((item) => item.kind !== kind), { kind, until }]);
+    return true;
+  }
+
+  /** Whether the step came back; the list reloads only when it did. */
+  async function bringBack(kind: HomeNextStepKind): Promise<boolean> {
+    const response = await fetch(`/api/home-step-set-asides/${kind}`, { method: "DELETE" }).catch(() => null);
+    if (!response?.ok) return false;
+    await onReloadSetAsides((list) => list.filter((item) => item.kind !== kind));
+    return true;
+  }
   const laneLabel = useMemo(() => (selected ? laneLabelOf(roles, selected) : ""), [roles, selected]);
 
   function fold(next: boolean) {
@@ -90,7 +133,12 @@ export function HomeWorkspace({
             }}
           />
           <WorkspaceSteps
-            steps={steps}
+            steps={setAsides === null ? [] : steps}
+            roles={roles}
+            onRolesChanged={onRolesChanged}
+            setAside={setAsides === null ? [] : asideSteps}
+            onSetAside={setAside}
+            onBringBack={bringBack}
             onSelect={onSelectRole}
             onPlaced={(unknown) => {
               onUnknownPlaces(roles.filter((role) => unknown.includes(role.id)).map(unknownPlaceKey));

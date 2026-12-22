@@ -165,6 +165,22 @@ describe("Next steps set aside", () => {
     expect(within(steps).queryByText("That step couldn't be set aside. Try again.")).toBeNull();
   });
 
+  it("moves a step aside even when the list can't be read again after", async () => {
+    await twoJobs();
+    await showHome();
+    const user = userEvent.setup();
+    const steps = await screen.findByRole("region", { name: "Next steps" });
+    server.failWhen((method, path) => method === "GET" && path === "/api/home-step-set-asides");
+    await user.click(within(steps).getByRole("button", { name: "More for Add skills to 2 roles" }));
+    await user.click(within(steps).getByRole("menuitem", { name: /^Not now/ }));
+    await waitFor(() => expect(within(steps).queryByText("Add skills to 2 roles")).toBeNull());
+    expect(within(steps).queryByText("That step couldn't be set aside. Try again.")).toBeNull();
+    // And back again, still without a fresh read.
+    await user.click(within(steps).getByRole("button", { name: "Show" }));
+    await user.click(within(steps).getByRole("button", { name: "Bring back" }));
+    expect(await within(steps).findByText("Add skills to 2 roles")).toBeTruthy();
+  });
+
   it("says when a step couldn't be brought back, and keeps it aside", async () => {
     await twoJobs();
     await send("PUT", "/api/home-step-set-asides/skills", { until: null });

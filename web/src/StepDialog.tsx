@@ -29,7 +29,8 @@ type Field = {
   description?: string;
   /** Whether the answer is filled in, so Save and next can turn on. */
   ready: (text: string) => boolean;
-  save: (role: WorkMapRole, answer: Answer) => Promise<boolean>;
+  /** True when it all saved; "partly" when something changed but the rest must be tried again. */
+  save: (role: WorkMapRole, answer: Answer) => Promise<boolean | "partly">;
 };
 
 async function sendJson(path: string, method: string, body?: unknown): Promise<boolean> {
@@ -78,14 +79,16 @@ const FIELDS: Partial<Record<HomeNextStepKind, Field>> = {
       const place = text.trim();
       if (!(await sendJson(roleUrl(role.id), "PUT", { locationLabel: place }))) return false;
       if (pinned && pinned.address === text) {
-        // A pin that fails fails the save: the answer and the chosen place stay, to try again.
-        return sendJson(`${roleUrl(role.id)}/locations`, "POST", {
+        // A pin that fails fails the save: the answer and the chosen place stay, to try again,
+        // and Home still hears that the workplace itself changed.
+        const pinnedOk = await sendJson(`${roleUrl(role.id)}/locations`, "POST", {
           kind: "primary",
           label: role.organization.trim() || pinned.label,
           address: pinned.address,
           latitude: pinned.latitude,
           longitude: pinned.longitude,
         });
+        return pinnedOk ? true : "partly";
       }
       return true;
     },
@@ -155,8 +158,10 @@ export function StepDialog({
     setPinned(null);
     setEnded(false);
     setError("");
-    if (index + 1 >= walk.length) onClose(true);
-    else setIndex(index + 1);
+    // The walk ends at its last role that still exists, so deleted roles after it don't hold it open.
+    const later = walk.findIndex((id, at) => at > index && roles.some((item) => item.id === id));
+    if (later === -1) onClose(true);
+    else setIndex(later);
   }
 
   // Each role starts with focus on its field, or its first button, never on a button that went away.
@@ -173,24 +178,26 @@ export function StepDialog({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [role]);
 
-  async function saveRole(write: () => Promise<boolean>) {
+  async function saveRole(write: () => Promise<boolean | "partly">) {
     if (saving) return;
     const savingFor = role?.id;
     setSaving(true);
     setError("");
-    const ok = await write();
+    const result = await write();
+    const changed = result !== false;
     if (!live.current) {
       // Closed while saving: Home still reloads what was saved, and nothing else moves.
-      if (ok) onSaved();
+      if (changed) onSaved();
       return;
     }
     setSaving(false);
     if (savingFor !== currentRole.current) {
       // The role was deleted while saving and the walk has moved on: its result isn't the next role's.
-      if (ok) onSaved();
+      if (changed) onSaved();
       return;
     }
-    if (!ok) {
+    if (result !== true) {
+      if (changed) onSaved();
       setError("That couldn't be saved. Try again.");
       return;
     }

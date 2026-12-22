@@ -313,12 +313,12 @@ export function HomeCenter({
                 refreshKey={fresh + scheduleRevision}
                 settings={settings}
                 setAsides={setAsides}
-                onReloadSetAsides={async () => {
+                onReloadSetAsides={async (change) => {
                   const asideRead = ++setAsideRequest.current;
                   const list = await fetchSetAsides();
-                  // A failed read keeps the list on screen.
                   if (list && asideRead === setAsideRequest.current) setSetAsides(list);
-                  else if (!list) setSetAsides((current) => current ?? []);
+                  // A failed read keeps the list on screen, with the change just saved applied to it.
+                  else if (!list) setSetAsides((current) => change(current ?? []));
                 }}
                 onStart={(action) => onStart?.(action)}
                 onSelectRole={onSelectRole}

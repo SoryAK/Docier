@@ -71,7 +71,8 @@ export function HomeWorkspace({
   settings: MapSettings | null;
   /** The set-aside next steps; null until they have loaded, and the steps card waits for them. */
   setAsides: HomeStepSetAside[] | null;
-  onReloadSetAsides: () => Promise<void>;
+  /** Reads the set-aside steps again; `change` is what was just saved, applied if the read fails. */
+  onReloadSetAsides: (change: (list: HomeStepSetAside[]) => HomeStepSetAside[]) => Promise<void>;
   onStart: (action: CareerHistorySectionKey | "import") => void;
   /** Opens a role in Career History, as any pick of a role does. */
   onSelectRole: (id: string) => void;
@@ -103,7 +104,7 @@ export function HomeWorkspace({
       body: JSON.stringify({ until }),
     }).catch(() => null);
     if (!response?.ok) return false;
-    await onReloadSetAsides();
+    await onReloadSetAsides((list) => [...list.filter((item) => item.kind !== kind), { kind, until }]);
     return true;
   }
 
@@ -111,7 +112,7 @@ export function HomeWorkspace({
   async function bringBack(kind: HomeNextStepKind): Promise<boolean> {
     const response = await fetch(`/api/home-step-set-asides/${kind}`, { method: "DELETE" }).catch(() => null);
     if (!response?.ok) return false;
-    await onReloadSetAsides();
+    await onReloadSetAsides((list) => list.filter((item) => item.kind !== kind));
     return true;
   }
   const laneLabel = useMemo(() => (selected ? laneLabelOf(roles, selected) : ""), [roles, selected]);

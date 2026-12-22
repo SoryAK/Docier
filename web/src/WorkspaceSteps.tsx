@@ -69,11 +69,18 @@ export function WorkspaceSteps({
   const [returnTo, setReturnTo] = useState<HomeNextStepKind | null>(null);
   const restored = useRef<HomeNextStepKind | null>(null);
   // Set when a save finishes the only step left, so the card stays to say so and keep focus.
-  // A newer list that still has steps clears it, so steps that run out some other way just let the card go.
+  // Steps that are really there again clear it: newer roles that still lack something, or another kind of step.
+  // The step just finished can linger until the roles reload, so it alone doesn't count.
   const [walked, setWalked] = useState(false);
   const savedHere = useRef(false);
-  const closedOn = useRef<HomeNextStep[] | null>(null);
-  if (walked && steps.length > 0 && steps !== closedOn.current) setWalked(false);
+  const closedOn = useRef<{ roles: WorkMapRole[]; kind: HomeNextStepKind } | null>(null);
+  if (
+    walked &&
+    steps.length > 0 &&
+    (roles !== closedOn.current?.roles || steps.some((step) => step.kind !== closedOn.current?.kind))
+  ) {
+    setWalked(false);
+  }
 
   useEffect(() => {
     if (!menuFor) return;
@@ -137,7 +144,8 @@ export function WorkspaceSteps({
   }
 
   const allDone = steps.length === 0 && setAside.length === 0;
-  if (allDone && !walked) return null;
+  // An open dialog stays, even when a reload empties the list while its save is on its way.
+  if (allDone && !walked && !dialogStep) return null;
   return (
     <section className="home-ws-card home-ws-steps" aria-label="Next steps">
       <header className="home-ws-steps-head">
@@ -274,15 +282,16 @@ export function WorkspaceSteps({
         </footer>
       ) : null}
       <p className="home-ws-steps-note" role="status">
-        {note || (allDone ? "That was the last next step." : "")}
+        {note || (allDone && walked ? "That was the last next step." : "")}
       </p>
       {dialogStep ? (
         <StepDialog step={dialogStep} roles={roles} onSaved={() => {
             savedHere.current = true;
             onRolesChanged();
           }} onClose={(finished) => {
-            if (finished && savedHere.current && steps.length === 1 && setAside.length === 0) {
-              closedOn.current = steps;
+            // The list may have reloaded already, without this step, or not yet, with only this step.
+            if (finished && savedHere.current && setAside.length === 0 && steps.every((step) => step.kind === dialogStep.kind)) {
+              closedOn.current = { roles, kind: dialogStep.kind };
               setWalked(true);
             }
             savedHere.current = false;

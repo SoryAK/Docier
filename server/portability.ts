@@ -372,7 +372,15 @@ export function restorePortableArchive(
           }
         }
         if (table === "resume_set_asides" && hasSameAside(db, row)) continue;
-        insertRow(db, table, table === "canvas_library" ? withBoardsHere(db, occupantId, row) : row);
+        insertRow(
+          db,
+          table,
+          table === "canvas_library"
+            ? withBoardsHere(db, occupantId, row)
+            : table === "work_history"
+              ? withDatesRevisionHere(db, row)
+              : row,
+        );
         restoredRows += 1;
       }
     }
@@ -434,6 +442,17 @@ function withBoardsHere(db: DatabaseSync, occupantId: string, row: JsonRow): Jso
     revision,
     restored_revision: revision,
   };
+}
+
+/**
+ * A restored role replaces the row, which no update trigger sees, so its dates revision is moved
+ * past both copies by hand: an answer about the role as it stood before can't be taken for it.
+ */
+function withDatesRevisionHere(db: DatabaseSync, row: JsonRow): JsonRow {
+  const here = db.prepare("SELECT dates_revision FROM work_history WHERE id = ?").get(row.id ?? null) as
+    | { dates_revision: number }
+    | undefined;
+  return { ...row, dates_revision: Math.max(Number(here?.dates_revision) || 0, Number(row.dates_revision) || 0) + 1 };
 }
 
 /** Saving set-asides gives each a new id, so the same entry is known by what it says. */

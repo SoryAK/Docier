@@ -156,6 +156,16 @@ describe("role confirmed as still current", () => {
     expect(await revision()).toBeGreaterThan(first);
   });
 
+  it("moves the dates revision when a backup puts a role back", async () => {
+    const id = await makeRole(source);
+    target.restore(source.backup());
+    const revision = async () => (await target.send("GET", "/api/work-map")).body.roles.find((r: any) => r.id === id).datesRevision;
+    const before = await revision();
+    // Restoring the same role again replaces it, so an answer about the role as it stood before can't be taken.
+    target.restore(source.backup());
+    expect(await revision()).toBeGreaterThan(before);
+  });
+
   it("comes back from a backup, and an older backup is not confirmed", async () => {
     const id = await makeRole(source);
     await source.send("PUT", `/api/work-map/roles/${id}/current-confirmed`, { date: "2026-12-14" });

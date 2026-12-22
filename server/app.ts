@@ -1856,13 +1856,14 @@ export function createApp(db: DatabaseSync, options: AppOptions = {}): Hono {
   app.post("/api/work-map/roles/:id/locations", async (c) => {
     const occupant = ensureOccupant(db);
     try {
-      const location = addWorkMapLocation(
+      const { location, added } = addWorkMapLocation(
         db,
         occupant.id,
         c.req.param("id"),
         (await c.req.json()) as Record<string, unknown>,
       );
-      return c.json({ location }, 201);
+      // A retry of a place already added gets it back, not a second copy.
+      return c.json({ location }, added ? 201 : 200);
     } catch (error) {
       if (error instanceof WorkMapStoreError) {
         return c.json({ error: error.code }, 400);

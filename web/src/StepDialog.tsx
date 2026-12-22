@@ -21,7 +21,9 @@ import "./home-workspace.css";
 export const DIALOG_KINDS: HomeNextStepKind[] = ["story", "skills", "workplace", "current"];
 
 /** What was typed or chosen for one role. */
-type Answer = { text: string; pinned: PlaceHit | null };
+/** A chosen place, with the id its pin keeps across retries so it is added once. */
+type Pinned = PlaceHit & { id: string };
+type Answer = { text: string; pinned: Pinned | null };
 
 /** The kinds answered in one text box; workplace and current have their own controls. */
 type Field = {
@@ -83,6 +85,7 @@ const FIELDS: Partial<Record<HomeNextStepKind, Field>> = {
         // and Home still hears that the workplace itself changed.
         const pinnedOk = await sendJson(`${roleUrl(role.id)}/locations`, "POST", {
           kind: "primary",
+          id: pinned.id,
           label: role.organization.trim() || pinned.label,
           address: pinned.address,
           latitude: pinned.latitude,
@@ -122,7 +125,7 @@ export function StepDialog({
   const [start, setIndex] = useState(0);
   const [text, setText] = useState("");
   // The suggestion chosen for Workplace, so the role lands on the map; typing again lets it go.
-  const [pinned, setPinned] = useState<PlaceHit | null>(null);
+  const [pinned, setPinned] = useState<Pinned | null>(null);
   // For "Still in this role?": whether it ended, and the month it ended.
   const [ended, setEnded] = useState(false);
   const placeHits = usePlaceSuggestions(step.kind === "workplace" && !(pinned && pinned.address === text) ? text : "");
@@ -289,7 +292,7 @@ export function StepDialog({
                   hits={placeHits}
                   onChange={setText}
                   onChoose={(hit) => {
-                    setPinned(hit);
+                    setPinned({ ...hit, id: crypto.randomUUID() });
                     setText(hit.address);
                   }}
                 />

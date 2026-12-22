@@ -3,7 +3,7 @@ import { forgetRoleDocumentLinks, readRoleDocuments } from "./role-documents";
 import { forgetToolRoleLinks, listTools } from "./personal-tools";
 import { careerPageTools, publishesProfilePhoto } from "../core/career-page";
 import { isIsoDate } from "../core/home-next-steps";
-import { endBeforeStart } from "../core/month-input";
+import { endBeforeStart, isOrderableDate } from "../core/month-input";
 import { prepareClientLocationId } from "../core/work-map";
 import { prepareRoleLinks, type RoleLinkKind } from "../core/role-links";
 import { prepareRoleGlance } from "../core/role-glance";
@@ -175,7 +175,15 @@ export async function updateWorkMapRole(
   const nextStart = text(input.startDate) || String(existing.start_date);
   const nextEnd = "endDate" in input ? text(input.endDate) : String(existing.end_date);
   const datesChanged = nextStart !== String(existing.start_date) || nextEnd !== String(existing.end_date);
-  if (datesChanged && endBeforeStart(nextStart, nextEnd)) throw new WorkMapStoreError("end-before-start");
+  // Dates written some other way, like "March 2019" from an import, can't be put in order, so they pass.
+  if (
+    datesChanged &&
+    isOrderableDate(nextStart) &&
+    isOrderableDate(nextEnd) &&
+    endBeforeStart(nextStart, nextEnd)
+  ) {
+    throw new WorkMapStoreError("end-before-start");
+  }
   db.prepare(
     `UPDATE work_history SET kind = ?, title = ?, company = ?, location = ?,
        start_date = ?, end_date = ?, is_current = ?, description = ?,

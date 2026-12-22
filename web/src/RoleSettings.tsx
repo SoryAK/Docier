@@ -436,7 +436,12 @@ export function RoleSettings({
         });
         if (!response.ok) {
           setPanel("basics");
-          setError("The role could not be saved. Check the fields and try again.");
+          const refused = ((await response.json().catch(() => ({}))) as { error?: string }).error;
+          setError(
+            refused === "end-before-start"
+              ? "The end can't be before the start."
+              : "The role could not be saved. Check the fields and try again.",
+          );
           if (detailsChanged) onSaved();
           return;
         }

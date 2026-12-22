@@ -1230,3 +1230,27 @@ describe("Work Map writes that may be retried or arrive late", () => {
     }
   });
 });
+
+describe("Work Map date order on dates that aren't ISO", () => {
+  it("leaves the order alone when a stored date isn't written as a year and month", async () => {
+    const db = openDatabase(":memory:");
+    const app = createApp(db);
+    try {
+      const created = await app.request("/api/work-map/roles", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ kind: "job", title: "Porter", organization: "City Hospital", startDate: "2019-03" }),
+      });
+      const id = ((await created.json()) as { role: { id: string } }).role.id;
+      db.prepare("UPDATE work_history SET start_date = 'March 2019' WHERE id = ?").run(id);
+      const saved = await app.request(`/api/work-map/roles/${id}`, {
+        method: "PUT",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ isCurrent: false, endDate: "2020-01" }),
+      });
+      expect(saved.status).toBe(200);
+    } finally {
+      db.close();
+    }
+  });
+});

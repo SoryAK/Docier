@@ -52,6 +52,23 @@ describe("a role's settings", () => {
     await waitFor(async () => expect((await roleOf(roleId)).details.summary).toBe("Old"));
   });
 
+  it("says so when the end comes before the start", async () => {
+    const created = await fetch("/api/work-map/roles", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ kind: "job", title: "Porter", organization: "City Hospital", startDate: "2019-03", endDate: "2020-01" }),
+    });
+    const roleId = ((await created.json()) as { role: { id: string } }).role.id;
+    const user = userEvent.setup();
+    render(<Harness roleId={roleId} panel="basics" />);
+    const ended = within(await screen.findByRole("dialog")).getByLabelText("Ended");
+    await user.clear(ended);
+    await user.type(ended, "2018-01");
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    expect(await screen.findByText("The end can't be before the start.")).toBeTruthy();
+    expect((await roleOf(roleId)).endDate).toBe("2020-01");
+  });
+
   it("adds, changes and clears a role's group", async () => {
     const roleId = await server.addRole("Giants Direct");
     const user = userEvent.setup();

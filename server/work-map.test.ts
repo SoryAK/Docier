@@ -1141,3 +1141,116 @@ describe("canvas arrangement", () => {
     expect(settingsRevision(null, stamp)).toBe(stamp);
   });
 });
+
+describe("Work Map writes that may be retried or arrive late", () => {
+  async function twoRoles() {
+    const db = openDatabase(":memory:");
+    const app = createApp(db);
+    const call = (method: string, path: string, body?: unknown) =>
+      app.request(path, {
+        method,
+        headers: { "content-type": "application/json" },
+        body: body === undefined ? undefined : JSON.stringify(body),
+      });
+    await call("POST", "/api/history", {
+      experience: [
+        { company: "Acme", title: "Lead", startDate: "2019-03-01", isCurrent: true },
+        { company: "Mill", title: "Hand", startDate: "2015-01-01", endDate: "2018-06-01" },
+      ],
+    });
+    const roles = ((await (await call("GET", "/api/work-map")).json()) as {
+      roles: Array<{ id: string; title: string; startDate: string; endDate: string; locations: Array<{ id: string }> }>;
+    }).roles;
+    const lead = roles.find((role) => role.title === "Lead")!;
+    const hand = roles.find((role) => role.title === "Hand")!;
+    const read = async () =>
+      ((await (await call("GET", "/api/work-map")).json()) as { roles: typeof roles }).roles;
+    return { db, call, lead, hand, read };
+  }
+
+  const pin = { kind: "primary", label: "Acme", address: "Camden, NJ", latitude: 39.94, longitude: -75.12 };
+
+  it("adds a pin once when the same pin is sent again", async () => {
+    const { db, call, lead, read } = await twoRoles();
+    try {
+      const id = "3f1c2b9e-1a2b-4c3d-8e9f-0a1b2c3d4e5f";
+      const first = await call("POST", `/api/work-map/roles/${lead.id}/locations`, { ...pin, id });
+      expect(first.status).toBe(201);
+      const again = await call("POST", `/api/work-map/roles/${lead.id}/locations`, { ...pin, id });
+      expect(again.status).toBe(200);
+      expect(((await again.json()) as { location: { id: string } }).location.id).toBe(id);
+      const places = (await read()).find((role) => role.id === lead.id)!.locations;
+      expect(places.map((place) => place.id)).toEqual([id]);
+    } finally {
+      db.close();
+    }
+  });
+
+  it("won't let a pin's id reach another role's pin", async () => {
+    const { db, call, lead, hand, read } = await twoRoles();
+    try {
+      const id = "7a6b5c4d-3e2f-4a1b-9c8d-7e6f5a4b3c2d";
+      await call("POST", `/api/work-map/roles/${hand.id}/locations`, { ...pin, label: "Mill", id });
+      const taken = await call("POST", `/api/work-map/roles/${lead.id}/locations`, { ...pin, id });
+      expect(taken.status).toBe(400);
+      const roles = await read();
+      expect(roles.find((role) => role.id === lead.id)!.locations).toEqual([]);
+      expect(roles.find((role) => role.id === hand.id)!.locations.map((place) => place.id)).toEqual([id]);
+    } finally {
+      db.close();
+    }
+  });
+
+  it("refuses an end before the stored start, and a start after the stored end", async () => {
+    const { db, call, lead, hand, read } = await twoRoles();
+    try {
+      const early = await call("PUT", `/api/work-map/roles/${lead.id}`, { isCurrent: false, endDate: "2018-12" });
+      expect(early.status).toBe(400);
+      expect(await early.json()).toEqual({ error: "end-before-start" });
+      const late = await call("PUT", `/api/work-map/roles/${hand.id}`, { startDate: "2019-01" });
+      expect(late.status).toBe(400);
+      const roles = await read();
+      expect(roles.find((role) => role.id === lead.id)!.endDate).toBe("");
+      expect(roles.find((role) => role.id === hand.id)!.startDate).toBe("2015-01-01");
+      // Dates in order still save.
+      expect((await call("PUT", `/api/work-map/roles/${lead.id}`, { isCurrent: false, endDate: "2024-02" })).status).toBe(200);
+    } finally {
+      db.close();
+    }
+  });
+
+  it("still saves other fields on a role whose dates were already out of order", async () => {
+    const { db, call, hand, read } = await twoRoles();
+    try {
+      db.prepare("UPDATE work_history SET end_date = '2010-01-01' WHERE id = ?").run(hand.id);
+      expect((await call("PUT", `/api/work-map/roles/${hand.id}`, { title: "Senior hand" })).status).toBe(200);
+      expect((await read()).find((role) => role.id === hand.id)!.title).toBe("Senior hand");
+    } finally {
+      db.close();
+    }
+  });
+});
+
+describe("Work Map date order on dates that aren't ISO", () => {
+  it("leaves the order alone when a stored date isn't written as a year and month", async () => {
+    const db = openDatabase(":memory:");
+    const app = createApp(db);
+    try {
+      const created = await app.request("/api/work-map/roles", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ kind: "job", title: "Porter", organization: "City Hospital", startDate: "2019-03" }),
+      });
+      const id = ((await created.json()) as { role: { id: string } }).role.id;
+      db.prepare("UPDATE work_history SET start_date = 'March 2019' WHERE id = ?").run(id);
+      const saved = await app.request(`/api/work-map/roles/${id}`, {
+        method: "PUT",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ isCurrent: false, endDate: "2020-01" }),
+      });
+      expect(saved.status).toBe(200);
+    } finally {
+      db.close();
+    }
+  });
+});

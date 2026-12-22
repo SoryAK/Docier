@@ -42,3 +42,8 @@ export function endBeforeStart(start: string, end: string): boolean {
   const length = Math.min(start.length, end.length, 7);
   return end.slice(0, length) < start.slice(0, length);
 }
+
+/** Whether a stored date is a year, a year and month, or a full ISO date, so its order can be compared as text. */
+export function isOrderableDate(text: string): boolean {
+  return /^\d{4}(-\d{2}(-\d{2})?)?$/.test(text);
+}

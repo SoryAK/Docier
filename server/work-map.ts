@@ -3,6 +3,8 @@ import { forgetRoleDocumentLinks, readRoleDocuments } from "./role-documents";
 import { forgetToolRoleLinks, listTools } from "./personal-tools";
 import { careerPageTools, publishesProfilePhoto } from "../core/career-page";
 import { isIsoDate } from "../core/home-next-steps";
+import { endBeforeStart, isOrderableDate } from "../core/month-input";
+import { prepareClientLocationId } from "../core/work-map";
 import { prepareRoleLinks, type RoleLinkKind } from "../core/role-links";
 import { prepareRoleGlance } from "../core/role-glance";
 import { prepareCareerGroup } from "../core/career-groups";
@@ -106,7 +108,8 @@ export function readWorkMap(db: DatabaseSync, occupantId: string) {
   const records = db
     .prepare(
       `SELECT id, kind, title, company, location, start_date, end_date,
-              is_current, description, achievements_json, career_group, current_confirmed_at
+              is_current, description, achievements_json, career_group, current_confirmed_at,
+              dates_revision
        FROM work_history WHERE occupant_id = ? ORDER BY created_at, rowid`,
     )
     .all(occupantId) as JsonObject[];
@@ -168,6 +171,20 @@ export async function updateWorkMapRole(
         },
       };
   if (!nextKind.ok) throw new WorkMapStoreError(nextKind.error);
+  // Dates are checked against what is stored now, not what the sender last saw. Only a change to
+  // either date is checked, so a role whose dates were already out of order can still be edited.
+  const nextStart = text(input.startDate) || String(existing.start_date);
+  const nextEnd = "endDate" in input ? text(input.endDate) : String(existing.end_date);
+  const datesChanged = nextStart !== String(existing.start_date) || nextEnd !== String(existing.end_date);
+  // Dates written some other way, like "March 2019" from an import, can't be put in order, so they pass.
+  if (
+    datesChanged &&
+    isOrderableDate(nextStart) &&
+    isOrderableDate(nextEnd) &&
+    endBeforeStart(nextStart, nextEnd)
+  ) {
+    throw new WorkMapStoreError("end-before-start");
+  }
   db.prepare(
     `UPDATE work_history SET kind = ?, title = ?, company = ?, location = ?,
        start_date = ?, end_date = ?, is_current = ?, description = ?,
@@ -177,8 +194,8 @@ export async function updateWorkMapRole(
     text(input.title) || String(existing.title),
     text(input.organization) || String(existing.company),
     text(input.locationLabel) || String(existing.location),
-    text(input.startDate) || String(existing.start_date),
-    "endDate" in input ? text(input.endDate) : String(existing.end_date),
+    nextStart,
+    nextEnd,
     typeof input.isCurrent === "boolean"
       ? Number(input.isCurrent)
       : Number(existing.is_current),
@@ -202,13 +219,18 @@ export function confirmRoleCurrent(
   occupantId: string,
   roleId: string,
   date: string | null,
+  /** The dates revision the answer was given about; a different one means the role changed since. */
+  seenRevision?: number,
 ) {
   requireRole(db, occupantId, roleId);
   if (date !== null) {
     if (!isIsoDate(date)) throw new WorkMapStoreError("date-invalid");
     const row = db
-      .prepare("SELECT is_current, end_date FROM work_history WHERE id = ? AND occupant_id = ?")
+      .prepare("SELECT is_current, end_date, dates_revision FROM work_history WHERE id = ? AND occupant_id = ?")
       .get(roleId, occupantId) as JsonObject;
+    if (seenRevision !== undefined && Number(row.dates_revision) !== seenRevision) {
+      throw new WorkMapStoreError("role-changed");
+    }
     if (Number(row.is_current) !== 1 || String(row.end_date ?? "").trim() !== "") {
       throw new WorkMapStoreError("role-not-current");
     }
@@ -612,16 +634,37 @@ export function saveReflection(
   return { ok: true, details };
 }
 
+/**
+ * Adds a place to a role. A client may name the new place's id, so a retried save adds it once:
+ * the same id on the same role gives back the place already added (`added` false), and an id
+ * that belongs to anything else is refused.
+ */
 export function addWorkMapLocation(
   db: DatabaseSync,
   occupantId: string,
   roleId: string,
   input: JsonObject,
-): WorkMapLocation {
+): { location: WorkMapLocation; added: boolean } {
   requireRole(db, occupantId, roleId);
-  const location = persistWorkMapLocation(db, occupantId, roleId, randomUUID(), input);
+  const chosen = prepareClientLocationId(input.id);
+  if (!chosen.ok) throw new WorkMapStoreError("location-id-invalid");
+  if (chosen.value) {
+    const owner = db
+      .prepare("SELECT work_history_id, occupant_id FROM work_history_locations WHERE id = ?")
+      .get(chosen.value) as JsonObject | undefined;
+    if (owner) {
+      if (owner.work_history_id !== roleId || owner.occupant_id !== occupantId) {
+        throw new WorkMapStoreError("location-id-taken");
+      }
+      const existing = readWorkMap(db, occupantId)
+        .roles.find((item) => item.id === roleId)
+        ?.locations.find((item) => item.id === chosen.value);
+      if (existing) return { location: existing, added: false };
+    }
+  }
+  const location = persistWorkMapLocation(db, occupantId, roleId, chosen.value ?? randomUUID(), input);
   logRoleEvent(db, occupantId, roleId, "places", `Added a place: ${location.label || location.address || "a site"}`);
-  return location;
+  return { location, added: true };
 }
 
 export function updateWorkMapLocation(
@@ -1535,6 +1578,7 @@ function mapRole(
     endDate: String(row.end_date),
     isCurrent: Number(row.is_current) === 1,
     currentConfirmedAt: row.current_confirmed_at ? String(row.current_confirmed_at) : null,
+    datesRevision: Number(row.dates_revision ?? 0),
     description: String(row.description),
     ...achievementFields,
     factId: null,

@@ -286,6 +286,23 @@ describe("The step dialog", () => {
     await waitFor(() => expect(within(steps).queryByRole("button", { name: /still current/ })).toBeNull());
   });
 
+  it("asks again when the role changed elsewhere before Yes, still here arrived", async () => {
+    await unsureCurrent();
+    await showHome();
+    const { user, dialog } = await openStep(/^Check Penn Medicine is still current/);
+    const nurseId = (await roleIds()).find((role) => role.title === "Registered Nurse")!.id;
+    // In another view the role ends, then is current again.
+    await send("PUT", `/api/work-map/roles/${nurseId}`, { isCurrent: false, endDate: "2024-02" });
+    await send("PUT", `/api/work-map/roles/${nurseId}`, { isCurrent: true, endDate: "" });
+    await user.click(within(dialog).getByRole("button", { name: "Yes, still here" }));
+    expect(await within(dialog).findByText("This role changed since you opened it. Check it again.")).toBeTruthy();
+    expect((await fullRoles()).find((role) => role.title === "Registered Nurse")?.currentConfirmedAt).toBeNull();
+    // Answered again, about the role as it is now, it is taken.
+    await user.click(within(dialog).getByRole("button", { name: "Yes, still here" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect((await fullRoles()).find((role) => role.title === "Registered Nurse")?.currentConfirmedAt).toBe(localToday());
+  });
+
   it("ends a role at the month given", async () => {
     await unsureCurrent();
     await showHome();
@@ -475,6 +492,41 @@ describe("The step dialog", () => {
     } finally {
       globalThis.fetch = base;
     }
+  });
+
+  it("adds the pin once when its save went through but the reply was lost", async () => {
+    server.close();
+    server = useRealApp({
+      places: { lookup: async () => ({ label: "Camden Clinic", address: "Camden, New Jersey", latitude: 39.94, longitude: -75.12 }) },
+    });
+    await send("PUT", "/api/profile", { fullName: "Avery Tester" });
+    await twoJobs();
+    await showHome();
+    const { user, dialog } = await openStep(/^Add a workplace to 2 roles/);
+    await user.type(within(dialog).getByLabelText("Workplace"), "Camden");
+    await user.click(await within(dialog).findByRole("option", { name: "Camden, New Jersey" }, { timeout: 3000 }));
+    let lost = false;
+    const base = globalThis.fetch;
+    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      const path = typeof input === "string" ? input : input instanceof URL ? input.pathname : input.url;
+      const response = await base(input, init);
+      if (init?.method === "POST" && path.endsWith("/locations") && !lost) {
+        // The pin is stored, but its reply never arrives.
+        lost = true;
+        throw new TypeError("Failed to fetch");
+      }
+      return response;
+    }) as typeof fetch;
+    try {
+      await user.click(within(dialog).getByRole("button", { name: "Save and next" }));
+      await within(dialog).findByText("That couldn't be saved. Try again.");
+      await user.click(within(dialog).getByRole("button", { name: "Save and next" }));
+      await within(dialog).findByText("2 of 2 · Nursing Assistant");
+    } finally {
+      globalThis.fetch = base;
+    }
+    const nurse = (await fullRoles()).find((role) => role.title === "Registered Nurse");
+    expect(nurse?.locations.length).toBe(1);
   });
 
   it("shows a workplace that saved even when its pin didn't", async () => {

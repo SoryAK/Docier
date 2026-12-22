@@ -116,6 +116,8 @@ export function HomeCenter({
   const rolesRequest = useRef(0);
   // One count for every set-aside read, so an older read that lands late can't undo a newer one.
   const setAsideRequest = useRef(0);
+  // The newest read that came back, so a failed older one can't replay its change over it.
+  const setAsideRead = useRef(0);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -141,6 +143,7 @@ export function HomeCenter({
     const asideRead = ++setAsideRequest.current;
     void fetchSetAsides(controller.signal).then((list) => {
       if (cancelled) return;
+      if (list) setAsideRead.current = Math.max(setAsideRead.current, asideRead);
       if (asideRead === setAsideRequest.current) setSetAsides((current) => list ?? current ?? []);
       else if (!list) setSetAsides((current) => current ?? []);
     });
@@ -170,6 +173,7 @@ export function HomeCenter({
     const asideRead = ++setAsideRequest.current;
     void fetchSetAsides(controller.signal).then((list) => {
       if (cancelled) return;
+      if (list) setAsideRead.current = Math.max(setAsideRead.current, asideRead);
       if (list && asideRead === setAsideRequest.current) setSetAsides(list);
       // A failed read never leaves the card waiting: with nothing read yet, there is nothing set aside.
       else if (!list) setSetAsides((current) => current ?? []);
@@ -316,9 +320,11 @@ export function HomeCenter({
                 onReloadSetAsides={async (change) => {
                   const asideRead = ++setAsideRequest.current;
                   const list = await fetchSetAsides();
+                  if (list) setAsideRead.current = Math.max(setAsideRead.current, asideRead);
                   if (list && asideRead === setAsideRequest.current) setSetAsides(list);
-                  // A failed read keeps the list on screen, with the change just saved applied to it.
-                  else if (!list) setSetAsides((current) => change(current ?? []));
+                  // A failed read keeps the list on screen, with the change just saved applied to it,
+                  // unless a newer read has already come back with the truth.
+                  else if (!list && asideRead > setAsideRead.current) setSetAsides((current) => change(current ?? []));
                 }}
                 onStart={(action) => onStart?.(action)}
                 onSelectRole={onSelectRole}

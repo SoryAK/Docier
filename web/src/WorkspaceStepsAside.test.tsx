@@ -181,6 +181,44 @@ describe("Next steps set aside", () => {
     expect(await within(steps).findByText("Add skills to 2 roles")).toBeTruthy();
   });
 
+  it("doesn't let a late failed reread undo a newer change", async () => {
+    await twoJobs();
+    await showHome();
+    const user = userEvent.setup();
+    const steps = await screen.findByRole("region", { name: "Next steps" });
+    let puts = 0;
+    let held = false;
+    let release = () => {};
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    const base = globalThis.fetch;
+    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      const path = typeof input === "string" ? input : input instanceof URL ? input.pathname : input.url;
+      if (init?.method === "PUT" && path.startsWith("/api/home-step-set-asides/")) puts++;
+      if ((init?.method ?? "GET") === "GET" && path === "/api/home-step-set-asides" && puts === 1 && !held) {
+        held = true;
+        await gate;
+        return new Response("{}", { status: 500 });
+      }
+      return base(input, init);
+    }) as typeof fetch;
+    try {
+      // The first Not now's reread hangs, then fails.
+      await user.click(within(steps).getByRole("button", { name: "More for Add skills to 2 roles" }));
+      await user.click(within(steps).getByRole("menuitem", { name: /^Not now/ }));
+      await user.click(within(steps).getByRole("button", { name: "More for Add skills to 2 roles" }));
+      await user.click(within(steps).getByRole("menuitem", { name: /^Not now/ }));
+      await waitFor(() => expect(within(steps).queryByText("Add skills to 2 roles")).toBeNull());
+      await user.click(within(steps).getByRole("button", { name: "Show" }));
+      await user.click(within(steps).getByRole("button", { name: "Bring back" }));
+      expect(await within(steps).findByRole("button", { name: /^Add skills to 2 roles/ })).toBeTruthy();
+      release();
+      await new Promise((resolve) => setTimeout(resolve, 150));
+      expect(within(steps).getByRole("button", { name: /^Add skills to 2 roles/ })).toBeTruthy();
+    } finally {
+      globalThis.fetch = base;
+    }
+  });
+
   it("says when a step couldn't be brought back, and keeps it aside", async () => {
     await twoJobs();
     await send("PUT", "/api/home-step-set-asides/skills", { until: null });

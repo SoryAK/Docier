@@ -112,7 +112,7 @@ export function StepDialog({
   step: HomeNextStep;
   roles: WorkMapRole[];
   onSaved: () => void;
-  /** `finished` when the walk reached its end, not when it was closed partway. */
+  /** `finished` when a save reached the walk's end, not a skip and not a close partway. */
   onClose: (finished?: boolean) => void;
 }) {
   // The walk keeps the list it opened with, even as Home reloads and the step shrinks.
@@ -153,14 +153,19 @@ export function StepDialog({
     };
   }, []);
 
-  function next() {
+  // The newest roles, for a save that finishes after they reloaded.
+  const rolesNow = useRef(roles);
+  rolesNow.current = roles;
+
+  /** `saved` when a save moved the walk on, so its end counts as finishing it. */
+  function next(saved = false) {
     setText("");
     setPinned(null);
     setEnded(false);
     setError("");
     // The walk ends at its last role that still exists, so deleted roles after it don't hold it open.
-    const later = walk.findIndex((id, at) => at > index && roles.some((item) => item.id === id));
-    if (later === -1) onClose(true);
+    const later = walk.findIndex((id, at) => at > index && rolesNow.current.some((item) => item.id === id));
+    if (later === -1) onClose(saved);
     else setIndex(later);
   }
 
@@ -202,7 +207,7 @@ export function StepDialog({
       return;
     }
     onSaved();
-    next();
+    next(true);
   }
 
   function save() {
@@ -300,7 +305,7 @@ export function StepDialog({
             <HStack gap={2} vAlign="center" hAlign="between">
               <Button label="Done for now" variant="ghost" onClick={() => onClose()} />
               <HStack gap={2} vAlign="center">
-                <Button label="Skip" variant="secondary" isDisabled={saving} onClick={next} />
+                <Button label="Skip" variant="secondary" isDisabled={saving} onClick={() => next()} />
                 {!asking || ended ? (
                   <Button label="Save and next" variant="primary" isDisabled={blocked} onClick={() => void save()} />
                 ) : null}

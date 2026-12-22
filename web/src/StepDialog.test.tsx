@@ -512,6 +512,62 @@ describe("The step dialog", () => {
     expect(await screen.findByText("That was the last next step.")).toBeTruthy();
   });
 
+  it("ends the walk when the roles after this one are deleted while it saves", async () => {
+    await twoJobs();
+    for (const role of await roleIds()) await onlyStoryLeft(role.id);
+    await showHome();
+    const { user, dialog } = await openStep(/^Write what you did for 2 roles/);
+    let release = () => {};
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    let saved = () => {};
+    const written = new Promise<void>((resolve) => (saved = resolve));
+    const base = globalThis.fetch;
+    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      const path = typeof input === "string" ? input : input instanceof URL ? input.pathname : input.url;
+      if (init?.method === "PUT" && path.endsWith("/details")) {
+        const response = await base(input, init);
+        saved();
+        await gate;
+        return response;
+      }
+      return base(input, init);
+    }) as typeof fetch;
+    try {
+      await user.type(within(dialog).getByLabelText("What you did"), "Cared.");
+      await user.click(within(dialog).getByRole("button", { name: "Save and next" }));
+      await written;
+      const gone = (await roleIds()).find((role) => role.title === "Nursing Assistant")!;
+      await base(`/api/work-map/roles/${gone.id}`, { method: "DELETE" });
+      window.dispatchEvent(new Event("focus"));
+      await new Promise((resolve) => setTimeout(resolve, 150));
+      release();
+      await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+      expect(await screen.findByText("That was the last next step.")).toBeTruthy();
+    } finally {
+      globalThis.fetch = base;
+    }
+  });
+
+  it("doesn't call a walk finished when its last role was skipped", async () => {
+    await twoJobs();
+    for (const role of await roleIds()) await onlyStoryLeft(role.id);
+    await showHome();
+    const { user, dialog } = await openStep(/^Write what you did for 2 roles/);
+    await user.type(within(dialog).getByLabelText("What you did"), "Cared.");
+    await user.click(within(dialog).getByRole("button", { name: "Save and next" }));
+    await within(dialog).findByText("2 of 2 · Nursing Assistant");
+    const steps = screen.getByRole("region", { name: "Next steps" });
+    await waitFor(() => expect(within(steps).getByRole("button", { name: /^Write what you did for Camden Clinic/ })).toBeTruthy());
+    await user.click(within(dialog).getByRole("button", { name: "Skip" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    // Written elsewhere afterwards: nothing is left, but this walk didn't finish it.
+    const assistant = (await roleIds()).find((role) => role.title === "Nursing Assistant")!;
+    await send("PUT", `/api/work-map/roles/${assistant.id}/details`, { summary: "Lifted." });
+    window.dispatchEvent(new Event("focus"));
+    await waitFor(() => expect(screen.queryByRole("region", { name: "Next steps" })).toBeNull());
+    expect(screen.queryByText("That was the last next step.")).toBeNull();
+  });
+
   it("keeps the last-step line when the set-aside list reloads before the roles", async () => {
     await send("POST", "/api/history", {
       experience: [{ company: "Penn Medicine", title: "Registered Nurse", startDate: "2019-03-01", isCurrent: true }],

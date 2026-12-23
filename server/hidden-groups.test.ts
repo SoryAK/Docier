@@ -85,6 +85,30 @@ describe("a group kept off the published page", () => {
     expect(await shown()).not.toContain("Line Cook");
   });
 
+  it("keeps a group hidden meanwhile when a refused rename puts its own change back", async () => {
+    const { db, send, settings, shown } = await setup();
+    await send("POST", "/api/work-map/roles", { kind: "job", title: "Clerk", organization: "Org", careerGroup: "Office", startDate: "2020-01-01", endDate: "2021-01-01" });
+    await send("PUT", "/api/work-map/settings", { ...(await settings()), hiddenGroups: ["food"] });
+    const occupantId = ensureOccupant(db).id;
+    // Once the rename's settings save lands, the occupant hides Office too.
+    db.exec(`CREATE TEMP TRIGGER hide_office AFTER UPDATE ON work_map_publication_settings
+      WHEN new.settings_json LIKE '%kitchen%' AND new.settings_json NOT LIKE '%office%'
+      BEGIN
+        UPDATE work_map_publication_settings
+           SET settings_json = json_set(settings_json, '$.hiddenGroups', json_insert(json_extract(settings_json, '$.hiddenGroups'), '$[#]', 'office'))
+         WHERE occupant_id = new.occupant_id;
+      END`);
+    const [food] = await Promise.allSettled([
+      renameCareerGroup(db, occupantId, "Food", "Kitchen"),
+      renameCareerGroup(db, occupantId, "Care", "Kitchen"),
+    ]);
+    db.exec("DROP TRIGGER hide_office");
+    expect(food).toMatchObject({ status: "rejected", reason: { code: "name-taken" } });
+    expect([...(await settings()).hiddenGroups].sort()).toEqual(["food", "office"]);
+    expect(await shown()).not.toContain("Clerk");
+    expect(await shown()).toContain("Nurse");
+  });
+
   it("keeps a renamed group hidden", async () => {
     const { send, settings, shown } = await setup();
     await send("PUT", "/api/work-map/settings", { ...(await settings()), hiddenGroups: ["food"] });

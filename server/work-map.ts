@@ -206,7 +206,7 @@ export async function renameCareerGroup(db: DatabaseSync, occupantId: string, fr
   let changes = plan.changes.map((change) => ({ id: change.id, value: change.careerGroup }));
   // A group kept off the published page stays off it under its new name. The page's
   // settings change first, against the revision read here, so a failure leaves the
-  // group as it was; and if the roles then fail to save, the old list goes back.
+  // group as it was; and if the roles then fail to save, the key it added comes off again.
   const settings = readWorkMapSettings(db, occupantId);
   const hidden = renamedHiddenGroups(settings.hiddenGroups ?? [], text(from), plan.changes[0]!.careerGroup);
   const revision = readWorkMapSettingsUpdatedAt(db, occupantId);
@@ -221,7 +221,17 @@ export async function renameCareerGroup(db: DatabaseSync, occupantId: string, fr
     }
     commitRoleColumn(db, occupantId, "career_group", changes);
   } catch (error) {
-    if (hidden) await saveWorkMapSettings(db, occupantId, settings as unknown as JsonObject);
+    // Take back only the key this rename added, from the list as it is now, so a change
+    // saved meanwhile stays. If that can't save, the extra key only keeps more off the page.
+    if (hidden) {
+      const added = careerGroupKey(plan.changes[0]!.careerGroup);
+      const now = readWorkMapSettings(db, occupantId);
+      await saveWorkMapSettings(db, occupantId, {
+        ...now,
+        hiddenGroups: (now.hiddenGroups ?? []).filter((key) => key !== added),
+        updatedAt: readWorkMapSettingsUpdatedAt(db, occupantId),
+      } as unknown as JsonObject).catch(() => undefined);
+    }
     throw error;
   }
   await syncRolesFacts(db, occupantId, changes);

@@ -241,8 +241,10 @@ function ImportMenu({
       className="home-account-import"
       ref={root}
       onBlur={(event) => {
-        // Focus left the button and its menu, by Tab or otherwise: the menu closes.
-        if (open && !root.current?.contains(event.relatedTarget as Node | null)) setOpen(false);
+        // Focus moved to something outside the button and its menu, as Tab does: the menu closes.
+        // Focus going nowhere (a click some browsers don't focus, leaving the window) is left to the pointer handler.
+        const next = event.relatedTarget as Node | null;
+        if (open && next && !root.current?.contains(next)) setOpen(false);
       }}
     >
       {open ? (

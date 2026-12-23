@@ -321,6 +321,17 @@ describe("the top bar", () => {
     expect(await screen.findByRole("dialog", { name: "New education" })).toBeTruthy();
   }, 15_000);
 
+  it("keeps a saved folded sidebar when adding on a narrow window, where nothing is folded", async () => {
+    await twoJobs();
+    window.localStorage.setItem("proforna.navCollapsed", "1");
+    await showHome();
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("button", { name: "Add" }));
+    await user.click(screen.getByRole("menuitem", { name: "Job" }));
+    expect(await screen.findByRole("dialog", { name: "New job" })).toBeTruthy();
+    expect(window.localStorage.getItem("proforna.navCollapsed")).toBe("1");
+  }, 15_000);
+
   it("opens a folded sidebar on a wide window to add a job", async () => {
     await twoJobs();
     window.localStorage.setItem("proforna.navCollapsed", "1");
@@ -428,6 +439,19 @@ describe("Import in the avatar row", () => {
     await user.keyboard("{Escape}");
     expect(document.activeElement).not.toBe(button);
     expect(document.activeElement).toBe(away);
+  });
+
+  it("keeps the Import menu open when focus goes nowhere, as a click does in some browsers", async () => {
+    await twoJobs();
+    await showHome();
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("button", { name: "Import" }));
+    await waitFor(() => expect(document.activeElement?.getAttribute("role")).toBe("menuitem"));
+    // Pressing an item, the menu's heading, or leaving the window: focus moves to no element.
+    fireEvent.blur(document.activeElement!, { relatedTarget: null });
+    expect(screen.getByRole("menu", { name: "Import" })).toBeTruthy();
+    await user.click(screen.getByRole("menuitem", { name: "Restore a backup…" }));
+    expect(await screen.findByRole("dialog", { name: "Restore backup" })).toBeTruthy();
   });
 });
 

@@ -307,7 +307,9 @@ export function Home({
   function startAdd(kind: CareerHistorySectionKey) {
     // The add form lives in your own Career history in the sidebar: not in the preview, and not while the sidebar is folded.
     leavePreview();
-    showLeft();
+    // Only a wide window folds the sidebar; on a narrow one the saved fold is left as it was.
+    if (leftClosed) showLeft();
+    else setMobileOpen(false);
     setFocusJobId(null);
     goPage("history");
     setAddRequest({ kind, nonce: Date.now() });

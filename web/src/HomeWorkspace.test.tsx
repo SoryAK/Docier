@@ -351,22 +351,15 @@ describe("the top bar", () => {
   });
 
   it("shows how many requests wait", async () => {
-    // A received request needs the Relay to arrive; the count the app reports stands in for one.
-    const real = globalThis.fetch;
-    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
-      const response = await real(input, init);
-      if (String(input) !== "/api/requests" || (init?.method ?? "GET") !== "GET") return response;
-      const body = (await response.json()) as Record<string, unknown>;
-      return new Response(JSON.stringify({ ...body, waiting: 1 }), { headers: { "content-type": "application/json" } });
-    }) as typeof fetch;
-    try {
-      await twoJobs();
-      await showHome();
-      const button = await screen.findByRole("button", { name: "Requests, 1 waiting on you" });
-      expect(button.querySelector(".bar-pill-badge")?.textContent).toBe("1");
-    } finally {
-      globalThis.fetch = real;
-    }
+    await twoJobs();
+    // A page people ask to see, and one person asking through it, the way the public page sends it.
+    await send("PUT", "/api/work-map/settings", { slug: "avery", visibility: "access-controlled", sections: ["profile", "history"] });
+    expect((await send("POST", "/api/work-map/publish")).ok).toBe(true);
+    const asked = await send("POST", "/api/public/avery/requests", { name: "Ava Chen", email: "ava@giants.example", message: "May I see it?" });
+    expect(asked.ok).toBe(true);
+    await showHome();
+    const button = await screen.findByRole("button", { name: "Requests, 1 waiting on you" });
+    expect(button.querySelector(".bar-pill-badge")?.textContent).toBe("1");
   });
 
   it("puts Add before Requests", async () => {

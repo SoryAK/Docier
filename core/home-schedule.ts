@@ -26,6 +26,8 @@ export type ScheduleFeed = {
     organization: string;
     role_current: boolean;
     series_size: number;
+    /** Part of a repeat with no end date. */
+    repeat_open?: boolean;
   }>;
 };
 
@@ -354,9 +356,13 @@ export function clashesFor(
   return added.flatMap((item) => (map.get(item.id) ?? []).filter((clash) => !clash.with.id.startsWith(PREFIX)));
 }
 
-/** Whether any shift of the same weekly repeat comes after this one. */
+/**
+ * Whether any shift of the same weekly repeat comes after this one. A repeat with no end
+ * date always has weeks to come, even when none is filled in yet.
+ */
 export function hasLaterInSeries(shifts: NonNullable<ScheduleFeed["shifts"]>, id: string): boolean {
   const shift = shifts.find((item) => item.id === id);
   if (!shift?.series_id) return false;
+  if (shift.repeat_open) return true;
   return shifts.some((item) => item.series_id === shift.series_id && item.day > shift.day);
 }

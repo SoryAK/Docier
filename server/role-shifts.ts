@@ -31,6 +31,8 @@ export type ShiftRow = {
   organization: string;
   role_current: boolean;
   series_size: number;
+  /** Part of a repeat with no end date, so later weeks are still to come. */
+  repeat_open: boolean;
 };
 
 export type ShiftRole = {
@@ -45,13 +47,15 @@ const SHIFT_COLUMNS = `s.id, s.role_id, s.day, s.start_time, s.end_time, s.name,
   w.title AS role_title, w.company AS organization, w.is_current AS role_current,
   CASE WHEN s.series_id IS NULL THEN 1 ELSE
     (SELECT COUNT(*) FROM role_shifts x WHERE x.occupant_id = s.occupant_id AND x.series_id = s.series_id)
-  END AS series_size`;
+  END AS series_size,
+  EXISTS (SELECT 1 FROM role_shift_repeats r WHERE r.occupant_id = s.occupant_id AND r.series_id = s.series_id) AS repeat_open`;
 
 type JoinedShift = StoredShift & {
   role_title: string;
   organization: string;
   role_current: number;
   series_size: number;
+  repeat_open: number;
 };
 
 function mapShift(row: JoinedShift): ShiftRow {
@@ -68,6 +72,7 @@ function mapShift(row: JoinedShift): ShiftRow {
     organization: row.organization,
     role_current: Boolean(row.role_current),
     series_size: Number(row.series_size),
+    repeat_open: Boolean(row.repeat_open),
   };
 }
 

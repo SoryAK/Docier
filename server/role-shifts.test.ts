@@ -328,6 +328,20 @@ describe("a repeat with no end date", () => {
     expect((await list()).shifts.map((s) => s.day)).toEqual(["2027-12-28", "2028-01-04"]);
   });
 
+  it("can be ended from its only week, which says it never ends", async () => {
+    at("2026-12-16");
+    const { send, id, shift, list } = await setup();
+    await send("POST", `/api/roles/${id}/shifts`, shift({ day: "2027-12-21", repeatOpen: true }));
+    await send("POST", `/api/roles/${id}/shifts`, shift({ day: "2027-12-22", repeatUntil: "2027-12-29" }));
+    const [only, dated] = (await list()).shifts;
+    expect(only).toMatchObject({ day: "2027-12-21", series_size: 1, repeat_open: true });
+    expect(dated).toMatchObject({ day: "2027-12-22", repeat_open: false });
+    const removed = await send("DELETE", `/api/shifts/${only.id}?scope=following`);
+    expect(removed.body).toEqual({ ok: true, removed: 1 });
+    at("2027-01-06");
+    expect((await list()).shifts.map((s) => s.day)).toEqual(["2027-12-22", "2027-12-29"]);
+  });
+
   it("keeps going when its only week so far moves to another role", async () => {
     at("2026-12-16");
     const { send, id, addRole, shift, list } = await setup();

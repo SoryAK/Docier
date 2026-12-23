@@ -440,6 +440,10 @@ describe("hasLaterInSeries", () => {
     expect(hasLaterInSeries(shifts, "c")).toBe(false);
   });
 
+  it("says yes for the only week so far of a repeat that never ends", () => {
+    expect(hasLaterInSeries([shift("f", "2027-12-21", { series_id: "s3", repeat_open: true })], "f")).toBe(true);
+  });
+
   it("says no for a shift on its own, or one it doesn't know", () => {
     expect(hasLaterInSeries(shifts, "d")).toBe(false);
     expect(hasLaterInSeries(shifts, "e")).toBe(false);

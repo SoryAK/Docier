@@ -175,8 +175,9 @@ export function ShiftForm({
     });
   }
 
-  const inSeries = found !== null && found.series_size > 1;
-  // "The later ones" only when there are some: the last shift of a repeat has none.
+  const inSeries = found !== null && (found.series_size > 1 || found.repeat_open === true);
+  // "The later ones" only when there are some: the last shift of a repeat has none,
+  // unless the repeat never ends, and choosing it ends the repeat.
   const hasLater = found !== null && hasLaterInSeries(feed.shifts ?? [], found.id);
   const removeTitle = !found
     ? undefined

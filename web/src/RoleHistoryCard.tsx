@@ -1,7 +1,7 @@
 import { hour12, type TimeFormat } from "@core/clock";
 import { useTimeFormat } from "./time-format";
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
-import { roleHistory, type RoleHistoryFilter, type RoleHistoryItem, type RoleHistoryKind } from "@core/role-history";
+import { roleHistory, roleHistoryEntry, type RoleHistoryFilter, type RoleHistoryItem, type RoleHistoryKind } from "@core/role-history";
 import { roleNextShift } from "@core/shift-week";
 import type { WorkMapMoment, WorkMapRole } from "@core/work-map";
 import { ChevronDown, Search, X } from "lucide-react";
@@ -105,7 +105,7 @@ export function RoleHistoryCard({
   // An entry picked in Activity opens here.
   useEffect(() => {
     if (!openRequest) return;
-    const found = roleHistory(role).flatMap((year) => year.items).find((item) => item.id === openRequest.id);
+    const found = roleHistoryEntry(role, openRequest.id);
     if (found) openEntry(found);
     // Only a new request should open it.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -115,7 +115,7 @@ export function RoleHistoryCard({
   const shown: Entry | null = open
     ? open.kind === "now" || open.kind === "shift"
       ? open
-      : (roleHistory(role).flatMap((year) => year.items).find((item) => item.id === open.id) ?? open)
+      : (roleHistoryEntry(role, open.id) ?? open)
     : null;
 
   function openEntry(entry: Entry) {

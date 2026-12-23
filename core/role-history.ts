@@ -149,6 +149,28 @@ export function roleHistory(
   return years;
 }
 
+/**
+ * One entry of a role's history, by id, to open on its own (a search hit, Activity).
+ * A milestone, event, or note with no usable date isn't in any year, but it is still
+ * the role's, so it is found here too, with no date.
+ */
+export function roleHistoryEntry(role: WorkMapRole, id: string): RoleHistoryItem | null {
+  const dated = roleHistory(role).flatMap((year) => year.items).find((item) => item.id === id);
+  if (dated) return dated;
+  const details = role.details as Partial<WorkMapRole["details"]> | undefined;
+  const lists: Array<["milestone" | "event" | "note", WorkMapMoment[] | undefined]> = [
+    ["milestone", details?.milestones],
+    ["event", details?.events],
+    ["note", details?.notes],
+  ];
+  for (const [kind, list] of lists) {
+    const moment = list?.find((item) => item.id === id);
+    const text = (moment?.title || moment?.detail || "").trim();
+    if (moment && text) return { id, kind, text, date: "", month: "" };
+  }
+  return null;
+}
+
 function yearLabel(
   year: string,
   start: ReturnType<typeof readDate>,

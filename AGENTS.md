@@ -18,7 +18,7 @@ Anything an occupant can add must also be readable, changeable, and removable. C
 
 Do not name another product, project, or repository in a commit message or in documentation unless that mention was explicitly requested or approved.
 
-A pull request changes at most 100 files, so the automated review can read all of it. Bigger work is split into pull requests that build on each other; nothing is dropped to fit. Prototypes in `web/prototypes/` are never part of the app's build and are not reviewed: the review skips them, and when a pull request nears the limit they move into a pull request of their own first.
+A pull request changes at most 100 files, so the automated review can read all of it. Bigger work is split into pull requests that build on each other; nothing is dropped to fit. The review reads what people write by hand and what goes into the app, including config, CI workflows and tests. It skips the rest (the list is in `.coderabbit.yaml`): prototypes and mockups, which are never part of the app's build; design notes in `docs/superpowers/`; lockfiles; build output and generated files; test snapshots; images, fonts and other binary files; and third-party code copied in. When a pull request nears the limit, prototypes move into a pull request of their own first.
 
 ## Agent skills
 

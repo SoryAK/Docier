@@ -24,6 +24,11 @@ Do not name another product, project, or repository in a commit message or in do
 
 GitHub Issues on SoryAK/Docier. See `docs/agents/issue-tracker.md`.
 
+Before opening a pull request, search the open issues for ones the change touches
+(`gh issue list --state open --search "<words from the change>"`). List each in the
+PR's Issue section: `Closes #N` when the PR finishes it, `Part of #N` when it moves
+it forward. Write "No issue" only after that search, and say what you searched for.
+
 ### Triage labels
 
 Canonical labels: `needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, `wontfix`. See `docs/agents/triage-labels.md`.

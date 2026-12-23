@@ -687,6 +687,10 @@
 .home-ws-bar.is-dimmed {
   opacity: 0.22;
 }
+/* A faded bar can still take the keyboard: while it has it, it shows in full, with its focus ring. */
+.home-ws-bar.is-dimmed:focus-visible {
+  opacity: 1;
+}
 
 /* Career History: dragging a bar onto another lane regroups it. */
 .home-ws-bar[draggable="true"] {

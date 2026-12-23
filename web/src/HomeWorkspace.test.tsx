@@ -310,6 +310,35 @@ describe("the top bar", () => {
     // It opens Career history, a large page; slow on a loaded machine.
   }, 15_000);
 
+  it("leaves the career page preview to add a school", async () => {
+    await twoJobs();
+    // Career history opened in its preview, as the Preview menu does.
+    window.location.hash = "#/history?preview=bio";
+    await showHome();
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("button", { name: "Add" }));
+    await user.click(screen.getByRole("menuitem", { name: "School" }));
+    expect(await screen.findByRole("dialog", { name: "New education" })).toBeTruthy();
+  }, 15_000);
+
+  it("opens a folded sidebar on a wide window to add a job", async () => {
+    await twoJobs();
+    window.localStorage.setItem("proforna.navCollapsed", "1");
+    // A wide window: the sidebar folds to a rail, and the add form lives in the sidebar.
+    const narrow = window.matchMedia;
+    window.matchMedia = ((query: string) => ({ ...narrow(query), matches: /min-width/.test(query) })) as typeof window.matchMedia;
+    try {
+      await showHome();
+      const user = userEvent.setup();
+      await user.click(await screen.findByRole("button", { name: "Add" }));
+      await user.click(screen.getByRole("menuitem", { name: "Job" }));
+      expect(await screen.findByRole("dialog", { name: "New job" })).toBeTruthy();
+      expect(window.localStorage.getItem("proforna.navCollapsed")).not.toBe("1");
+    } finally {
+      window.matchMedia = narrow;
+    }
+  }, 15_000);
+
   it("opens Requests on the tab picked", async () => {
     await twoJobs();
     await showHome();

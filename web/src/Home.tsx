@@ -305,6 +305,9 @@ export function Home({
 
   /** Opens Career history on the add form for a job, internship or school: the form that changes one too. */
   function startAdd(kind: CareerHistorySectionKey) {
+    // The add form lives in your own Career history in the sidebar: not in the preview, and not while the sidebar is folded.
+    leavePreview();
+    showLeft();
     setFocusJobId(null);
     goPage("history");
     setAddRequest({ kind, nonce: Date.now() });

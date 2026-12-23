@@ -1,4 +1,5 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { ScheduleCard } from "./ScheduleCard";
 import { ScheduleWeek } from "./ScheduleWeek";
@@ -81,6 +82,28 @@ describe("the view menu", () => {
       trigger.focus();
       fireEvent.click(trigger);
       fireEvent.click(await screen.findByRole("menuitemradio", { name: to }));
+      const now = await within(region).findByRole("button", { name: `View: ${to}` });
+      await waitFor(() => expect(document.activeElement).toBe(now));
+    };
+    await pick("Month", "Week");
+    await pick("Week", "Month");
+  });
+
+  it("switches by keyboard alone and keeps focus on the view button, both ways", async () => {
+    // The card remembers the last view; this test starts from Month.
+    window.localStorage.removeItem("docier:schedule-view");
+    render(<ScheduleCard today={TODAY} canAddApplicationItems={false} onOpenOpportunities={() => {}} />);
+    const region = await screen.findByRole("region", { name: "Schedule" });
+    await waitFor(() => expect(within(region).queryByText(/^Nothing scheduled|Coming up/)).toBeTruthy());
+    const user = userEvent.setup();
+    const pick = async (from: string, to: string) => {
+      within(region).getByRole("button", { name: `View: ${from}` }).focus();
+      await user.keyboard("{Enter}");
+      await waitFor(() => expect(document.activeElement?.getAttribute("role")).toBe("menuitemradio"));
+      // Arrow keys walk the menu to the view wanted; Enter chooses it.
+      for (let step = 0; step < 4 && document.activeElement?.textContent?.trim() !== to; step++) await user.keyboard("{ArrowDown}");
+      expect(document.activeElement?.textContent?.trim()).toBe(to);
+      await user.keyboard("{Enter}");
       const now = await within(region).findByRole("button", { name: `View: ${to}` });
       await waitFor(() => expect(document.activeElement).toBe(now));
     };

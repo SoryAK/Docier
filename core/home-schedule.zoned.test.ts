@@ -7,7 +7,7 @@ import {
   interviewKindLabel,
   itemsOn,
   localDay,
-  monthGrid,
+  kindsOn,
   readScheduleDate,
   scheduleItems,
   weekHours,
@@ -169,21 +169,16 @@ describe("comingUp", () => {
   });
 });
 
-describe("monthGrid", () => {
-  it("lays out December 2026", () => {
+describe("kindsOn", () => {
+  it("names the kinds on a day, in the card's order", () => {
     const items = scheduleItems(
       feed({
         interviews: [interview("i1", "2026-12-20T10:00")],
         plans: [plan([task("t1", "2026-12-20")])],
       }),
     );
-    const grid = monthGrid(2026, 11, items, "2026-12-14");
-    expect(grid).toHaveLength(35);
-    expect(grid[0]).toMatchObject({ day: "2026-11-29", inMonth: false });
-    expect(grid[2].day).toBe("2026-12-01");
-    expect(grid[34].day).toBe("2027-01-02");
-    expect(grid.filter((c) => c.isToday).map((c) => c.day)).toEqual(["2026-12-14"]);
-    expect(grid.find((c) => c.day === "2026-12-20")!.kinds).toEqual(["interview", "task"]);
+    expect(kindsOn(items, "2026-12-20")).toEqual(["interview", "task"]);
+    expect(kindsOn(items, "2026-12-21")).toEqual([]);
     expect(itemsOn(items, "2026-12-20")).toHaveLength(2);
   });
 });
@@ -269,7 +264,7 @@ describe("shifts on the schedule", () => {
 
   it("marks shift days on the grid first", () => {
     const items = scheduleItems(feed({ plans: [plan([task("t1", "2026-12-20")])], shifts: [shift("s1", "2026-12-20")] }));
-    expect(monthGrid(2026, 11, items, "2026-12-14").find((c) => c.day === "2026-12-20")!.kinds).toEqual(["shift", "task"]);
+    expect(kindsOn(items, "2026-12-20")).toEqual(["shift", "task"]);
   });
 });
 

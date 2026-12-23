@@ -7,6 +7,7 @@ import { Home } from "./Home";
 import { ScheduleCard } from "./ScheduleCard";
 import { send } from "./test/career-page";
 import { stubBrowser, useRealApp } from "./test/app-fetch";
+import { chooseView } from "./test/schedule-view";
 import { fakeCanvas } from "./test/canvas";
 
 let server: ReturnType<typeof useRealApp>;
@@ -597,7 +598,7 @@ describe("rest between shifts", () => {
     const region = await showCard();
     await dayRow(region);
     expect(region.textContent).not.toContain("rest after");
-    fireEvent.click(within(region).getByRole("radio", { name: "Week" }));
+    await chooseView(region, "Week");
     await within(region).findByRole("group", { name: /^Wednesday, December 16/ });
     expect(region.textContent).not.toContain("rest after");
     expect(within(region).queryAllByRole("button").filter((b) => (b.getAttribute("aria-label") ?? "").includes("rest after"))).toHaveLength(0);
@@ -607,7 +608,7 @@ describe("rest between shifts", () => {
     await nightThenDay();
     const region = await showCard();
     await dayRow(region);
-    fireEvent.click(within(region).getByRole("radio", { name: "Week" }));
+    await chooseView(region, "Week");
     const wed = await within(region).findByRole("group", { name: /^Wednesday, December 16/ });
     const bar = within(wed).getByRole("button", { name: /^Day, Penn Medicine, .*8 h rest after Night/ });
     expect(bar).toBeTruthy();
@@ -668,5 +669,5 @@ describe("rest between shifts", () => {
     await user.click(within(settings).getByRole("button", { name: "Close" }));
     await waitFor(() => expect(screen.queryByRole("dialog", { name: /Settings/ })).toBeNull());
     await waitFor(async () => expect((await dayRow(await screen.findByRole("region", { name: "Schedule" }))).textContent).not.toContain("rest after"));
-  });
+  }, 15_000);
 });

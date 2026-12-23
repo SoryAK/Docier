@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import type { ScheduleItem } from "@core/home-schedule";
 import { shiftTimes } from "@core/role-shifts";
@@ -32,11 +32,14 @@ export function ScheduleWeek({
   today,
   rest,
   onOpen,
+  viewMenu,
 }: {
   items: ScheduleItem[];
   today: string;
   rest: Map<string, RestGap>;
   onOpen: (item: ScheduleItem) => void;
+  /** The Week/Month menu, at the end of the week's title row. */
+  viewMenu?: ReactNode;
 }) {
   const thisWeek = weekStart(today);
   const [start, setStart] = useState(thisWeek);
@@ -46,21 +49,24 @@ export function ScheduleWeek({
   return (
     <div className="sched-weekview">
       <div className="sched-month">
-        <button type="button" className="sched-nav" aria-label="Previous week" onClick={() => setStart(moveWeek(start, -1))}>
-          <ChevronLeft size={16} aria-hidden="true" />
-        </button>
-        <h3 className="sched-month-title" aria-live="polite">
-          {start === thisWeek ? (
-            weekTitle(start)
-          ) : (
-            <button type="button" className="sched-today-link" aria-label="Back to this week" onClick={() => setStart(thisWeek)}>
-              {weekTitle(start)}
-            </button>
-          )}
-        </h3>
-        <button type="button" className="sched-nav" aria-label="Next week" onClick={() => setStart(moveWeek(start, 1))}>
-          <ChevronRight size={16} aria-hidden="true" />
-        </button>
+        <div className="sched-month-nav">
+          <button type="button" className="sched-nav" aria-label="Previous week" onClick={() => setStart(moveWeek(start, -1))}>
+            <ChevronLeft size={16} aria-hidden="true" />
+          </button>
+          <h3 className="sched-month-title" aria-live="polite">
+            {start === thisWeek ? (
+              weekTitle(start)
+            ) : (
+              <button type="button" className="sched-today-link" aria-label="Back to this week" onClick={() => setStart(thisWeek)}>
+                {weekTitle(start)}
+              </button>
+            )}
+          </h3>
+          <button type="button" className="sched-nav" aria-label="Next week" onClick={() => setStart(moveWeek(start, 1))}>
+            <ChevronRight size={16} aria-hidden="true" />
+          </button>
+        </div>
+        {viewMenu}
       </div>
       <div className="sched-rows">
         {rows.map((row) => {

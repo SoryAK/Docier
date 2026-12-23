@@ -712,8 +712,11 @@
   line-height: 1;
   cursor: pointer;
 }
-.home-ws-eye:hover,
+.home-ws-eye:hover:not(:disabled),
 .home-ws-eye:focus-visible {
   background: rgb(13 52 94 / 0.08);
   color: #0d345e;
+}
+.home-ws-eye:disabled {
+  cursor: default;
 }

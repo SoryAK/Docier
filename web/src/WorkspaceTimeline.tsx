@@ -48,6 +48,7 @@ export function WorkspaceTimeline({
   onMoveToGroup,
   hiddenOnPage,
   onTogglePage,
+  pageTogglesDisabled,
 }: {
   roles: WorkMapRole[];
   now: Date;
@@ -61,6 +62,8 @@ export function WorkspaceTimeline({
   hiddenOnPage?: string[];
   /** When given, each group lane has an eye that shows or hides it on the published page. */
   onTogglePage?: (groupKey: string) => void;
+  /** The eyes show but can't be used (the page settings haven't loaded). */
+  pageTogglesDisabled?: boolean;
 }) {
   const [range, setRange] = useState<TimelineRange>("all");
   const [hidden, setHidden] = useState<string[]>([]);
@@ -168,6 +171,7 @@ export function WorkspaceTimeline({
                   <button
                     type="button"
                     className="home-ws-eye"
+                    disabled={pageTogglesDisabled}
                     aria-pressed={offPage(lane)}
                     aria-label={offPage(lane) ? `Show ${lane.label} on your page` : `Hide ${lane.label} from your page`}
                     title={offPage(lane) ? "Hidden from your page" : "Shown on your page"}

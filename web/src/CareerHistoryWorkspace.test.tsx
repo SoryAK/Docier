@@ -168,3 +168,22 @@ describe("a new group from the Move menu", () => {
     expect((await roles()).find((role) => role.id === cook)!.careerGroup).toBe("Food");
   }, 15_000);
 });
+
+describe("page settings that didn't load", () => {
+  it("says so, offers to try again, and keeps the page buttons off until they load", async () => {
+    await seed();
+    server.failWhen((method, path) => method === "GET" && path === "/api/work-map/settings");
+    const overview = await showHistory();
+    const user = userEvent.setup();
+    const alert = await within(overview).findByRole("alert");
+    expect(alert.textContent).toMatch(/page settings didn't load/i);
+    expect((within(overview).getByRole("button", { name: "Hide Food from your page" }) as HTMLButtonElement).disabled).toBe(true);
+    await user.click(within(overview).getByRole("radio", { name: "Groups" }));
+    expect((within(overview).getAllByRole("button", { name: "Hide from page" })[0] as HTMLButtonElement).disabled).toBe(true);
+    server.failWhen(null);
+    await user.click(within(alert).getByRole("button", { name: "Try again" }));
+    await waitFor(() => expect(within(overview).queryByRole("alert")).toBeNull());
+    const hide = within(overview).getAllByRole("button", { name: "Hide from page" })[0] as HTMLButtonElement;
+    expect(hide.disabled).toBe(false);
+  }, 15_000);
+});

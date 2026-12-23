@@ -87,16 +87,12 @@ export function CareerHistoryWorkspace({
   const [newGroupFor, setNewGroupFor] = useState<string | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const [publication, setPublication] = useState<Publication | null>(null);
+  const [publicationFailed, setPublicationFailed] = useState(false);
   const [showSteps, setShowSteps] = useState(false);
 
   useEffect(() => {
     let live = true;
-    void fetch("/api/work-map/settings")
-      .then(async (response) => (response.ok ? ((await response.json()) as Publication) : null))
-      .then((body) => {
-        if (live && body) setPublication({ settings: body.settings, updatedAt: body.updatedAt });
-      })
-      .catch(() => null);
+    void loadPublication(() => live);
     return () => {
       live = false;
     };
@@ -155,12 +151,20 @@ export function CareerHistoryWorkspace({
     }
   }
 
-  async function reloadPublication() {
-    const response = await fetch("/api/work-map/settings").catch(() => null);
-    if (response?.ok) {
-      const body = (await response.json()) as Publication;
+  /** Reads the page settings; until they load, nothing can be shown on or hidden from the page. */
+  async function loadPublication(live: () => boolean = () => true) {
+    const body = await fetch("/api/work-map/settings")
+      .then(async (response) => (response.ok ? ((await response.json()) as Publication) : null))
+      .catch(() => null);
+    if (!live()) return;
+    if (body) {
       setPublication({ settings: body.settings, updatedAt: body.updatedAt });
-    }
+      setPublicationFailed(false);
+    } else if (!publication) setPublicationFailed(true);
+  }
+
+  async function reloadPublication() {
+    await loadPublication();
   }
 
   async function togglePage(groupKey: string) {
@@ -303,6 +307,15 @@ export function CareerHistoryWorkspace({
               </p>
             ) : null}
 
+            {publicationFailed ? (
+              <p className="ch-problem" role="alert">
+                Your page settings didn't load, so groups can't be shown or hidden on your page yet.{" "}
+                <button type="button" className="ch-link" onClick={() => void loadPublication()}>
+                  Try again
+                </button>
+              </p>
+            ) : null}
+
             {view === "timeline" ? (
               <WorkspaceTimeline
                 roles={roles}
@@ -313,6 +326,7 @@ export function CareerHistoryWorkspace({
                 onMoveToGroup={(id, group) => void moveToGroup(id, group)}
                 hiddenOnPage={hiddenOnPage}
                 onTogglePage={(key) => void togglePage(key)}
+                pageTogglesDisabled={!publication}
               />
             ) : view === "groups" ? (
               <ul className="ch-rows" aria-label="Groups">
@@ -337,7 +351,7 @@ export function CareerHistoryWorkspace({
                             <button type="button" className="ch-link" aria-label={`Rename ${group.label}`} onClick={() => startRename(group.label)}>
                               Rename
                             </button>
-                            <button type="button" className="ch-link" onClick={() => void togglePage(careerGroupKey(group.label))}>
+                            <button type="button" className="ch-link" disabled={!publication} onClick={() => void togglePage(careerGroupKey(group.label))}>
                               {off ? "Show on page" : "Hide from page"}
                             </button>
                           </span>

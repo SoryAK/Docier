@@ -415,6 +415,27 @@ describe("Import in the avatar row", () => {
     expect(screen.queryByRole("menu", { name: "Import" })).toBeNull();
     expect(document.activeElement).toBe(button);
   });
+
+  it("closes the Import menu when Tab leaves it, and stays open moving within it", async () => {
+    await twoJobs();
+    await showHome();
+    const user = userEvent.setup();
+    const button = await screen.findByRole("button", { name: "Import" });
+    await user.click(button);
+    await waitFor(() => expect(document.activeElement?.getAttribute("role")).toBe("menuitem"));
+    const inside = button.parentElement!;
+    // Through its items and back onto its button, the menu stays open.
+    while (inside.contains(document.activeElement)) {
+      expect(screen.getByRole("menu", { name: "Import" })).toBeTruthy();
+      await user.tab();
+    }
+    await waitFor(() => expect(screen.queryByRole("menu", { name: "Import" })).toBeNull());
+    // Escape after leaving doesn't pull focus back to Import.
+    const away = document.activeElement;
+    await user.keyboard("{Escape}");
+    expect(document.activeElement).not.toBe(button);
+    expect(document.activeElement).toBe(away);
+  });
 });
 
 describe("the Add shortcut", () => {

@@ -237,7 +237,14 @@ function ImportMenu({
   }
 
   return (
-    <div className="home-account-import" ref={root}>
+    <div
+      className="home-account-import"
+      ref={root}
+      onBlur={(event) => {
+        // Focus left the button and its menu, by Tab or otherwise: the menu closes.
+        if (open && !root.current?.contains(event.relatedTarget as Node | null)) setOpen(false);
+      }}
+    >
       {open ? (
         <div className="home-user-menu home-account-menu home-import-menu" id={menuId} role="menu" aria-label="Import" onKeyDown={moveInMenu}>
           <p className="home-import-heading" aria-hidden="true">

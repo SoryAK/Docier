@@ -413,6 +413,26 @@ describe("a repeat with no end date", () => {
     }
   });
 
+  it("one from a backup saved before repeats had their own place keeps going once restored", async () => {
+    at("2026-12-16");
+    const uploads = mkdtempSync(join(tmpdir(), "docier-shifts-"));
+    try {
+      const { db, send, id, shift } = await setup();
+      await send("POST", `/api/roles/${id}/shifts`, shift({ repeatUntil: "2026-12-22" }));
+      // How such a backup looked: the repeat marked on its weeks only.
+      db.prepare("UPDATE role_shifts SET repeat_through = '2026-12-22'").run();
+      const bytes = createPortableArchive(db, ensureOccupant(db).id, uploads);
+      const target = install(uploads);
+      restorePortableArchive(target.db, ensureOccupant(target.db).id, uploads, bytes);
+      expect(target.db.prepare("SELECT COUNT(*) AS n FROM role_shifts WHERE repeat_through IS NOT NULL").get()).toEqual({ n: 0 });
+      const restored = (await target.send("GET", "/api/shifts")).body.shifts as any[];
+      expect(restored.at(-1).day).toBe("2027-12-14");
+      expect(restored.every((s) => s.repeat_open)).toBe(true);
+    } finally {
+      rmSync(uploads, { recursive: true, force: true });
+    }
+  });
+
   it("stops filling once the role has ended", async () => {
     at("2026-12-16");
     const { send, id, shift, list } = await setup();

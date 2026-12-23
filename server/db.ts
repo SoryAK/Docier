@@ -781,16 +781,7 @@ export function openDatabase(path: string): DatabaseSync {
       created_at TEXT NOT NULL
     )
   `);
-  // Repeats saved before they had their own table were marked on their weeks: carry each over once.
-  db.exec(`
-    INSERT OR IGNORE INTO role_shift_repeats
-      (series_id, occupant_id, role_id, start_time, end_time, name, note, through, created_at)
-    SELECT s.series_id, s.occupant_id, s.role_id, s.start_time, s.end_time, s.name, s.note, s.repeat_through, s.created_at
-      FROM role_shifts s
-     WHERE s.repeat_through IS NOT NULL AND s.series_id IS NOT NULL
-       AND s.day = (SELECT MIN(x.day) FROM role_shifts x WHERE x.occupant_id = s.occupant_id AND x.series_id = s.series_id)
-  `);
-  db.exec("UPDATE role_shifts SET repeat_through = NULL WHERE repeat_through IS NOT NULL");
+  carryOverShiftRepeats(db);
   // Documents kept with a role: a file in Documents linked to a role. One file
   // can sit on several roles; taking it off a role keeps it in Documents.
   db.exec(`
@@ -970,6 +961,22 @@ function splitStoredProfileNames(db: DatabaseSync) {
     const parts = splitPersonName(row.fullName);
     update.run(parts.firstName, parts.lastName, row.occupantId);
   }
+}
+
+/**
+ * Repeats saved before they had their own table were marked on their weeks: carry each
+ * over once and clear the mark. Opening the database and restoring a backup both run it.
+ */
+export function carryOverShiftRepeats(db: DatabaseSync): void {
+  db.exec(`
+    INSERT OR IGNORE INTO role_shift_repeats
+      (series_id, occupant_id, role_id, start_time, end_time, name, note, through, created_at)
+    SELECT s.series_id, s.occupant_id, s.role_id, s.start_time, s.end_time, s.name, s.note, s.repeat_through, s.created_at
+      FROM role_shifts s
+     WHERE s.repeat_through IS NOT NULL AND s.series_id IS NOT NULL
+       AND s.day = (SELECT MIN(x.day) FROM role_shifts x WHERE x.occupant_id = s.occupant_id AND x.series_id = s.series_id)
+  `);
+  db.exec("UPDATE role_shifts SET repeat_through = NULL WHERE repeat_through IS NOT NULL");
 }
 
 function addColumnIfMissing(

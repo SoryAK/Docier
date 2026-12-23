@@ -8,6 +8,7 @@ import {
 import { dirname } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
 import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
+import { carryOverShiftRepeats } from "./db";
 import { isSafeStoredName, uploadPath } from "./upload-path";
 import {
   PORTABLE_FORMAT_VERSION,
@@ -378,6 +379,8 @@ export function restorePortableArchive(
         restoredRows += 1;
       }
     }
+    // A backup from before repeats had their own table marks them on their weeks.
+    carryOverShiftRepeats(db);
     db.exec("COMMIT");
   } catch (error) {
     db.exec("ROLLBACK");

@@ -102,7 +102,8 @@ export function careerActivity(
         add("Now", { id: `${role.id}:shift`, roleId: role.id, organization, kind: "shift", label: shift.label, text: shift.text, stamp: "", key: role.startDate });
       }
     }
-    for (const year of roleHistory(role, { now })) {
+    // Changes asks for every edit; the others leave out edits to entries they already list.
+    for (const year of roleHistory(role, { now, ...(lens === "change" ? { filter: "edit" as const } : {}) })) {
       for (const item of year.items) {
         if (LEFT_OUT.has(item.kind)) continue;
         if (lens === "change" ? item.kind !== "edit" : lens === "note" ? item.kind !== "note" : lens === "milestone" ? item.kind !== "milestone" : false) continue;

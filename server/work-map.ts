@@ -203,7 +203,7 @@ export async function renameCareerGroup(db: DatabaseSync, occupantId: string, fr
   const roles = readWorkMap(db, occupantId).roles;
   const plan = planGroupRename(roles, text(from), typeof to === "string" ? to : "");
   if (!plan.ok) throw new WorkMapStoreError(plan.error);
-  const changes = plan.changes.map((change) => ({ id: change.id, value: change.careerGroup }));
+  let changes = plan.changes.map((change) => ({ id: change.id, value: change.careerGroup }));
   // A group kept off the published page stays off it under its new name. The page's
   // settings change first, against the revision read here, so a failure leaves the
   // group as it was; and if the roles then fail to save, the old list goes back.
@@ -212,6 +212,13 @@ export async function renameCareerGroup(db: DatabaseSync, occupantId: string, fr
   const revision = readWorkMapSettingsUpdatedAt(db, occupantId);
   if (hidden) await saveWorkMapSettings(db, occupantId, { ...settings, hiddenGroups: hidden, updatedAt: revision } as unknown as JsonObject);
   try {
+    // Another rename may have saved while the settings waited: plan again on the roles as they
+    // are now, with nothing awaited before the roles save, so two groups never merge.
+    if (hidden) {
+      const fresh = planGroupRename(readWorkMap(db, occupantId).roles, text(from), typeof to === "string" ? to : "");
+      if (!fresh.ok) throw new WorkMapStoreError(fresh.error);
+      changes = fresh.changes.map((change) => ({ id: change.id, value: change.careerGroup }));
+    }
     commitRoleColumn(db, occupantId, "career_group", changes);
   } catch (error) {
     if (hidden) await saveWorkMapSettings(db, occupantId, settings as unknown as JsonObject);

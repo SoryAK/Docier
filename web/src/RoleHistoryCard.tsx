@@ -30,6 +30,10 @@ const BLOCK_LABEL: Record<string, string> = {
 type Entry = RoleHistoryItem | { kind: "now" | "shift"; id: string; text: string; date: string; month: string; label?: string };
 export type HistoryTarget = { kind: "achievement" | "person" | "overview" | "shifts"; id: string };
 
+/** An entry of the job by id. Changes is asked too, since All leaves out changes to entries it already lists. */
+const findEntry = (role: WorkMapRole, id: string): RoleHistoryItem | undefined =>
+  [...roleHistory(role), ...roleHistory(role, { filter: "edit" })].flatMap((year) => year.items).find((item) => item.id === id);
+
 const labelOf = (entry: Entry) => ("label" in entry && entry.label) || KIND_LABEL[entry.kind];
 
 function editTime(at: string, format: TimeFormat): string {
@@ -105,7 +109,7 @@ export function RoleHistoryCard({
   // An entry picked in Activity opens here.
   useEffect(() => {
     if (!openRequest) return;
-    const found = roleHistory(role).flatMap((year) => year.items).find((item) => item.id === openRequest.id);
+    const found = findEntry(role, openRequest.id);
     if (found) openEntry(found);
     // Only a new request should open it.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -115,7 +119,7 @@ export function RoleHistoryCard({
   const shown: Entry | null = open
     ? open.kind === "now" || open.kind === "shift"
       ? open
-      : (roleHistory(role).flatMap((year) => year.items).find((item) => item.id === open.id) ?? open)
+      : (findEntry(role, open.id) ?? open)
     : null;
 
   function openEntry(entry: Entry) {

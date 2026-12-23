@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { createApp } from "./app";
 import { openDatabase } from "./db";
+import { ensureOccupant } from "./occupant";
+import { renameCareerGroup } from "./work-map";
 
 async function setup() {
   const db = openDatabase(":memory:");
@@ -49,11 +51,45 @@ describe("a group kept off the published page", () => {
     expect(await shown()).toContain("Line Cook");
   });
 
+  it("keeps a role hidden when its part in a hidden group's rename is undone", async () => {
+    const { send, settings, shown, cook } = await setup();
+    await send("POST", "/api/work-map/roles", { kind: "job", title: "Baker", organization: "Org", careerGroup: "Food", startDate: "2020-01-01", endDate: "2021-01-01" });
+    await send("PUT", "/api/work-map/settings", { ...(await settings()), hiddenGroups: ["food"] });
+    expect((await send("POST", "/api/work-map/groups/rename", { from: "Food", to: "Kitchen" })).status).toBe(200);
+    const role = ((await send("GET", "/api/work-map")).body.roles as any[]).find((item) => item.id === cook);
+    const undone = await send("POST", `/api/work-map/roles/${cook}/edits/${role.edits[0].id}/undo`);
+    expect(undone.status).toBe(200);
+    const roles = (await send("GET", "/api/work-map")).body.roles as any[];
+    expect(roles.find((item) => item.id === cook).careerGroup).toBe("Food");
+    expect(await shown()).not.toContain("Line Cook");
+    expect(await shown()).not.toContain("Baker");
+    expect([...(await settings()).hiddenGroups].sort()).toEqual(["food", "kitchen"]);
+  });
+
+  it("refuses a hidden group's rename when another group took the name while it waited", async () => {
+    const { db, send, settings, shown, cook, nurse } = await setup();
+    await send("PUT", "/api/work-map/settings", { ...(await settings()), hiddenGroups: ["food"] });
+    const occupantId = ensureOccupant(db).id;
+    // The hidden group's rename waits on its settings save; the other one doesn't wait.
+    const [food, care] = await Promise.allSettled([
+      renameCareerGroup(db, occupantId, "Food", "Kitchen"),
+      renameCareerGroup(db, occupantId, "Care", "Kitchen"),
+    ]);
+    expect(care.status).toBe("fulfilled");
+    expect(food).toMatchObject({ status: "rejected", reason: { code: "name-taken" } });
+    const roles = (await send("GET", "/api/work-map")).body.roles as any[];
+    expect(roles.find((item) => item.id === cook).careerGroup).toBe("Food");
+    expect(roles.find((item) => item.id === nurse).careerGroup).toBe("Kitchen");
+    expect((await settings()).hiddenGroups).toEqual(["food"]);
+    expect(await shown()).toContain("Nurse");
+    expect(await shown()).not.toContain("Line Cook");
+  });
+
   it("keeps a renamed group hidden", async () => {
     const { send, settings, shown } = await setup();
     await send("PUT", "/api/work-map/settings", { ...(await settings()), hiddenGroups: ["food"] });
     expect((await send("POST", "/api/work-map/groups/rename", { from: "Food", to: "Kitchen" })).status).toBe(200);
-    expect((await settings()).hiddenGroups).toEqual(["kitchen"]);
+    expect((await settings()).hiddenGroups).toEqual(["food", "kitchen"]);
     expect(await shown()).not.toContain("Line Cook");
   });
 });

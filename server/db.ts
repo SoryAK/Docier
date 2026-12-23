@@ -763,8 +763,34 @@ export function openDatabase(path: string): DatabaseSync {
   db.exec(
     "CREATE INDEX IF NOT EXISTS role_shifts_by_series ON role_shifts(occupant_id, series_id)",
   );
-  // A repeat with no end date: the last day its weeks are filled to. Docier keeps it a year ahead.
+  // Where a repeat with no end date was first marked; no longer written (see role_shift_repeats).
   addColumnIfMissing(db, "role_shifts", "repeat_through", "TEXT");
+  // A repeat with no end date, kept apart from its weeks: the times, name, and note each
+  // new week gets, and the last day filled to. Changing, moving, or removing one week
+  // leaves it as it is; removing a week and the later ones ends it.
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS role_shift_repeats (
+      series_id TEXT PRIMARY KEY,
+      occupant_id TEXT NOT NULL REFERENCES occupants(id),
+      role_id TEXT NOT NULL,
+      start_time TEXT NOT NULL,
+      end_time TEXT NOT NULL,
+      name TEXT NOT NULL DEFAULT '',
+      note TEXT NOT NULL DEFAULT '',
+      through TEXT NOT NULL,
+      created_at TEXT NOT NULL
+    )
+  `);
+  // Repeats saved before they had their own table were marked on their weeks: carry each over once.
+  db.exec(`
+    INSERT OR IGNORE INTO role_shift_repeats
+      (series_id, occupant_id, role_id, start_time, end_time, name, note, through, created_at)
+    SELECT s.series_id, s.occupant_id, s.role_id, s.start_time, s.end_time, s.name, s.note, s.repeat_through, s.created_at
+      FROM role_shifts s
+     WHERE s.repeat_through IS NOT NULL AND s.series_id IS NOT NULL
+       AND s.day = (SELECT MIN(x.day) FROM role_shifts x WHERE x.occupant_id = s.occupant_id AND x.series_id = s.series_id)
+  `);
+  db.exec("UPDATE role_shifts SET repeat_through = NULL WHERE repeat_through IS NOT NULL");
   // Documents kept with a role: a file in Documents linked to a role. One file
   // can sit on several roles; taking it off a role keeps it in Documents.
   db.exec(`

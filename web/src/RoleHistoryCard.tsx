@@ -30,7 +30,6 @@ const BLOCK_LABEL: Record<string, string> = {
 type Entry = RoleHistoryItem | { kind: "now" | "shift"; id: string; text: string; date: string; month: string; label?: string };
 export type HistoryTarget = { kind: "achievement" | "person" | "overview" | "shifts"; id: string };
 
-/** An entry of the job by id. Changes is asked too, since All leaves out changes to entries it already lists. */
 const labelOf = (entry: Entry) => ("label" in entry && entry.label) || KIND_LABEL[entry.kind];
 
 function editTime(at: string, format: TimeFormat): string {

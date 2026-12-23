@@ -740,6 +740,9 @@ export function removeWorkMapRole(
     db.prepare(
       `DELETE FROM role_shifts WHERE role_id = ? AND occupant_id = ?`,
     ).run(id, occupantId);
+    db.prepare(
+      `DELETE FROM role_shift_repeats WHERE role_id = ? AND occupant_id = ?`,
+    ).run(id, occupantId);
     forgetRoleDocumentLinks(db, occupantId, id);
     forgetToolRoleLinks(db, occupantId, id);
     removeRoleEdits(db, occupantId, id);

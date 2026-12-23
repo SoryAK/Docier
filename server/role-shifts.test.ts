@@ -303,6 +303,102 @@ describe("a repeat with no end date", () => {
     expect((await list()).shifts.some((s) => s.day === last.day)).toBe(false);
   });
 
+  it("a change to the latest week stays on that week and new weeks keep the repeat's times", async () => {
+    at("2026-12-16");
+    const { send, id, shift, list } = await setup();
+    await send("POST", `/api/roles/${id}/shifts`, shift({ repeatOpen: true, note: "Ward 4" }));
+    const last = (await list()).shifts.at(-1)!;
+    expect(last.day).toBe("2027-12-14");
+    const changed = await send("PUT", `/api/shifts/${last.id}`, { start: "18:00", name: "Late", note: "Covering" });
+    expect(changed.status).toBe(200);
+    at("2026-12-23");
+    const { shifts } = await list();
+    const added = shifts.find((s) => s.day === "2027-12-21")!;
+    expect(added).toMatchObject({ start: "19:00", end: "07:00", name: "Night", note: "Ward 4" });
+    expect(shifts.find((s) => s.day === "2027-12-14")).toMatchObject({ start: "18:00", name: "Late", note: "Covering" });
+  });
+
+  it("keeps going when its only week so far is removed on its own", async () => {
+    at("2026-12-16");
+    const { send, id, shift, list } = await setup();
+    const added = await send("POST", `/api/roles/${id}/shifts`, shift({ day: "2027-12-21", repeatOpen: true }));
+    expect(added.body.shifts.map((s: any) => s.day)).toEqual(["2027-12-21"]);
+    await send("DELETE", `/api/shifts/${added.body.shifts[0].id}?scope=one`);
+    at("2027-01-06");
+    expect((await list()).shifts.map((s) => s.day)).toEqual(["2027-12-28", "2028-01-04"]);
+  });
+
+  it("keeps going when its only week so far moves to another role", async () => {
+    at("2026-12-16");
+    const { send, id, addRole, shift, list } = await setup();
+    const other = await addRole("Medic", "Red Cross");
+    const added = await send("POST", `/api/roles/${id}/shifts`, shift({ day: "2027-12-21", repeatOpen: true }));
+    await send("PUT", `/api/shifts/${added.body.shifts[0].id}`, { roleId: other });
+    at("2026-12-30");
+    const { shifts } = await list();
+    expect(shifts.map((s) => [s.day, s.role_id])).toEqual([["2027-12-21", other], ["2027-12-28", id]]);
+  });
+
+  it("a backup keeps it going", async () => {
+    at("2026-12-16");
+    const uploads = mkdtempSync(join(tmpdir(), "docier-shifts-"));
+    try {
+      const { db, send, id, shift } = await setup();
+      await send("POST", `/api/roles/${id}/shifts`, shift({ repeatOpen: true }));
+      const bytes = createPortableArchive(db, ensureOccupant(db).id, uploads);
+      const target = install(uploads);
+      restorePortableArchive(target.db, ensureOccupant(target.db).id, uploads, bytes);
+      at("2026-12-23");
+      const restored = (await target.send("GET", "/api/shifts")).body.shifts as any[];
+      expect(restored.at(-1).day).toBe("2027-12-21");
+    } finally {
+      rmSync(uploads, { recursive: true, force: true });
+    }
+  });
+
+  it("ends with its role when the role is removed", async () => {
+    at("2026-12-16");
+    const { db, send, id, shift } = await setup();
+    await send("POST", `/api/roles/${id}/shifts`, shift({ repeatOpen: true }));
+    await send("DELETE", `/api/work-map/roles/${id}`);
+    expect(db.prepare("SELECT COUNT(*) AS n FROM role_shift_repeats").get()).toEqual({ n: 0 });
+  });
+
+  it("one saved before repeats had their own place carries over and keeps going", async () => {
+    at("2026-12-16");
+    const dir = mkdtempSync(join(tmpdir(), "docier-shifts-"));
+    try {
+      const file = join(dir, "docier.db");
+      const first = openDatabase(file);
+      const occupantId = ensureOccupant(first).id;
+      const app = createApp(first);
+      const roleId = (
+        (await (
+          await app.request("/api/work-map/roles", {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({ kind: "job", title: "Nurse", organization: "Penn Medicine", startDate: "2022-03-01", isCurrent: true }),
+          })
+        ).json()) as any
+      ).role.id as string;
+      const insert = first.prepare(
+        `INSERT INTO role_shifts (id, occupant_id, role_id, day, start_time, end_time, name, note, series_id, repeat_through, created_at)
+         VALUES (?, ?, ?, ?, '19:00', '07:00', 'Night', '', 'old', '2026-12-22', 'x')`,
+      );
+      insert.run("a", occupantId, roleId, "2026-12-15");
+      insert.run("b", occupantId, roleId, "2026-12-22");
+      first.close();
+      const db = openDatabase(file);
+      expect(db.prepare("SELECT series_id, through FROM role_shift_repeats").all()).toEqual([{ series_id: "old", through: "2026-12-22" }]);
+      expect(db.prepare("SELECT COUNT(*) AS n FROM role_shifts WHERE repeat_through IS NOT NULL").get()).toEqual({ n: 0 });
+      const shifts = (await (await createApp(db).request("/api/shifts")).json()) as any;
+      expect(shifts.shifts.at(-1).day).toBe("2027-12-14");
+      db.close();
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
   it("stops filling once the role has ended", async () => {
     at("2026-12-16");
     const { send, id, shift, list } = await setup();

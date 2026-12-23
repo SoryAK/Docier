@@ -301,6 +301,8 @@ export async function undoRoleEdit(
       roleId,
       occupantId,
     );
+    // An undo that ends the role drops its still-current confirmation; one that leaves it current keeps it.
+    clearConfirmationIfNotCurrent(db, occupantId, roleId);
     recordFieldsEdit(db, occupantId, roleId, fields, next, { of: edit });
     await syncRoleFacts(db, occupantId, roleId);
   } else {

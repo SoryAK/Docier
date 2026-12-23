@@ -68,7 +68,8 @@ export function HomeWorkspace({
   settings: MapSettings | null;
   /** The set-aside next steps; null until they have loaded, and the steps card waits for them. */
   setAsides: HomeStepSetAside[] | null;
-  onReloadSetAsides: () => Promise<void>;
+  /** Reads the set-aside steps again; `change` is what was just saved, applied if the read fails. */
+  onReloadSetAsides: (change: (list: HomeStepSetAside[]) => HomeStepSetAside[]) => Promise<void>;
   /** Opens a role in Career History, as any pick of a role does. */
   onSelectRole: (id: string) => void;
   /** Opens a role in Career History at a section. Used by the panel and the header. */
@@ -91,18 +92,24 @@ export function HomeWorkspace({
   const steps = useMemo(() => homeNextSteps(roles, unknownPlaces, setAsides ?? [], today), [roles, unknownPlaces, setAsides, today]);
   const asideSteps = useMemo(() => setAsideSteps(roles, unknownPlaces, setAsides ?? [], today), [roles, unknownPlaces, setAsides, today]);
 
-  async function setAside(kind: HomeNextStepKind, until: string | null) {
-    await fetch(`/api/home-step-set-asides/${kind}`, {
+  /** Whether the step was set aside; the list reloads only when it was. */
+  async function setAside(kind: HomeNextStepKind, until: string | null): Promise<boolean> {
+    const response = await fetch(`/api/home-step-set-asides/${kind}`, {
       method: "PUT",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ until }),
     }).catch(() => null);
-    await onReloadSetAsides();
+    if (!response?.ok) return false;
+    await onReloadSetAsides((list) => [...list.filter((item) => item.kind !== kind), { kind, until }]);
+    return true;
   }
 
-  async function bringBack(kind: HomeNextStepKind) {
-    await fetch(`/api/home-step-set-asides/${kind}`, { method: "DELETE" }).catch(() => null);
-    await onReloadSetAsides();
+  /** Whether the step came back; the list reloads only when it did. */
+  async function bringBack(kind: HomeNextStepKind): Promise<boolean> {
+    const response = await fetch(`/api/home-step-set-asides/${kind}`, { method: "DELETE" }).catch(() => null);
+    if (!response?.ok) return false;
+    await onReloadSetAsides((list) => list.filter((item) => item.kind !== kind));
+    return true;
   }
   const laneLabel = useMemo(() => (selected ? laneLabelOf(roles, selected) : ""), [roles, selected]);
 

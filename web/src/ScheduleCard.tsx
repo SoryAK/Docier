@@ -153,6 +153,15 @@ export function ScheduleCard({
   const [picked, setPicked] = useState<string | null>(null);
   const [all, setAll] = useState(false);
   const [mode, setMode] = useState<"week" | "month">(readView);
+  // Week and Month each draw the view button in their own place, so a switch
+  // replaces it; focus follows to the new one instead of falling to the page.
+  const sectionRef = useRef<HTMLElement>(null);
+  const viewSwitched = useRef(false);
+  useEffect(() => {
+    if (!viewSwitched.current) return;
+    viewSwitched.current = false;
+    sectionRef.current?.querySelector<HTMLButtonElement>('button[aria-label^="View:"]')?.focus();
+  }, [mode]);
   const [folded, setFolded] = useState(readFolded);
   const listId = useId();
 
@@ -426,6 +435,7 @@ export function ScheduleCard({
         value={mode}
         onChange={(value) => {
           const chosen = value === "week" ? "week" : "month";
+          if (chosen !== mode) viewSwitched.current = true;
           setMode(chosen);
           writeView(chosen);
         }}
@@ -437,7 +447,7 @@ export function ScheduleCard({
   );
 
   return (
-    <section className="home-ws-card sched" aria-label="Schedule" data-tour="schedule">
+    <section ref={sectionRef} className="home-ws-card sched" aria-label="Schedule" data-tour="schedule">
       <header className="sched-head">
         <div className="sched-title">
           <h2 className="home-ws-title">Schedule</h2>

@@ -626,7 +626,12 @@
 .home-ws-step-menu button:hover,
 .home-ws-step-menu button:focus-visible {
   background: #f5f3f0;
-  outline: none;
+}
+
+/* The background alone is too faint to find by keyboard; the outline matches Home's other menus. */
+.home-ws-step-menu button:focus-visible {
+  outline: 2px solid #2d5e91;
+  outline-offset: -2px;
 }
 
 .home-ws-step-menu-hint {

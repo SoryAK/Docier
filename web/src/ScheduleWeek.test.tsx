@@ -69,6 +69,24 @@ describe("the view menu", () => {
     expect(await within(region).findByRole("button", { name: "View: Week" })).toBeTruthy();
     expect(within(region).getByRole("heading", { name: "13 – 19 Dec" })).toBeTruthy();
   });
+
+  it("keeps focus on the view button after switching, both ways", async () => {
+    // The card remembers the last view; this test starts from Month.
+    window.localStorage.removeItem("docier:schedule-view");
+    render(<ScheduleCard today={TODAY} canAddApplicationItems={false} onOpenOpportunities={() => {}} />);
+    const region = await screen.findByRole("region", { name: "Schedule" });
+    await waitFor(() => expect(within(region).queryByText(/^Nothing scheduled|Coming up/)).toBeTruthy());
+    const pick = async (from: string, to: string) => {
+      const trigger = within(region).getByRole("button", { name: `View: ${from}` });
+      trigger.focus();
+      fireEvent.click(trigger);
+      fireEvent.click(await screen.findByRole("menuitemradio", { name: to }));
+      const now = await within(region).findByRole("button", { name: `View: ${to}` });
+      await waitFor(() => expect(document.activeElement).toBe(now));
+    };
+    await pick("Month", "Week");
+    await pick("Week", "Month");
+  });
 });
 
 describe("the Week view", () => {

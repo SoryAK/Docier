@@ -27,6 +27,9 @@ const KIND_ICON: Record<HomeNextStepKind, LucideIcon> = {
   milestones: Flag,
 };
 
+/** Said when setting a step aside fails; the step stays. */
+const SET_ASIDE_FAILED = "That step couldn't be set aside. Try again.";
+
 /** What to add next, most useful first, each with why. Gone once nothing is missing. */
 export function WorkspaceSteps({
   steps,
@@ -44,8 +47,9 @@ export function WorkspaceSteps({
   onRolesChanged: () => void;
   /** Steps with something to do that are set aside, in step order. */
   setAside: Array<{ step: HomeNextStep; until: string | null }>;
-  onSetAside: (kind: HomeNextStepKind, until: string | null) => Promise<void>;
-  onBringBack: (kind: HomeNextStepKind) => Promise<void>;
+  /** Resolves whether it worked, so a failure can say so. */
+  onSetAside: (kind: HomeNextStepKind, until: string | null) => Promise<boolean>;
+  onBringBack: (kind: HomeNextStepKind) => Promise<boolean>;
   onSelect: (id: string) => void;
   onPlaced: (unknown: string[]) => void;
 }) {
@@ -64,6 +68,19 @@ export function WorkspaceSteps({
   // The step whose dialog just closed, so focus can come back to it once Home has reloaded.
   const [returnTo, setReturnTo] = useState<HomeNextStepKind | null>(null);
   const restored = useRef<HomeNextStepKind | null>(null);
+  // Set when a save finishes the only step left, so the card stays to say so and keep focus.
+  // Steps that are really there again clear it: newer roles that still lack something, or another kind of step.
+  // The step just finished can linger until the roles reload, so it alone doesn't count.
+  const [walked, setWalked] = useState(false);
+  const savedHere = useRef(false);
+  const closedOn = useRef<{ roles: WorkMapRole[]; kind: HomeNextStepKind } | null>(null);
+  if (
+    walked &&
+    steps.length > 0 &&
+    (roles !== closedOn.current?.roles || steps.some((step) => step.kind !== closedOn.current?.kind))
+  ) {
+    setWalked(false);
+  }
 
   useEffect(() => {
     if (!menuFor) return;
@@ -126,7 +143,9 @@ export function WorkspaceSteps({
     }
   }
 
-  if (steps.length === 0 && setAside.length === 0) return null;
+  const allDone = steps.length === 0 && setAside.length === 0;
+  // An open dialog stays, even when a reload empties the list while its save is on its way.
+  if (allDone && !walked && !dialogStep) return null;
   return (
     <section className="home-ws-card home-ws-steps" aria-label="Next steps">
       <header className="home-ws-steps-head">
@@ -195,7 +214,10 @@ export function WorkspaceSteps({
                       onClick={() => {
                         setMenuFor(null);
                         headingRef.current?.focus();
-                        void onSetAside(step.kind, notNowUntil(localToday()));
+                        setNote("");
+                        void onSetAside(step.kind, notNowUntil(localToday())).then((ok) => {
+                          if (!ok) setNote(SET_ASIDE_FAILED);
+                        });
                       }}
                     >
                       <span>Not now</span>
@@ -207,7 +229,10 @@ export function WorkspaceSteps({
                       onClick={() => {
                         setMenuFor(null);
                         headingRef.current?.focus();
-                        void onSetAside(step.kind, null);
+                        setNote("");
+                        void onSetAside(step.kind, null).then((ok) => {
+                          if (!ok) setNote(SET_ASIDE_FAILED);
+                        });
                       }}
                     >
                       <span>Don't suggest this again</span>
@@ -243,7 +268,10 @@ export function WorkspaceSteps({
                   <span>{step.label}</span>
                   <button type="button" className="home-ws-link" onClick={() => {
                       headingRef.current?.focus();
-                      void onBringBack(step.kind);
+                      setNote("");
+                      void onBringBack(step.kind).then((ok) => {
+                        if (!ok) setNote("That step couldn't be brought back. Try again.");
+                      });
                     }}>
                     Bring back
                   </button>
@@ -254,10 +282,19 @@ export function WorkspaceSteps({
         </footer>
       ) : null}
       <p className="home-ws-steps-note" role="status">
-        {note}
+        {note || (allDone && walked ? "That was the last next step." : "")}
       </p>
       {dialogStep ? (
-        <StepDialog step={dialogStep} roles={roles} onSaved={onRolesChanged} onClose={() => {
+        <StepDialog step={dialogStep} roles={roles} onSaved={() => {
+            savedHere.current = true;
+            onRolesChanged();
+          }} onClose={(finished) => {
+            // The list may have reloaded already, without this step, or not yet, with only this step.
+            if (finished && savedHere.current && setAside.length === 0 && steps.every((step) => step.kind === dialogStep.kind)) {
+              closedOn.current = { roles, kind: dialogStep.kind };
+              setWalked(true);
+            }
+            savedHere.current = false;
             setReturnTo(dialogStep.kind);
             setDialogStep(null);
           }} />

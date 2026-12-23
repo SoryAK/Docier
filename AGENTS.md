@@ -18,6 +18,8 @@ Anything an occupant can add must also be readable, changeable, and removable. C
 
 Do not name another product, project, or repository in a commit message or in documentation unless that mention was explicitly requested or approved.
 
+A pull request changes at most 100 files, so the automated review can read all of it. Bigger work is split into pull requests that build on each other; nothing is dropped to fit. Prototypes in `web/prototypes/` are never part of the app's build and are not reviewed: the review skips them, and when a pull request nears the limit they move into a pull request of their own first.
+
 ## Agent skills
 
 ### Issue tracker

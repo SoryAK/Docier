@@ -1,0 +1,5 @@
+# The automated review skips prototype mockups: they are never part of the app's build.
+# See AGENTS.md and CONTRIBUTING.md.
+reviews:
+  path_filters:
+    - "!web/prototypes/**"

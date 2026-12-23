@@ -6,7 +6,11 @@ are welcome.
 1. Open an issue before a large change, using the body in
    [docs/agents/issue-tracker.md](docs/agents/issue-tracker.md). A UI change
    includes at least three detailed mocks for review.
-2. Keep a pull request to one concern.
+2. Keep a pull request to one concern, and to at most 100 changed files so
+   the automated review can read all of it. Split bigger work into pull
+   requests that build on each other. Prototypes in `web/prototypes/` are
+   not reviewed, and are the first thing to move into a pull request of
+   their own.
 3. Review the branch against that issue before the pull request is ready.
    Standards: it follows this repo. Spec: it does what the issue asks.
    Write both on the pull request. Pushing the branch is allowed; that push

@@ -1,0 +1,374 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Career History prototype</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #e9e6e1; font: 13px/1.5 "Geist Variable", "Segoe UI", system-ui, sans-serif; color: #171717; }
+  .proto-note { max-width: 1180px; margin: 14px auto 8px; padding: 0 4px; color: #5b5b61; font-size: 12px; }
+  .proto-note b { color: #171717; }
+  .app { max-width: 1180px; height: 720px; margin: 0 auto 24px; background: #f5f3f0; border-radius: 12px; box-shadow: 0 1px 3px rgba(0,0,0,.06), 0 10px 30px rgba(0,0,0,.06); display: flex; overflow: hidden; position: relative; }
+  button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; padding: 0; }
+  input, select { font: inherit; }
+  a { color: #2d5e91; cursor: pointer; text-decoration: none; }
+  a:hover { text-decoration: underline; }
+  :focus-visible { outline: 2px solid #2d5e91; outline-offset: 2px; border-radius: 4px; }
+
+  /* Sidebar: quiet list */
+  .side { width: 228px; flex: none; background: #fff; display: flex; flex-direction: column; }
+  .side-head { padding: 20px 18px 10px; display: flex; align-items: center; justify-content: space-between; }
+  .side-head h1 { font-size: 15px; margin: 0; color: #0d345e; font-weight: 600; }
+  .side-head .add-btn { width: 26px; height: 26px; border-radius: 50%; color: #0d345e; font-size: 17px; line-height: 26px; text-align: center; }
+  .side-head .add-btn:hover { background: #f5f3f0; }
+  .side-list { overflow: auto; padding: 0 10px 16px; flex: 1; }
+  .side-sec { font-size: 11px; color: #8a8a90; margin: 16px 8px 4px; }
+  .row { display: block; width: 100%; text-align: left; padding: 6px 8px; border-radius: 6px; transition: opacity .15s, background .15s; }
+  .row:hover { background: #f7f6f4; }
+  .row .t { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .row .o { display: block; color: #8a8a90; font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .row.on { background: #eef2f7; color: #0d345e; font-weight: 500; }
+  .row.dim { opacity: .35; }
+
+  /* Main */
+  .main { flex: 1; min-width: 0; padding: 28px 32px 22px; display: flex; flex-direction: column; overflow: hidden; }
+  .top { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; }
+  .top h2 { margin: 0; font-size: 20px; font-weight: 600; color: #0d345e; letter-spacing: -.01em; }
+  .caption { color: #8a8a90; margin-top: 4px; }
+  .caption button { color: #5b5b61; }
+  .caption button:hover { color: #0d345e; text-decoration: underline; text-underline-offset: 3px; }
+  .caption button.on { color: #b4532a; text-decoration: underline; text-underline-offset: 3px; }
+  .caption .clear { margin-left: 8px; font-size: 12px; }
+  .tabs { display: flex; gap: 18px; }
+  .tabs button { color: #8a8a90; padding: 4px 0; border-bottom: 2px solid transparent; }
+  .tabs button:hover { color: #171717; }
+  .tabs button.on { color: #0d345e; border-bottom-color: #0d345e; }
+
+  .stage { flex: 1; margin-top: 22px; background: #fff; border-radius: 10px; padding: 22px 24px 18px; position: relative; overflow: auto; }
+
+  /* Timeline: the focal point */
+  .stage.tl { display: flex; flex-direction: column; justify-content: center; }
+  .lane { display: flex; gap: 14px; padding: 14px 0; border-radius: 8px; transition: background .12s; }
+  .lane.drop { background: #fbefe3; }
+  .lane-name { width: 92px; flex: none; display: flex; align-items: center; gap: 6px; color: #5b5b61; }
+  .eye { width: 20px; height: 20px; border-radius: 5px; color: #8a8a90; opacity: 0; transition: opacity .12s; font-size: 12px; }
+  .lane:hover .eye, .eye:focus-visible { opacity: 1; }
+  .eye:hover { background: #f5f3f0; color: #0d345e; }
+  .lane.hidden .eye { opacity: 1; color: #c4c4ca; }
+  .lane.hidden .lane-name span { color: #b8b8be; }
+  .track { flex: 1; position: relative; }
+  .track::before { content: ""; position: absolute; left: 0; right: 0; top: 50%; border-top: 1px dashed #ebe8e3; }
+  .bar { position: absolute; height: 32px; border-radius: 7px; background: #2d5e91; color: #fff; font-size: 12.5px; padding: 0 11px; line-height: 32px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; transition: opacity .15s, box-shadow .15s, transform .12s; }
+  .bar:hover { transform: translateY(-1px); box-shadow: 0 2px 6px rgba(13,52,94,.25); }
+  .bar.school { background: #0d345e; }
+  .bar.internship { background: #7a9cc0; }
+  .bar.on { box-shadow: 0 0 0 2px #fff, 0 0 0 4px #b4532a; z-index: 2; }
+  .bar.dim { opacity: .18; }
+  .lane.hidden .bar { opacity: .35; }
+  .axis { display: flex; justify-content: space-between; margin: 10px 0 0 106px; color: #b0b0b6; font-size: 11px; }
+  .below { display: flex; justify-content: space-between; align-items: center; margin: 18px 0 0 106px; color: #8a8a90; font-size: 12px; }
+  .loose { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .chip { border: 1px dashed #d4a888; color: #9a4a22; border-radius: 999px; padding: 1px 10px; cursor: grab; background: #fff; }
+  .newgroup { opacity: 0; transition: opacity .12s; }
+  .stage:hover .newgroup, .newgroup:focus-visible { opacity: 1; }
+
+  /* Groups / Orgs views */
+  .list-row { display: flex; align-items: center; gap: 14px; padding: 12px 6px; border-radius: 8px; }
+  .list-row:hover { background: #faf9f7; }
+  .list-row .name { font-weight: 500; width: 230px; flex: none; color: #0d345e; }
+  .list-row .name input { width: 200px; border: 1px solid #c7d3e0; border-radius: 6px; padding: 3px 7px; }
+  .list-row .roles { flex: 1; color: #5b5b61; display: flex; flex-wrap: wrap; gap: 2px 14px; }
+  .list-row .roles a { color: #171717; }
+  .list-row .meta { color: #8a8a90; font-size: 12px; white-space: nowrap; }
+  .list-row .acts { opacity: 0; transition: opacity .12s; display: flex; gap: 2px; }
+  .list-row:hover .acts, .list-row:focus-within .acts { opacity: 1; }
+  .icon-btn { color: #6b6b72; padding: 2px 8px; border-radius: 5px; font-size: 12px; }
+  .icon-btn:hover { background: #f0eeea; color: #0d345e; }
+  .move { border: 0; color: #8a8a90; background: transparent; font-size: 12px; opacity: 0; }
+  .list-row:hover .move { opacity: 1; }
+
+  /* Footer row: map thumbnail + finish line */
+  .foot { display: flex; align-items: flex-end; justify-content: space-between; margin-top: 16px; gap: 16px; }
+  .finish { color: #8a8a90; }
+  .finish a { margin-left: 6px; }
+  .finish-list { margin-top: 6px; display: flex; flex-direction: column; gap: 2px; }
+  .finish-list a { color: #5b5b61; }
+  .thumb { width: 230px; height: 124px; flex: none; border-radius: 10px; overflow: hidden; position: relative; cursor: pointer; box-shadow: 0 1px 2px rgba(0,0,0,.06); }
+  .thumb:hover { box-shadow: 0 3px 10px rgba(0,0,0,.12); }
+  .thumb .label { position: absolute; left: 10px; bottom: 8px; background: rgba(255,255,255,.92); border-radius: 5px; padding: 1px 7px; font-size: 12px; color: #0d345e; }
+
+  .map { position: absolute; inset: 0; background: linear-gradient(160deg,#e3ebf1,#eef1e8); }
+  .map svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .pin { position: absolute; transform: translate(-50%,-100%); display: flex; flex-direction: column; align-items: center; transition: opacity .15s; }
+  .pin i { width: 12px; height: 12px; border-radius: 50% 50% 50% 0; transform: rotate(-45deg); background: #0d345e; border: 2px solid #fff; box-shadow: 0 1px 3px rgba(0,0,0,.25); }
+  .pin span { font-size: 11px; background: rgba(255,255,255,.92); border-radius: 4px; padding: 0 5px; margin-top: 3px; white-space: nowrap; }
+  .thumb .pin span { display: none; }
+  .pin.on i { background: #b4532a; }
+  .pin.dim { opacity: .25; }
+
+  /* Role panel: only when picked */
+  .panel { width: 0; flex: none; background: #fff; overflow: hidden; transition: width .22s cubic-bezier(.19,1,.22,1); box-shadow: -1px 0 0 #ececee; }
+  .panel.open { width: 340px; }
+  .panel-in { width: 340px; padding: 24px 22px; height: 100%; overflow: auto; }
+  .panel-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; }
+  .panel-head h3 { margin: 0; font-size: 17px; font-weight: 600; color: #0d345e; }
+  .close { width: 26px; height: 26px; border-radius: 50%; color: #8a8a90; font-size: 15px; }
+  .close:hover { background: #f5f3f0; color: #171717; }
+  .org { color: #8a8a90; margin-top: 2px; }
+  .label2 { font-size: 11px; color: #8a8a90; margin: 22px 0 6px; }
+  .hl { display: flex; gap: 8px; align-items: flex-start; padding: 5px 0; }
+  .hl::before { content: ""; width: 5px; height: 5px; border-radius: 50%; background: #c8b8a6; margin-top: 8px; flex: none; }
+  .hl > span:first-child { flex: 1; }
+  .hl .acts { opacity: 0; transition: opacity .12s; display: flex; }
+  .hl:hover .acts, .hl:focus-within .acts { opacity: 1; }
+  .hl.edit::before { display: none; }
+  .hl input, .field input, .field select { flex: 1; border: 1px solid #c7d3e0; border-radius: 6px; padding: 5px 8px; min-width: 0; }
+  .empty { color: #8a8a90; }
+  .facts { display: grid; grid-template-columns: 56px 1fr; gap: 6px 12px; margin: 0; }
+  .facts dt { color: #8a8a90; }
+  .facts dd { margin: 0; }
+  .field { display: flex; align-items: center; gap: 8px; margin: 6px 0; }
+  .field label { width: 56px; color: #8a8a90; }
+  .btn { border: 1px solid #e4e4e7; border-radius: 6px; padding: 4px 12px; background: #fff; }
+  .btn.primary { background: #0d345e; color: #fff; border-color: #0d345e; }
+  .panel-foot { margin-top: 26px; }
+
+  .overlay { position: absolute; inset: 0; background: rgba(13,52,94,.16); display: none; padding: 32px; z-index: 10; }
+  .overlay.open { display: block; }
+  .overlay .sheet { height: 100%; background: #fff; border-radius: 12px; padding: 16px 18px; display: flex; flex-direction: column; }
+  .overlay .mapwrap { flex: 1; position: relative; border-radius: 10px; overflow: hidden; margin-top: 10px; }
+  .toast { position: absolute; bottom: 18px; left: 50%; transform: translateX(-50%); background: #171717; color: #fff; padding: 6px 12px; border-radius: 6px; font-size: 12px; opacity: 0; transition: opacity .2s; pointer-events: none; z-index: 20; }
+  .toast.show { opacity: 1; }
+</style>
+</head>
+<body>
+<p class="proto-note"><b>Clickable prototype, calmer pass.</b> Nothing is picked at first, so the timeline is all you see. Pick a bar, a role or a pin to open its panel · hover a lane for its eye · click a number in the caption to filter · drag a bar or a "no group" role onto a lane · the map opens from its thumbnail.</p>
+
+<div class="app" id="app">
+  <aside class="side">
+    <div class="side-head"><h1>Career History</h1><button class="add-btn" data-act="add-role" aria-label="Add a role" title="Add a role">+</button></div>
+    <div class="side-list" id="sideList"></div>
+  </aside>
+
+  <main class="main">
+    <div class="top">
+      <div><h2>Overview</h2><div class="caption" id="caption"></div></div>
+      <div class="tabs" id="tabs" role="tablist"><button data-view="timeline" class="on">Timeline</button><button data-view="groups">Groups</button><button data-view="orgs">Organizations</button></div>
+    </div>
+    <section class="stage" id="stage"></section>
+    <div class="foot">
+      <div class="finish" id="finish"></div>
+      <button class="thumb" data-act="expand" aria-label="Open the map"><div class="map" id="thumbMap"></div><span class="label" id="cityLabel"></span></button>
+    </div>
+  </main>
+
+  <aside class="panel" id="panel"><div class="panel-in" id="panelIn"></div></aside>
+
+  <div class="overlay" id="overlay"><div class="sheet">
+    <div style="display:flex;justify-content:space-between;align-items:center"><h3 style="margin:0;color:#0d345e;font-size:16px;font-weight:600">Where you've worked</h3><button class="btn" data-act="close-map">Close</button></div>
+    <div class="mapwrap"><div class="map" id="bigMap"></div></div>
+  </div></div>
+  <div class="toast" id="toast"></div>
+</div>
+
+<script>
+const NOW = 2026.95, START = 2014;
+const S = {
+  roles: [
+    { id:'cn',  title:'Charge Nurse',      org:'Penn Medicine',  kind:'job',        group:'Care',  start:2021.2, end:null,   city:'Philadelphia, PA', hl:['Cut night-shift handoff errors by a third','Led a unit of 14 through the 2023 move'] },
+    { id:'rn',  title:'Registered Nurse',  org:'Penn Medicine',  kind:'job',        group:'Care',  start:2018.5, end:2021.2, city:'Philadelphia, PA', hl:['Precepted 9 new graduate nurses'] },
+    { id:'na',  title:'Nursing Assistant', org:'Temple Health',  kind:'job',        group:'Care',  start:2016.1, end:2018.4, city:'Cherry Hill, NJ',  hl:[] },
+    { id:'lc',  title:'Line Cook',         org:'Harbor Kitchen', kind:'job',        group:'Food',  start:2014.0, end:2016.0, city:'Baltimore, MD',    hl:['Ran the grill station on weekend doubles'] },
+    { id:'ci',  title:'Clinical Intern',   org:'Temple Health',  kind:'internship', group:null,    start:2017.4, end:2017.75,city:'Cherry Hill, NJ',  hl:[] },
+    { id:'bsn', title:'BSN',               org:'Drexel University', kind:'school',  group:'School',start:2014.7, end:2018.4, city:'Philadelphia, PA', hl:["Dean's list, 5 terms"] },
+    { id:'cna', title:'CNA Certificate',   org:'Community College of Philadelphia', kind:'school', group:null, start:2015.5, end:2016.0, city:'Philadelphia, PA', hl:[] },
+  ],
+  groups: ['Care','Food','School'],
+  hiddenGroups: new Set(['Food']),
+  cities: { 'Philadelphia, PA':[56,40], 'Cherry Hill, NJ':[64,52], 'Baltimore, MD':[40,72] },
+  sel: null, kind: 'all', view: 'timeline', finishOpen: false, editing: null, editDetails: false, dragId: null
+};
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const role = (id) => S.roles.find(r => r.id === id);
+const matches = (r) => S.kind === 'all' || r.kind === S.kind;
+const yr = (v) => v === null ? 'now' : String(Math.floor(v));
+const MON = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+const md = (v) => v === null ? 'now' : MON[Math.min(11, Math.round((v % 1) * 12))] + ' ' + Math.floor(v);
+const pct = (v) => ((v - START) / (NOW - START)) * 100;
+function toast(t){ const el=$('toast'); el.textContent=t; el.classList.add('show'); clearTimeout(toast.t); toast.t=setTimeout(()=>el.classList.remove('show'),1600); }
+
+function renderSide(){
+  const secs = [['job','Jobs'],['internship','Internships'],['school','Education']];
+  $('sideList').innerHTML = secs.map(([k,label]) => {
+    const rs = S.roles.filter(r => r.kind === k).sort((a,b)=> (b.end??NOW)-(a.end??NOW));
+    return rs.length ? `<div class="side-sec">${label}</div>` + rs.map(r =>
+      `<button class="row ${r.id===S.sel?'on':''} ${matches(r)?'':'dim'}" data-sel="${r.id}"><span class="t">${esc(r.title)}</span><span class="o">${esc(r.org)}</span></button>`).join('') : '';
+  }).join('');
+}
+
+function renderCaption(){
+  const by = (k) => S.roles.filter(r=>r.kind===k).length;
+  const orgs = new Set(S.roles.map(r=>r.org)).size, cities = new Set(S.roles.map(r=>r.city)).size;
+  const years = Math.floor(NOW - Math.min(...S.roles.filter(r=>r.kind==='job').map(r=>r.start)));
+  const b = (k,n,one,many) => `<button class="${S.kind===k?'on':''}" data-kind="${k}">${n} ${n===1?one:many}</button>`;
+  $('caption').innerHTML = `${years} years · ${b('job',by('job'),'job','jobs')}, ${b('internship',by('internship'),'internship','internships')}, ${b('school',by('school'),'school','schools')} · ${orgs} organizations`
+    + (S.kind!=='all' ? `<a class="clear" data-kind="all">Show all</a>` : '');
+  $('cityLabel').textContent = cities + ' cities';
+}
+
+function placeRows(rs){
+  const ends = []; rs.sort((a,b)=>a.start-b.start).forEach(r => { let i = ends.findIndex(e => e <= r.start); if (i<0){ i=ends.length; ends.push(0);} ends[i] = r.end ?? NOW; r._row = i; });
+  return Math.max(1, ends.length);
+}
+function renderTimeline(){
+  const lanes = S.groups.map(g => {
+    const rs = S.roles.filter(r => r.group === g); const n = placeRows(rs); const hidden = S.hiddenGroups.has(g);
+    const bars = rs.map(r => `<div class="bar ${r.kind} ${r.id===S.sel?'on':''} ${matches(r)?'':'dim'}" draggable="true" tabindex="0" data-drag="${r.id}" data-sel="${r.id}"
+        style="left:${pct(r.start)}%;width:calc(${pct(r.end??NOW)-pct(r.start)}% - 3px);top:${r._row*38}px" title="${esc(r.title)} · ${esc(r.org)} · ${yr(r.start)}–${yr(r.end)}">${esc(r.title)}</div>`).join('');
+    return `<div class="lane ${hidden?'hidden':''}" data-lane="${esc(g)}">
+      <div class="lane-name"><span>${esc(g)}</span><button class="eye" data-eye="${esc(g)}" title="${hidden?'Hidden from your page. Click to show it.':'On your page. Click to hide it.'}" aria-label="${hidden?'Show':'Hide'} ${esc(g)} on your page">${hidden?'◌':'◉'}</button></div>
+      <div class="track" style="height:${n*38-6}px">${bars}</div></div>`;
+  }).join('');
+  const loose = S.roles.filter(r => !r.group);
+  const ticks = []; for (let y = START; y <= 2024; y += 2) ticks.push(y); ticks.push('now');
+  $('stage').innerHTML = lanes + `<div class="axis">${ticks.map(t=>`<span>${t}</span>`).join('')}</div>
+    <div class="below"><div class="loose">${loose.length ? `<span>Not in a group yet</span>` + loose.map(r=>`<span class="chip" draggable="true" data-drag="${r.id}" data-sel="${r.id}">${esc(r.title)}</span>`).join('') : ''}</div>
+    <a class="newgroup" data-act="new-group">+ New group</a></div>`;
+}
+function renderGroups(){
+  const opts = (cur) => S.groups.map(g=>`<option ${g===cur?'selected':''}>${esc(g)}</option>`).join('') + `<option value="" ${cur?'':'selected'}>No group</option>`;
+  $('stage').innerHTML = [...S.groups, null].map(g => {
+    const rs = S.roles.filter(r => r.group === g); if (g===null && !rs.length) return '';
+    const yrs = Math.round(rs.reduce((s,r)=>s+((r.end??NOW)-r.start),0));
+    const name = g===null ? '<span style="color:#9a4a22;font-weight:400">Not in a group yet</span>' : (S.editing==='g:'+g ? `<input value="${esc(g)}" data-rename-group="${esc(g)}" autofocus>` : esc(g));
+    return `<div class="list-row"><div class="name">${name}</div>
+      <div class="roles">${rs.map(r=>`<span><a data-sel="${r.id}">${esc(r.title)}</a> <select class="move" data-move="${r.id}" aria-label="Move ${esc(r.title)}">${opts(r.group)}</select></span>`).join('') || '<span class="empty">Nothing here yet</span>'}</div>
+      <span class="meta">${rs.length ? `${rs.length} ${rs.length===1?'role':'roles'} · ${yrs} yrs` : ''}${g && S.hiddenGroups.has(g) ? ' · hidden from your page' : ''}</span>
+      ${g===null?'':`<span class="acts"><button class="icon-btn" data-eye="${esc(g)}">${S.hiddenGroups.has(g)?'Show on page':'Hide from page'}</button><button class="icon-btn" data-edit="g:${esc(g)}">Rename</button></span>`}</div>`;
+  }).join('') + `<div style="padding:10px 6px"><a data-act="new-group">+ New group</a></div>`;
+}
+function renderOrgs(){
+  const orgs = [...new Set(S.roles.map(r=>r.org))];
+  $('stage').innerHTML = orgs.map(o => {
+    const rs = S.roles.filter(r=>r.org===o); const s = Math.min(...rs.map(r=>r.start)); const e = rs.some(r=>r.end===null)?null:Math.max(...rs.map(r=>r.end));
+    const name = S.editing==='o:'+o ? `<input value="${esc(o)}" data-rename-org="${esc(o)}" autofocus>` : esc(o);
+    return `<div class="list-row"><div class="name">${name}</div><div class="roles">${rs.map(r=>`<a data-sel="${r.id}">${esc(r.title)}</a>`).join('')}</div>
+      <span class="meta">${yr(s)} – ${yr(e)}</span><span class="acts"><button class="icon-btn" data-edit="o:${esc(o)}">Rename</button></span></div>`;
+  }).join('');
+}
+
+function renderPanel(){
+  const p = $('panel'); p.classList.toggle('open', !!S.sel);
+  if (!S.sel) return;
+  const r = role(S.sel);
+  const hl = r.hl.map((h,i) => S.editing===`h:${i}`
+      ? `<div class="hl edit"><input value="${esc(h)}" data-hl="${i}" autofocus></div>`
+      : `<div class="hl"><span>${esc(h)}</span><span class="acts"><button class="icon-btn" data-edit="h:${i}">Edit</button><button class="icon-btn" data-del-hl="${i}" aria-label="Remove">×</button></span></div>`).join('');
+  const adding = S.editing==='h:new' ? `<div class="hl edit"><input placeholder="What did you do, and what changed?" data-hl="new" autofocus></div>` : `<div style="padding-top:4px"><a data-edit="h:new">+ Add what you did</a></div>`;
+  const facts = S.editDetails
+    ? `<div class="field"><label>Place</label><select id="fCity">${Object.keys(S.cities).map(c=>`<option ${c===r.city?'selected':''}>${esc(c)}</option>`).join('')}</select></div>
+       <div class="field"><label>Group</label><select id="fGroup">${S.groups.map(g=>`<option ${g===r.group?'selected':''}>${esc(g)}</option>`).join('')}<option value="" ${r.group?'':'selected'}>No group</option></select></div>
+       <div class="field"><label></label><button class="btn primary" data-act="save-details">Save</button><button class="btn" data-act="cancel-details">Cancel</button></div>`
+    : `<dl class="facts"><dt>When</dt><dd>${md(r.start)} – ${md(r.end)}</dd><dt>Where</dt><dd>${esc(r.city)}</dd><dt>Group</dt><dd>${r.group?esc(r.group):'<span style="color:#9a4a22">None yet</span>'}</dd></dl>
+       <div style="margin-top:8px"><a data-act="edit-details">Change details</a></div>`;
+  $('panelIn').innerHTML = `<div class="panel-head"><div><h3>${esc(r.title)}</h3><div class="org">${esc(r.org)}</div></div><button class="close" data-act="close-panel" aria-label="Close">✕</button></div>
+    <div class="label2">What you did</div>${hl || (S.editing==='h:new' ? '' : '<div class="empty">Nothing yet.</div>')}${adding}
+    <div class="label2">Details</div>${facts}
+    <div class="panel-foot"><a data-act="full">Open the full page →</a></div>`;
+}
+
+const LAND = `<svg viewBox="0 0 100 100" preserveAspectRatio="none"><path d="M72 0 C67 18 75 30 69 44 C63 58 73 70 65 84 C61 92 63 100 63 100 L100 100 L100 0 Z" fill="#d3e0ea"/></svg>`;
+function pins(big){
+  const by = {}; S.roles.forEach(r => (by[r.city] ||= []).push(r));
+  return Object.entries(by).map(([c,rs]) => { const [x,y] = S.cities[c];
+    const on = rs.some(r=>r.id===S.sel), dim = !rs.some(matches); const pick = rs.find(r=>r.id===S.sel) || rs.find(matches) || rs[0];
+    const tag = big ? `<span>${esc(c.split(',')[0])} · ${rs.length} ${rs.length===1?'role':'roles'}</span>` : '';
+    return big ? `<button class="pin ${on?'on':''} ${dim?'dim':''}" style="left:${x}%;top:${y}%" data-sel="${pick.id}"><i></i>${tag}</button>`
+               : `<span class="pin ${on?'on':''} ${dim?'dim':''}" style="left:${x}%;top:${y}%"><i></i></span>`; }).join('');
+}
+function renderMaps(){ $('thumbMap').innerHTML = LAND + pins(false); $('bigMap').innerHTML = LAND + pins(true); }
+
+function renderFinish(){
+  const items = [];
+  S.roles.filter(r=>!r.group).forEach(r=>items.push([r.id, `${r.title} isn't in a group`]));
+  S.roles.filter(r=>!r.hl.length).forEach(r=>items.push([r.id, `${r.title} has nothing on what you did`]));
+  $('finish').innerHTML = !items.length ? 'Your record has everything it needs.'
+    : `${items.length} ${items.length===1?'thing':'things'} to finish<a data-act="finish">${S.finishOpen?'Hide':'Show'}</a>`
+      + (S.finishOpen ? `<div class="finish-list">${items.map(([id,t])=>`<a data-sel="${id}">${esc(t)}</a>`).join('')}</div>` : '');
+}
+
+function render(){
+  renderSide(); renderCaption();
+  document.querySelectorAll('#tabs button').forEach(b=>b.classList.toggle('on', b.dataset.view===S.view));
+  $('stage').classList.toggle('tl', S.view==='timeline'); ({timeline:renderTimeline, groups:renderGroups, orgs:renderOrgs})[S.view]();
+  renderPanel(); renderMaps(); renderFinish();
+  const f = document.querySelector('[autofocus]'); if (f) { f.focus(); if (f.select) f.select(); }
+}
+
+function commitHl(key, keep){
+  const r = role(S.sel); const inp = document.querySelector(`[data-hl="${key}"]`); if (!inp) return;
+  const v = inp.value.trim();
+  if (keep !== false){ if (key==='new'){ if (v) r.hl.push(v); } else if (v) r.hl[+key] = v; else r.hl.splice(+key,1); }
+  S.editing = null; render();
+}
+function renameGroup(oldName, v){ v = v.trim(); S.editing = null;
+  if (v && v !== oldName && !S.groups.includes(v)){ S.groups = S.groups.map(g=>g===oldName?v:g); S.roles.forEach(r=>{ if(r.group===oldName) r.group=v; }); if (S.hiddenGroups.delete(oldName)) S.hiddenGroups.add(v); }
+  render(); }
+function renameOrg(oldName, v){ v=v.trim(); S.editing=null; if (v) S.roles.forEach(r=>{ if(r.org===oldName) r.org=v; }); render(); }
+
+document.addEventListener('click', (e) => {
+  const t = e.target.closest('[data-sel],[data-kind],[data-view],[data-eye],[data-act],[data-edit],[data-del-hl]'); if (!t) return;
+  const d = t.dataset;
+  if (d.eye !== undefined){ e.stopPropagation(); S.hiddenGroups.has(d.eye) ? S.hiddenGroups.delete(d.eye) : S.hiddenGroups.add(d.eye); toast(`${d.eye} ${S.hiddenGroups.has(d.eye)?'is hidden from':'now shows on'} your page`); return render(); }
+  if (d.delHl !== undefined){ role(S.sel).hl.splice(+d.delHl,1); return render(); }
+  if (d.edit !== undefined){ S.editing = d.edit; return render(); }
+  if (d.sel){ if (S.sel!==d.sel){ S.editing=null; S.editDetails=false; } S.sel = d.sel; $('overlay').classList.remove('open'); return render(); }
+  if (d.kind){ S.kind = (S.kind===d.kind) ? 'all' : d.kind; return render(); }
+  if (d.view){ S.view = d.view; S.editing = null; return render(); }
+  switch (d.act){
+    case 'expand': $('overlay').classList.add('open'); break;
+    case 'close-map': $('overlay').classList.remove('open'); break;
+    case 'close-panel': S.sel = null; S.editing = null; S.editDetails = false; render(); break;
+    case 'finish': S.finishOpen = !S.finishOpen; render(); break;
+    case 'edit-details': S.editDetails = true; render(); break;
+    case 'cancel-details': S.editDetails = false; render(); break;
+    case 'save-details': { const r = role(S.sel); r.city = $('fCity').value; r.group = $('fGroup').value || null; S.editDetails=false; render(); break; }
+    case 'new-group': { let n = 1, name = 'New group'; while (S.groups.includes(name)) name = 'New group ' + (++n); S.groups.push(name); S.view = 'groups'; S.editing = 'g:'+name; render(); break; }
+    case 'full': toast("Opens the role's full page"); break;
+    case 'add-role': toast('Opens the Add a role form'); break;
+  }
+});
+document.addEventListener('keydown', (e) => {
+  const t = e.target;
+  if (e.key === 'Escape'){
+    if ($('overlay').classList.contains('open')) $('overlay').classList.remove('open');
+    else if (S.editing || S.editDetails){ S.editing=null; S.editDetails=false; render(); }
+    else if (S.sel){ S.sel = null; render(); }
+    return;
+  }
+  if (e.key === 'Enter'){
+    if (t.dataset.hl !== undefined) commitHl(t.dataset.hl);
+    else if (t.dataset.renameGroup !== undefined) renameGroup(t.dataset.renameGroup, t.value);
+    else if (t.dataset.renameOrg !== undefined) renameOrg(t.dataset.renameOrg, t.value);
+    else if (t.classList.contains('bar')) t.click();
+  }
+});
+document.addEventListener('focusout', (e) => {
+  const t = e.target; if (!t.dataset) return;
+  if (t.dataset.hl !== undefined) setTimeout(()=>{ if (document.contains(t)) commitHl(t.dataset.hl); });
+  else if (t.dataset.renameGroup !== undefined) renameGroup(t.dataset.renameGroup, t.value);
+  else if (t.dataset.renameOrg !== undefined) renameOrg(t.dataset.renameOrg, t.value);
+});
+document.addEventListener('change', (e) => { if (e.target.dataset.move){ role(e.target.dataset.move).group = e.target.value || null; render(); } });
+document.addEventListener('dragstart', (e) => { const t = e.target.closest('[data-drag]'); if (!t) return; S.dragId = t.dataset.drag; e.dataTransfer.setData('text/plain', S.dragId); e.dataTransfer.effectAllowed = 'move'; });
+document.addEventListener('dragover', (e) => { const l = e.target.closest('[data-lane]'); if (!l || !S.dragId) return; e.preventDefault(); document.querySelectorAll('.lane.drop').forEach(x=>x!==l&&x.classList.remove('drop')); l.classList.add('drop'); });
+document.addEventListener('dragleave', (e) => { const l = e.target.closest('[data-lane]'); if (l && !l.contains(e.relatedTarget)) l.classList.remove('drop'); });
+document.addEventListener('drop', (e) => { const l = e.target.closest('[data-lane]'); if (!l || !S.dragId) return; e.preventDefault(); const r = role(S.dragId); const g = l.dataset.lane;
+  if (r.group !== g){ r.group = g; toast(`${r.title} moved to ${g}`); } S.dragId = null; render(); });
+document.addEventListener('dragend', () => { S.dragId = null; document.querySelectorAll('.lane.drop').forEach(x=>x.classList.remove('drop')); });
+
+render();
+</script>
+</body>
+</html>

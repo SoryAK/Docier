@@ -137,3 +137,28 @@ describe("a settings request", () => {
     expect(within(dialog).getByLabelText(/Website/)).toBeTruthy();
   });
 });
+
+describe("a school's page", () => {
+  async function school(details: Partial<WorkMapRole["details"]> = {}) {
+    const roleId = await server.addRole("City College");
+    const roles = ((await (await fetch("/api/work-map")).json()) as { roles: WorkMapRole[] }).roles;
+    const base = roles.find((item) => item.id === roleId)!;
+    const role: WorkMapRole = { ...base, kind: "school", details: { ...base.details, ...details } };
+    return { role, roles: roles.map((item) => (item.id === roleId ? role : item)) };
+  }
+
+  it("shows the skills it holds when search asks for them", async () => {
+    const { role, roles } = await school({ skills: ["Phlebotomy"] });
+    render(<RoleView role={role} roles={roles} onSaved={() => {}} focusRequest={{ kind: "tab", id: "setup", nonce: 1 }} />);
+    const card = screen.getByRole("heading", { level: 2, name: "Setup" }).closest("section")!;
+    expect(document.activeElement).toBe(card);
+    expect(within(card).getByText("Phlebotomy")).toBeTruthy();
+    expect(screen.queryByRole("heading", { level: 2, name: "Pay & benefits" })).toBeNull();
+  });
+
+  it("has no Setup card when it holds no skills or equipment", async () => {
+    const { role, roles } = await school();
+    render(<RoleView role={role} roles={roles} onSaved={() => {}} />);
+    expect(screen.queryByRole("heading", { level: 2, name: "Setup" })).toBeNull();
+  });
+});

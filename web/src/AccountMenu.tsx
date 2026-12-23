@@ -1,14 +1,13 @@
 import { useEffect, useId, useRef, useState } from "react";
-import { ChevronsUpDown, Settings, User } from "lucide-react";
+import { ChevronsUpDown, Settings, Upload, User } from "lucide-react";
 import { openExportBackup } from "./backup-age";
 import { FIRST_RUN_LATER } from "./HomeNav";
-import { useRequestsWaiting, type RequestsTab } from "./Requests";
 
 /**
  * Your photo, name and headline at the foot of the left menu. It opens the
  * account menu upward. With the menu down to icons it shows the photo alone.
- * A gear beside your name opens Settings. Requests are the "Rq" button in the
- * top bar, not here.
+ * Beside your name, an Upload icon brings things in and a gear opens Settings.
+ * Requests are the "Rq" button in the top bar, not here.
  */
 export function AccountMenu({
   name,
@@ -18,6 +17,7 @@ export function AccountMenu({
   onSettings,
   onTour,
   onRestore,
+  onImport,
 }: {
   name: string;
   headline: string;
@@ -26,8 +26,12 @@ export function AccountMenu({
   onSettings: (section?: "profile" | "publication") => void;
   onTour?: () => void;
   onRestore: () => void;
+  /** Opens the resume import. With it, an Upload icon sits beside the gear. */
+  onImport?: () => void;
 }) {
   const [open, setOpen] = useState(false);
+  // The account menu and the Import menu share the row's space above it, so only one is open at a time.
+  const [importOpen, setImportOpen] = useState(false);
   // The icons-only menu is too narrow to hold the list, so there it is pinned to the window beside the photo.
   const [pinned, setPinned] = useState<{ left: number; bottom: number } | null>(null);
   const menuId = useId();
@@ -60,21 +64,6 @@ export function AccountMenu({
     run();
   }
 
-  function move(event: React.KeyboardEvent<HTMLDivElement>) {
-    if (!["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) return;
-    const items = [...event.currentTarget.querySelectorAll<HTMLElement>('[role="menuitem"]')];
-    if (items.length === 0) return;
-    event.preventDefault();
-    const at = items.indexOf(document.activeElement as HTMLElement);
-    const next =
-      event.key === "Home"
-        ? 0
-        : event.key === "End"
-          ? items.length - 1
-          : (Math.max(at, 0) + (event.key === "ArrowDown" ? 1 : -1) + items.length) % items.length;
-    items[next]?.focus();
-  }
-
   const photo = (size: number) =>
     photoSrc ? (
       <img className="home-user-photo" src={photoSrc} alt="" width={size} height={size} />
@@ -92,7 +81,7 @@ export function AccountMenu({
           id={menuId}
           role="menu"
           aria-label="Account"
-          onKeyDown={move}
+          onKeyDown={moveInMenu}
           style={pinned ? { position: "fixed", left: pinned.left, bottom: pinned.bottom } : undefined}
         >
           <div className="home-user-card">
@@ -142,6 +131,7 @@ export function AccountMenu({
         onClick={(event) => {
           const box = event.currentTarget.getBoundingClientRect();
           setPinned(slim ? { left: box.right + 8, bottom: window.innerHeight - box.bottom } : null);
+          setImportOpen(false);
           setOpen((current) => !current);
         }}
       >
@@ -158,6 +148,15 @@ export function AccountMenu({
           </>
         )}
       </button>
+      {slim || !onImport ? null : <ImportMenu
+          open={importOpen}
+          onOpenChange={(next) => {
+            setImportOpen(next);
+            if (next) setOpen(false);
+          }}
+          onImport={onImport}
+          onRestore={onRestore}
+        />}
       {slim ? null : (
         <button
           type="button"
@@ -172,6 +171,116 @@ export function AccountMenu({
           <Settings size={17} strokeWidth={1.5} aria-hidden="true" />
         </button>
       )}
+    </div>
+  );
+}
+
+/** Arrow keys, Home and End move through a menu's items. */
+function moveInMenu(event: React.KeyboardEvent<HTMLDivElement>) {
+  if (!["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) return;
+  const items = [...event.currentTarget.querySelectorAll<HTMLElement>('[role="menuitem"]')];
+  if (items.length === 0) return;
+  event.preventDefault();
+  const at = items.indexOf(document.activeElement as HTMLElement);
+  const next =
+    event.key === "Home"
+      ? 0
+      : event.key === "End"
+        ? items.length - 1
+        : (Math.max(at, 0) + (event.key === "ArrowDown" ? 1 : -1) + items.length) % items.length;
+  items[next]?.focus();
+}
+
+/**
+ * The Upload icon beside your name. Its menu brings things in: a resume, which
+ * adds new roles and updates saved ones, or a backup.
+ */
+function ImportMenu({
+  open,
+  onOpenChange: setOpen,
+  onImport,
+  onRestore,
+}: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  onImport: () => void;
+  onRestore: () => void;
+}) {
+  const menuId = useId();
+  const root = useRef<HTMLDivElement>(null);
+  const trigger = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    requestAnimationFrame(() => {
+      root.current?.querySelector<HTMLElement>('[role="menuitem"]')?.focus();
+    });
+    function onPointer(event: MouseEvent) {
+      if (!root.current?.contains(event.target as Node)) setOpen(false);
+    }
+    function onKey(event: KeyboardEvent) {
+      if (event.key !== "Escape") return;
+      setOpen(false);
+      trigger.current?.focus();
+    }
+    document.addEventListener("mousedown", onPointer);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("mousedown", onPointer);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [open]);
+
+  function choose(run: () => void) {
+    setOpen(false);
+    run();
+  }
+
+  return (
+    <div
+      className="home-account-import"
+      ref={root}
+      onBlur={(event) => {
+        // Focus moved to something outside the button and its menu, as Tab does: the menu closes.
+        // Focus going nowhere (a click some browsers don't focus, leaving the window) is left to the pointer handler.
+        const next = event.relatedTarget as Node | null;
+        if (open && next && !root.current?.contains(next)) setOpen(false);
+      }}
+    >
+      {open ? (
+        <div className="home-user-menu home-account-menu home-import-menu" id={menuId} role="menu" aria-label="Import" onKeyDown={moveInMenu}>
+          <p className="home-import-heading" aria-hidden="true">
+            Import
+          </p>
+          <button
+            type="button"
+            className="home-user-item home-import-item"
+            role="menuitem"
+            aria-label="Read a resume…"
+            aria-description="Adds new roles and updates saved ones"
+            onClick={() => choose(onImport)}
+          >
+            <span>Read a resume…</span>
+            <span className="home-import-hint">Adds new roles and updates saved ones</span>
+          </button>
+          <button type="button" className="home-user-item" role="menuitem" aria-label="Restore a backup…" onClick={() => choose(onRestore)}>
+            Restore a backup…
+          </button>
+        </div>
+      ) : null}
+      <button
+        ref={trigger}
+        type="button"
+        className="home-account-requests home-account-settings"
+        aria-label="Import"
+        title="Import"
+        aria-haspopup="menu"
+        aria-expanded={open}
+        aria-controls={open ? menuId : undefined}
+        onClick={() => setOpen(!open)}
+      >
+        <Upload size={17} strokeWidth={1.5} aria-hidden="true" />
+      </button>
     </div>
   );
 }
@@ -238,23 +347,3 @@ function initials(name: string): string {
     .join("");
 }
 
-/** "Rq" in a circle, with a count of requests waiting on you. Opens the Requests window. */
-export function RequestsButton({ onRequests }: { onRequests: (tab: RequestsTab) => void }) {
-  const waiting = useRequestsWaiting();
-  return (
-    <button
-      type="button"
-      className="home-account-requests home-bar-requests"
-      aria-label={waiting ? `Requests, ${waiting} waiting on you` : "Requests"}
-      title={waiting ? `Requests: ${waiting} waiting on you` : "Requests"}
-      onClick={() => onRequests(waiting ? "received" : "sent")}
-    >
-      <span className="home-account-rq" aria-hidden="true">Rq</span>
-      {waiting ? (
-        <span className="home-notice-count" aria-hidden="true">
-          {waiting > 9 ? "9+" : waiting}
-        </span>
-      ) : null}
-    </button>
-  );
-}

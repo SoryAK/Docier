@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { CommandPalette } from "@astryxdesign/core/CommandPalette";
 import type { SearchableItem, SearchSource } from "@astryxdesign/core/Typeahead";
-import { formatHistoryPlace } from "@core/career-history";
+import { formatHistoryPlace, type CareerHistorySectionKey } from "@core/career-history";
 import type { WorkMapRole } from "@core/work-map";
 import { roleSearchEntries, type RoleSearchTarget } from "@core/role-search";
 import { EQUIPMENT_CATEGORY_LABEL } from "@core/role-gear";
@@ -19,6 +19,13 @@ const PLACES = [
 
 export type SearchPlace = (typeof PLACES)[number]["id"];
 
+/** Adding a role from search does what the Add menu in the bar does. */
+const ADDS: Array<{ kind: CareerHistorySectionKey; label: string }> = [
+  { kind: "job", label: "Add a job" },
+  { kind: "internship", label: "Add an internship" },
+  { kind: "school", label: "Add a school" },
+];
+
 type PaletteHit = SearchableItem<{
   group: string;
   detail: string;
@@ -32,6 +39,7 @@ export function HomeSearch({
   onRole,
   onUpdate,
   onTool,
+  onAdd,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -41,6 +49,8 @@ export function HomeSearch({
   onUpdate: (id: string, roleId: string) => void;
   /** Opens a tool in My Tools. */
   onTool: (id: string) => void;
+  /** Starts adding a job, internship or school. */
+  onAdd: (kind: CareerHistorySectionKey) => void;
 }) {
   const [roles, setRoles] = useState<WorkMapRole[]>([]);
   const [tools, setTools] = useState<PersonalTool[]>([]);
@@ -84,6 +94,14 @@ export function HomeSearch({
     const target = split === -1 ? value : value.slice(split + 1);
     if (kind === "place" && PLACES.some((item) => item.id === target)) {
       onPlace(target as SearchPlace);
+      return;
+    }
+    if (kind === "add") {
+      const add = ADDS.find((item) => item.kind === target);
+      if (add) {
+        onOpenChange(false);
+        onAdd(add.kind);
+      }
       return;
     }
     if (kind === "role") onRole(target);
@@ -168,12 +186,17 @@ function buildPalette(roles: WorkMapRole[], tools: PersonalTool[]): SearchSource
       haystack: toolSearchText(tool),
     },
   }));
-  const all = [...places, ...roleHits, ...insideHits, ...toolHits, ...updateHits];
+  const adds: PaletteHit[] = ADDS.map((item) => ({
+    id: `add:${item.kind}`,
+    label: item.label,
+    auxiliaryData: { group: "Add", detail: "Opens its form in Career history", haystack: `${item.label} new ${item.kind}` },
+  }));
+  const all = [...places, ...adds, ...roleHits, ...insideHits, ...toolHits, ...updateHits];
   return {
-    bootstrap: () => places,
+    bootstrap: () => [...places, ...adds],
     search: (query) => {
       const needle = query.trim().toLowerCase();
-      if (!needle) return places;
+      if (!needle) return [...places, ...adds];
       return all.filter((item) => (item.auxiliaryData?.haystack ?? item.label).toLowerCase().includes(needle));
     },
   };

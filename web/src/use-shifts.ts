@@ -11,9 +11,11 @@ export function useShifts(refreshKey: unknown): Shifts {
     fetch("/api/shifts")
       .then((response) => (response.ok ? (response.json() as Promise<{ shifts: Shifts }>) : null))
       .then((body) => {
-        if (live && body) setShifts(body.shifts);
+        if (live) setShifts(body ? body.shifts : []);
       })
-      .catch(() => {});
+      .catch(() => {
+        if (live) setShifts([]);
+      });
     return () => {
       live = false;
     };

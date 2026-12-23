@@ -166,7 +166,9 @@ export function WorkspaceTimeline({
               onDrop={onMoveToGroup ? (event) => drop(lane, event.dataTransfer.getData("text/plain")) : undefined}
             >
               <div className="home-ws-lane-label">
-                {lane.label}
+                <span className="home-ws-lane-name" title={lane.label}>
+                  {lane.label}
+                </span>
                 {onTogglePage && lane.kind === "group" ? (
                   <button
                     type="button"

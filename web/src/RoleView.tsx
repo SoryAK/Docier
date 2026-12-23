@@ -419,7 +419,7 @@ export function RoleView({
             <div className="role-ws-map-frame">
               <CareerMap
                 emptyNote={roleHasMapPlace(role) ? null : { title: "No place yet.", detail: "Add a workplace under Places." }}
-                fitKey={`role-view:${role.id}`}
+                fitKey={`role-view:${role.id}:${roleHasMapPlace(role) ? "placed" : "unplaced"}`}
                 fitMode={roleHasMapPlace(role) ? "pin" : "hold"}
                 onSelect={() => {}}
                 roles={[role]}

@@ -183,7 +183,8 @@ export function RoleHistoryCard({
   async function save(from: "note" | "milestone", id: string, to: "note" | "milestone", text: string) {
     const item = listOf(from).find((moment) => moment.id === id);
     if (!item || !text.trim()) return;
-    const changed = { ...item, title: text.trim(), detail: "" };
+    // The window edits the text the row shows: the title, or the detail when there's no title. The other is kept.
+    const changed = item.title.trim() ? { ...item, title: text.trim() } : { ...item, detail: text.trim() };
     const body =
       from === to
         ? { [keyOf(from)]: listOf(from).map((moment) => (moment.id === id ? changed : moment)) }

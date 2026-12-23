@@ -59,6 +59,29 @@ describe("a job's History card", () => {
     expect(saved.closest("li")!.textContent).toContain("Milestone");
   });
 
+  it("keeps a note's saved detail when only its title is changed", async () => {
+    const user = userEvent.setup();
+    const role = await job(async (id) => {
+      await fetch(`/api/work-map/roles/${id}/details`, {
+        method: "PUT",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ notes: [{ id: "n1", date: "2026-12-15", title: "Asked about days", detail: "Manager said after the holidays", isPublic: false }] }),
+      });
+    });
+    render(<Card first={role} />);
+    await user.click(within(card()).getByRole("button", { name: "Asked about days" }));
+    const dialog = entryWindow();
+    const text = within(dialog).getByLabelText("Text");
+    await user.clear(text);
+    await user.type(text, "Asked about day shifts");
+    await user.click(within(dialog).getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(dialog.open).toBe(false));
+
+    const note = (await readRole(role.id)).details.notes.find((item) => item.id === "n1")!;
+    expect(note.title).toBe("Asked about day shifts");
+    expect(note.detail).toBe("Manager said after the holidays");
+  });
+
   it("removes a note from its window", async () => {
     const user = userEvent.setup();
     vi.spyOn(window, "confirm").mockReturnValue(true);

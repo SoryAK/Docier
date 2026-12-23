@@ -66,6 +66,7 @@ export function CareerHistoryWorkspace({
   onOpenAt,
   onOpenMap,
   onRolesChanged,
+  refreshKey,
 }: {
   roles: WorkMapRole[];
   now: Date;
@@ -79,6 +80,8 @@ export function CareerHistoryWorkspace({
   onOpenMap: () => void;
   /** After roles were changed here, so the page reloads them. */
   onRolesChanged: () => void;
+  /** Changes when the page should read again what it shows (the window came back into focus, a shift was saved). */
+  refreshKey?: unknown;
 }) {
   const [kind, setKind] = useState<Kind | null>(null);
   const [view, setView] = useState<View>("timeline");
@@ -443,6 +446,7 @@ export function CareerHistoryWorkspace({
           <ActivityCard
             roles={roles}
             now={now}
+            refreshKey={refreshKey}
             onOpen={(id, target) => (target && onOpenAt ? onOpenAt(id, target) : onOpenRole(id))}
           />
         </aside>

@@ -187,3 +187,15 @@ describe("page settings that didn't load", () => {
     expect(hide.disabled).toBe(false);
   }, 15_000);
 });
+
+describe("Activity on Career History", () => {
+  it("reads the shifts again when the window comes back into focus", async () => {
+    await seed();
+    await showHistory();
+    const shiftReads = () => server.requests.filter((request) => request.method === "GET" && request.path === "/api/shifts").length;
+    await waitFor(() => expect(shiftReads()).toBeGreaterThan(0));
+    const before = shiftReads();
+    window.dispatchEvent(new Event("focus"));
+    await waitFor(() => expect(shiftReads()).toBeGreaterThan(before));
+  }, 15_000);
+});

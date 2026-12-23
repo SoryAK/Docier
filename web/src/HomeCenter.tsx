@@ -273,6 +273,7 @@ export function HomeCenter({
                 onOpenAt={(id, target) => onOpenRole?.(id, target)}
                 onOpenMap={() => chooseStage("map")}
                 onRolesChanged={() => onRoleSaved?.()}
+                refreshKey={fresh + scheduleRevision}
               />
             ) : roles.length > 0 ? (
               <HomeWorkspace

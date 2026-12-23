@@ -181,6 +181,19 @@ describe("a job's History card", () => {
     expect((within(entryWindow()).getByLabelText("Text") as HTMLTextAreaElement).value).toBe("Moved to night lead");
   });
 
+  it("opens an entry picked elsewhere that has no date, like a search hit for an older milestone", async () => {
+    const role = await job(async (id) => {
+      await fetch(`/api/work-map/roles/${id}/details`, {
+        method: "PUT",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ milestones: [{ id: "m0", date: "", title: "Trained the new hires", detail: "", isPublic: true }] }),
+      });
+    });
+    render(<Card first={role} openRequest={{ id: "m0", nonce: 1 }} />);
+    expect(entryWindow().open).toBe(true);
+    expect((within(entryWindow()).getByLabelText("Text") as HTMLTextAreaElement).value).toBe("Trained the new hires");
+  });
+
   it("says what to do when a job has nothing yet", async () => {
     const role = await job();
     render(<Card first={{ ...role, startDate: "", isCurrent: false, edits: [] }} />);

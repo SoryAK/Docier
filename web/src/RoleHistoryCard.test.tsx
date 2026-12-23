@@ -59,6 +59,29 @@ describe("a job's History card", () => {
     expect(saved.closest("li")!.textContent).toContain("Milestone");
   });
 
+  it("keeps a note's saved detail when only its title is changed", async () => {
+    const user = userEvent.setup();
+    const role = await job(async (id) => {
+      await fetch(`/api/work-map/roles/${id}/details`, {
+        method: "PUT",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ notes: [{ id: "n1", date: "2026-12-15", title: "Asked about days", detail: "Manager said after the holidays", isPublic: false }] }),
+      });
+    });
+    render(<Card first={role} />);
+    await user.click(within(card()).getByRole("button", { name: "Asked about days" }));
+    const dialog = entryWindow();
+    const text = within(dialog).getByLabelText("Text");
+    await user.clear(text);
+    await user.type(text, "Asked about day shifts");
+    await user.click(within(dialog).getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(dialog.open).toBe(false));
+
+    const note = (await readRole(role.id)).details.notes.find((item) => item.id === "n1")!;
+    expect(note.title).toBe("Asked about day shifts");
+    expect(note.detail).toBe("Manager said after the holidays");
+  });
+
   it("removes a note from its window", async () => {
     const user = userEvent.setup();
     vi.spyOn(window, "confirm").mockReturnValue(true);
@@ -99,6 +122,39 @@ describe("a job's History card", () => {
     await user.click(within(dialog).getByRole("button", { name: "Undo this save" }));
     expect(await within(dialog).findByText("This change was undone.")).toBeTruthy();
     expect((await readRole(role.id)).title).not.toBe("Lead technician");
+  });
+
+  it("says a change that only touched a note was undone, after undoing it from Changes", async () => {
+    const user = userEvent.setup();
+    const role = await job(async (id) => {
+      await fetch(`/api/work-map/roles/${id}/details`, {
+        method: "PUT",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ notes: [{ id: "n1", date: "2026-12-15", title: "Asked about days", detail: "", isPublic: false }] }),
+      });
+    });
+    const edit = role.edits!.find((item) => item.keys?.length && item.keys.every((key) => key === "notes"))!;
+    render(<Card first={role} />);
+    await user.selectOptions(within(card()).getByRole("combobox", { name: "Show" }), "edit");
+    await user.click(within(card()).getByRole("button", { name: edit.summary }));
+    const dialog = entryWindow();
+    await user.click(within(dialog).getByRole("button", { name: "Undo this save" }));
+    expect(await within(dialog).findByText("This change was undone.")).toBeTruthy();
+    expect(within(dialog).queryByRole("button", { name: "Undo this save" })).toBeNull();
+  });
+
+  it("opens a change that only touched a note when it's picked elsewhere", async () => {
+    const role = await job(async (id) => {
+      await fetch(`/api/work-map/roles/${id}/details`, {
+        method: "PUT",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ notes: [{ id: "n1", date: "2026-12-15", title: "Asked about days", detail: "", isPublic: false }] }),
+      });
+    });
+    const edit = role.edits!.find((item) => item.keys?.length && item.keys.every((key) => key === "notes"))!;
+    render(<Card first={role} openRequest={{ id: edit.id, nonce: 1 }} />);
+    expect(entryWindow().open).toBe(true);
+    expect(within(entryWindow()).getByRole("button", { name: "Undo this save" })).toBeTruthy();
   });
 
   it("opens an achievement in Achievements", async () => {

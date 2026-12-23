@@ -79,7 +79,9 @@ describe("jobs with a city and no pin", () => {
     await user.click(await screen.findByRole("button", { name: "Put Harbor Foods on the map" }));
     await waitFor(() => expect(screen.queryByRole("button", { name: "Put Harbor Foods on the map" })).toBeNull());
     expect(screen.queryByRole("button", { name: "Add a workplace to Harbor Foods" })).toBeNull();
-    expect(screen.getByText("1 place")).toBeTruthy();
+    // The role now has its place on the map, where the lookup found it.
+    const placed = (await (await fetch("/api/work-map")).json()) as { roles: Array<{ organization: string; locations: Array<{ latitude: number; longitude: number }> }> };
+    expect(placed.roles.find((role) => role.organization === "Harbor Foods")?.locations.map((place) => [place.latitude, place.longitude])).toEqual([[39.94, -75.12]]);
   });
 });
 

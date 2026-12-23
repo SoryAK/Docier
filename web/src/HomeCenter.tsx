@@ -326,7 +326,6 @@ export function HomeCenter({
                   // unless a newer read has already come back with the truth.
                   else if (!list && asideRead > setAsideRead.current) setSetAsides((current) => change(current ?? []));
                 }}
-                onStart={(action) => onStart?.(action)}
                 onSelectRole={onSelectRole}
                 onOpenRole={(id, target) => onOpenRole?.(id, target)}
                 onOpenMap={() => chooseStage("map")}

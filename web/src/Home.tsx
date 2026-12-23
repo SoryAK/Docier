@@ -108,6 +108,8 @@ export function Home({
   const [relayRequest, setRelayRequest] = useState(0);
   // A first job or school started from the empty Home opens in Career History.
   const [addRequest, setAddRequest] = useState<{ kind: CareerHistorySectionKey; nonce: number } | null>(null);
+  /** Goes up by one each time the Add menu in the bar is asked to open. */
+  const [addMenuRequest, setAddMenuRequest] = useState(0);
   const [careerRevision, setCareerRevision] = useState(0);
   // Whether there's any job or school yet; follows adds and removals made here.
   const [hasCareer, setHasCareer] = useState(career.jobs.length + career.schools.length > 0);
@@ -198,6 +200,13 @@ export function Home({
 
   useEffect(() => {
     function onKey(event: KeyboardEvent) {
+      // Alt+N (⌥N on a Mac) opens the Add menu. Ctrl+N is left to the browser, which keeps it.
+      if (event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey && event.code === "KeyN") {
+        if (typingIn(event.target) || document.querySelector("dialog[open], [role='dialog'][aria-modal='true']")) return;
+        event.preventDefault();
+        setAddMenuRequest((count) => count + 1);
+        return;
+      }
       const mod = event.metaKey || event.ctrlKey;
       if (!mod || event.shiftKey || event.key.toLowerCase() !== "k") return;
       if (document.querySelector("dialog.home-settings-dialog[open]")) return;
@@ -292,6 +301,18 @@ export function Home({
 
   function openRequests(tab: RequestsTab, focusId?: string) {
     setRequests({ tab, focusId: focusId ?? null });
+  }
+
+  /** Opens Career history on the add form for a job, internship or school: the form that changes one too. */
+  function startAdd(kind: CareerHistorySectionKey) {
+    // The add form lives in your own Career history in the sidebar: not in the preview, and not while the sidebar is folded.
+    leavePreview();
+    // Only a wide window folds the sidebar; on a narrow one the saved fold is left as it was.
+    if (leftClosed) showLeft();
+    else setMobileOpen(false);
+    setFocusJobId(null);
+    goPage("history");
+    setAddRequest({ kind, nonce: Date.now() });
   }
 
   useEffect(() => {
@@ -477,6 +498,7 @@ export function Home({
       }}
       onTour={() => setTourRequest((count) => count + 1)}
       onRestore={() => setRestoreOpen(true)}
+      onImport={() => setImportOpen(true)}
     />
   );
 
@@ -489,6 +511,7 @@ export function Home({
         onPlace={openSearchPlace}
         onRole={openSearchRole}
         onUpdate={openSearchUpdate}
+        onAdd={startAdd}
         onTool={(id) => {
           setEditing(false);
           window.location.hash = `#/tools/${encodeURIComponent(id)}`;
@@ -565,6 +588,8 @@ export function Home({
           assistant={assistant}
           onAssist={assist}
           onRequests={openRequests}
+          onAdd={startAdd}
+          addRequest={addMenuRequest}
           bioMode={bioMode}
           onBioMode={chooseBioMode}
           notice={previewNote}
@@ -738,9 +763,7 @@ export function Home({
                 setImportOpen(true);
                 return;
               }
-              setFocusJobId(null);
-              goPage("history");
-              setAddRequest({ kind: action, nonce: Date.now() });
+              startAdd(action);
             }}
           />
         )}
@@ -1390,4 +1413,10 @@ function PreviewIdentity({ onRequestPlace }: { onRequestPlace: () => void }) {
 function httpUrl(value: string): string | null {
   const url = value.trim();
   return /^https?:\/\//i.test(url) ? url : null;
+}
+
+/** Whether a key press lands in somewhere text is typed, where a shortcut letter is a letter. */
+function typingIn(target: EventTarget | null): boolean {
+  if (!(target instanceof HTMLElement)) return false;
+  return target.isContentEditable || Boolean(target.closest("input, textarea, select"));
 }

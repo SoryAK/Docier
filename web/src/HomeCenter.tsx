@@ -8,29 +8,45 @@ import { SegmentedControl, SegmentedControlItem } from "@astryxdesign/core/Segme
 import { Selector } from "@astryxdesign/core/Selector";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { MagnifyingGlassIcon } from "@heroicons/react/24/outline";
-import { formatHistoryPeriod, presentCareerHistoryStats } from "@core/career-history";
-import { careerMonth, rolesToConfirmCurrent } from "@core/career-timeline";
+import { formatHistoryPeriod, type CareerHistorySectionKey } from "@core/career-history";
+import { careerMonth } from "@core/career-timeline";
 import type { MapSettings } from "@core/map-settings";
-import { rolesToPlace } from "@core/role-places";
-import { roleCoverPhoto, type WorkMapRole } from "@core/work-map";
-import { ArrowLeft, BriefcaseBusiness, FileText, GraduationCap, MapPin, type LucideIcon } from "lucide-react";
+import { roleHasMapPlace } from "@core/home-workspace";
+import type { HomeStepSetAside } from "@core/home-next-steps";
+import type { WorkMapRole } from "@core/work-map";
+import { ArrowLeft, BriefcaseBusiness, FileText, GraduationCap, type LucideIcon } from "lucide-react";
 import { CareerMap } from "./CareerMap";
+import { HomeWorkspace } from "./HomeWorkspace";
 import type { MapFitMode } from "./map-camera";
 import { AchievementPopout } from "./AchievementPopout";
 import { RoleHistoryPanel } from "./RoleHistoryPanel";
 import { RoleView, type RoleFocusRequest } from "./RoleView";
 import { RoleScrollbar } from "./RoleScrollbar";
+import type { RoleSearchTarget } from "@core/role-search";
 import { AssistantPanelHead } from "./AssistantPanel";
 import type { AssistantAction } from "@core/assistant-panel";
 import "./home-center.css";
+
+/** The set-aside next steps, or null when they couldn't be read. */
+async function fetchSetAsides(signal?: AbortSignal): Promise<HomeStepSetAside[] | null> {
+  try {
+    const response = await fetch("/api/home-step-set-asides", { signal });
+    if (!response.ok) return null;
+    return ((await response.json()) as { setAsides?: HomeStepSetAside[] }).setAsides ?? [];
+  } catch {
+    return null;
+  }
+}
 
 export function HomeCenter({
   revision = 0,
   focusRoleId,
   onSelectRole,
+  onOpenRole,
   onCloseRole,
   viewRequest = null,
   roleRequest = null,
+  scheduleRevision = 0,
   pageContent = null,
   onStart,
   roleView = false,
@@ -38,12 +54,16 @@ export function HomeCenter({
   assistant,
 }: {
   revision?: number;
+  /** Bumps when Settings changes what the Schedule card shows. */
+  scheduleRevision?: number;
   focusRoleId: string | null;
   onSelectRole: (id: string) => void;
+  /** Opens a role in Career History, at a section when given one. Used by the Home workspace panel. */
+  onOpenRole?: (id: string, target?: RoleSearchTarget) => void;
   /** Closes the open role, back to the Career History list. */
   onCloseRole?: () => void;
-  /** A first step when the story is empty: add a job or school, or import a resume. */
-  onStart?: (action: "job" | "school" | "import") => void;
+  /** A first step: add a job, internship or school, or import a resume. */
+  onStart?: (action: CareerHistorySectionKey | "import") => void;
   viewRequest?: { id: number; updates: boolean; updateId: string | null } | null;
   /** Something on the focused role to show, such as a search hit. */
   roleRequest?: RoleFocusRequest | null;
@@ -56,12 +76,16 @@ export function HomeCenter({
 }) {
   const [roles, setRoles] = useState<WorkMapRole[]>([]);
   const [settings, setSettings] = useState<MapSettings | null>(null);
+  // null until the first load ends; a failed load counts as an empty list, and a failed reload keeps the last list.
+  const [setAsides, setSetAsides] = useState<HomeStepSetAside[] | null>(null);
   const [view, setView] = useState<CenterView>("story");
   const [updateId, setUpdateId] = useState<string | null>(null);
   const [error, setError] = useState("");
   // The roles have loaded once, so an empty story is really empty.
   const [loaded, setLoaded] = useState(false);
   const [now, setNow] = useState(() => new Date());
+  // Bumps when Home comes back into view, so what changed elsewhere shows up.
+  const [fresh, setFresh] = useState(0);
   const [recentLens, setRecentLens] = useState<RecentLens>("recent");
   const [recentQuery, setRecentQuery] = useState("");
   const [recentFilter, setRecentFilter] = useState<RecentFilter>("all");
@@ -71,6 +95,10 @@ export function HomeCenter({
   const [popoutAchievement, setPopoutAchievement] = useState<string | null>(null);
   // A request is for the role it came with: another role starts fresh.
   useEffect(() => setRoleFocus(null), [focusRoleId]);
+  // Leaving the role drops its request too, so opening the role again doesn't replay it.
+  useEffect(() => {
+    if (!roleView) setRoleFocus(null);
+  }, [roleView]);
   useEffect(() => {
     if (roleRequest) setRoleFocus(roleRequest);
   }, [roleRequest]);
@@ -83,26 +111,42 @@ export function HomeCenter({
     setUpdateId(viewRequest.updateId);
   }, [viewRequest]);
 
+  // Both loaders below take a number from here, and only the latest one may change the roles:
+  // a focus refresh that started before a save's reload must not land after it.
+  const rolesRequest = useRef(0);
+  // One count for every set-aside read, so an older read that lands late can't undo a newer one.
+  const setAsideRequest = useRef(0);
+  // The newest read that came back, so a failed older one can't replay its change over it.
+  const setAsideRead = useRef(0);
+
   useEffect(() => {
     const controller = new AbortController();
     let cancelled = false;
+    const mine = ++rolesRequest.current;
     void fetch("/api/work-map", { signal: controller.signal })
       .then(async (response) => {
-        if (cancelled) return;
+        if (cancelled || mine !== rolesRequest.current) return;
         if (!response.ok) {
           setError("The map could not be loaded.");
           return;
         }
         const body = (await response.json()) as { roles?: WorkMapRole[] };
-        if (cancelled) return;
+        if (cancelled || mine !== rolesRequest.current) return;
         setRoles(body.roles ?? []);
         setLoaded(true);
         setError("");
       })
       .catch((error: unknown) => {
-        if (cancelled || (error instanceof DOMException && error.name === "AbortError")) return;
+        if (cancelled || mine !== rolesRequest.current || (error instanceof DOMException && error.name === "AbortError")) return;
         setError("The map could not be loaded.");
       });
+    const asideRead = ++setAsideRequest.current;
+    void fetchSetAsides(controller.signal).then((list) => {
+      if (cancelled) return;
+      if (list) setAsideRead.current = Math.max(setAsideRead.current, asideRead);
+      if (asideRead === setAsideRequest.current) setSetAsides((current) => list ?? current ?? []);
+      else if (!list) setSetAsides((current) => current ?? []);
+    });
     void fetch("/api/maps", { signal: controller.signal })
       .then(async (response) => {
         if (cancelled || !response.ok) return;
@@ -119,6 +163,60 @@ export function HomeCenter({
       controller.abort();
     };
   }, [revision]);
+
+  useEffect(() => {
+    // Until the first load lands, that load is the fresh one, and an older response must not overwrite a newer.
+    if (fresh === 0 || !loaded) return;
+    const controller = new AbortController();
+    let cancelled = false;
+    setNow(new Date());
+    const asideRead = ++setAsideRequest.current;
+    void fetchSetAsides(controller.signal).then((list) => {
+      if (cancelled) return;
+      if (list) setAsideRead.current = Math.max(setAsideRead.current, asideRead);
+      if (list && asideRead === setAsideRequest.current) setSetAsides(list);
+      // A failed read never leaves the card waiting: with nothing read yet, there is nothing set aside.
+      else if (!list) setSetAsides((current) => current ?? []);
+    });
+    const mine = ++rolesRequest.current;
+    void fetch("/api/work-map", { signal: controller.signal })
+      .then(async (response) => {
+        if (cancelled || mine !== rolesRequest.current || !response.ok) return;
+        const body = (await response.json()) as { roles?: WorkMapRole[] };
+        if (cancelled || mine !== rolesRequest.current) return;
+        setRoles(body.roles ?? []);
+        // The roles are here now, so an earlier reload's failure no longer stands.
+        setError("");
+      })
+      .catch(() => {
+        // A failed refresh keeps what Home already shows.
+      });
+    return () => {
+      cancelled = true;
+      controller.abort();
+    };
+  }, [fresh, loaded]);
+
+  useEffect(() => {
+    const bump = () => setFresh((count) => count + 1);
+    const onVisible = () => {
+      if (document.visibilityState === "visible") bump();
+    };
+    document.addEventListener("visibilitychange", onVisible);
+    window.addEventListener("focus", bump);
+    return () => {
+      document.removeEventListener("visibilitychange", onVisible);
+      window.removeEventListener("focus", bump);
+    };
+  }, []);
+
+  // Home's workspace comes back into view: a tool page closes, or a role closes.
+  const wasAway = useRef(false);
+  useEffect(() => {
+    const away = Boolean(pageContent) || roleView;
+    if (wasAway.current && !away) setFresh((count) => count + 1);
+    wasAway.current = away;
+  }, [pageContent, roleView]);
 
   const focus = roles.find((role) => role.id === focusRoleId) ?? null;
   const showRole = roleView && Boolean(focus) && !pageContent;
@@ -140,16 +238,19 @@ export function HomeCenter({
   )
     .slice()
     .sort((left, right) => compareRecent(left, right, recentSort));
-  const placed = roles.filter(roleHasPlace);
-  const mapFit: MapFitMode = focus && roleHasPlace(focus) ? "pin" : focus ? "hold" : "visible";
-  // Roles whose written place the lookup doesn't know; they ask for a workplace instead.
-  const [unknownPlaces, setUnknownPlaces] = useState<string[]>([]);
-  const story = useMemo(() => storyFeed(roles, unknownPlaces), [roles, unknownPlaces]);
+  const placed = roles.filter(roleHasMapPlace);
+  const mapFit: MapFitMode = focus && roleHasMapPlace(focus) ? "pin" : focus ? "hold" : "visible";
 
   useEffect(() => {
     const timer = window.setInterval(() => setNow(new Date()), 30_000);
     return () => window.clearInterval(timer);
   }, []);
+
+  // Home's own pick of a role, and the places a lookup didn't find. They live here, not in the
+  // workspace, because the map and a role page replace the workspace and would start them over.
+  // Both start over on reload; the pick never moves Career History's focus.
+  const [homePick, setHomePick] = useState<string | null>(null);
+  const [unknownPlaces, setUnknownPlaces] = useState<string[]>([]);
 
   function chooseStage(next: CenterView) {
     setView(next);
@@ -209,82 +310,33 @@ export function HomeCenter({
                   viewKey="home-center"
                 />
               </div>
-            ) : story.roles > 0 ? (
-              <div className="home-story">
-                  <header className="home-story-title">
-                    <h1>Your career</h1>
-                    <p>What you&apos;ve done so far, and what to add next.</p>
-                  </header>
-                  <article className="home-story-stat" data-tour="overview">
-                    <span>Jobs</span>
-                    <strong>{story.jobs}</strong>
-                  </article>
-                  <article className="home-story-stat" data-tour="overview">
-                    <span>Roles</span>
-                    <strong>{story.roles}</strong>
-                  </article>
-                  <article className="home-story-stat" data-tour="overview">
-                    <span>Tenure</span>
-                    <strong>{story.tenure}</strong>
-                  </article>
-                  <article className="home-story-stat" data-tour="overview">
-                    <span>Places</span>
-                    <strong>{placed.length}</strong>
-                  </article>
-                  <NextSteps
-                    steps={story.missing}
-                    onSelect={onSelectRole}
-                    onPlaced={(unknown) => {
-                      setUnknownPlaces(
-                        roles.filter((role) => unknown.includes(role.id)).map(unknownPlaceKey),
-                      );
-                      onRoleSaved?.();
-                    }}
-                  />
-                  <section className="home-story-panel home-story-timeline" aria-label="Career timeline" data-tour="overview">
-                    <h2>Career timeline</h2>
-                    <StoryTimeline roles={roles} now={now} onSelect={onSelectRole} />
-                  </section>
-                  <section className="home-story-panel home-story-highlights" aria-label="Highlights">
-                    <h2>Highlights</h2>
-                    <ul>
-                      {story.highlights.map((item) => (
-                        <li key={item.id}>
-                          <button type="button" onClick={() => onSelectRole(item.id)}>
-                            <strong>{item.title}</strong>
-                            {item.line ? <span>{item.line}</span> : null}
-                            <span>{item.text || "Nothing written for this role yet."}</span>
-                          </button>
-                        </li>
-                      ))}
-                    </ul>
-                  </section>
-                  <section className="home-story-panel home-story-mapcard" aria-label="Map" data-tour="map">
-                    <h2>Map</h2>
-                    <div className="home-story-map">
-                      <CareerMap
-                        emptyNote={
-                          placed.length === 0
-                            ? { title: "No places yet.", detail: "Roles with a workplace show up here." }
-                            : null
-                        }
-                        fitKey={`card:${focusRoleId ?? "all"}:${mapFit}:${placed.map((role) => role.id).join(",")}`}
-                        fitMode={mapFit}
-                        onSelect={onSelectRole}
-                        roles={roles}
-                        selectedId={focusRoleId}
-                        settings={settings}
-                        viewKey="home-story-card"
-                      />
-                    </div>
-                    <div className="home-story-mapfoot">
-                      <span>{placed.length === 1 ? "1 place" : `${placed.length} places`}</span>
-                      <button type="button" onClick={() => chooseStage("map")}>
-                        Open map
-                      </button>
-                    </div>
-                  </section>
-                </div>
+            ) : roles.length > 0 ? (
+              <HomeWorkspace
+                roles={roles}
+                now={now}
+                refreshKey={fresh + scheduleRevision}
+                settings={settings}
+                setAsides={setAsides}
+                onReloadSetAsides={async (change) => {
+                  const asideRead = ++setAsideRequest.current;
+                  const list = await fetchSetAsides();
+                  if (list) setAsideRead.current = Math.max(setAsideRead.current, asideRead);
+                  if (list && asideRead === setAsideRequest.current) setSetAsides(list);
+                  // A failed read keeps the list on screen, with the change just saved applied to it,
+                  // unless a newer read has already come back with the truth.
+                  else if (!list && asideRead > setAsideRead.current) setSetAsides((current) => change(current ?? []));
+                }}
+                onStart={(action) => onStart?.(action)}
+                onSelectRole={onSelectRole}
+                onOpenRole={(id, target) => onOpenRole?.(id, target)}
+                onOpenMap={() => chooseStage("map")}
+                onPlaced={() => onRoleSaved?.()}
+                onRolesChanged={() => onRoleSaved?.()}
+                picked={homePick}
+                onPick={setHomePick}
+                unknownPlaces={unknownPlaces}
+                onUnknownPlaces={setUnknownPlaces}
+              />
               ) : (
                 error || !loaded || !onStart ? (
                   <p className="home-center-empty">{error || (loaded ? "Nothing in the story yet." : "")}</p>
@@ -294,8 +346,8 @@ export function HomeCenter({
                     <div className="home-center-start-lead" data-tour="start">
                     <h2 id="home-center-start-title">Start your story</h2>
                     <p>
-                      Add the jobs and schools you&apos;ve had. Each one becomes part of your story and your map, and
-                      you can add detail as you go.
+                      Add the jobs and schools you&apos;ve had. Each one becomes part of your story, your map and, for
+                      the job you&apos;re in now, your schedule.
                     </p>
                     <div className="home-center-start-actions">
                       {/* On Career History the empty list holds these, so they show once. */}
@@ -595,19 +647,9 @@ function monthIndex(value: string): number | null {
   return year * 12 + (part - 1);
 }
 
-type StoryGap = {
-  label: string;
-  roleId: string;
-  /** Looks up the roles' written places instead of opening a role. */
-  place?: boolean;
-};
-
 type StoryFeed = {
   jobs: number;
-  roles: number;
-  tenure: string;
   highlights: StoryHighlight[];
-  missing: StoryGap[];
 };
 
 type StoryHighlight = {
@@ -617,19 +659,11 @@ type StoryHighlight = {
   text: string;
 };
 
-/** A role and the place it was looked up under, so a corrected place is tried again. */
-export function unknownPlaceKey(role: Pick<WorkMapRole, "id" | "locationLabel">): string {
-  return `${role.id}\n${role.locationLabel.trim()}`;
-}
-
-export function storyFeed(roles: WorkMapRole[], unknownPlaces: string[] = []): StoryFeed {
-  const stats = presentCareerHistoryStats(roles);
+/** The career page preview's job count and highlights. */
+export function storyFeed(roles: WorkMapRole[]): StoryFeed {
   return {
     jobs: roles.filter((role) => role.kind === "job").length,
-    roles: roles.length,
-    tenure: stats.tenure || "—",
     highlights: storyHighlights(roles),
-    missing: storyMissing(roles, unknownPlaces),
   };
 }
 
@@ -653,63 +687,6 @@ function storyHighlights(roles: WorkMapRole[]): StoryHighlight[] {
   });
 }
 
-function roleName(role: WorkMapRole): string {
-  return role.organization || role.title || "this role";
-}
-
-function storyMissing(roles: WorkMapRole[], unknownPlaces: string[]): StoryGap[] {
-  const unsure = rolesToConfirmCurrent(roles).sort((a, b) => a.startDate.localeCompare(b.startDate));
-  const check: StoryGap[] =
-    unsure.length > 0
-      ? [
-          {
-            label: `Check ${unsure.length === 1 ? `${roleName(unsure[0])} is` : `${unsure.length} roles are`} still current`,
-            roleId: unsure[0].id,
-          },
-        ]
-      : [];
-  const newest = roles.slice().sort((a, b) => b.startDate.localeCompare(a.startDate));
-  // A place stays "not found" only while it reads the same; rewriting it offers the lookup again.
-  const placeable = new Set(rolesToPlace(newest).filter((role) => !unknownPlaces.includes(unknownPlaceKey(role))));
-  // Most useful first: what you did, then where (it fills the map), then the detail.
-  const gaps: Array<{ verb: string; end?: string; place?: boolean; lacks: (role: WorkMapRole) => boolean }> = [
-    {
-      verb: "Write what you did for",
-      lacks: (role: WorkMapRole) =>
-        !(
-          role.details.summary.trim() ||
-          role.achievements.find((line) => line.trim())?.trim() ||
-          role.description.trim()
-        ),
-    },
-    {
-      verb: "Put",
-      end: " on the map",
-      // Their places are already written, so one click does it.
-      place: true,
-      lacks: (role: WorkMapRole) => placeable.has(role),
-    },
-    { verb: "Add a workplace to", lacks: (role: WorkMapRole) => !roleHasPlace(role) && !placeable.has(role) },
-    { verb: "Add skills to", lacks: (role: WorkMapRole) => role.details.skills.length === 0 },
-    { verb: "Add a photo to", lacks: (role: WorkMapRole) => !roleCoverPhoto(role.media) },
-    { verb: "Add milestones to", lacks: (role: WorkMapRole) => role.details.milestones.length === 0 },
-  ];
-  return [
-    ...check,
-    ...gaps.flatMap((gap) => {
-      const lacking = newest.filter(gap.lacks);
-      if (lacking.length === 0) return [];
-      return [
-        {
-          // One role is named; "1 role" makes the owner work out which.
-          label: `${gap.verb} ${lacking.length === 1 ? roleName(lacking[0]) : `${lacking.length} roles`}${gap.end ?? ""}`,
-          roleId: lacking[0].id,
-          place: gap.place,
-        },
-      ];
-    }),
-  ];
-}
 
 type LiveUpdate = {
   id: string;
@@ -795,84 +772,6 @@ function inboxStamp(value: string, now = new Date()): string {
   return day && day !== 1 ? `${label} ${day}, ${year}` : `${label} ${year}`;
 }
 
-function roleHasPlace(role: WorkMapRole): boolean {
-  return role.locations.some(
-    (location) => Number.isFinite(location.latitude) && Number.isFinite(location.longitude),
-  );
-}
-
-/** How many next steps show before "Show all". */
-const FIRST_STEPS = 3;
-
-/** What to add next, most useful first. Gone once nothing is missing. */
-function NextSteps({
-  steps,
-  onSelect,
-  onPlaced,
-}: {
-  steps: StoryGap[];
-  onSelect: (id: string) => void;
-  onPlaced: (unknown: string[]) => void;
-}) {
-  const [all, setAll] = useState(false);
-  const [placing, setPlacing] = useState(false);
-  const [note, setNote] = useState("");
-  const listId = useId();
-
-  async function placeRoles() {
-    if (placing) return;
-    setPlacing(true);
-    setNote("");
-    try {
-      const response = await fetch("/api/work-map/place-roles", { method: "POST" });
-      if (!response.ok) throw new Error("place-roles");
-      const result = (await response.json()) as { placed: string[]; unknown: string[]; failed: string[] };
-      if (result.failed.length > 0) setNote("Some places couldn't be looked up. Check your connection and try again.");
-      else if (result.unknown.length > 0) setNote("Some places weren't found. Open the role to add its workplace.");
-      onPlaced(result.unknown);
-    } catch {
-      setNote("The places couldn't be looked up. Try again.");
-    } finally {
-      setPlacing(false);
-    }
-  }
-
-  if (steps.length === 0) return null;
-  return (
-    <section className="home-story-panel home-story-gaps" aria-label="Next steps">
-      <header>
-        <h2>Next steps</h2>
-        {steps.length > FIRST_STEPS ? (
-          <button type="button" className="home-story-gaps-all" aria-expanded={all} aria-controls={listId} onClick={() => setAll(!all)}>
-            {all ? "Show fewer" : `Show all ${steps.length}`}
-          </button>
-        ) : null}
-      </header>
-      <ul id={listId}>
-        {(all ? steps : steps.slice(0, FIRST_STEPS)).map((gap) => (
-          <li key={gap.label}>
-            <button
-              type="button"
-              aria-disabled={gap.place && placing ? true : undefined}
-              onClick={() => (gap.place ? void placeRoles() : onSelect(gap.roleId))}
-            >
-              <span>{gap.place && placing ? "Finding places…" : gap.label}</span>
-              {gap.place ? (
-                <MapPin className="home-story-gap-go" size={14} aria-hidden="true" />
-              ) : (
-                <span className="home-story-gap-go" aria-hidden="true">›</span>
-              )}
-            </button>
-          </li>
-        ))}
-      </ul>
-      <p className="home-story-gaps-note" role="status">
-        {note}
-      </p>
-    </section>
-  );
-}
-
 /** One way to begin, as a card: what it does and what it takes. */
 function StartChoice({
   icon: Mark,
@@ -917,8 +816,12 @@ function StartPreview() {
           <i />
           <i />
         </div>
+        <div className="home-center-ghost-schedule">
+          <span />
+          <span />
+        </div>
       </div>
-      <figcaption>Your timeline and map fill in here as you add jobs.</figcaption>
+      <figcaption>Your timeline, map and schedule fill in here as you add jobs.</figcaption>
     </figure>
   );
 }

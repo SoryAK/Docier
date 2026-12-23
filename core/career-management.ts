@@ -88,7 +88,8 @@ export type CareerManagementError =
   | "decision-invalid"
   | "kind-invalid"
   | "schedule-required"
-  | "summary-required";
+  | "summary-required"
+  | "status-invalid";
 
 export type InboundAccessDecision = "grant" | "decline";
 
@@ -340,6 +341,28 @@ function recordOf(input: unknown): Record<string, unknown> {
 
 function trimmed(value: unknown): string {
   return typeof value === "string" ? value.trim() : "";
+}
+
+export type PreparedTask = {
+  title: string;
+  dueOn: string | null;
+  status: "todo" | "doing" | "done";
+};
+
+/** The one reading of a single task, shared by adding and changing it. */
+export function prepareTask(
+  input: unknown,
+): { ok: true; value: PreparedTask } | { ok: false; error: CareerManagementError } {
+  const record = recordOf(input);
+  const title = trimmed(record.title);
+  if (!title) return { ok: false, error: "title-required" };
+  // Left out, a status means todo. Sent, it must be one of the three, never quietly read as todo.
+  if (record.status !== undefined && typeof record.status !== "string") return { ok: false, error: "status-invalid" };
+  const status = trimmed(record.status) || "todo";
+  if (status !== "todo" && status !== "doing" && status !== "done") {
+    return { ok: false, error: "status-invalid" };
+  }
+  return { ok: true, value: { title, dueOn: trimmed(record.dueOn) || null, status } };
 }
 
 export type PreparedInterview = { kind: string; scheduledAt: string; notes: string };

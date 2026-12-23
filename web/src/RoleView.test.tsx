@@ -1,4 +1,4 @@
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { WorkMapRole } from "@core/work-map";
@@ -65,5 +65,22 @@ describe("a job you still hold", () => {
     view.unmount();
     render(<RoleView role={ended} roles={roles} onSaved={() => {}} />);
     expect(screen.getByText(/why you left and whether/)).toBeTruthy();
+  });
+});
+
+describe("a settings request", () => {
+  it("opens role settings on Basics", async () => {
+    const roleId = await server.addRole("Giants Direct");
+    const roles = ((await (await fetch("/api/work-map")).json()) as { roles: WorkMapRole[] }).roles;
+    render(
+      <RoleView
+        role={roles.find((item) => item.id === roleId)!}
+        roles={roles}
+        onSaved={() => {}}
+        focusRequest={{ kind: "settings", id: "basics", nonce: 1 }}
+      />,
+    );
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).getByLabelText(/Website/)).toBeTruthy();
   });
 });

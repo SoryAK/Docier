@@ -177,3 +177,11 @@ export function readRoleEdits(
 export function removeRoleEdits(db: DatabaseSync, occupantId: string, roleId: string) {
   db.prepare("DELETE FROM role_edits WHERE occupant_id = ? AND role_id = ?").run(occupantId, roleId);
 }
+
+/** Giving a role an end forgets that it was confirmed as current, so a later return to ongoing asks again. */
+export function clearConfirmationIfNotCurrent(db: DatabaseSync, occupantId: string, roleId: string) {
+  db.prepare(
+    `UPDATE work_history SET current_confirmed_at = NULL
+     WHERE id = ? AND occupant_id = ? AND (is_current = 0 OR TRIM(end_date) <> '')`,
+  ).run(roleId, occupantId);
+}

@@ -78,4 +78,25 @@ describe("a role's settings", () => {
     await user.click(screen.getByRole("button", { name: "Save" }));
     await waitFor(async () => expect((await roleOf(roleId)).careerGroup).toBe(""));
   });
+
+  it("shows when a role was confirmed current and asks again", async () => {
+    const roleId = await server.addRole("Giants Direct");
+    await fetch(`/api/work-map/roles/${roleId}`, { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ isCurrent: true }) });
+    await fetch(`/api/work-map/roles/${roleId}/current-confirmed`, { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ date: "2026-12-14" }) });
+    const user = userEvent.setup();
+    render(<Harness roleId={roleId} panel="basics" />);
+    await screen.findByRole("dialog");
+    expect(await screen.findByText("Confirmed current on 14 Dec 2026")).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "Ask again" }));
+    await waitFor(() => expect(screen.queryByText(/Confirmed current on/)).toBeNull());
+    expect((await roleOf(roleId)).currentConfirmedAt).toBeNull();
+  });
+
+  it("doesn't show the line for a role never confirmed", async () => {
+    const roleId = await server.addRole("Giants Direct");
+    render(<Harness roleId={roleId} panel="basics" />);
+    await screen.findByRole("dialog");
+    expect(screen.queryByText(/Confirmed current on/)).toBeNull();
+    expect(screen.queryByRole("button", { name: "Ask again" })).toBeNull();
+  });
 });

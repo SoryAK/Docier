@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { CareerPreviewProvider, useCareerPreview } from "./CareerPreviewData";
 import { CareerPreviewCenter } from "./CareerPreviewCenter";
 import { CareerPreviewList } from "./CareerPreviewList";
+import type { CareerHistorySectionKey } from "@core/career-history";
 import type { CanvasBoard } from "@core/canvas-board";
 import { isHiddenArea } from "@core/release-areas";
 import type { WorkMapRole } from "@core/work-map";
@@ -106,7 +107,7 @@ export function Home({
   }, [openedBackup]);
   const [relayRequest, setRelayRequest] = useState(0);
   // A first job or school started from the empty Home opens in Career History.
-  const [addRequest, setAddRequest] = useState<{ kind: "job" | "school"; nonce: number } | null>(null);
+  const [addRequest, setAddRequest] = useState<{ kind: CareerHistorySectionKey; nonce: number } | null>(null);
   const [careerRevision, setCareerRevision] = useState(0);
   // Whether there's any job or school yet; follows adds and removals made here.
   const [hasCareer, setHasCareer] = useState(career.jobs.length + career.schools.length > 0);
@@ -128,6 +129,8 @@ export function Home({
     };
   }, [careerRevision]);
   const [searchOpen, setSearchOpen] = useState(false);
+  // While the tour shows, a floating chat steps aside (see HomeProforna below).
+  const [touring, setTouring] = useState(false);
   const [centerView, setCenterView] = useState<{
     id: number;
     updates: boolean;
@@ -137,6 +140,7 @@ export function Home({
   const [focusJobId, setFocusJobId] = useState<string | null>(() => initialFocusJobId ?? readRoleId());
   const [photoTick, setPhotoTick] = useState(0);
   const [mapRevision, setMapRevision] = useState(0);
+  const [scheduleRevision, setScheduleRevision] = useState(0);
   const [mobileOpen, setMobileOpen] = useState(false);
   // Something found by search inside a role, shown when the role opens.
   const [roleRequest, setRoleRequest] = useState<RoleFocusRequest | null>(null);
@@ -389,9 +393,11 @@ export function Home({
     setRoleRequest(
       "tab" in target
         ? { kind: "tab", id: target.tab, nonce }
-        : "achievement" in target
-          ? { kind: "achievement", id: target.achievement, nonce }
-          : { kind: "person", id: target.person, nonce },
+        : "settings" in target
+          ? { kind: "settings", id: target.settings, nonce }
+          : "achievement" in target
+            ? { kind: "achievement", id: target.achievement, nonce }
+            : { kind: "person", id: target.person, nonce },
     );
   }
 
@@ -498,6 +504,7 @@ export function Home({
           onProfileSaved(next);
         }}
         onMapsSaved={() => setMapRevision((n) => n + 1)}
+        onHomeSaved={() => setScheduleRevision((n) => n + 1)}
       />
       {restoreOpen ? (
         <RestoreBackup
@@ -706,6 +713,7 @@ export function Home({
         ) : (
           <HomeCenter
             revision={careerRevision}
+            scheduleRevision={scheduleRevision}
             focusRoleId={focusJobId}
             roleView={page === "history"}
             assistant={{ chatPopped: assistant.chat === "floating", onAssist: assist }}
@@ -715,6 +723,7 @@ export function Home({
             pageContent={
               page === "tools" ? <ToolsPage /> : page !== "home" && page !== "history" ? <CareerWorkspace page={page} /> : null
             }
+            onOpenRole={(id, target) => openSearchRole(id, target)}
             onSelectRole={(id) => {
               setEditing(false);
               setFocusJobId(id);
@@ -736,7 +745,8 @@ export function Home({
           />
         )}
         <HomeProforna
-          place={chatDocked ? "docked" : assistant.chat === "floating" ? "floating" : "closed"}
+          // Hidden, not closed, during the tour: it would cover the Schedule card. Its conversation and place come back after.
+          place={chatDocked ? "docked" : assistant.chat === "floating" && !touring ? "floating" : "closed"}
           float={assistant.float}
           size={assistant.size}
           overRail={chatOverRail}
@@ -812,6 +822,7 @@ export function Home({
         }}
       />
       <WelcomeTour
+        onTourShown={setTouring}
         firstName={profile.firstName}
         marks={profile}
         career={career}
@@ -820,6 +831,8 @@ export function Home({
         onBeforeTour={() => {
           setSearchOpen(false);
           setSettingsOpen(false);
+          // Open, the activity panel slides over Home's right column and would cover the Schedule card.
+          assist("closePanel");
           if (page !== "home") goPage("home");
         }}
         onSaved={(saved) => onProfileSaved({ ...profile, ...saved })}

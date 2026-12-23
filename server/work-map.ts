@@ -2,12 +2,14 @@ import { moveColleaguesToNetwork, readRolePeople } from "./role-people";
 import { forgetRoleDocumentLinks, readRoleDocuments } from "./role-documents";
 import { forgetToolRoleLinks, listTools } from "./personal-tools";
 import { careerPageTools, publishesProfilePhoto } from "../core/career-page";
+import { isIsoDate } from "../core/home-next-steps";
 import { prepareRoleLinks, type RoleLinkKind } from "../core/role-links";
 import { prepareRoleGlance } from "../core/role-glance";
 import { prepareCareerGroup } from "../core/career-groups";
 import {
   logRoleEvent,
   markUndone,
+  clearConfirmationIfNotCurrent,
   readRoleEdits,
   readRoleFields,
   readStoredEdit,
@@ -104,7 +106,7 @@ export function readWorkMap(db: DatabaseSync, occupantId: string) {
   const records = db
     .prepare(
       `SELECT id, kind, title, company, location, start_date, end_date,
-              is_current, description, achievements_json, career_group
+              is_current, description, achievements_json, career_group, current_confirmed_at
        FROM work_history WHERE occupant_id = ? ORDER BY created_at, rowid`,
     )
     .all(occupantId) as JsonObject[];
@@ -188,8 +190,34 @@ export async function updateWorkMapRole(
     roleId,
     occupantId,
   );
+  clearConfirmationIfNotCurrent(db, occupantId, roleId);
   recordFieldsEdit(db, occupantId, roleId, beforeFields, readRoleFields(db, occupantId, roleId)!);
   await syncRoleFacts(db, occupantId, roleId);
+  return readWorkMap(db, occupantId).roles.find((item) => item.id === roleId);
+}
+
+/** Remembers (date) or forgets (null) that the occupant said the role is still current. */
+export function confirmRoleCurrent(
+  db: DatabaseSync,
+  occupantId: string,
+  roleId: string,
+  date: string | null,
+) {
+  requireRole(db, occupantId, roleId);
+  if (date !== null) {
+    if (!isIsoDate(date)) throw new WorkMapStoreError("date-invalid");
+    const row = db
+      .prepare("SELECT is_current, end_date FROM work_history WHERE id = ? AND occupant_id = ?")
+      .get(roleId, occupantId) as JsonObject;
+    if (Number(row.is_current) !== 1 || String(row.end_date ?? "").trim() !== "") {
+      throw new WorkMapStoreError("role-not-current");
+    }
+  }
+  db.prepare("UPDATE work_history SET current_confirmed_at = ? WHERE id = ? AND occupant_id = ?").run(
+    date,
+    roleId,
+    occupantId,
+  );
   return readWorkMap(db, occupantId).roles.find((item) => item.id === roleId);
 }
 
@@ -273,6 +301,8 @@ export async function undoRoleEdit(
       roleId,
       occupantId,
     );
+    // An undo that ends the role drops its still-current confirmation; one that leaves it current keeps it.
+    clearConfirmationIfNotCurrent(db, occupantId, roleId);
     recordFieldsEdit(db, occupantId, roleId, fields, next, { of: edit });
     await syncRoleFacts(db, occupantId, roleId);
   } else {
@@ -644,6 +674,9 @@ export function removeWorkMapRole(
     ).run(id, occupantId);
     db.prepare(
       `DELETE FROM role_contacts WHERE role_id = ? AND occupant_id = ?`,
+    ).run(id, occupantId);
+    db.prepare(
+      `DELETE FROM role_shifts WHERE role_id = ? AND occupant_id = ?`,
     ).run(id, occupantId);
     forgetRoleDocumentLinks(db, occupantId, id);
     forgetToolRoleLinks(db, occupantId, id);
@@ -1501,6 +1534,7 @@ function mapRole(
     startDate: String(row.start_date),
     endDate: String(row.end_date),
     isCurrent: Number(row.is_current) === 1,
+    currentConfirmedAt: row.current_confirmed_at ? String(row.current_confirmed_at) : null,
     description: String(row.description),
     ...achievementFields,
     factId: null,

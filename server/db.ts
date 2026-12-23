@@ -58,6 +58,22 @@ export function openDatabase(path: string): DatabaseSync {
     )
   `);
   db.exec(`
+    CREATE TABLE IF NOT EXISTS home_settings (
+      occupant_id TEXT PRIMARY KEY REFERENCES occupants(id),
+      rest_minimum_hours INTEGER NOT NULL DEFAULT 10,
+      updated_at TEXT NOT NULL
+    )
+  `);
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS home_step_set_asides (
+      occupant_id TEXT NOT NULL REFERENCES occupants(id),
+      step_kind TEXT NOT NULL,
+      until TEXT,
+      created_at TEXT NOT NULL,
+      PRIMARY KEY (occupant_id, step_kind)
+    )
+  `);
+  db.exec(`
     CREATE TABLE IF NOT EXISTS work_history (
       id TEXT PRIMARY KEY,
       occupant_id TEXT NOT NULL REFERENCES occupants(id),
@@ -641,6 +657,7 @@ export function openDatabase(path: string): DatabaseSync {
   );
   addColumnIfMissing(db, "work_history", "canvas_revision", "INTEGER NOT NULL DEFAULT 0");
   addColumnIfMissing(db, "work_history", "career_group", "TEXT NOT NULL DEFAULT ''");
+  addColumnIfMissing(db, "work_history", "current_confirmed_at", "TEXT");
   addColumnIfMissing(db, "resume_import_markers", "work_history_id", "TEXT");
   addColumnIfMissing(db, "canvas_library", "revision", "INTEGER NOT NULL DEFAULT 0");
   // The revision a restore left; a save based on anything older was made before it.
@@ -724,6 +741,28 @@ export function openDatabase(path: string): DatabaseSync {
       UNIQUE (occupant_id, role_id, contact_id)
     )
   `);
+  // Work shifts: a day and wall-clock times on a role. A repeat shares a series_id.
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS role_shifts (
+      id TEXT PRIMARY KEY,
+      occupant_id TEXT NOT NULL REFERENCES occupants(id),
+      role_id TEXT NOT NULL,
+      day TEXT NOT NULL,
+      start_time TEXT NOT NULL,
+      end_time TEXT NOT NULL,
+      name TEXT NOT NULL DEFAULT '',
+      note TEXT NOT NULL DEFAULT '',
+      series_id TEXT,
+      created_at TEXT NOT NULL
+    )
+  `);
+  db.exec(
+    "CREATE INDEX IF NOT EXISTS role_shifts_by_day ON role_shifts(occupant_id, day)",
+  );
+  // Listing shifts counts each repeat's members; without this the count scans all of an occupant's shifts.
+  db.exec(
+    "CREATE INDEX IF NOT EXISTS role_shifts_by_series ON role_shifts(occupant_id, series_id)",
+  );
   // Documents kept with a role: a file in Documents linked to a role. One file
   // can sit on several roles; taking it off a role keeps it in Documents.
   db.exec(`

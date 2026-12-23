@@ -4,6 +4,28 @@ export const PRODUCT = {
   kind: "personal-career-management",
 } as const;
 
+export {
+  defaultInspectorRoleId,
+  roleHasMapPlace,
+  workspaceFacts,
+  workspaceTimeline,
+  type TimelineBar,
+  type TimelineLane,
+  type TimelineRange,
+} from "./home-workspace";
+export {
+  formatConfirmedOn,
+  homeNextSteps,
+  isIsoDate,
+  isSetAside,
+  notNowUntil,
+  prepareStepSetAside,
+  setAsideSteps,
+  unknownPlaceKey,
+  type HomeNextStep,
+  type HomeNextStepKind,
+  type HomeStepSetAside,
+} from "./home-next-steps";
 export { CAREER_GROUP_MAX, careerGroupKey, careerGroupsInUse, mergedCareerGroup, prepareCareerGroup } from "./career-groups";
 export {
   isOnboardingProfileComplete,
@@ -279,6 +301,7 @@ export {
   prepareOffer,
   prepareOpportunity,
   preparePlan,
+  prepareTask,
   transitionApplication,
   type Application,
   type ApplicationStage,
@@ -291,6 +314,7 @@ export {
   type Opportunity,
   type OpportunityKind,
   type PreparedPlan,
+  type PreparedTask,
 } from "./career-management";
 export {
   judgeListingFit,
@@ -634,3 +658,12 @@ export {
   type RolePerson,
 } from "./role-people";
 export * from "./backup-password";
+export {
+  isOvernight,
+  prepareRepeat,
+  prepareShift,
+  shiftTimes,
+  weeklyDays,
+  type PreparedShift,
+  type ShiftError,
+} from "./role-shifts";

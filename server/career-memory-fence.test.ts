@@ -58,3 +58,19 @@ describe("a role's fact sync after the role is removed", () => {
     db.close();
   });
 });
+
+describe("two overlapping edits of one role", () => {
+  it("leaves the role's canonical fact at the newer edit", async () => {
+    const { db, occupantId, roles } = await career(["Acme"]);
+    const role = roles[0]!;
+    const first = updateWorkMapRole(db, occupantId, role.id, { title: "Lead tech" });
+    const second = updateWorkMapRole(db, occupantId, role.id, { title: "Head tech" });
+    await Promise.all([first, second]);
+    expect(readWorkMap(db, occupantId).roles.find((item) => item.id === role.id)?.title).toBe("Head tech");
+    const canonical = factsFor(db, occupantId, role.id).find(
+      (fact) => fact.factType === "role" && fact.status === "canonical",
+    );
+    expect((canonical?.value as { title?: string }).title).toBe("Head tech");
+    db.close();
+  });
+});

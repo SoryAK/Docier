@@ -316,8 +316,22 @@ export function confirmRoleCurrent(
 /**
  * Records the role as it now stands as evidence, and brings its facts in step.
  * False if the role was removed first, or before its facts could be written.
+ * If another sync of the same role changed its facts first, the role is read
+ * and planned again (a few times), so the newer edit's facts still land.
  */
 async function syncRoleFacts(db: DatabaseSync, occupantId: string, roleId: string): Promise<boolean> {
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    const result = await syncRoleFactsOnce(db, occupantId, roleId);
+    if (result !== "facts-changed") return result;
+  }
+  return false;
+}
+
+async function syncRoleFactsOnce(
+  db: DatabaseSync,
+  occupantId: string,
+  roleId: string,
+): Promise<boolean | "facts-changed"> {
   const updated = db
     .prepare(
       `SELECT id, kind, title, company, location, start_date, end_date,
@@ -356,7 +370,13 @@ async function syncRoleFacts(db: DatabaseSync, occupantId: string, roleId: strin
     }),
     { roleId, facts },
   );
-  return !written.skipped;
+  if (!written.skipped) return true;
+  // Skipped: a removed role stays without facts; a role still here lost only
+  // to a sync that changed its facts first, so it is tried again.
+  const stillThere = db
+    .prepare("SELECT 1 FROM work_history WHERE id = ? AND occupant_id = ?")
+    .get(roleId, occupantId);
+  return stillThere ? "facts-changed" : false;
 }
 
 /**

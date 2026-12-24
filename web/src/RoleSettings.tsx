@@ -108,7 +108,16 @@ function groupsFor(role: WorkMapRole): { label: string; panels: PanelConfig[] }[
       ],
     },
   ];
-  if (!school) {
+  if (school) {
+    // A school can hold skills and equipment (its Setup card shows them), so it can edit them; the rest of Setup and Pay are for jobs.
+    groups.push({
+      label: "Setup",
+      panels: [
+        { id: "growth", label: "Skills", description: "Skills you used and gained.", icon: SparklesIcon },
+        { id: "equipment", label: "Equipment", description: "Tools, machines, and vehicles you had or worked on.", icon: WrenchScrewdriverIcon },
+      ],
+    });
+  } else {
     groups.push({
       label: "Setup",
       panels: [
@@ -751,59 +760,63 @@ export function RoleSettings({
               control={<TextInput label="Skills gained" isLabelHidden size="sm" width={CONTROL_WIDTH} value={setup.skillsGained} onChange={(value) => editSetup({ skillsGained: value })} />}
             />
           </SettingsCard>
-          <VStack gap={3}>
-            {setup.promotions.length > 0 ? (
-              <SettingsCard title="Promotions">
-                {setup.promotions.map((item, index) => {
-                  const change = (patch: Partial<PromotionDraft>) => editSetup({ promotions: setup.promotions.map((p, i) => (i === index ? { ...p, ...patch } : p)) });
-                  return (
-                    <SettingsRow
-                      key={item.key}
-                      title={item.title ? `Promoted to ${item.title}` : "New promotion"}
-                      icon={TrophyIcon}
-                      description="Shows in the role's History in its month."
-                      control={
-                        <IconButton
-                          label={`Remove ${item.title || "this promotion"}`}
-                          variant="ghost"
-                          size="sm"
-                          icon={<Icon icon={TrashIcon} size="sm" />}
-                          onClick={() => editSetup({ promotions: setup.promotions.filter((_, i) => i !== index) })}
+          {role.kind === "school" ? null : (
+            <>
+              <VStack gap={3}>
+                {setup.promotions.length > 0 ? (
+                  <SettingsCard title="Promotions">
+                    {setup.promotions.map((item, index) => {
+                      const change = (patch: Partial<PromotionDraft>) => editSetup({ promotions: setup.promotions.map((p, i) => (i === index ? { ...p, ...patch } : p)) });
+                      return (
+                        <SettingsRow
+                          key={item.key}
+                          title={item.title ? `Promoted to ${item.title}` : "New promotion"}
+                          icon={TrophyIcon}
+                          description="Shows in the role's History in its month."
+                          control={
+                            <IconButton
+                              label={`Remove ${item.title || "this promotion"}`}
+                              variant="ghost"
+                              size="sm"
+                              icon={<Icon icon={TrashIcon} size="sm" />}
+                              onClick={() => editSetup({ promotions: setup.promotions.filter((_, i) => i !== index) })}
+                            />
+                          }
+                          detail={
+                            <HStack gap={2} wrap="wrap" align="end">
+                              <TextInput label="New title" size="sm" width={220} value={item.title} onChange={(value) => change({ title: value })} />
+                              <MonthInput label="Month" value={item.date} onChange={(value) => change({ date: value })} labelShown />
+                            </HStack>
+                          }
                         />
-                      }
-                      detail={
-                        <HStack gap={2} wrap="wrap" align="end">
-                          <TextInput label="New title" size="sm" width={220} value={item.title} onChange={(value) => change({ title: value })} />
-                          <MonthInput label="Month" value={item.date} onChange={(value) => change({ date: value })} labelShown />
-                        </HStack>
-                      }
-                    />
-                  );
-                })}
+                      );
+                    })}
+                  </SettingsCard>
+                ) : (
+                  <Text type="supporting" weight="semibold" color="secondary">
+                    Promotions
+                  </Text>
+                )}
+                <HStack>
+                  <Button
+                    label="Add a promotion"
+                    variant="secondary"
+                    size="sm"
+                    icon={<Icon icon={PlusIcon} size="sm" />}
+                    onClick={() => editSetup({ promotions: [...setup.promotions, { key: nextKey(), title: "", date: "" }] })}
+                  />
+                </HStack>
+              </VStack>
+              <SettingsCard title="Notes">
+                <SettingsRow
+                  title="Growth notes"
+                  icon={PencilSquareIcon}
+                  detail={<TextArea label="Growth notes" isLabelHidden size="sm" width="100%" rows={3} value={setup.growth} onChange={(value) => editSetup({ growth: value })} />}
+                />
               </SettingsCard>
-            ) : (
-              <Text type="supporting" weight="semibold" color="secondary">
-                Promotions
-              </Text>
-            )}
-            <HStack>
-              <Button
-                label="Add a promotion"
-                variant="secondary"
-                size="sm"
-                icon={<Icon icon={PlusIcon} size="sm" />}
-                onClick={() => editSetup({ promotions: [...setup.promotions, { key: nextKey(), title: "", date: "" }] })}
-              />
-            </HStack>
-          </VStack>
-          <SettingsCard title="Notes">
-            <SettingsRow
-              title="Growth notes"
-              icon={PencilSquareIcon}
-              detail={<TextArea label="Growth notes" isLabelHidden size="sm" width="100%" rows={3} value={setup.growth} onChange={(value) => editSetup({ growth: value })} />}
-            />
-          </SettingsCard>
-          <ShareCard title="Show my growth on my page" description="Promotions, skills gained, and growth notes." value={setup.shareGrowth} onChange={(value) => editSetup({ shareGrowth: value })} />
+              <ShareCard title="Show my growth on my page" description="Promotions, skills gained, and growth notes." value={setup.shareGrowth} onChange={(value) => editSetup({ shareGrowth: value })} />
+            </>
+          )}
         </>
       ) : null}
       {(GEAR_PANELS as readonly string[]).includes(panel) ? (

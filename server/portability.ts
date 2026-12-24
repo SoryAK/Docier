@@ -12,7 +12,7 @@ import { carryOverShiftRepeats } from "./db";
 import { restoredRepeat, restoredShift } from "./role-shifts";
 import { isSafeStoredName, uploadPath } from "./upload-path";
 import {
-  PORTABLE_FORMAT_VERSION,
+  portableFormatFor,
   validatePortableManifest,
   type PortableManifest,
 } from "../core/index";
@@ -237,7 +237,7 @@ export function createPortableArchive(
     checksums[name] = checksum(bytes);
   }
   const manifest: PortableManifest = {
-    formatVersion: PORTABLE_FORMAT_VERSION,
+    formatVersion: portableFormatFor(tables),
     product: "Proforna",
     exportedAt: new Date().toISOString(),
     occupantId,

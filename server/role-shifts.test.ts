@@ -1,6 +1,7 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { strFromU8, unzipSync } from "fflate";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createApp } from "./app";
 import { openDatabase } from "./db";
@@ -553,6 +554,47 @@ describe("a repeat with no end date", () => {
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
+  });
+
+  describe("a backup's format", () => {
+    const formatOf = (bytes: Uint8Array) =>
+      (JSON.parse(strFromU8(unzipSync(bytes)["manifest.json"]!)) as { formatVersion: number }).formatVersion;
+
+    it("is the newer one when it holds a repeat with no end date, so a release before them refuses it", async () => {
+      at("2026-12-16");
+      const uploads = mkdtempSync(join(tmpdir(), "docier-shifts-"));
+      try {
+        const { db, send, id, shift } = await setup();
+        await send("POST", `/api/roles/${id}/shifts`, shift({ repeatOpen: true }));
+        const bytes = createPortableArchive(db, ensureOccupant(db).id, uploads);
+        expect(formatOf(bytes)).toBe(2);
+        const target = install(uploads);
+        restorePortableArchive(target.db, ensureOccupant(target.db).id, uploads, bytes);
+        expect(((await target.send("GET", "/api/shifts")).body.shifts as any[]).every((s) => s.repeat_open)).toBe(true);
+      } finally {
+        rmSync(uploads, { recursive: true, force: true });
+      }
+    });
+
+    it("stays the first one without such a repeat, and this release still restores it", async () => {
+      at("2026-12-16");
+      const uploads = mkdtempSync(join(tmpdir(), "docier-shifts-"));
+      try {
+        const { db, send, id, shift } = await setup();
+        await send("POST", `/api/roles/${id}/shifts`, shift({ repeatUntil: "2026-12-29" }));
+        const bytes = createPortableArchive(db, ensureOccupant(db).id, uploads);
+        expect(formatOf(bytes)).toBe(1);
+        const target = install(uploads);
+        restorePortableArchive(target.db, ensureOccupant(target.db).id, uploads, bytes);
+        expect(((await target.send("GET", "/api/shifts")).body.shifts as any[]).map((s) => s.day)).toEqual([
+          "2026-12-15",
+          "2026-12-22",
+          "2026-12-29",
+        ]);
+      } finally {
+        rmSync(uploads, { recursive: true, force: true });
+      }
+    });
   });
 
   it("one from a backup saved before repeats had their own place keeps going once restored", async () => {

@@ -1,4 +1,17 @@
-export const PORTABLE_FORMAT_VERSION = 1;
+/**
+ * The newest backup format. Format 2 is a backup holding a repeat with no end date: a release from
+ * before them reads only format 1 and would restore such a repeat as one that has stopped, so it
+ * refuses format 2 instead. A backup without one stays format 1, which every release reads.
+ */
+export const PORTABLE_FORMAT_VERSION = 2;
+
+/** Every backup format this release restores. */
+export const READABLE_PORTABLE_FORMATS: readonly number[] = [1, 2];
+
+/** The format a backup of these tables is written in: the oldest one that keeps it whole. */
+export function portableFormatFor(tables: Record<string, readonly unknown[] | undefined>): number {
+  return (tables.role_shift_repeats?.length ?? 0) > 0 ? 2 : 1;
+}
 
 export type PortableManifest = {
   formatVersion: number;
@@ -42,7 +55,7 @@ export function validatePortableManifest(
   ) {
     return { ok: false, error: "manifest-invalid" };
   }
-  if (manifest.formatVersion !== PORTABLE_FORMAT_VERSION) {
+  if (typeof manifest.formatVersion !== "number" || !READABLE_PORTABLE_FORMATS.includes(manifest.formatVersion)) {
     return { ok: false, error: "format-unsupported" };
   }
   return { ok: true, value: manifest as PortableManifest };

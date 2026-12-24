@@ -414,6 +414,7 @@ export {
 export {
   CURATED_CAPABILITIES,
   PORTABLE_FORMAT_VERSION,
+  portableFormatFor,
   prepareIntegration,
   validatePortableManifest,
   type IntegrationConnection,

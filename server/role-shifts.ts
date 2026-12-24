@@ -111,8 +111,9 @@ function namedShifts(db: DatabaseSync, occupantId: string, roleId: string) {
 /**
  * Keeps each repeat with no end date a year ahead: adds the weeks past the last day it was
  * filled to, with the repeat's own times, name, and note, not those of a week changed on its
- * own. A week it already has a shift on (say, from a backup that ran past its filled-to day)
- * isn't added again. A repeat on a role that has ended stops filling.
+ * own. A week whose day already holds that week (a shift of the repeat that still says what the
+ * repeat says, say from a backup that ran past its filled-to day) isn't added again; a changed
+ * week moved there by hand doesn't stand in for it. A repeat on a role that has ended stops filling.
  */
 function fillOpenRepeats(db: DatabaseSync, occupantId: string): void {
   const today = localDay(new Date());
@@ -135,9 +136,13 @@ function fillOpenRepeats(db: DatabaseSync, occupantId: string): void {
            (id, occupant_id, role_id, day, start_time, end_time, name, note, series_id, created_at)
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       );
-      const kept = db.prepare("SELECT 1 FROM role_shifts WHERE occupant_id = ? AND series_id = ? AND day = ?");
+      const kept = db.prepare(
+        `SELECT 1 FROM role_shifts
+          WHERE occupant_id = ? AND series_id = ? AND day = ?
+            AND role_id = ? AND start_time = ? AND end_time = ? AND name = ? AND note = ?`,
+      );
       for (const day of days) {
-        if (kept.get(occupantId, series.series_id, day)) continue;
+        if (kept.get(occupantId, series.series_id, day, series.role_id, series.start_time, series.end_time, series.name, series.note)) continue;
         insert.run(randomUUID(), occupantId, series.role_id, day, series.start_time, series.end_time, series.name, series.note, series.series_id, now);
       }
       db.prepare("UPDATE role_shift_repeats SET through = ? WHERE occupant_id = ? AND series_id = ?").run(through, occupantId, series.series_id);

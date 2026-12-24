@@ -483,6 +483,17 @@ describe("a repeat with no end date", () => {
     });
   });
 
+  it("still adds a later week's own day when a changed week was moved onto it", async () => {
+    at("2026-12-16");
+    const { send, id, shift, list } = await setup();
+    await send("POST", `/api/roles/${id}/shifts`, shift({ repeatOpen: true }));
+    const week = (await list()).shifts.find((s) => s.day === "2026-12-22")!;
+    await send("PUT", `/api/shifts/${week.id}`, { day: "2027-12-21", note: "Swapped" });
+    at("2026-12-23");
+    const there = (await list()).shifts.filter((s) => s.day === "2027-12-21");
+    expect(there.map((s) => s.note).sort()).toEqual(["", "Swapped"]);
+  });
+
   describe("restored between two installs that each filled the same week", () => {
     async function twoInstalls(uploads: string) {
       at("2026-12-16");

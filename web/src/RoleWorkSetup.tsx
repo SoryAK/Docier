@@ -1,7 +1,7 @@
 import { useTimeFormat } from "./time-format";
 import type { WorkMapRole } from "@core/work-map";
 import { EQUIPMENT_CATEGORY_LABEL, type EquipmentCategory, type EquipmentItem } from "@core/role-gear";
-import { SCHEDULE_TYPE_LABEL, shiftLabel, workModeText } from "@core/role-work-setup";
+import { SCHEDULE_TYPE_LABEL, setupGroupsShown, shiftLabel, workModeText } from "@core/role-work-setup";
 import { AppWindow, Cog, HardHat, Laptop, Package, Shirt, Truck, Wrench, type LucideIcon } from "lucide-react";
 import type { RoleSettingsPanel } from "./RoleSettings";
 import { RoleOwnTools } from "./RoleOwnTools";
@@ -31,8 +31,8 @@ export function RoleWorkSetup({ role, onEdit }: { role: WorkMapRole; onEdit: (pa
   const hasSkills = d.skills.length > 0 || d.skillsGained.length > 0;
   const hasGear = d.equipmentItems.length > 0 || d.equipment.length > 0;
   const hasUniform = d.uniformItems.length > 0 || d.uniform !== "";
-  // A school holds only skills and equipment here; its settings have no schedule, shifts, team, growth, or uniform to open.
-  const isJob = role.kind !== "school";
+  // A school shows a job-only group only when it holds or publishes something there, so that stays in reach.
+  const shown = new Set(setupGroupsShown(role.kind, d));
   const shared = [
     d.share.schedule && "the schedule",
     d.share.team && "the team",
@@ -44,49 +44,51 @@ export function RoleWorkSetup({ role, onEdit }: { role: WorkMapRole; onEdit: (pa
   return (
     <section className="role-view-section" aria-label="Setup">
       <RoleGroups label="Setup">
-        {isJob ? (
-          <>
-            <RoleGroup title="Schedule" panel="schedule" onEdit={onEdit} empty={hasSchedule ? null : "Add the type, hours, and where you worked"} note={schedule.shift}>
-              <GroupFacts
-                rows={[
-                  ["Type", schedule.type ? `${SCHEDULE_TYPE_LABEL[schedule.type]}, ${workModeText(schedule).toLowerCase()}` : workModeText(schedule)],
-                  Boolean(schedule.hoursPerWeek) && ["Hours", `${schedule.hoursPerWeek} h/week`],
-                ]}
-              />
-            </RoleGroup>
+        {shown.has("schedule") ? (
+          <RoleGroup title="Schedule" panel="schedule" onEdit={onEdit} empty={hasSchedule ? null : "Add the type, hours, and where you worked"} note={schedule.shift}>
+            <GroupFacts
+              rows={[
+                ["Type", schedule.type ? `${SCHEDULE_TYPE_LABEL[schedule.type]}, ${workModeText(schedule).toLowerCase()}` : workModeText(schedule)],
+                Boolean(schedule.hoursPerWeek) && ["Hours", `${schedule.hoursPerWeek} h/week`],
+              ]}
+            />
+          </RoleGroup>
+        ) : null}
 
-            <RoleGroup title="Shifts" panel="shifts" onEdit={onEdit} empty={d.shifts.length ? null : "Add the shifts you worked"}>
-              <ul className="role-group-shifts">
-                {d.shifts.map((shift) => (
-                  <li key={shift.id}>
-                    <span>
-                      <b>{shift.name}</b> {shiftLabel(shift, timeFormat)}
+        {shown.has("shifts") ? (
+          <RoleGroup title="Shifts" panel="shifts" onEdit={onEdit} empty={d.shifts.length ? null : "Add the shifts you worked"}>
+            <ul className="role-group-shifts">
+              {d.shifts.map((shift) => (
+                <li key={shift.id}>
+                  <span>
+                    <b>{shift.name}</b> {shiftLabel(shift, timeFormat)}
+                  </span>
+                  <ShiftDay start={shift.start} end={shift.end} />
+                </li>
+              ))}
+            </ul>
+            <ShiftScale />
+          </RoleGroup>
+        ) : null}
+
+        {shown.has("team") ? (
+          <RoleGroup title="Team" panel="team" onEdit={onEdit} empty={hasTeam ? null : "Add who you reported to and your team"}>
+            <GroupFacts
+              rows={[
+                Boolean(team.reportsTo) && [
+                  "Reported to",
+                  <span className="role-group-person">
+                    <span className="role-view-avatar" aria-hidden="true">
+                      {initials(team.reportsTo)}
                     </span>
-                    <ShiftDay start={shift.start} end={shift.end} />
-                  </li>
-                ))}
-              </ul>
-              <ShiftScale />
-            </RoleGroup>
-
-            <RoleGroup title="Team" panel="team" onEdit={onEdit} empty={hasTeam ? null : "Add who you reported to and your team"}>
-              <GroupFacts
-                rows={[
-                  Boolean(team.reportsTo) && [
-                    "Reported to",
-                    <span className="role-group-person">
-                      <span className="role-view-avatar" aria-hidden="true">
-                        {initials(team.reportsTo)}
-                      </span>
-                      {team.reportsTo}
-                    </span>,
-                  ],
-                  Boolean(team.department) && ["Department", team.department],
-                  Boolean(team.size) && ["Team size", String(team.size)],
-                ]}
-              />
-            </RoleGroup>
-          </>
+                    {team.reportsTo}
+                  </span>,
+                ],
+                Boolean(team.department) && ["Department", team.department],
+                Boolean(team.size) && ["Team size", String(team.size)],
+              ]}
+            />
+          </RoleGroup>
         ) : null}
 
         <RoleGroup title="Skills" panel="growth" onEdit={onEdit} empty={hasSkills ? null : "Add the skills you used and gained"}>
@@ -104,7 +106,7 @@ export function RoleWorkSetup({ role, onEdit }: { role: WorkMapRole; onEdit: (pa
           ) : null}
         </RoleGroup>
 
-        {isJob ? (
+        {shown.has("growth") ? (
           <RoleGroup title="Growth" panel="growth" onEdit={onEdit} empty={hasGrowth ? null : "Add a promotion or what you grew into"} note={d.growth}>
             {d.promotions.length ? (
               <GroupTimeline items={d.promotions.map((item) => ({ id: item.id, when: monthYear(item.date), text: <b>{item.title}</b> }))} />
@@ -126,7 +128,7 @@ export function RoleWorkSetup({ role, onEdit }: { role: WorkMapRole; onEdit: (pa
 
         <RoleOwnTools roleId={role.id} />
 
-        {isJob ? (
+        {shown.has("uniform") ? (
           <RoleGroup title="Uniform" panel="uniform" onEdit={onEdit} wide empty={hasUniform ? null : "Add what you wore"} note={d.uniform}>
             {d.uniformItems.length ? (
               <ul className="role-group-rows">

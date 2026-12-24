@@ -7,6 +7,7 @@ import {
 } from "@core/career-history";
 import { roleGlance, type GlanceKind } from "@core/role-glance";
 import { roleLinkList } from "@core/role-links";
+import { setupGroupsShown } from "@core/role-work-setup";
 import { roleHasMapPlace } from "@core/home-workspace";
 import type { MapSettings } from "@core/map-settings";
 import { roleCoverPhoto, type WorkMapRole } from "@core/work-map";
@@ -206,9 +207,14 @@ export function RoleView({
   const links = roleLinkList(details);
   const isJob = role.kind !== "school";
   const glance = isJob ? roleGlance(details) : [];
-  // A school keeps Setup only for the skills and equipment it holds, which search can open; Pay is for jobs.
+  // A school keeps Setup only for what it holds there (skills, equipment, or job-only data kept from before); Pay is for jobs.
   const holdsSetup =
-    details.skills.length > 0 || details.skillsGained.length > 0 || details.techStack.length > 0 || details.equipmentItems.length > 0 || details.equipment.length > 0;
+    details.skills.length > 0 ||
+    details.skillsGained.length > 0 ||
+    details.techStack.length > 0 ||
+    details.equipmentItems.length > 0 ||
+    details.equipment.length > 0 ||
+    setupGroupsShown(role.kind, details).length > 0;
   const foldParts: Array<"setup" | "pay"> = isJob ? ["setup", "pay"] : holdsSetup ? ["setup"] : [];
   // Each part is a card; a request for a part (once a tab) lands on its card.
   const cardId = (id: RoleTab) => `${role.id}-card-${id}`;

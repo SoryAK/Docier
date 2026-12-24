@@ -8,7 +8,7 @@ import {
 import { dirname } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
 import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
-import { carryOverShiftRepeats } from "./db";
+import { carryOverShiftRepeats, markShiftSlotDays } from "./db";
 import { restoredRepeat, restoredShift } from "./role-shifts";
 import { isSafeStoredName, uploadPath } from "./upload-path";
 import {
@@ -394,6 +394,8 @@ export function restorePortableArchive(
     }
     // A backup from before repeats had their own table marks them on their weeks.
     carryOverShiftRepeats(db);
+    // A backup from before each week said which repeat day it fills.
+    markShiftSlotDays(db);
     db.exec("COMMIT");
   } catch (error) {
     db.exec("ROLLBACK");

@@ -445,6 +445,44 @@ describe("a repeat with no end date", () => {
     }
   });
 
+  describe("with a week moved onto another week's day", () => {
+    async function moved(extra: Record<string, unknown> = {}) {
+      at("2026-12-16");
+      const source = await setup();
+      await source.send("POST", `/api/roles/${source.id}/shifts`, source.shift({ repeatOpen: true }));
+      const week = (await source.list()).shifts.find((s) => s.day === "2026-12-22")!;
+      await source.send("PUT", `/api/shifts/${week.id}`, { day: "2026-12-29", ...extra });
+      const before = (await source.list()).shifts;
+      expect(before.filter((s) => s.day === "2026-12-29")).toHaveLength(2);
+      return { source, before };
+    }
+
+    it("keeps both weeks on that day when restored into a new install", async () => {
+      const uploads = mkdtempSync(join(tmpdir(), "docier-shifts-"));
+      try {
+        const { source, before } = await moved();
+        const target = install(uploads);
+        restorePortableArchive(target.db, ensureOccupant(target.db).id, uploads, createPortableArchive(source.db, ensureOccupant(source.db).id, uploads));
+        const restored = (await target.send("GET", "/api/shifts")).body.shifts as any[];
+        expect(restored.map((s) => s.id).sort()).toEqual(before.map((s) => s.id).sort());
+      } finally {
+        rmSync(uploads, { recursive: true, force: true });
+      }
+    });
+
+    it("keeps both weeks on that day when restored into the install that made the backup", async () => {
+      const uploads = mkdtempSync(join(tmpdir(), "docier-shifts-"));
+      try {
+        const { source, before } = await moved({ note: "Swapped" });
+        restorePortableArchive(source.db, ensureOccupant(source.db).id, uploads, createPortableArchive(source.db, ensureOccupant(source.db).id, uploads));
+        const restored = (await source.list()).shifts;
+        expect(restored.map((s) => s.id).sort()).toEqual(before.map((s) => s.id).sort());
+      } finally {
+        rmSync(uploads, { recursive: true, force: true });
+      }
+    });
+  });
+
   describe("restored between two installs that each filled the same week", () => {
     async function twoInstalls(uploads: string) {
       at("2026-12-16");

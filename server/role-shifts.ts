@@ -168,23 +168,26 @@ export function restoredRepeat<Row extends Record<string, unknown>>(db: Database
 
 /**
  * A repeat's week coming back from a backup. A week the repeat already has here on that day, under
- * another id, is the same occurrence; restoredOccurrence decides which copy stays. Returns whether
- * the backup's week should be added.
+ * another id, is the same occurrence; restoredOccurrence decides which copy stays. A week whose id
+ * the backup itself holds is never such a copy: two weeks of one repeat can share a day when one was
+ * moved there. Returns whether the backup's week should be added.
  */
 export function restoredShift(
   db: DatabaseSync,
   occupantId: string,
   row: Record<string, unknown>,
   backupRepeats: ReadonlyArray<unknown>,
+  backupShiftIds: ReadonlySet<unknown>,
 ): boolean {
   const { id, series_id: seriesId, day } = row;
   if (typeof id !== "string" || typeof seriesId !== "string" || typeof day !== "string") return true;
-  const here = db
+  const sameDay = db
     .prepare(
       `SELECT id, role_id, start_time, end_time, name, note FROM role_shifts
         WHERE occupant_id = ? AND series_id = ? AND day = ? AND id <> ?`,
     )
     .all(occupantId, seriesId, day, id) as Array<ShiftOccurrence & { id: string }>;
+  const here = sameDay.filter((week) => !backupShiftIds.has(week.id));
   if (here.length === 0) return true;
   const repeat =
     (backupRepeats.find(

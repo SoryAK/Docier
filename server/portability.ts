@@ -363,6 +363,7 @@ export function restorePortableArchive(
 
   const repeatRows: unknown = dataValue.tables.role_shift_repeats;
   const backupRepeats = Array.isArray(repeatRows) ? repeatRows : [];
+  const backupShiftIds = new Set((dataValue.tables.role_shifts ?? []).map((row) => row.id));
   let restoredRows = 0;
   db.exec("BEGIN");
   try {
@@ -378,7 +379,7 @@ export function restorePortableArchive(
           }
         }
         if (table === "resume_set_asides" && hasSameAside(db, row)) continue;
-        if (table === "role_shifts" && !restoredShift(db, occupantId, row, backupRepeats)) continue;
+        if (table === "role_shifts" && !restoredShift(db, occupantId, row, backupRepeats, backupShiftIds)) continue;
         insertRow(
           db,
           table,

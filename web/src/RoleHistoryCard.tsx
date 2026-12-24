@@ -48,6 +48,7 @@ export function RoleHistoryCard({
   onSaved,
   onSelect,
   openRequest = null,
+  refreshKey,
 }: {
   role: WorkMapRole;
   onSaved: () => void;
@@ -55,6 +56,8 @@ export function RoleHistoryCard({
   onSelect: (target: HistoryTarget) => void;
   /** An entry picked elsewhere (Activity), to open here. */
   openRequest?: { id: string; nonce: number } | null;
+  /** Changes when the page is refreshed or a shift is saved, so the shifts are read again. */
+  refreshKey?: unknown;
 }) {
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<RoleHistoryFilter>("all");
@@ -66,7 +69,7 @@ export function RoleHistoryCard({
   const [message, setMessage] = useState("");
   const [open, setOpen] = useState<Entry | null>(null);
   const dialogRef = useRef<HTMLDialogElement>(null);
-  const shifts = useShifts(role.id);
+  const shifts = useShifts(`${role.id}:${String(refreshKey ?? "")}`);
   const timeFormat = useTimeFormat();
   // The shift line counts down, and turns to On shift when the shift starts.
   const [clock, setClock] = useState(() => new Date());

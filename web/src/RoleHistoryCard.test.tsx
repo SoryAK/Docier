@@ -27,15 +27,25 @@ function Card({
   onSelect = () => {},
   openRequest = null,
   reread = readRole,
+  refreshKey,
 }: {
   first: WorkMapRole;
   onSelect?: (target: HistoryTarget) => void;
   openRequest?: { id: string; nonce: number } | null;
   /** How the page reads the job again after a save. */
   reread?: (id: string) => Promise<WorkMapRole>;
+  refreshKey?: unknown;
 }) {
   const [role, setRole] = useState(first);
-  return <RoleHistoryCard role={role} onSaved={() => void reread(role.id).then(setRole, () => {})} onSelect={onSelect} openRequest={openRequest} />;
+  return (
+    <RoleHistoryCard
+      role={role}
+      onSaved={() => void reread(role.id).then(setRole, () => {})}
+      onSelect={onSelect}
+      openRequest={openRequest}
+      refreshKey={refreshKey}
+    />
+  );
 }
 
 /** Adds a note through the card and waits until the card takes another. */
@@ -281,6 +291,32 @@ describe("a job's History card", () => {
     await user.click(row);
     await user.click(within(entryWindow()).getByRole("button", { name: "Open shifts" }));
     expect(onSelect).toHaveBeenCalledWith({ kind: "shifts", id: `${id}:shift` });
+  });
+
+  it("reads the shifts again when the page is refreshed, for the same job", async () => {
+    const created = await fetch("/api/work-map/roles", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ kind: "job", title: "Technician", organization: "Sharp Packaging", startDate: "2023-01-01", isCurrent: true }),
+    });
+    const id = ((await created.json()) as { role: { id: string } }).role.id;
+    const role = await readRole(id);
+    const shiftsRead = vi.spyOn(globalThis, "fetch");
+    const { rerender } = render(<Card first={role} refreshKey={1} />);
+    await waitFor(() => expect(shiftsRead.mock.calls.filter(([input]) => input === "/api/shifts")).toHaveLength(1));
+    shiftsRead.mockRestore();
+    const t = new Date();
+    t.setDate(t.getDate() + 1);
+    const tomorrow = `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, "0")}-${String(t.getDate()).padStart(2, "0")}`;
+    await fetch(`/api/roles/${id}/shifts`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ day: tomorrow, start: "19:00", end: "07:00", name: "Night", note: "" }),
+    });
+    expect(within(card()).queryByText("Next shift")).toBeNull();
+
+    rerender(<Card first={role} refreshKey={2} />);
+    expect(await within(card()).findByRole("button", { name: /^Night, tomorrow 19:00–07:00 · in / })).toBeTruthy();
   });
 
   it("keeps the shift line in time while the page stays open", async () => {

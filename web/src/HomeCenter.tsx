@@ -241,7 +241,15 @@ export function HomeCenter({
               <div className="home-story-page">{pageContent}</div>
             ) : showRole && focus ? (
               <div className="home-role" ref={roleScrollRef}>
-                <RoleView role={focus} roles={roles} onSaved={() => onRoleSaved?.()} focusRequest={roleFocus} onClose={onCloseRole} mapSettings={settings} />
+                <RoleView
+                  role={focus}
+                  roles={roles}
+                  onSaved={() => onRoleSaved?.()}
+                  focusRequest={roleFocus}
+                  onClose={onCloseRole}
+                  mapSettings={settings}
+                  refreshKey={fresh + scheduleRevision}
+                />
                 <RoleScrollbar scroller={roleScrollRef} />
               </div>
             ) : view === "map" ? (

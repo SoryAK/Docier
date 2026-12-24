@@ -357,12 +357,22 @@ export function clashesFor(
 }
 
 /**
+ * Whether this is the only shift left of a weekly repeat with no end date. Removing it, or
+ * moving it to another role, ends the repeat: no week is left for the repeat to go on from.
+ */
+export function endsOpenRepeat(shifts: NonNullable<ScheduleFeed["shifts"]>, id: string): boolean {
+  const shift = shifts.find((item) => item.id === id);
+  return Boolean(shift?.series_id && shift.repeat_open && shift.series_size <= 1);
+}
+
+/**
  * Whether any shift of the same weekly repeat comes after this one. A repeat with no end
- * date always has weeks to come, even when none is filled in yet.
+ * date always has weeks to come, even when none is filled in yet, unless this is its only
+ * shift left: removing that ends the repeat, so "just this one" and "the later ones" are the same.
  */
 export function hasLaterInSeries(shifts: NonNullable<ScheduleFeed["shifts"]>, id: string): boolean {
   const shift = shifts.find((item) => item.id === id);
   if (!shift?.series_id) return false;
-  if (shift.repeat_open) return true;
+  if (shift.repeat_open) return !endsOpenRepeat(shifts, id);
   return shifts.some((item) => item.series_id === shift.series_id && item.day > shift.day);
 }

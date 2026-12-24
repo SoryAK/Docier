@@ -270,9 +270,16 @@ function commitRoleColumn(
   }
 }
 
-/** Brings each changed role's facts in step, once its change is saved. */
+/**
+ * Brings each changed role's facts in step, once its change is saved. Returns the
+ * roles skipped because they were removed (or their facts changed) on the way.
+ */
 async function syncRolesFacts(db: DatabaseSync, occupantId: string, changes: Array<{ id: string }>) {
-  for (const change of changes) await syncRoleFacts(db, occupantId, change.id);
+  const skipped: string[] = [];
+  for (const change of changes) {
+    if (!(await syncRoleFacts(db, occupantId, change.id))) skipped.push(change.id);
+  }
+  return skipped;
 }
 
 /** Remembers (date) or forgets (null) that the occupant said the role is still current. */
@@ -300,15 +307,19 @@ export function confirmRoleCurrent(
   return readWorkMap(db, occupantId).roles.find((item) => item.id === roleId);
 }
 
-/** Records the role as it now stands as evidence, and brings its facts in step. */
-async function syncRoleFacts(db: DatabaseSync, occupantId: string, roleId: string) {
+/**
+ * Records the role as it now stands as evidence, and brings its facts in step.
+ * False if the role was removed first, or before its facts could be written.
+ */
+async function syncRoleFacts(db: DatabaseSync, occupantId: string, roleId: string): Promise<boolean> {
   const updated = db
     .prepare(
       `SELECT id, kind, title, company, location, start_date, end_date,
               is_current, description, achievements_json, career_group
        FROM work_history WHERE id = ? AND occupant_id = ?`,
     )
-    .get(roleId, occupantId) as JsonObject;
+    .get(roleId, occupantId) as JsonObject | undefined;
+  if (!updated) return false;
   const role = mapRole(db, occupantId, updated);
   const evidence = saveEvidence(db, occupantId, {
     sourceType: "work-map",
@@ -328,7 +339,7 @@ async function syncRoleFacts(db: DatabaseSync, occupantId: string, roleId: strin
     },
   });
   const facts = readCareerMemory(db, occupantId).facts;
-  await commitOccupantFactOperations(
+  const written = await commitOccupantFactOperations(
     db,
     occupantId,
     `Sync Work Map role: ${role.title}`,
@@ -337,7 +348,9 @@ async function syncRoleFacts(db: DatabaseSync, occupantId: string, roleId: strin
       facts,
       evidenceId: evidence.id,
     }),
+    { roleId, facts },
   );
+  return !written.skipped;
 }
 
 /**

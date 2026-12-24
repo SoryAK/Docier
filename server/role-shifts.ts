@@ -104,7 +104,8 @@ function namedShifts(db: DatabaseSync, occupantId: string, roleId: string) {
 /**
  * Keeps each repeat with no end date a year ahead: adds the weeks past the last day it was
  * filled to, with the repeat's own times, name, and note, not those of a week changed on its
- * own. A repeat on a role that has ended stops filling.
+ * own. A week it already has a shift on (say, from a backup that ran past its filled-to day)
+ * isn't added again. A repeat on a role that has ended stops filling.
  */
 function fillOpenRepeats(db: DatabaseSync, occupantId: string): void {
   const today = localDay(new Date());
@@ -127,7 +128,9 @@ function fillOpenRepeats(db: DatabaseSync, occupantId: string): void {
            (id, occupant_id, role_id, day, start_time, end_time, name, note, series_id, created_at)
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       );
+      const kept = db.prepare("SELECT 1 FROM role_shifts WHERE occupant_id = ? AND series_id = ? AND day = ?");
       for (const day of days) {
+        if (kept.get(occupantId, series.series_id, day)) continue;
         insert.run(randomUUID(), occupantId, series.role_id, day, series.start_time, series.end_time, series.name, series.note, series.series_id, now);
       }
       db.prepare("UPDATE role_shift_repeats SET through = ? WHERE occupant_id = ? AND series_id = ?").run(through, occupantId, series.series_id);
@@ -140,20 +143,17 @@ function fillOpenRepeats(db: DatabaseSync, occupantId: string): void {
 }
 
 /**
- * A repeat coming back from a backup. Its filled-to day never moves back past the one here or
- * past the latest week already kept for it, so weeks it already filled aren't added again.
+ * A repeat coming back from a backup. Its filled-to day never moves back past the one here, so
+ * weeks it already filled aren't added again. Only the stored filled-to days count: a week kept
+ * past them was moved there by hand, and the repeat goes on from its own day of the week.
  */
 export function restoredRepeat<Row extends Record<string, unknown>>(db: DatabaseSync, occupantId: string, row: Row): Row {
   const seriesId = row.series_id;
   if (typeof seriesId !== "string" || typeof row.through !== "string") return row;
   const here = db
-    .prepare(
-      `SELECT
-         (SELECT through FROM role_shift_repeats WHERE occupant_id = ? AND series_id = ?) AS through,
-         (SELECT MAX(day) FROM role_shifts WHERE occupant_id = ? AND series_id = ?) AS last_day`,
-    )
-    .get(occupantId, seriesId, occupantId, seriesId) as { through: string | null; last_day: string | null };
-  const through = [row.through, here.through, here.last_day]
+    .prepare("SELECT through FROM role_shift_repeats WHERE occupant_id = ? AND series_id = ?")
+    .get(occupantId, seriesId) as { through: string | null } | undefined;
+  const through = [row.through, here?.through]
     .filter((day): day is string => typeof day === "string")
     .reduce((latest, day) => (day > latest ? day : latest));
   return { ...row, through };

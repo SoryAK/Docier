@@ -424,6 +424,26 @@ describe("a repeat with no end date", () => {
     }
   });
 
+  it("keeps its weekday after a restore when one week was moved to a later day", async () => {
+    at("2026-12-16");
+    const uploads = mkdtempSync(join(tmpdir(), "docier-shifts-"));
+    try {
+      const { db, send, id, shift, list } = await setup();
+      await send("POST", `/api/roles/${id}/shifts`, shift({ repeatOpen: true }));
+      const last = (await list()).shifts.find((s) => s.day === "2027-12-14")!;
+      await send("PUT", `/api/shifts/${last.id}`, { day: "2027-12-15" });
+      const backup = createPortableArchive(db, ensureOccupant(db).id, uploads);
+      const target = install(uploads);
+      restorePortableArchive(target.db, ensureOccupant(target.db).id, uploads, backup);
+      at("2026-12-23");
+      const days = ((await target.send("GET", "/api/shifts")).body.shifts as any[]).map((s) => s.day);
+      expect(days).toContain("2027-12-21");
+      expect(days).not.toContain("2027-12-22");
+    } finally {
+      rmSync(uploads, { recursive: true, force: true });
+    }
+  });
+
   it("ends with its role when the role is removed", async () => {
     at("2026-12-16");
     const { db, send, id, shift } = await setup();

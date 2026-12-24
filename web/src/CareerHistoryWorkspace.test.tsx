@@ -265,3 +265,42 @@ describe("page settings when the window comes back into focus", () => {
     }
   }, 20_000);
 });
+
+describe("a page setting saved while a newer one arrives from another window", () => {
+  it("keeps the newer settings, not the older save's answer", async () => {
+    await seed();
+    const overview = await showHistory();
+    const user = userEvent.setup();
+    const hide = within(overview).getByRole("button", { name: "Hide Food from your page" }) as HTMLButtonElement;
+    await waitFor(() => expect(hide.disabled).toBe(false));
+
+    // The save reaches the server at once but its answer is held back.
+    const appFetch = globalThis.fetch;
+    let letGo: () => void = () => {};
+    const gate = new Promise<void>((resolve) => (letGo = resolve));
+    let held = 0;
+    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      const response = await appFetch(input, init);
+      if (init?.method === "PUT" && input === "/api/work-map/settings" && held++ === 0) await gate;
+      return response;
+    }) as typeof fetch;
+    try {
+      await user.click(hide);
+      await waitFor(() => expect(held).toBe(1));
+      // Another window changes the settings after that save, and this window reads them on focus.
+      await hideOnServer(["care"]);
+      window.dispatchEvent(new Event("focus"));
+      expect(await within(overview).findByRole("button", { name: "Show Care on your page" })).not.toBeNull();
+      // Reading again after the save fails, so only the save's own answer could change what shows.
+      server.failWhen((method, path) => method === "GET" && path === "/api/work-map/settings");
+      letGo();
+      await new Promise((resolve) => setTimeout(resolve, 100));
+      expect(within(overview).getByRole("button", { name: "Show Care on your page" })).not.toBeNull();
+      expect(within(overview).getByRole("button", { name: "Hide Food from your page" })).not.toBeNull();
+    } finally {
+      letGo();
+      globalThis.fetch = appFetch;
+      server.failWhen(null);
+    }
+  }, 20_000);
+});

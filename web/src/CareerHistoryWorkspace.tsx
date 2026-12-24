@@ -179,14 +179,15 @@ export function CareerHistoryWorkspace({
   async function togglePage(groupKey: string) {
     if (!publication) return;
     const next = hiddenOnPage.includes(groupKey) ? hiddenOnPage.filter((key) => key !== groupKey) : [...hiddenOnPage, groupKey];
+    // The save takes its turn when it is sent, like a read: a read begun after it may have seen a newer change.
+    const turn = ++publicationTurn.current;
     const response = await call("/api/work-map/settings", {
       method: "PUT",
       body: JSON.stringify({ ...publication.settings, hiddenGroups: next, updatedAt: publication.updatedAt }),
     });
     // The save itself says what is now saved, so a read that fails after it can't leave the old state showing.
     const saved = response ? ((await response.json().catch(() => null)) as Publication | null) : null;
-    if (saved) {
-      publicationTurn.current += 1;
+    if (saved && turn === publicationTurn.current) {
       setPublication({ settings: saved.settings, updatedAt: saved.updatedAt });
       setPublicationFailed(false);
     }

@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
-import { publishCareerPage } from "./publish-page";
+import { publishCareerPage, publishFailure } from "./publish-page";
 import { photosLeftOutNote } from "@core/career-page";
 import { Divider } from "@astryxdesign/core/Divider";
 import { TextInput } from "@astryxdesign/core/TextInput";
@@ -244,25 +244,6 @@ export function HomeBar({
       document.removeEventListener("keydown", onKey);
     };
   }, [menu]);
-
-  function publishFailure(code: string | undefined) {
-    if (code === "slug-required") {
-      return "Save a page address in Publication settings before publishing.";
-    }
-    if (code === "sections-required") {
-      return "Choose at least one section in publication settings before publishing.";
-    }
-    if (code === "private-not-publishable") {
-      return "A private Work Map cannot be published.";
-    }
-    if (code === "photos-too-large" || code === "too-large") {
-      return "Too many photos to publish at once. Make some role photos private, or take some tools off your career page.";
-    }
-    if (code === "photos-invalid") {
-      return "The photos couldn't be prepared. Try publishing again.";
-    }
-    return code ?? "The Work Map could not be published.";
-  }
 
   async function confirmPublish() {
     if (publishing || publicationBusyRef.current) return;

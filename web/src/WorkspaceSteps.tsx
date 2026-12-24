@@ -42,6 +42,7 @@ export function WorkspaceSteps({
   onSelect,
   onPlaced,
   panel,
+  onHeldChange,
 }: {
   steps: HomeNextStep[];
   roles: WorkMapRole[];
@@ -56,6 +57,8 @@ export function WorkspaceSteps({
   onPlaced: (unknown: string[]) => void;
   /** On Home: fold, fill and close. */
   panel?: PanelControls;
+  /** Whether a walk or an open step dialog needs the card kept, so Home keeps it while the list is empty. */
+  onHeldChange?: (held: boolean) => void;
 }) {
   const [all, setAll] = useState(false);
   const [placing, setPlacing] = useState(false);
@@ -85,6 +88,11 @@ export function WorkspaceSteps({
   ) {
     setWalked(false);
   }
+
+  const held = walked || dialogStep !== null;
+  useEffect(() => {
+    onHeldChange?.(held);
+  }, [held, onHeldChange]);
 
   useEffect(() => {
     if (!menuFor) return;

@@ -65,8 +65,10 @@ export function HomeWorkspace({
   const asideSteps = useMemo(() => setAsideSteps(roles, unknownPlaces, setAsides ?? [], today), [roles, unknownPlaces, setAsides, today]);
 
   const [panels, changePanels] = useHomePanels();
+  // A walk through the steps, or a step dialog left open, keeps Next steps while its list empties.
+  const [stepsHeld, setStepsHeld] = useState(false);
   // Next steps has nothing to show until its set-asides load, and none once nothing is missing.
-  const hasSteps = setAsides !== null && (steps.length > 0 || asideSteps.length > 0);
+  const hasSteps = stepsHeld || (setAsides !== null && (steps.length > 0 || asideSteps.length > 0));
   const shows = (id: HomePanelId) => !panels.closed.includes(id) && (id !== "steps" || hasSteps);
   // A filled panel that can't show (closed, or Next steps with nothing in it) fills nothing.
   const filled = panels.filled !== null && shows(panels.filled) ? panels.filled : null;
@@ -121,6 +123,7 @@ export function HomeWorkspace({
         onPlaced(unknown);
       }}
       panel={controls("steps")}
+      onHeldChange={setStepsHeld}
     />
   ) : null;
   const schedule = shows("schedule") ? (

@@ -444,6 +444,74 @@ describe("a repeat with no end date", () => {
     }
   });
 
+  describe("restored between two installs that each filled the same week", () => {
+    async function twoInstalls(uploads: string) {
+      at("2026-12-16");
+      const here = await setup();
+      await here.send("POST", `/api/roles/${here.id}/shifts`, here.shift({ repeatOpen: true }));
+      const there = install(uploads);
+      restorePortableArchive(there.db, ensureOccupant(there.db).id, uploads, createPortableArchive(here.db, ensureOccupant(here.db).id, uploads));
+      at("2026-12-23");
+      const weekHere = (await here.list()).shifts.find((s) => s.day === "2027-12-21")!;
+      const weekThere = ((await there.send("GET", "/api/shifts")).body.shifts as any[]).find((s) => s.day === "2027-12-21")!;
+      expect(weekThere.id).not.toBe(weekHere.id);
+      const restoreThere = () =>
+        restorePortableArchive(here.db, ensureOccupant(here.db).id, uploads, createPortableArchive(there.db, ensureOccupant(there.db).id, uploads));
+      const week = async () => (await here.list()).shifts.filter((s) => s.day === "2027-12-21");
+      return { here, there, weekHere, weekThere, restoreThere, week };
+    }
+
+    it("keeps that week once", async () => {
+      const uploads = mkdtempSync(join(tmpdir(), "docier-shifts-"));
+      try {
+        const { restoreThere, week, here } = await twoInstalls(uploads);
+        restoreThere();
+        expect(await week()).toHaveLength(1);
+        const days = (await here.list()).shifts.map((s) => s.day);
+        expect(new Set(days).size).toBe(days.length);
+      } finally {
+        rmSync(uploads, { recursive: true, force: true });
+      }
+    });
+
+    it("keeps the copy changed in the backup in place of the untouched one here", async () => {
+      const uploads = mkdtempSync(join(tmpdir(), "docier-shifts-"));
+      try {
+        const { there, weekThere, restoreThere, week } = await twoInstalls(uploads);
+        await there.send("PUT", `/api/shifts/${weekThere.id}`, { start: "18:00", note: "Covering" });
+        restoreThere();
+        expect(await week()).toEqual([expect.objectContaining({ id: weekThere.id, start: "18:00", note: "Covering" })]);
+      } finally {
+        rmSync(uploads, { recursive: true, force: true });
+      }
+    });
+
+    it("keeps the copy changed here over the untouched one in the backup", async () => {
+      const uploads = mkdtempSync(join(tmpdir(), "docier-shifts-"));
+      try {
+        const { here, weekHere, restoreThere, week } = await twoInstalls(uploads);
+        await here.send("PUT", `/api/shifts/${weekHere.id}`, { note: "Swapped" });
+        restoreThere();
+        expect(await week()).toEqual([expect.objectContaining({ id: weekHere.id, note: "Swapped" })]);
+      } finally {
+        rmSync(uploads, { recursive: true, force: true });
+      }
+    });
+
+    it("keeps both when each was changed its own way, so neither change is lost", async () => {
+      const uploads = mkdtempSync(join(tmpdir(), "docier-shifts-"));
+      try {
+        const { here, there, weekHere, weekThere, restoreThere, week } = await twoInstalls(uploads);
+        await here.send("PUT", `/api/shifts/${weekHere.id}`, { note: "Swapped" });
+        await there.send("PUT", `/api/shifts/${weekThere.id}`, { note: "Covering" });
+        restoreThere();
+        expect((await week()).map((s) => s.note).sort()).toEqual(["Covering", "Swapped"]);
+      } finally {
+        rmSync(uploads, { recursive: true, force: true });
+      }
+    });
+  });
+
   it("ends with its role when the role is removed", async () => {
     at("2026-12-16");
     const { db, send, id, shift } = await setup();

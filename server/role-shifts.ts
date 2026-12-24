@@ -1,7 +1,14 @@
 import { randomUUID } from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
 import { localDay } from "../core/home-schedule";
-import { openRepeatDays, openRepeatTopUp, prepareRepeat, prepareShift } from "../core/role-shifts";
+import {
+  openRepeatDays,
+  openRepeatTopUp,
+  prepareRepeat,
+  prepareShift,
+  restoredOccurrence,
+  type ShiftOccurrence,
+} from "../core/role-shifts";
 import { normalizeWorkMapDetails, type WorkMapRoleDetails } from "../core/work-map";
 import { CareerManagementStoreError } from "./career-management";
 
@@ -157,6 +164,39 @@ export function restoredRepeat<Row extends Record<string, unknown>>(db: Database
     .filter((day): day is string => typeof day === "string")
     .reduce((latest, day) => (day > latest ? day : latest));
   return { ...row, through };
+}
+
+/**
+ * A repeat's week coming back from a backup. A week the repeat already has here on that day, under
+ * another id, is the same occurrence; restoredOccurrence decides which copy stays. Returns whether
+ * the backup's week should be added.
+ */
+export function restoredShift(
+  db: DatabaseSync,
+  occupantId: string,
+  row: Record<string, unknown>,
+  backupRepeats: ReadonlyArray<unknown>,
+): boolean {
+  const { id, series_id: seriesId, day } = row;
+  if (typeof id !== "string" || typeof seriesId !== "string" || typeof day !== "string") return true;
+  const here = db
+    .prepare(
+      `SELECT id, role_id, start_time, end_time, name, note FROM role_shifts
+        WHERE occupant_id = ? AND series_id = ? AND day = ? AND id <> ?`,
+    )
+    .all(occupantId, seriesId, day, id) as Array<ShiftOccurrence & { id: string }>;
+  if (here.length === 0) return true;
+  const repeat =
+    (backupRepeats.find(
+      (r) => typeof r === "object" && r !== null && (r as Record<string, unknown>).series_id === seriesId,
+    ) as ShiftOccurrence | undefined) ??
+    (db
+      .prepare("SELECT role_id, start_time, end_time, name, note FROM role_shift_repeats WHERE occupant_id = ? AND series_id = ?")
+      .get(occupantId, seriesId) as ShiftOccurrence | undefined);
+  const decided = restoredOccurrence(row as ShiftOccurrence, here, repeat);
+  const drop = db.prepare("DELETE FROM role_shifts WHERE id = ? AND occupant_id = ?");
+  for (const dropId of decided.drop) drop.run(dropId, occupantId);
+  return decided.add;
 }
 
 /** An open repeat with no week left on its role has nothing to stop it from, so it ends. */

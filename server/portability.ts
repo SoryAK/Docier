@@ -9,7 +9,7 @@ import { dirname } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
 import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
 import { carryOverShiftRepeats } from "./db";
-import { restoredRepeat } from "./role-shifts";
+import { restoredRepeat, restoredShift } from "./role-shifts";
 import { isSafeStoredName, uploadPath } from "./upload-path";
 import {
   PORTABLE_FORMAT_VERSION,
@@ -361,6 +361,8 @@ export function restorePortableArchive(
     throw new PortabilityError("path-invalid");
   }
 
+  const repeatRows: unknown = dataValue.tables.role_shift_repeats;
+  const backupRepeats = Array.isArray(repeatRows) ? repeatRows : [];
   let restoredRows = 0;
   db.exec("BEGIN");
   try {
@@ -376,6 +378,7 @@ export function restorePortableArchive(
           }
         }
         if (table === "resume_set_asides" && hasSameAside(db, row)) continue;
+        if (table === "role_shifts" && !restoredShift(db, occupantId, row, backupRepeats)) continue;
         insertRow(
           db,
           table,

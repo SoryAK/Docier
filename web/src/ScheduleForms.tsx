@@ -127,6 +127,7 @@ export function FormDialog({
   onRemoving,
   onRemove,
   onSave,
+  width = 440,
   children,
 }: {
   title: string;
@@ -144,6 +145,8 @@ export function FormDialog({
   onRemoving: (next: boolean) => void;
   onRemove: () => void;
   onSave: () => void;
+  /** How wide the window is; a form with fields side by side asks for more. */
+  width?: number;
   children: ReactNode;
 }) {
   return (
@@ -154,7 +157,7 @@ export function FormDialog({
           // Like Cancel, closing waits for a save or removal under way: its answer would land on the next form.
           if (!next && !saving) onClose();
         }}
-        width={440}
+        width={width}
         purpose="form"
       >
         <Layout
@@ -168,7 +171,12 @@ export function FormDialog({
               hasDivider={false}
             />
           }
-          content={<LayoutContent label={label}>{children}</LayoutContent>}
+          content={
+            <LayoutContent label={label}>
+              {/* Room at the edges, so the last field's outline isn't cut off where the form scrolls. */}
+              <div className="sched-form-body">{children}</div>
+            </LayoutContent>
+          }
           footer={
             <LayoutFooter>
               <HStack gap={2} vAlign="center">
@@ -362,24 +370,27 @@ export function TaskForm({
       onRemoving={setRemoving}
       onRemove={() => void remove()}
       onSave={() => void save()}
+      width={620}
     >
       <VStack gap={3}>
         <FormError message={message} />
-        <TextInput label="Title" isRequired value={title} onChange={setTitle} />
-        <div className="sched-field">
-          <label htmlFor="task-due-on">Due date</label>
-          <input
-            id="task-due-on"
-            type="date"
-            value={dueOn}
-            aria-describedby={keptDue ? "task-due-note task-due-kept" : "task-due-note"}
-            onChange={(event) => {
-              setDueOn(event.target.value);
-              if (event.target.value) setKeptDue("");
-            }}
-          />
-          <small id="task-due-note">A task without a due date won't appear on the schedule.</small>
-          {keptDue ? <KeptDate id="task-due-kept" value={keptDue} onClear={() => setKeptDue("")} /> : null}
+        <div className="sched-form-row">
+          <TextInput label="Title" isRequired value={title} onChange={setTitle} />
+          <div className="sched-field">
+            <label htmlFor="task-due-on">Due date</label>
+            <input
+              id="task-due-on"
+              type="date"
+              value={dueOn}
+              aria-describedby={keptDue ? "task-due-note task-due-kept" : "task-due-note"}
+              onChange={(event) => {
+                setDueOn(event.target.value);
+                if (event.target.value) setKeptDue("");
+              }}
+            />
+            <small id="task-due-note">A task without a due date won't appear on the schedule.</small>
+            {keptDue ? <KeptDate id="task-due-kept" value={keptDue} onClear={() => setKeptDue("")} /> : null}
+          </div>
         </div>
         {fixedPlan || createdPlan ? (
           <dl className="sched-fixed">
@@ -387,10 +398,10 @@ export function TaskForm({
             <dd>{fixedPlan?.title ?? createdPlan?.title}</dd>
           </dl>
         ) : (
-          <>
+          <div className="sched-form-row">
             <Selector label="Plan" value={plan} onChange={setPlan} options={planOptions} />
             {plan === NEW_PLAN ? <TextInput label="Plan title" value={planTitle} onChange={setPlanTitle} /> : null}
-          </>
+          </div>
         )}
         {found ? <CheckboxInput label="Done" value={done} onChange={setDone} /> : null}
       </VStack>

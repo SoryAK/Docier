@@ -1,7 +1,8 @@
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { HomeScheduleSettings } from "./HomeScheduleSettings";
+import { TimeFormatProvider, useTimeFormat } from "./time-format";
 import { send } from "./test/career-page";
 import { stubBrowser, useRealApp } from "./test/app-fetch";
 
@@ -91,5 +92,46 @@ describe("Settings, Home", () => {
     await user.click(screen.getByRole("button", { name: "Save" }));
     await screen.findByText("Saved.");
     expect(onSaved).toHaveBeenCalledTimes(1);
+  });
+
+  it("switches times to 12-hour, and the app reads them that way at once", async () => {
+    function Shown() {
+      return <output aria-label="Times read">{useTimeFormat()}</output>;
+    }
+    render(
+      <TimeFormatProvider>
+        <HomeScheduleSettings />
+        <Shown />
+      </TimeFormatProvider>,
+    );
+    await field();
+    const user = userEvent.setup();
+    const twentyFour = screen.getByRole("radio", { name: /24-hour/ });
+    expect(twentyFour.getAttribute("aria-checked")).toBe("true");
+    expect(screen.getByLabelText("Times read").textContent).toBe("24h");
+    await user.click(screen.getByRole("radio", { name: /12-hour/ }));
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    expect(await screen.findByText("Saved.")).toBeTruthy();
+    const settings = ((await (await send("GET", "/api/home-settings")).json()) as { settings: { timeFormat: string } }).settings;
+    expect(settings.timeFormat).toBe("12h");
+    expect(screen.getByLabelText("Times read").textContent).toBe("12h");
+  });
+
+  it("lets the time format change only once Settings has loaded, so the load can't undo a choice", async () => {
+    const inner = globalThis.fetch;
+    let release = () => {};
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      if ((init?.method ?? "GET").toUpperCase() === "GET" && input === "/api/home-settings") await gate;
+      return inner(input, init);
+    }) as typeof fetch;
+    render(<HomeScheduleSettings />);
+    const twelve = screen.getByRole("radio", { name: /12-hour/ });
+    expect(twelve.getAttribute("aria-disabled")).toBe("true");
+    await userEvent.setup().click(twelve);
+    expect(twelve.getAttribute("aria-checked")).toBe("false");
+    await act(async () => release());
+    await field();
+    expect(screen.getByRole("radio", { name: /12-hour/ }).getAttribute("aria-disabled")).not.toBe("true");
   });
 });

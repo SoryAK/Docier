@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { prepareWorkSetup, shiftLabel, workSetupSummary } from "./role-work-setup";
+import { prepareWorkSetup, setupGroupsShown, shiftLabel, workSetupSummary } from "./role-work-setup";
 
 let n = 0;
 const makeId = () => `id${++n}`;
@@ -55,9 +55,10 @@ describe("work setup", () => {
   });
 
   it("labels shifts in 12-hour time and marks overnight ones", () => {
-    expect(shiftLabel({ start: "23:00", end: "07:00" })).toBe("11 PM – 7 AM (overnight)");
-    expect(shiftLabel({ start: "07:00", end: "15:30" })).toBe("7 AM – 3:30 PM");
-    expect(shiftLabel({ start: "00:00", end: "12:00" })).toBe("12 AM – 12 PM");
+    expect(shiftLabel({ start: "23:00", end: "07:00" }, "12h")).toBe("11 PM – 7 AM (overnight)");
+    expect(shiftLabel({ start: "07:00", end: "15:30" }, "12h")).toBe("7 AM – 3:30 PM");
+    expect(shiftLabel({ start: "00:00", end: "12:00" }, "12h")).toBe("12 AM – 12 PM");
+    expect(shiftLabel({ start: "23:00", end: "07:00" }, "24h")).toBe("23:00 – 07:00 (overnight)");
   });
 
   it("sums the setup up in one line", () => {
@@ -70,5 +71,39 @@ describe("work setup", () => {
     // On site is the default, so it only shows next to something else.
     expect(workSetupSummary({ schedule: { type: "", workMode: "onsite", daysOnSite: null, hoursPerWeek: null, shift: "" }, team: { reportsTo: "", department: "", size: null } })).toBe("");
     expect(workSetupSummary({ schedule: { type: "part-time", workMode: "onsite", daysOnSite: null, hoursPerWeek: null, shift: "" }, team: { reportsTo: "", department: "Lab", size: 4 } })).toBe("Part-time · On site · Lab, team of 4");
+  });
+});
+
+describe("which Setup groups a role shows", () => {
+  const blank = {
+    schedule: { type: "" as const, workMode: "onsite" as const, daysOnSite: null, hoursPerWeek: null, shift: "" },
+    shifts: [],
+    team: { reportsTo: "", department: "", size: null },
+    promotions: [],
+    growth: "",
+    uniformItems: [],
+    uniform: "",
+    share: { schedule: false, team: false, uniform: false },
+  };
+
+  it("a job shows every group, held or not", () => {
+    expect(setupGroupsShown("job", blank)).toEqual(["schedule", "shifts", "team", "growth", "uniform"]);
+  });
+
+  it("a school holding nothing job-only shows none of them", () => {
+    expect(setupGroupsShown("school", blank)).toEqual([]);
+  });
+
+  it("a school shows each group it holds data for", () => {
+    expect(setupGroupsShown("school", { ...blank, schedule: { ...blank.schedule, hoursPerWeek: 20 } })).toEqual(["schedule"]);
+    expect(setupGroupsShown("school", { ...blank, shifts: [{ id: "s", name: "Lab", start: "08:00", end: "12:00" }] })).toEqual(["shifts"]);
+    expect(setupGroupsShown("school", { ...blank, team: { ...blank.team, department: "Biology" } })).toEqual(["team"]);
+    expect(setupGroupsShown("school", { ...blank, promotions: [{ id: "p", title: "TA", date: "2021-01" }] })).toEqual(["growth"]);
+    expect(setupGroupsShown("school", { ...blank, growth: "Learned a lot" })).toEqual(["growth"]);
+    expect(setupGroupsShown("school", { ...blank, uniform: "Scrubs" })).toEqual(["uniform"]);
+  });
+
+  it("a school shows a group whose share flag is on, so it can be turned off", () => {
+    expect(setupGroupsShown("school", { ...blank, share: { schedule: true, team: true, uniform: true } })).toEqual(["schedule", "team", "uniform"]);
   });
 });

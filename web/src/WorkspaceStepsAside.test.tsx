@@ -258,7 +258,7 @@ describe("Next steps set aside", () => {
       globalThis.fetch = base;
     };
     await showHome();
-    await screen.findByRole("complementary", { name: "Selected role" });
+    await screen.findByRole("region", { name: "Career timeline" });
     expect(screen.queryByRole("region", { name: "Next steps" })).toBeNull();
     release();
     const steps = await screen.findByRole("region", { name: "Next steps" });

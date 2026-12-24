@@ -287,6 +287,7 @@ export {
   presentRelayStatus,
   type InteractiveProjection,
   type ProjectionDisclosure,
+  mayPublishPreparedProjection,
   type ProjectionError,
   type ProjectionVisibility,
   type RelayStatus,
@@ -414,6 +415,7 @@ export {
 export {
   CURATED_CAPABILITIES,
   PORTABLE_FORMAT_VERSION,
+  portableFormatFor,
   prepareIntegration,
   validatePortableManifest,
   type IntegrationConnection,
@@ -459,6 +461,7 @@ export {
   normalizeWorkMapDetails,
   planLinkedEvidenceFacts,
   planWorkMapPublicationSettings,
+  publicationFingerprintSettings,
   planWorkMapRoleFactSync,
   prepareLinkedEvidence,
   prepareLinkedEvidenceDelete,

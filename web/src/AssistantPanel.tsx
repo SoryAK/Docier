@@ -27,43 +27,17 @@ export function AssistantToggle({
 }
 
 /**
- * The top of the assistant panel: a History | Chat switch, a pop-out button while
- * chat is showing, and a button that closes the panel.
+ * The top of the assistant panel, which holds chat alone: its name, a pop-out
+ * button, and a button that closes the panel.
  */
-export function AssistantPanelHead({
-  tab,
-  historyLabel,
-  chatPopped,
-  onAssist,
-}: {
-  tab: "history" | "chat";
-  /** "History" beside a role, "Updates" beside the story. */
-  historyLabel: string;
-  chatPopped: boolean;
-  onAssist: (action: AssistantAction) => void;
-}) {
+export function AssistantPanelHead({ onAssist }: { onAssist: (action: AssistantAction) => void }) {
   return (
     <div className="assistant-head">
-      <span className="assistant-switch" role="group" aria-label="Assistant panel">
-        <button type="button" aria-pressed={tab === "history"} onClick={() => onAssist("showHistory")}>
-          {historyLabel}
-        </button>
-        <button
-          type="button"
-          aria-pressed={tab === "chat"}
-          title={chatPopped ? "Bring chat back here" : undefined}
-          onClick={() => onAssist("dock")}
-        >
-          Chat
-        </button>
-      </span>
+      <span className="assistant-title">Chat</span>
       <span className="assistant-head-icons">
-        {chatPopped ? <span className="assistant-hint">Chat is popped out</span> : null}
-        {tab === "chat" ? (
-          <button type="button" className="assistant-icon" title="Pop out chat" aria-label="Pop out chat" onClick={() => onAssist("popOut")}>
-            <PictureInPicture2 size={16} aria-hidden="true" />
-          </button>
-        ) : null}
+        <button type="button" className="assistant-icon" title="Pop out chat" aria-label="Pop out chat" onClick={() => onAssist("popOut")}>
+          <PictureInPicture2 size={16} aria-hidden="true" />
+        </button>
         <button
           type="button"
           className="assistant-icon"

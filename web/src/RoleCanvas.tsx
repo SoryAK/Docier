@@ -1,3 +1,5 @@
+import { hour12 } from "@core/clock";
+import { useTimeFormat } from "./time-format";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type DragEvent as ReactDragEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import {
@@ -734,6 +736,7 @@ export function RoleCanvasEntry({
   studyRevision?: number;
   host?: HTMLElement | null;
 }) {
+  const timeFormat = useTimeFormat();
   const catalog = useMemo(
     (): WorkMapRole[] => (scope === "all" ? (roles ?? []) : role ? [role] : []),
     [scope, role, roles],
@@ -2134,7 +2137,7 @@ export function RoleCanvasEntry({
   function saveCanvas() {
     if (!canvas) return;
     const list = savesFor(canvas.id);
-    const time = new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+    const time = new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit", hour12: hour12(timeFormat) });
     const taken = list.some((item) => item.name === time || String(item.name).startsWith(`${time} ·`));
     const name = taken ? `${time} · ${list.filter((item) => String(item.name).startsWith(time)).length + 1}` : time;
     const snap: Snap = {
@@ -3362,7 +3365,7 @@ export function RoleCanvasEntry({
                       <strong>{snap.name}</strong>
                     )}
                     <p className="meta">
-                      {new Date(snap.at).toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}
+                      {new Date(snap.at).toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit", hour12: hour12(timeFormat) })}
                     </p>
                     <p className="meta">{snapSummary(snap)}</p>
                     <div className="role-canvas-save-actions">

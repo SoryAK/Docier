@@ -1,3 +1,4 @@
+import { clock, type TimeFormat } from "./clock";
 /**
  * How a role's work was set up: its schedule, named shifts, team, and growth.
  * Kept in the role's details; private unless its share switch is on.
@@ -166,16 +167,10 @@ export function prepareWorkSetup(
   };
 }
 
-function clock(time: string): string {
-  const [h = 0, m = 0] = time.split(":").map(Number);
-  const hour = h % 12 === 0 ? 12 : h % 12;
-  return `${hour}${m ? `:${String(m).padStart(2, "0")}` : ""} ${h < 12 ? "AM" : "PM"}`;
-}
-
-/** "11 PM – 7 AM (overnight)". */
-export function shiftLabel(shift: { start: string; end: string }): string {
+/** "11 PM – 7 AM (overnight)", or "23:00 – 07:00 (overnight)". */
+export function shiftLabel(shift: { start: string; end: string }, format: TimeFormat): string {
   const overnight = shift.end <= shift.start;
-  return `${clock(shift.start)} – ${clock(shift.end)}${overnight ? " (overnight)" : ""}`;
+  return `${clock(shift.start, format)} – ${clock(shift.end, format)}${overnight ? " (overnight)" : ""}`;
 }
 
 /** "On site", "Remote", or "Hybrid, 3 days on site". */
@@ -200,4 +195,46 @@ export function workSetupSummary(setup: { schedule: RoleSchedule; team: RoleTeam
   // On site is the default, so it only shows next to something else.
   if (schedule.workMode !== "onsite" || parts.length || rest.length) parts.push(mode);
   return [...parts, ...rest].join(" · ");
+}
+
+/** The Setup groups that belong to a job: a school has none of them unless it holds some. */
+export const JOB_SETUP_GROUPS = ["schedule", "shifts", "team", "growth", "uniform"] as const;
+export type JobSetupGroup = (typeof JOB_SETUP_GROUPS)[number];
+
+type SetupHoldings = {
+  schedule: RoleSchedule;
+  shifts: readonly unknown[];
+  team: RoleTeam;
+  promotions: readonly unknown[];
+  growth: string;
+  uniformItems: readonly unknown[];
+  uniform: string;
+  share: { schedule: boolean; team: boolean; uniform: boolean };
+};
+
+/** Whether a role holds anything in a job-only Setup group, or would publish it. */
+export function holdsSetupGroup(group: JobSetupGroup, details: SetupHoldings): boolean {
+  const { schedule, team, share } = details;
+  switch (group) {
+    case "schedule":
+      return Boolean(schedule.type || schedule.hoursPerWeek || schedule.workMode !== "onsite" || schedule.shift) || share.schedule;
+    case "shifts":
+      return details.shifts.length > 0;
+    case "team":
+      return Boolean(team.reportsTo || team.department || team.size) || share.team;
+    // Growth's share flag also covers a school's skills gained, and its toggle sits with the skills, so the flag alone doesn't bring this group back.
+    case "growth":
+      return details.promotions.length > 0 || details.growth !== "";
+    case "uniform":
+      return details.uniformItems.length > 0 || details.uniform !== "" || share.uniform;
+  }
+}
+
+/**
+ * The job-only Setup groups a role shows. A job shows them all; a school shows
+ * only those it holds or publishes, so nothing kept or shown on its page is out of reach.
+ */
+export function setupGroupsShown(kind: "job" | "school" | "internship", details: SetupHoldings): JobSetupGroup[] {
+  if (kind !== "school") return [...JOB_SETUP_GROUPS];
+  return JOB_SETUP_GROUPS.filter((group) => holdsSetupGroup(group, details));
 }

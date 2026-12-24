@@ -1,3 +1,4 @@
+import { TimeFormatProvider } from "./time-format";
 import { useEffect, useRef, useState } from "react";
 import { CareerPreviewProvider, useCareerPreview } from "./CareerPreviewData";
 import { CareerPreviewCenter } from "./CareerPreviewCenter";
@@ -68,9 +69,17 @@ const NAV_COLLAPSED_KEY = "proforna.navCollapsed";
 const PANEL_OPEN_KEY = "proforna.panelOpen";
 const ASSISTANT_KEY = "proforna.assistant";
 const WORKBENCH = "(min-width: 760px)";
-const SPLIT_SCREEN = "(min-width: 801px)";
 
-export function Home({
+/** Home, with the occupant's time format shared to every view in it. */
+export function Home(props: Parameters<typeof HomeScreen>[0]) {
+  return (
+    <TimeFormatProvider>
+      <HomeScreen {...props} />
+    </TimeFormatProvider>
+  );
+}
+
+function HomeScreen({
   initialFocusJobId = null,
   initialFocusTab,
   profile,
@@ -150,10 +159,8 @@ export function Home({
   const bioPopRef = useRef<HTMLDivElement>(null);
   const [assistant, setAssistant] = useState<AssistantState>(readAssistant);
   const chatDocked = chatInPanel(assistant);
-  // On wider screens docked chat sits over History's own place, so switching
-  // between them moves nothing else. Phones (and the old reserve page) give it a row of its own.
-  const [splitScreen, setSplitScreen] = useState(() => window.matchMedia(SPLIT_SCREEN).matches);
-  const chatOverRail = chatDocked && splitScreen && page !== "historyReserve";
+  // The panel holds chat alone, so docked chat takes a column of its own beside the page.
+  const chatOverRail = false;
   const [requests, setRequests] = useState<{ tab: RequestsTab; focusId: string | null } | null>(null);
   const [previewNote, setPreviewNote] = useState("");
   const [bioDialog, setBioDialog] = useState<"know" | "contact" | "place" | null>(null);
@@ -162,13 +169,6 @@ export function Home({
   const photoSrc = profile.avatarUrl
     ? `${profile.avatarUrl}?v=${photoTick}`
     : null;
-
-  useEffect(() => {
-    const mq = window.matchMedia(SPLIT_SCREEN);
-    const onChange = () => setSplitScreen(mq.matches);
-    mq.addEventListener("change", onChange);
-    return () => mq.removeEventListener("change", onChange);
-  }, []);
 
   useEffect(() => {
     const mq = window.matchMedia(WORKBENCH);
@@ -418,15 +418,15 @@ export function Home({
           ? { kind: "settings", id: target.settings, nonce }
           : "achievement" in target
             ? { kind: "achievement", id: target.achievement, nonce }
-            : { kind: "person", id: target.person, nonce },
+            : "history" in target
+              ? { kind: "history", id: target.history, nonce }
+              : { kind: "person", id: target.person, nonce },
     );
   }
 
+  // An update found by search opens its job, with the entry open in the job's History.
   function openSearchUpdate(id: string, roleId: string) {
-    leavePreview();
-    showCenter();
-    setFocusJobId(roleId);
-    setCenterView({ id: Date.now(), updates: true, updateId: id });
+    openSearchRole(roleId, id.endsWith("-now") ? undefined : { history: id });
   }
 
   function chooseBioMode(mode: HomeBioMode) {
@@ -741,7 +741,6 @@ export function Home({
             scheduleRevision={scheduleRevision}
             focusRoleId={focusJobId}
             roleView={page === "history"}
-            assistant={{ chatPopped: assistant.chat === "floating", onAssist: assist }}
             onRoleSaved={() => setCareerRevision((n) => n + 1)}
             viewRequest={centerView}
             roleRequest={roleRequest}
@@ -777,7 +776,6 @@ export function Home({
           onResize={resizeChat}
           onAssist={assist}
           onMove={moveChat}
-          historyLabel={page === "history" && focusJobId ? "History" : "Updates"}
           roles={chatRoles}
           focusRoleId={focusJobId}
           careerRevision={careerRevision}

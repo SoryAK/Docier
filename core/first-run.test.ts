@@ -94,8 +94,7 @@ describe("first run", () => {
     expect(pickAnchors(network, on("network", "menu"))).toEqual(["network"]);
     expect(pickAnchors(network, on("menu"))).toEqual(["menu"]);
     expect(pickAnchors(network, on())).toBeNull();
-    expect(pickAnchors(history, on("map", "menu"))).toEqual(["map"]);
-    expect(pickAnchors(history, on("history-nav", "map"))).toEqual(["history-nav", "map"]);
+    expect(pickAnchors(history, on("history-nav", "menu"))).toEqual(["history-nav"]);
     expect(pickAnchors(history, on("menu"))).toEqual(["menu"]);
   });
 

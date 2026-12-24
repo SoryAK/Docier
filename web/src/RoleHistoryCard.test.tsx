@@ -143,6 +143,100 @@ describe("a job's History card", () => {
     expect((await readRole(role.id)).details.notes.map((note) => note.title)).toEqual(["B", "C"]);
   });
 
+  it("keeps a note just saved as the base when the job, read before the save landed, arrives during it", async () => {
+    const user = userEvent.setup();
+    const role = await job(async (id) => {
+      await fetch(`/api/work-map/roles/${id}/details`, {
+        method: "PUT",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ notes: [{ id: "a", date: "2026-12-15", title: "A", detail: "", isPublic: false }] }),
+      });
+    });
+    // The page shows whatever role it was last given; reading the job after a save fails.
+    const Live = ({ shown }: { shown: WorkMapRole }) => <RoleHistoryCard role={shown} onSaved={() => {}} onSelect={() => {}} />;
+    const { rerender } = render(<Live shown={role} />);
+    // The first save waits until the test lets it through.
+    let release: () => void = () => {};
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    const inner = globalThis.fetch;
+    let held = false;
+    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      if (!held && init?.method === "PUT" && String(input).endsWith("/details")) {
+        held = true;
+        await gate;
+      }
+      return inner(input, init);
+    }) as typeof fetch;
+    const input = within(card()).getByLabelText<HTMLInputElement>("New note");
+    await user.type(input, "B");
+    await user.click(within(card()).getByRole("button", { name: "Add" }));
+    await waitFor(() => expect(held).toBe(true));
+    // A refresh read the job before the save landed: the same notes, in a new role object.
+    rerender(<Live shown={structuredClone(role)} />);
+    release();
+    await waitFor(() => expect(input.value).toBe(""));
+    await waitFor(() => expect(input.disabled).toBe(false));
+    await addNote(user, "C");
+
+    expect((await readRole(role.id)).details.notes.map((note) => note.title)).toEqual(["A", "B", "C"]);
+  });
+
+  describe("after undoing an older change, while the notes just saved haven't been read back", () => {
+    async function setUp() {
+      const user = userEvent.setup();
+      const role = await job(async (id) => {
+        const current = await readRole(id);
+        await fetch(`/api/work-map/roles/${id}`, {
+          method: "PUT",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ ...current, title: "Lead technician" }),
+        });
+        await fetch(`/api/work-map/roles/${id}/details`, {
+          method: "PUT",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ notes: [{ id: "a", date: "2026-12-15", title: "A", detail: "", isPublic: false }] }),
+        });
+      });
+      render(<Card first={role} reread={() => Promise.reject(new Error("offline"))} />);
+      await addNote(user, "B");
+      return { user, role };
+    }
+    async function undoTitle(user: ReturnType<typeof userEvent.setup>) {
+      await user.click(within(card()).getByRole("button", { name: /Changed the title to Lead technician/ }));
+      await user.click(within(entryWindow()).getByRole("button", { name: "Undo this save" }));
+    }
+    const notes = async (id: string) => (await readRole(id)).details.notes.map((note) => note.title);
+
+    it("keeps them as the base when the undo can't reach the app", async () => {
+      const { user, role } = await setUp();
+      server.failWhen((method, path) => method === "POST" && path.endsWith("/undo"));
+      await undoTitle(user);
+      expect(await within(entryWindow()).findByText(/could not be undone/)).toBeTruthy();
+      server.failWhen(null);
+      act(() => entryWindow().close());
+      await addNote(user, "C");
+      expect(await notes(role.id)).toEqual(["A", "B", "C"]);
+    });
+
+    it("writes no list until the job is read again after the undo, and then builds on it", async () => {
+      const { user, role } = await setUp();
+      server.failWhen((method, path) => method === "GET" && path === "/api/work-map");
+      await undoTitle(user);
+      expect(await within(entryWindow()).findByText(/undone, but this job couldn.t be read again/)).toBeTruthy();
+      act(() => entryWindow().close());
+      const input = within(card()).getByLabelText<HTMLInputElement>("New note");
+      await user.type(input, "C");
+      await user.click(within(card()).getByRole("button", { name: "Add" }));
+      expect(await within(card()).findByRole("alert")).toBeTruthy();
+      server.failWhen(null);
+      expect(await notes(role.id)).toEqual(["A", "B"]);
+
+      await user.click(within(card()).getByRole("button", { name: "Add" }));
+      await waitFor(() => expect(input.value).toBe(""));
+      expect(await notes(role.id)).toEqual(["A", "B", "C"]);
+    });
+  });
+
   it("removes a note from its window", async () => {
     const user = userEvent.setup();
     vi.spyOn(window, "confirm").mockReturnValue(true);

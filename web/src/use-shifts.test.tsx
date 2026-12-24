@@ -55,3 +55,34 @@ describe("the shifts", () => {
     await waitFor(() => expect(screen.getByTestId("shifts").textContent).toBe("0"));
   });
 });
+
+function ForRole({ role, refreshKey }: { role: string; refreshKey: number }) {
+  return <p data-testid="shifts">{useShifts(`${role}:${refreshKey}`, role).length}</p>;
+}
+
+describe("the shifts of one job", () => {
+  it("keeps the shifts it had when a refresh for the same job can't reach the app", async () => {
+    await oneShift();
+    const { rerender } = render(<ForRole role="r1" refreshKey={1} />);
+    await waitFor(() => expect(screen.getByTestId("shifts").textContent).toBe("1"));
+    let failed = false;
+    server.failWhen((method, path) => {
+      const hit = method === "GET" && path === "/api/shifts";
+      if (hit) failed = true;
+      return hit;
+    });
+    rerender(<ForRole role="r1" refreshKey={2} />);
+    await waitFor(() => expect(failed).toBe(true));
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(screen.getByTestId("shifts").textContent).toBe("1");
+  });
+
+  it("shows none when the read for another job fails, rather than the shifts it had", async () => {
+    await oneShift();
+    const { rerender } = render(<ForRole role="r1" refreshKey={1} />);
+    await waitFor(() => expect(screen.getByTestId("shifts").textContent).toBe("1"));
+    server.failWhen((method, path) => method === "GET" && path === "/api/shifts");
+    rerender(<ForRole role="r2" refreshKey={1} />);
+    await waitFor(() => expect(screen.getByTestId("shifts").textContent).toBe("0"));
+  });
+});

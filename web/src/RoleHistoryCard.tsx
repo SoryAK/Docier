@@ -69,7 +69,7 @@ export function RoleHistoryCard({
   const [message, setMessage] = useState("");
   const [open, setOpen] = useState<Entry | null>(null);
   const dialogRef = useRef<HTMLDialogElement>(null);
-  const shifts = useShifts(`${role.id}:${String(refreshKey ?? "")}`);
+  const shifts = useShifts(`${role.id}:${String(refreshKey ?? "")}`, role.id);
   const timeFormat = useTimeFormat();
   // The shift line counts down, and turns to On shift when the shift starts.
   const [clock, setClock] = useState(() => new Date());

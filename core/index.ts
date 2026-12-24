@@ -287,6 +287,7 @@ export {
   presentRelayStatus,
   type InteractiveProjection,
   type ProjectionDisclosure,
+  mayPublishPreparedProjection,
   type ProjectionError,
   type ProjectionVisibility,
   type RelayStatus,

@@ -74,3 +74,13 @@ export function renamedHiddenGroups(hidden: string[], from: string, to: string):
   if (was === now || !hidden.includes(was) || hidden.includes(now)) return null;
   return [...hidden, now];
 }
+
+/**
+ * True when a hidden group's rename moves its roles into a name that is already hidden,
+ * so the roles stay off the published page only because that key is there.
+ */
+export function renameReliesOnHiddenGroup(hidden: string[], from: string, to: string): boolean {
+  const was = careerGroupKey(from);
+  const now = careerGroupKey(to);
+  return was !== now && hidden.includes(was) && hidden.includes(now);
+}

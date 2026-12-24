@@ -5,7 +5,7 @@ import { careerPageTools, publishesProfilePhoto } from "../core/career-page";
 import { isIsoDate } from "../core/home-next-steps";
 import { prepareRoleLinks, type RoleLinkKind } from "../core/role-links";
 import { prepareRoleGlance } from "../core/role-glance";
-import { careerGroupKey, planGroupRename, prepareCareerGroup, renamedHiddenGroups } from "../core/career-groups";
+import { careerGroupKey, planGroupRename, prepareCareerGroup, renamedHiddenGroups, renameReliesOnHiddenGroup } from "../core/career-groups";
 import { planOrganizationRename } from "../core/organization-rename";
 import {
   logRoleEvent,
@@ -219,7 +219,11 @@ export async function renameCareerGroup(db: DatabaseSync, occupantId: string, fr
       if (!fresh.ok) throw new WorkMapStoreError(fresh.error);
       changes = fresh.changes.map((change) => ({ id: change.id, value: change.careerGroup }));
     }
-    commitRoleColumn(db, occupantId, "career_group", changes);
+    // When the new name is already hidden, these roles stay off the page only because of that
+    // key. Moving the settings' revision with the roles makes a failed rename that is still
+    // taking that key back find its revision stale, so it leaves the key in place.
+    const relies = !hidden && renameReliesOnHiddenGroup(settings.hiddenGroups ?? [], text(from), plan.changes[0]!.careerGroup);
+    commitRoleColumn(db, occupantId, "career_group", changes, relies ? () => bumpWorkMapSettingsRevision(db, occupantId) : undefined);
   } catch (error) {
     // Take back only the key this rename added, from the list as it is now, so a change
     // saved meanwhile stays. If that can't save, the extra key only keeps more off the page.
@@ -255,6 +259,7 @@ function commitRoleColumn(
   occupantId: string,
   column: "career_group" | "company",
   changes: Array<{ id: string; value: string }>,
+  alongside?: () => void,
 ) {
   db.exec("BEGIN");
   try {
@@ -263,6 +268,7 @@ function commitRoleColumn(
       db.prepare(`UPDATE work_history SET ${column} = ? WHERE id = ? AND occupant_id = ?`).run(change.value, change.id, occupantId);
       recordFieldsEdit(db, occupantId, change.id, before, readRoleFields(db, occupantId, change.id)!);
     }
+    alongside?.();
     db.exec("COMMIT");
   } catch (error) {
     db.exec("ROLLBACK");
@@ -1356,6 +1362,13 @@ export function settingsRevision(stored: string | null, now = new Date().toISOSt
   if (stored !== now) return now;
   const bumped = new Date(Date.parse(now) + 1).toISOString();
   return bumped === now ? `${now}.1` : bumped;
+}
+
+/** Moves the publication settings' revision without changing them, so a save prepared before now is refused. */
+function bumpWorkMapSettingsRevision(db: DatabaseSync, occupantId: string) {
+  const stored = readWorkMapSettingsUpdatedAt(db, occupantId);
+  if (stored === null) return;
+  db.prepare("UPDATE work_map_publication_settings SET updated_at = ? WHERE occupant_id = ?").run(settingsRevision(stored), occupantId);
 }
 
 export function readWorkMapSettingsUpdatedAt(

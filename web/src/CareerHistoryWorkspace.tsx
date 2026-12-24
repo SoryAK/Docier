@@ -1,5 +1,5 @@
 import type { RoleSearchTarget } from "@core/role-search";
-import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { SegmentedControl, SegmentedControlItem } from "@astryxdesign/core/SegmentedControl";
 import { formatHistoryPeriod } from "@core/career-history";
 import { careerGroupKey } from "@core/career-groups";
@@ -92,14 +92,17 @@ export function CareerHistoryWorkspace({
   const [publication, setPublication] = useState<Publication | null>(null);
   const [publicationFailed, setPublicationFailed] = useState(false);
   const [showSteps, setShowSteps] = useState(false);
+  /** Counts reads and saves of the page settings: only the latest one may show its answer. */
+  const publicationTurn = useRef(0);
 
+  // Read again whenever the page is told to (the window came back into focus), not only at first.
   useEffect(() => {
     let live = true;
     void loadPublication(() => live);
     return () => {
       live = false;
     };
-  }, []);
+  }, [refreshKey]);
 
   const counts = useMemo(() => careerOverview(roles, now), [roles, now]);
   const groups = useMemo(() => overviewGroups(roles), [roles]);
@@ -117,11 +120,12 @@ export function CareerHistoryWorkspace({
   const mapRoles = kind ? roles.filter((role) => role.kind === kind) : roles;
   const placed = mapRoles.filter(roleHasMapPlace);
 
-  async function call(path: string, init: RequestInit): Promise<boolean> {
+  /** Sends a change; the response when it saved, or null after saying what went wrong. */
+  async function call(path: string, init: RequestInit): Promise<Response | null> {
     setProblem(null);
     try {
       const response = await fetch(path, { headers: { "Content-Type": "application/json" }, ...init });
-      if (response.ok) return true;
+      if (response.ok) return response;
       const body = (await response.json().catch(() => ({}))) as { error?: string };
       setProblem(
         body.error === "name-taken"
@@ -134,10 +138,10 @@ export function CareerHistoryWorkspace({
                 ? "Your page settings changed somewhere else. Try again."
                 : "That didn't save. Try again.",
       );
-      return false;
+      return null;
     } catch {
       setProblem("That didn't save. Try again.");
-      return false;
+      return null;
     }
   }
 
@@ -156,10 +160,12 @@ export function CareerHistoryWorkspace({
 
   /** Reads the page settings; until they load, nothing can be shown on or hidden from the page. */
   async function loadPublication(live: () => boolean = () => true) {
+    const turn = ++publicationTurn.current;
     const body = await fetch("/api/work-map/settings")
       .then(async (response) => (response.ok ? ((await response.json()) as Publication) : null))
       .catch(() => null);
-    if (!live()) return;
+    // A later read or save has answered since this read began.
+    if (!live() || turn !== publicationTurn.current) return;
     if (body) {
       setPublication({ settings: body.settings, updatedAt: body.updatedAt });
       setPublicationFailed(false);
@@ -173,10 +179,17 @@ export function CareerHistoryWorkspace({
   async function togglePage(groupKey: string) {
     if (!publication) return;
     const next = hiddenOnPage.includes(groupKey) ? hiddenOnPage.filter((key) => key !== groupKey) : [...hiddenOnPage, groupKey];
-    await call("/api/work-map/settings", {
+    const response = await call("/api/work-map/settings", {
       method: "PUT",
       body: JSON.stringify({ ...publication.settings, hiddenGroups: next, updatedAt: publication.updatedAt }),
     });
+    // The save itself says what is now saved, so a read that fails after it can't leave the old state showing.
+    const saved = response ? ((await response.json().catch(() => null)) as Publication | null) : null;
+    if (saved) {
+      publicationTurn.current += 1;
+      setPublication({ settings: saved.settings, updatedAt: saved.updatedAt });
+      setPublicationFailed(false);
+    }
     await reloadPublication();
   }
 

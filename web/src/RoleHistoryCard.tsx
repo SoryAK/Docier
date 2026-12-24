@@ -145,7 +145,9 @@ export function RoleHistoryCard({
   // save builds on them, so a second change made before the job is read again (or when that read
   // fails, or a read begun before the save arrives) keeps the first.
   const savedLists = useRef<{ roleId: string; lists: Partial<Record<ListKey, WorkMapMoment[]>> } | null>(null);
-  const keptLists = savedLists.current?.roleId === role.id ? savedLists.current.lists : {};
+  const keptLists = () => (savedLists.current?.roleId === role.id ? savedLists.current.lists : {});
+  // After an undo (or one whose outcome is unknown), the job whose lists must be read before another is written.
+  const unread = useRef<string | null>(null);
   // Once the job shows a list as it was written, that list is the job's own again.
   useEffect(() => {
     const saved = savedLists.current;
@@ -189,12 +191,36 @@ export function RoleHistoryCard({
   }
 
   const keyOf = (which: "note" | "milestone" | "event"): ListKey => (which === "note" ? "notes" : which === "milestone" ? "milestones" : "events");
-  const listOf = (which: "note" | "milestone" | "event"): WorkMapMoment[] => keptLists[keyOf(which)] ?? role.details[keyOf(which)] ?? [];
+  const listOf = (which: "note" | "milestone" | "event"): WorkMapMoment[] => keptLists()[keyOf(which)] ?? role.details[keyOf(which)] ?? [];
+
+  /** Reads the job's lists again when an undo left them unknown, so no list is written from an older copy. */
+  async function ready(failure: string): Promise<boolean> {
+    if (unread.current !== role.id) return true;
+    setBusy(true);
+    try {
+      const response = await fetch("/api/work-map");
+      const fresh = response.ok ? ((await response.json()) as { roles: WorkMapRole[] }).roles.find((item) => item.id === role.id) : undefined;
+      if (!fresh) throw new Error("not read");
+      savedLists.current = {
+        roleId: role.id,
+        lists: { notes: fresh.details.notes ?? [], milestones: fresh.details.milestones ?? [], events: fresh.details.events ?? [] },
+      };
+      unread.current = null;
+      return true;
+    } catch {
+      setMessage(failure);
+      return false;
+    } finally {
+      setBusy(false);
+    }
+  }
+  const unreadFailure = "This job couldn't be read again since the undo, so nothing was saved. Check your connection and try again.";
 
   async function add(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const text = draft.trim();
     if (!text || busy) return;
+    if (!(await ready(unreadFailure))) return;
     const entry = { date: today(), title: text, detail: "", isPublic: kind === "milestone" };
     if (await putDetails({ [keyOf(kind)]: [...listOf(kind), entry as WorkMapMoment] }, `The ${kind} could not be saved.`)) {
       setDraft("");
@@ -208,6 +234,7 @@ export function RoleHistoryCard({
 
   /** Saves a note or milestone with the same fields it was added with: its kind and its text. */
   async function save(from: "note" | "milestone", id: string, to: "note" | "milestone", text: string) {
+    if (!(await ready(unreadFailure))) return;
     const item = listOf(from).find((moment) => moment.id === id);
     if (!item || !text.trim()) return;
     // The window edits the text the row shows: the title, or the detail when there's no title. The other is kept.
@@ -221,12 +248,11 @@ export function RoleHistoryCard({
 
   async function remove(which: "note" | "milestone" | "event", id: string) {
     if (!window.confirm(`Remove this ${which}?`)) return;
+    if (!(await ready(unreadFailure))) return;
     if (await putDetails({ [keyOf(which)]: listOf(which).filter((item) => item.id !== id) }, `The ${which} could not be removed.`)) closeEntry();
   }
 
   async function undo(editId: string) {
-    // An undo may put back other lists than the ones just saved, so the next save waits on the job as read.
-    savedLists.current = null;
     setBusy(true);
     setMessage("");
     try {
@@ -234,9 +260,16 @@ export function RoleHistoryCard({
       if (!response.ok) {
         const body = (await response.json().catch(() => ({}))) as { error?: string };
         setMessage(body.error === "changed-since" ? BLOCK_LABEL["changed-since"]! : "That change could not be undone. Try again.");
+        onSaved();
+        return;
       }
+      // An undo may put back other lists than the ones just saved, so the next save builds on the job as read now.
+      unread.current = role.id;
       onSaved();
+      await ready("The change was undone, but this job couldn't be read again. Check your connection before changing its notes.");
     } catch {
+      // Whether the undo happened isn't known, so the lists are read again before the next save.
+      unread.current = role.id;
       setMessage("That change could not be undone. Check your connection and try again.");
     } finally {
       setBusy(false);

@@ -199,3 +199,69 @@ describe("Activity on Career History", () => {
     await waitFor(() => expect(shiftReads()).toBeGreaterThan(before));
   }, 15_000);
 });
+
+type SavedSettings = { settings: Record<string, unknown> & { hiddenGroups?: string[] }; updatedAt: string | null };
+const savedSettings = async () => (await (await fetch("/api/work-map/settings")).json()) as SavedSettings;
+async function hideOnServer(hiddenGroups: string[]) {
+  const { settings, updatedAt } = await savedSettings();
+  expect((await send("PUT", "/api/work-map/settings", { ...settings, hiddenGroups, updatedAt })).ok).toBe(true);
+}
+
+describe("hiding a group when the page settings can't be read again", () => {
+  it("keeps the saved change, and the next change is accepted", async () => {
+    await seed();
+    const overview = await showHistory();
+    const user = userEvent.setup();
+    const hide = within(overview).getByRole("button", { name: "Hide Food from your page" }) as HTMLButtonElement;
+    await waitFor(() => expect(hide.disabled).toBe(false));
+    server.failWhen((method, path) => method === "GET" && path === "/api/work-map/settings");
+    await user.click(hide);
+    const show = await within(overview).findByRole("button", { name: "Show Food on your page" });
+    await user.click(show);
+    expect(await within(overview).findByRole("button", { name: "Hide Food from your page" })).not.toBeNull();
+    expect(within(overview).queryByText(/changed somewhere else/)).toBeNull();
+    server.failWhen(null);
+    expect((await savedSettings()).settings.hiddenGroups).toEqual([]);
+  }, 15_000);
+});
+
+describe("page settings when the window comes back into focus", () => {
+  it("reads them again, and an older read can't replace a newer one", async () => {
+    await seed();
+    const overview = await showHistory();
+    await waitFor(() =>
+      expect((within(overview).getByRole("button", { name: "Hide Food from your page" }) as HTMLButtonElement).disabled).toBe(false),
+    );
+
+    await hideOnServer(["food"]);
+    window.dispatchEvent(new Event("focus"));
+    expect(await within(overview).findByRole("button", { name: "Show Food on your page" })).not.toBeNull();
+
+    // The next read is slow: it reads the settings now but answers only when let go.
+    const appFetch = globalThis.fetch;
+    let letGo: () => void = () => {};
+    const gate = new Promise<void>((resolve) => (letGo = resolve));
+    let held = 0;
+    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      const response = await appFetch(input, init);
+      if ((init?.method ?? "GET") === "GET" && input === "/api/work-map/settings" && held++ === 0) await gate;
+      return response;
+    }) as typeof fetch;
+    try {
+      const reads = () => server.requests.filter((request) => request.method === "GET" && request.path === "/api/work-map/settings").length;
+      const before = reads();
+      window.dispatchEvent(new Event("focus"));
+      await waitFor(() => expect(held).toBe(1));
+      await hideOnServer([]);
+      window.dispatchEvent(new Event("focus"));
+      await waitFor(() => expect(reads()).toBeGreaterThanOrEqual(before + 3));
+      expect(await within(overview).findByRole("button", { name: "Hide Food from your page" })).not.toBeNull();
+      letGo();
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      expect(within(overview).getByRole("button", { name: "Hide Food from your page" })).not.toBeNull();
+    } finally {
+      letGo();
+      globalThis.fetch = appFetch;
+    }
+  }, 20_000);
+});

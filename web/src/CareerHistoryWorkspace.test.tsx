@@ -304,3 +304,45 @@ describe("a page setting saved while a newer one arrives from another window", (
     }
   }, 20_000);
 });
+
+describe("a page setting saved while a read on focus fails", () => {
+  it("keeps the save's answer, and the next change is accepted", async () => {
+    await seed();
+    const overview = await showHistory();
+    const user = userEvent.setup();
+    const hide = within(overview).getByRole("button", { name: "Hide Food from your page" }) as HTMLButtonElement;
+    await waitFor(() => expect(hide.disabled).toBe(false));
+
+    // The save reaches the server at once but its answer is held back.
+    const appFetch = globalThis.fetch;
+    let letGo: () => void = () => {};
+    const gate = new Promise<void>((resolve) => (letGo = resolve));
+    let held = 0;
+    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      const response = await appFetch(input, init);
+      if (init?.method === "PUT" && input === "/api/work-map/settings" && held++ === 0) await gate;
+      return response;
+    }) as typeof fetch;
+    try {
+      await user.click(hide);
+      await waitFor(() => expect(held).toBe(1));
+      // Reading fails from here on: the read on focus, and the one after the save.
+      server.failWhen((method, path) => method === "GET" && path === "/api/work-map/settings");
+      const failedReads = () => server.requests.filter((request) => request.method === "GET" && request.path === "/api/work-map/settings").length;
+      const before = failedReads();
+      window.dispatchEvent(new Event("focus"));
+      await waitFor(() => expect(failedReads()).toBeGreaterThan(before));
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      letGo();
+      const show = await within(overview).findByRole("button", { name: "Show Food on your page" });
+      await user.click(show);
+      expect(await within(overview).findByRole("button", { name: "Hide Food from your page" })).not.toBeNull();
+      expect(within(overview).queryByText(/changed somewhere else/)).toBeNull();
+    } finally {
+      letGo();
+      globalThis.fetch = appFetch;
+      server.failWhen(null);
+    }
+    expect((await savedSettings()).settings.hiddenGroups).toEqual([]);
+  }, 20_000);
+});

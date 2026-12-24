@@ -92,8 +92,18 @@ export function CareerHistoryWorkspace({
   const [publication, setPublication] = useState<Publication | null>(null);
   const [publicationFailed, setPublicationFailed] = useState(false);
   const [showSteps, setShowSteps] = useState(false);
-  /** Counts reads and saves of the page settings: only the latest one may show its answer. */
+  /** Counts reads and saves of the page settings as they begin. */
   const publicationTurn = useRef(0);
+  /** The turn whose answer is showing: only an answer from a later turn may replace it, and a failed read replaces nothing. */
+  const shownTurn = useRef(0);
+
+  /** Shows settings that arrived, unless an answer from a later read or save is already showing. */
+  function showPublication(turn: number, body: Publication) {
+    if (turn <= shownTurn.current) return;
+    shownTurn.current = turn;
+    setPublication({ settings: body.settings, updatedAt: body.updatedAt });
+    setPublicationFailed(false);
+  }
 
   // Read again whenever the page is told to (the window came back into focus), not only at first.
   useEffect(() => {
@@ -164,12 +174,9 @@ export function CareerHistoryWorkspace({
     const body = await fetch("/api/work-map/settings")
       .then(async (response) => (response.ok ? ((await response.json()) as Publication) : null))
       .catch(() => null);
-    // A later read or save has answered since this read began.
-    if (!live() || turn !== publicationTurn.current) return;
-    if (body) {
-      setPublication({ settings: body.settings, updatedAt: body.updatedAt });
-      setPublicationFailed(false);
-    } else if (!publication) setPublicationFailed(true);
+    if (!live()) return;
+    if (body) showPublication(turn, body);
+    else if (!publication) setPublicationFailed(true);
   }
 
   async function reloadPublication() {
@@ -187,10 +194,8 @@ export function CareerHistoryWorkspace({
     });
     // The save itself says what is now saved, so a read that fails after it can't leave the old state showing.
     const saved = response ? ((await response.json().catch(() => null)) as Publication | null) : null;
-    if (saved && turn === publicationTurn.current) {
-      setPublication({ settings: saved.settings, updatedAt: saved.updatedAt });
-      setPublicationFailed(false);
-    }
+    // Only a read begun after it that succeeded can have replaced it; a read that failed never does.
+    if (saved) showPublication(turn, saved);
     await reloadPublication();
   }
 

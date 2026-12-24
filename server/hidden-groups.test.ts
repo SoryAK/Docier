@@ -1,7 +1,8 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { createApp } from "./app";
 import { openDatabase } from "./db";
 import { ensureOccupant } from "./occupant";
+import type { RelayProjection } from "./projections";
 import { renameCareerGroup } from "./work-map";
 
 async function setup() {
@@ -137,5 +138,36 @@ describe("a group kept off the published page", () => {
     expect((await send("POST", "/api/work-map/groups/rename", { from: "Food", to: "Kitchen" })).status).toBe(200);
     expect((await settings()).hiddenGroups).toEqual(["food", "kitchen"]);
     expect(await shown()).not.toContain("Line Cook");
+  });
+});
+
+describe("a page prepared before the owner changed what it leaves out", () => {
+  it("isn't sent when a group was hidden after it was prepared", async () => {
+    const publish = vi.fn(async (_projection: RelayProjection) => undefined);
+    const db = openDatabase(":memory:");
+    const app = createApp(db, { relay: { publish, revoke: vi.fn(async () => undefined) } });
+    const send = async (method: string, path: string, body?: unknown) => {
+      const response = await app.request(path, {
+        method,
+        headers: { "content-type": "application/json" },
+        ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+      });
+      return { status: response.status, body: (await response.json()) as Record<string, any> };
+    };
+    await send("POST", "/api/work-map/roles", { kind: "job", title: "Line Cook", organization: "Org", careerGroup: "Food", startDate: "2020-01-01", endDate: "2021-01-01" });
+    await send("POST", "/api/work-map/roles", { kind: "job", title: "Nurse", organization: "Org", careerGroup: "Care", startDate: "2020-01-01", endDate: "2021-01-01" });
+    const prepared = await send("POST", "/api/projections", {});
+    expect(prepared.status).toBe(201);
+    const settings = (await send("GET", "/api/work-map/settings")).body.settings;
+    expect((await send("PUT", "/api/work-map/settings", { ...settings, hiddenGroups: ["food"] })).status).toBe(200);
+    const published = await send("POST", `/api/projections/${prepared.body.projection.id}/publish`);
+    expect(published).toMatchObject({ status: 400, body: { error: "projection-stale" } });
+    expect(publish).not.toHaveBeenCalled();
+    // Prepared again under the current settings, it goes without the hidden group.
+    const again = await send("POST", "/api/projections", {});
+    expect((await send("POST", `/api/projections/${again.body.projection.id}/publish`)).status).toBe(201);
+    const sent = JSON.stringify(publish.mock.calls[0]![0]);
+    expect(sent).toContain("Nurse");
+    expect(sent).not.toContain("Line Cook");
   });
 });

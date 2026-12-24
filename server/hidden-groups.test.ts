@@ -109,6 +109,28 @@ describe("a group kept off the published page", () => {
     expect(await shown()).toContain("Nurse");
   });
 
+  it("keeps the new name hidden when a failed rename takes its key back after a retry relied on it", async () => {
+    const { db, send, settings, shown } = await setup();
+    const occupantId = ensureOccupant(db).id;
+    await send("PUT", "/api/work-map/settings", { ...(await settings()), hiddenGroups: ["food"] });
+    // The first try's roles save fails after its settings save has added "kitchen".
+    db.exec(`CREATE TEMP TRIGGER fail_rename BEFORE UPDATE OF career_group ON work_history
+      BEGIN SELECT RAISE(ABORT, 'disk full'); END`);
+    const first = renameCareerGroup(db, occupantId, "Food", "Kitchen").then(
+      () => "saved",
+      () => "failed",
+    );
+    const hasKitchen = () => (db.prepare("SELECT settings_json FROM work_map_publication_settings").get() as { settings_json: string }).settings_json.includes("kitchen");
+    while (!hasKitchen()) await new Promise((resolve) => setImmediate(resolve));
+    // The first try is now taking its key back. The retry finds "kitchen" hidden and moves the roles.
+    db.exec("DROP TRIGGER fail_rename");
+    const retry = renameCareerGroup(db, occupantId, "Food", "Kitchen");
+    expect(await first).toBe("failed");
+    await retry;
+    expect((await settings()).hiddenGroups).toContain("kitchen");
+    expect(await shown()).not.toContain("Line Cook");
+  });
+
   it("keeps a renamed group hidden", async () => {
     const { send, settings, shown } = await setup();
     await send("PUT", "/api/work-map/settings", { ...(await settings()), hiddenGroups: ["food"] });

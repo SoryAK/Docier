@@ -181,6 +181,54 @@ describe("a job's History card", () => {
     expect((await readRole(role.id)).details.notes.map((note) => note.title)).toEqual(["A", "B", "C"]);
   });
 
+  it("keeps a note another tab added after this one's save, when the next note is added", async () => {
+    const user = userEvent.setup();
+    const role = await job(async (id) => {
+      await fetch(`/api/work-map/roles/${id}/details`, {
+        method: "PUT",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ notes: [{ id: "a", date: "2026-12-15", title: "A", detail: "", isPublic: false }] }),
+      });
+    });
+    // The page's own read after a save fails; it is refreshed later, as when the window regains focus.
+    const Live = ({ shown }: { shown: WorkMapRole }) => <RoleHistoryCard role={shown} onSaved={() => {}} onSelect={() => {}} />;
+    const { rerender } = render(<Live shown={role} />);
+    await addNote(user, "B");
+    // Another tab adds C.
+    const afterB = await readRole(role.id);
+    await fetch(`/api/work-map/roles/${role.id}/details`, {
+      method: "PUT",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ notes: [...afterB.details.notes, { date: "2026-12-16", title: "C", detail: "", isPublic: false }] }),
+    });
+    rerender(<Live shown={await readRole(role.id)} />);
+    expect(within(card()).getByRole("button", { name: "C" })).toBeTruthy();
+    await addNote(user, "D");
+
+    expect((await readRole(role.id)).details.notes.map((note) => note.title)).toEqual(["A", "B", "C", "D"]);
+  });
+
+  it("lets a note saved without a readable reply be changed and removed once the job is read again", async () => {
+    const user = userEvent.setup();
+    const role = await job();
+    // The save lands, but its reply can't be read.
+    const inner = globalThis.fetch;
+    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      const response = await inner(input, init);
+      if (init?.method === "PUT" && String(input).endsWith("/details")) return new Response("{\"det", { status: 200 });
+      return response;
+    }) as typeof fetch;
+    render(<Card first={role} />);
+    await addNote(user, "B");
+    globalThis.fetch = inner;
+
+    await user.click(await within(card()).findByRole("button", { name: "B" }));
+    const dialog = entryWindow();
+    expect(within(dialog).getByRole("button", { name: "Save" })).toBeTruthy();
+    expect(within(dialog).getByRole("button", { name: "Remove" })).toBeTruthy();
+    expect((await readRole(role.id)).details.notes.map((note) => note.title)).toEqual(["B"]);
+  });
+
   describe("after undoing an older change, while the notes just saved haven't been read back", () => {
     async function setUp() {
       const user = userEvent.setup();

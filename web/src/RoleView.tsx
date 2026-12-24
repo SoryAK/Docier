@@ -57,6 +57,7 @@ export function RoleView({
   focusRequest = null,
   onClose,
   mapSettings = null,
+  refreshKey,
 }: {
   role: WorkMapRole;
   roles: WorkMapRole[];
@@ -66,11 +67,15 @@ export function RoleView({
   onClose?: () => void;
   /** The map's look, for the role's map card. */
   mapSettings?: MapSettings | null;
+  /** Changes when Home is refreshed (the window comes back) or its schedule is saved. */
+  refreshKey?: unknown;
 }) {
   // Setup and Pay start folded to one line each; the card a request asked for gets the keyboard.
   const [unfolded, setUnfolded] = useState<Array<"setup" | "pay">>([]);
   const [focusCard, setFocusCard] = useState<{ id: RoleTab; nonce: number } | null>(null);
   const [settings, setSettings] = useState<RoleSettingsPanel | null>(null);
+  // Saves from the role's settings, its shifts among them, so History reads the shifts again.
+  const [settingsSaves, setSettingsSaves] = useState(0);
   const galleryRef = useRef<HTMLDialogElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const [photoBusy, setPhotoBusy] = useState(false);
@@ -223,7 +228,17 @@ export function RoleView({
         </button>
       ) : null}
 
-      {settings ? <RoleSettings role={role} panel={settings} onClose={() => setSettings(null)} onSaved={onSaved} /> : null}
+      {settings ? (
+        <RoleSettings
+          role={role}
+          panel={settings}
+          onClose={() => setSettings(null)}
+          onSaved={() => {
+            setSettingsSaves((count) => count + 1);
+            onSaved();
+          }}
+        />
+      ) : null}
 
       {/* The role's parts as cards, all in view at once: its banner and story on the left, and beside them from the top its map and people. */}
       <div className="role-ws">
@@ -430,7 +445,13 @@ export function RoleView({
             </div>
           </section>
 
-          <RoleHistoryCard role={role} onSaved={onSaved} onSelect={showFromHistory} openRequest={historyRequest} />
+          <RoleHistoryCard
+            role={role}
+            onSaved={onSaved}
+            onSelect={showFromHistory}
+            openRequest={historyRequest}
+            refreshKey={`${String(refreshKey ?? "")}:${settingsSaves}`}
+          />
 
           <section className="role-ws-card" id={cardId("colleagues")} tabIndex={-1} aria-labelledby={`${role.id}-colleagues`}>
             <div className="role-view-section-head">

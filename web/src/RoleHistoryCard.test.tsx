@@ -22,9 +22,39 @@ async function readRole(id: string) {
 }
 
 /** The card as a job's page holds it: a save reads the job again. */
-function Card({ first, onSelect = () => {}, openRequest = null }: { first: WorkMapRole; onSelect?: (target: HistoryTarget) => void; openRequest?: { id: string; nonce: number } | null }) {
+function Card({
+  first,
+  onSelect = () => {},
+  openRequest = null,
+  reread = readRole,
+  refreshKey,
+}: {
+  first: WorkMapRole;
+  onSelect?: (target: HistoryTarget) => void;
+  openRequest?: { id: string; nonce: number } | null;
+  /** How the page reads the job again after a save. */
+  reread?: (id: string) => Promise<WorkMapRole>;
+  refreshKey?: unknown;
+}) {
   const [role, setRole] = useState(first);
-  return <RoleHistoryCard role={role} onSaved={() => void readRole(role.id).then(setRole)} onSelect={onSelect} openRequest={openRequest} />;
+  return (
+    <RoleHistoryCard
+      role={role}
+      onSaved={() => void reread(role.id).then(setRole, () => {})}
+      onSelect={onSelect}
+      openRequest={openRequest}
+      refreshKey={refreshKey}
+    />
+  );
+}
+
+/** Adds a note through the card and waits until the card takes another. */
+async function addNote(user: ReturnType<typeof userEvent.setup>, text: string) {
+  const input = within(card()).getByLabelText<HTMLInputElement>("New note");
+  await user.type(input, text);
+  await user.click(within(card()).getByRole("button", { name: "Add" }));
+  await waitFor(() => expect(input.value).toBe(""));
+  await waitFor(() => expect(input.disabled).toBe(false));
 }
 
 async function job(change?: (id: string) => Promise<void>) {
@@ -80,6 +110,37 @@ describe("a job's History card", () => {
     const note = (await readRole(role.id)).details.notes.find((item) => item.id === "n1")!;
     expect(note.title).toBe("Asked about day shifts");
     expect(note.detail).toBe("Manager said after the holidays");
+  });
+
+  it("keeps a note just added when another is added before the job is read again", async () => {
+    const user = userEvent.setup();
+    const role = await job(async (id) => {
+      await fetch(`/api/work-map/roles/${id}/details`, {
+        method: "PUT",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ notes: [{ id: "a", date: "2026-12-15", title: "A", detail: "", isPublic: false }] }),
+      });
+    });
+    // The job is read again only once the test lets it.
+    let release: () => void = () => {};
+    const held = new Promise<void>((resolve) => (release = resolve));
+    render(<Card first={role} reread={(id) => held.then(() => readRole(id))} />);
+    await addNote(user, "B");
+    await addNote(user, "C");
+
+    expect((await readRole(role.id)).details.notes.map((note) => note.title)).toEqual(["A", "B", "C"]);
+    release();
+    expect(await within(card()).findByRole("button", { name: "C" })).toBeTruthy();
+  });
+
+  it("keeps the notes just saved as the base when reading the job again fails", async () => {
+    const user = userEvent.setup();
+    const role = await job();
+    render(<Card first={role} reread={() => Promise.reject(new Error("offline"))} />);
+    await addNote(user, "B");
+    await addNote(user, "C");
+
+    expect((await readRole(role.id)).details.notes.map((note) => note.title)).toEqual(["B", "C"]);
   });
 
   it("removes a note from its window", async () => {
@@ -230,6 +291,32 @@ describe("a job's History card", () => {
     await user.click(row);
     await user.click(within(entryWindow()).getByRole("button", { name: "Open shifts" }));
     expect(onSelect).toHaveBeenCalledWith({ kind: "shifts", id: `${id}:shift` });
+  });
+
+  it("reads the shifts again when the page is refreshed, for the same job", async () => {
+    const created = await fetch("/api/work-map/roles", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ kind: "job", title: "Technician", organization: "Sharp Packaging", startDate: "2023-01-01", isCurrent: true }),
+    });
+    const id = ((await created.json()) as { role: { id: string } }).role.id;
+    const role = await readRole(id);
+    const shiftsRead = vi.spyOn(globalThis, "fetch");
+    const { rerender } = render(<Card first={role} refreshKey={1} />);
+    await waitFor(() => expect(shiftsRead.mock.calls.filter(([input]) => input === "/api/shifts")).toHaveLength(1));
+    shiftsRead.mockRestore();
+    const t = new Date();
+    t.setDate(t.getDate() + 1);
+    const tomorrow = `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, "0")}-${String(t.getDate()).padStart(2, "0")}`;
+    await fetch(`/api/roles/${id}/shifts`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ day: tomorrow, start: "19:00", end: "07:00", name: "Night", note: "" }),
+    });
+    expect(within(card()).queryByText("Next shift")).toBeNull();
+
+    rerender(<Card first={role} refreshKey={2} />);
+    expect(await within(card()).findByRole("button", { name: /^Night, tomorrow 19:00–07:00 · in / })).toBeTruthy();
   });
 
   it("keeps the shift line in time while the page stays open", async () => {

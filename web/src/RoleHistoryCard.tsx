@@ -27,6 +27,7 @@ const BLOCK_LABEL: Record<string, string> = {
   "log-only": "This change is only recorded here; it can't be undone from here.",
 };
 
+type ListKey = "notes" | "milestones" | "events";
 type Entry = RoleHistoryItem | { kind: "now" | "shift"; id: string; text: string; date: string; month: string; label?: string };
 export type HistoryTarget = { kind: "achievement" | "person" | "overview" | "shifts"; id: string };
 
@@ -47,6 +48,7 @@ export function RoleHistoryCard({
   onSaved,
   onSelect,
   openRequest = null,
+  refreshKey,
 }: {
   role: WorkMapRole;
   onSaved: () => void;
@@ -54,6 +56,8 @@ export function RoleHistoryCard({
   onSelect: (target: HistoryTarget) => void;
   /** An entry picked elsewhere (Activity), to open here. */
   openRequest?: { id: string; nonce: number } | null;
+  /** Changes when the page is refreshed or a shift is saved, so the shifts are read again. */
+  refreshKey?: unknown;
 }) {
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<RoleHistoryFilter>("all");
@@ -65,7 +69,7 @@ export function RoleHistoryCard({
   const [message, setMessage] = useState("");
   const [open, setOpen] = useState<Entry | null>(null);
   const dialogRef = useRef<HTMLDialogElement>(null);
-  const shifts = useShifts(role.id);
+  const shifts = useShifts(`${role.id}:${String(refreshKey ?? "")}`);
   const timeFormat = useTimeFormat();
   // The shift line counts down, and turns to On shift when the shift starts.
   const [clock, setClock] = useState(() => new Date());
@@ -137,7 +141,12 @@ export function RoleHistoryCard({
     });
   }
 
-  async function putDetails(body: Record<string, WorkMapMoment[]>, failure: string): Promise<boolean> {
+  // The lists a save just wrote, until the job is read again. The next save builds on them, so a
+  // second change made before the read lands (or when it fails) keeps the first.
+  const savedLists = useRef<{ role: WorkMapRole; lists: Partial<Record<ListKey, WorkMapMoment[]>> } | null>(null);
+  const keptLists = savedLists.current?.role === role ? savedLists.current.lists : {};
+
+  async function putDetails(body: Partial<Record<ListKey, WorkMapMoment[]>>, failure: string): Promise<boolean> {
     setBusy(true);
     setMessage("");
     try {
@@ -150,6 +159,7 @@ export function RoleHistoryCard({
         setMessage(`${failure} Try again.`);
         return false;
       }
+      savedLists.current = { role, lists: { ...keptLists, ...body } };
       onSaved();
       return true;
     } catch {
@@ -160,9 +170,8 @@ export function RoleHistoryCard({
     }
   }
 
-  const listOf = (which: "note" | "milestone" | "event"): WorkMapMoment[] =>
-    (which === "note" ? role.details.notes : which === "milestone" ? role.details.milestones : role.details.events) ?? [];
-  const keyOf = (which: "note" | "milestone" | "event") => (which === "note" ? "notes" : which === "milestone" ? "milestones" : "events");
+  const keyOf = (which: "note" | "milestone" | "event"): ListKey => (which === "note" ? "notes" : which === "milestone" ? "milestones" : "events");
+  const listOf = (which: "note" | "milestone" | "event"): WorkMapMoment[] => keptLists[keyOf(which)] ?? role.details[keyOf(which)] ?? [];
 
   async function add(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -198,6 +207,8 @@ export function RoleHistoryCard({
   }
 
   async function undo(editId: string) {
+    // An undo may put back other lists than the ones just saved, so the next save waits on the job as read.
+    savedLists.current = null;
     setBusy(true);
     setMessage("");
     try {

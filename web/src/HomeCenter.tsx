@@ -91,6 +91,10 @@ export function HomeCenter({
   // Both loaders below take a number from here, and only the latest one may change the roles:
   // a focus refresh that started before a save's reload must not land after it.
   const rolesRequest = useRef(0);
+  // One count for every set-aside read, so an older read that lands late can't undo a newer one.
+  const setAsideRequest = useRef(0);
+  // The newest read that came back, so a failed older one can't replay its change over it.
+  const setAsideRead = useRef(0);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -113,8 +117,12 @@ export function HomeCenter({
         if (cancelled || mine !== rolesRequest.current || (error instanceof DOMException && error.name === "AbortError")) return;
         setError("The map could not be loaded.");
       });
+    const asideRead = ++setAsideRequest.current;
     void fetchSetAsides(controller.signal).then((list) => {
-      if (!cancelled) setSetAsides((current) => list ?? current ?? []);
+      if (cancelled) return;
+      if (list) setAsideRead.current = Math.max(setAsideRead.current, asideRead);
+      if (asideRead === setAsideRequest.current) setSetAsides((current) => list ?? current ?? []);
+      else if (!list) setSetAsides((current) => current ?? []);
     });
     void fetch("/api/maps", { signal: controller.signal })
       .then(async (response) => {
@@ -139,8 +147,13 @@ export function HomeCenter({
     const controller = new AbortController();
     let cancelled = false;
     setNow(new Date());
+    const asideRead = ++setAsideRequest.current;
     void fetchSetAsides(controller.signal).then((list) => {
-      if (!cancelled && list) setSetAsides(list);
+      if (cancelled) return;
+      if (list) setAsideRead.current = Math.max(setAsideRead.current, asideRead);
+      if (list && asideRead === setAsideRequest.current) setSetAsides(list);
+      // A failed read never leaves the card waiting: with nothing read yet, there is nothing set aside.
+      else if (!list) setSetAsides((current) => current ?? []);
     });
     const mine = ++rolesRequest.current;
     void fetch("/api/work-map", { signal: controller.signal })
@@ -228,7 +241,15 @@ export function HomeCenter({
               <div className="home-story-page">{pageContent}</div>
             ) : showRole && focus ? (
               <div className="home-role" ref={roleScrollRef}>
-                <RoleView role={focus} roles={roles} onSaved={() => onRoleSaved?.()} focusRequest={roleFocus} onClose={onCloseRole} mapSettings={settings} />
+                <RoleView
+                  role={focus}
+                  roles={roles}
+                  onSaved={() => onRoleSaved?.()}
+                  focusRequest={roleFocus}
+                  onClose={onCloseRole}
+                  mapSettings={settings}
+                  refreshKey={fresh + scheduleRevision}
+                />
                 <RoleScrollbar scroller={roleScrollRef} />
               </div>
             ) : view === "map" ? (
@@ -260,6 +281,7 @@ export function HomeCenter({
                 onOpenAt={(id, target) => onOpenRole?.(id, target)}
                 onOpenMap={() => chooseStage("map")}
                 onRolesChanged={() => onRoleSaved?.()}
+                refreshKey={fresh + scheduleRevision}
               />
             ) : roles.length > 0 ? (
               <HomeWorkspace
@@ -267,9 +289,14 @@ export function HomeCenter({
                 now={now}
                 refreshKey={fresh + scheduleRevision}
                 setAsides={setAsides}
-                onReloadSetAsides={async () => {
+                onReloadSetAsides={async (change) => {
+                  const asideRead = ++setAsideRequest.current;
                   const list = await fetchSetAsides();
-                  if (list) setSetAsides(list);
+                  if (list) setAsideRead.current = Math.max(setAsideRead.current, asideRead);
+                  if (list && asideRead === setAsideRequest.current) setSetAsides(list);
+                  // A failed read keeps the list on screen, with the change just saved applied to it,
+                  // unless a newer read has already come back with the truth.
+                  else if (!list && asideRead > setAsideRead.current) setSetAsides((current) => change(current ?? []));
                 }}
                 onSelectRole={onSelectRole}
                 onOpenRole={(id, target) => onOpenRole?.(id, target)}

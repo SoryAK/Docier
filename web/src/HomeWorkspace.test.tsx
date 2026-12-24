@@ -250,6 +250,46 @@ describe("the top bar", () => {
     // It opens Career history, a large page; slow on a loaded machine.
   }, 15_000);
 
+  it("leaves the career page preview to add a school", async () => {
+    await twoJobs();
+    // Career history opened in its preview, as the Preview menu does.
+    window.location.hash = "#/history?preview=bio";
+    await showHome();
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("button", { name: "Add" }));
+    await user.click(screen.getByRole("menuitem", { name: "School" }));
+    expect(await screen.findByRole("dialog", { name: "New education" })).toBeTruthy();
+  }, 15_000);
+
+  it("keeps a saved folded sidebar when adding on a narrow window, where nothing is folded", async () => {
+    await twoJobs();
+    window.localStorage.setItem("proforna.navCollapsed", "1");
+    await showHome();
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("button", { name: "Add" }));
+    await user.click(screen.getByRole("menuitem", { name: "Job" }));
+    expect(await screen.findByRole("dialog", { name: "New job" })).toBeTruthy();
+    expect(window.localStorage.getItem("proforna.navCollapsed")).toBe("1");
+  }, 15_000);
+
+  it("opens a folded sidebar on a wide window to add a job", async () => {
+    await twoJobs();
+    window.localStorage.setItem("proforna.navCollapsed", "1");
+    // A wide window: the sidebar folds to a rail, and the add form lives in the sidebar.
+    const narrow = window.matchMedia;
+    window.matchMedia = ((query: string) => ({ ...narrow(query), matches: /min-width/.test(query) })) as typeof window.matchMedia;
+    try {
+      await showHome();
+      const user = userEvent.setup();
+      await user.click(await screen.findByRole("button", { name: "Add" }));
+      await user.click(screen.getByRole("menuitem", { name: "Job" }));
+      expect(await screen.findByRole("dialog", { name: "New job" })).toBeTruthy();
+      expect(window.localStorage.getItem("proforna.navCollapsed")).not.toBe("1");
+    } finally {
+      window.matchMedia = narrow;
+    }
+  }, 15_000);
+
   it("opens Requests on the tab picked", async () => {
     await twoJobs();
     await showHome();
@@ -262,22 +302,15 @@ describe("the top bar", () => {
   });
 
   it("shows how many requests wait", async () => {
-    // A received request needs the Relay to arrive; the count the app reports stands in for one.
-    const real = globalThis.fetch;
-    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
-      const response = await real(input, init);
-      if (String(input) !== "/api/requests" || (init?.method ?? "GET") !== "GET") return response;
-      const body = (await response.json()) as Record<string, unknown>;
-      return new Response(JSON.stringify({ ...body, waiting: 1 }), { headers: { "content-type": "application/json" } });
-    }) as typeof fetch;
-    try {
-      await twoJobs();
-      await showHome();
-      const button = await screen.findByRole("button", { name: "Requests, 1 waiting on you" });
-      expect(button.querySelector(".bar-pill-badge")?.textContent).toBe("1");
-    } finally {
-      globalThis.fetch = real;
-    }
+    await twoJobs();
+    // A page people ask to see, and one person asking through it, the way the public page sends it.
+    await send("PUT", "/api/work-map/settings", { slug: "avery", visibility: "access-controlled", sections: ["profile", "history"] });
+    expect((await send("POST", "/api/work-map/publish")).ok).toBe(true);
+    const asked = await send("POST", "/api/public/avery/requests", { name: "Ava Chen", email: "ava@giants.example", message: "May I see it?" });
+    expect(asked.ok).toBe(true);
+    await showHome();
+    const button = await screen.findByRole("button", { name: "Requests, 1 waiting on you" });
+    expect(button.querySelector(".bar-pill-badge")?.textContent).toBe("1");
   });
 
   it("puts Add before Requests", async () => {
@@ -325,6 +358,40 @@ describe("Import in the avatar row", () => {
     await user.keyboard("{Escape}");
     expect(screen.queryByRole("menu", { name: "Import" })).toBeNull();
     expect(document.activeElement).toBe(button);
+  });
+
+  it("closes the Import menu when Tab leaves it, and stays open moving within it", async () => {
+    await twoJobs();
+    await showHome();
+    const user = userEvent.setup();
+    const button = await screen.findByRole("button", { name: "Import" });
+    await user.click(button);
+    await waitFor(() => expect(document.activeElement?.getAttribute("role")).toBe("menuitem"));
+    const inside = button.parentElement!;
+    // Through its items and back onto its button, the menu stays open.
+    while (inside.contains(document.activeElement)) {
+      expect(screen.getByRole("menu", { name: "Import" })).toBeTruthy();
+      await user.tab();
+    }
+    await waitFor(() => expect(screen.queryByRole("menu", { name: "Import" })).toBeNull());
+    // Escape after leaving doesn't pull focus back to Import.
+    const away = document.activeElement;
+    await user.keyboard("{Escape}");
+    expect(document.activeElement).not.toBe(button);
+    expect(document.activeElement).toBe(away);
+  });
+
+  it("keeps the Import menu open when focus goes nowhere, as a click does in some browsers", async () => {
+    await twoJobs();
+    await showHome();
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("button", { name: "Import" }));
+    await waitFor(() => expect(document.activeElement?.getAttribute("role")).toBe("menuitem"));
+    // Pressing an item, the menu's heading, or leaving the window: focus moves to no element.
+    fireEvent.blur(document.activeElement!, { relatedTarget: null });
+    expect(screen.getByRole("menu", { name: "Import" })).toBeTruthy();
+    await user.click(screen.getByRole("menuitem", { name: "Restore a backup…" }));
+    expect(await screen.findByRole("dialog", { name: "Restore backup" })).toBeTruthy();
   });
 });
 

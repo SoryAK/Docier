@@ -1,7 +1,7 @@
 import { hour12, type TimeFormat } from "@core/clock";
 import { useTimeFormat } from "./time-format";
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
-import { roleHistory, type RoleHistoryFilter, type RoleHistoryItem, type RoleHistoryKind } from "@core/role-history";
+import { roleHistory, roleHistoryEntry, type RoleHistoryFilter, type RoleHistoryItem, type RoleHistoryKind } from "@core/role-history";
 import { roleNextShift } from "@core/shift-week";
 import type { WorkMapMoment, WorkMapRole } from "@core/work-map";
 import { ChevronDown, Search, X } from "lucide-react";
@@ -27,6 +27,7 @@ const BLOCK_LABEL: Record<string, string> = {
   "log-only": "This change is only recorded here; it can't be undone from here.",
 };
 
+type ListKey = "notes" | "milestones" | "events";
 type Entry = RoleHistoryItem | { kind: "now" | "shift"; id: string; text: string; date: string; month: string; label?: string };
 export type HistoryTarget = { kind: "achievement" | "person" | "overview" | "shifts"; id: string };
 
@@ -47,6 +48,7 @@ export function RoleHistoryCard({
   onSaved,
   onSelect,
   openRequest = null,
+  refreshKey,
 }: {
   role: WorkMapRole;
   onSaved: () => void;
@@ -54,6 +56,8 @@ export function RoleHistoryCard({
   onSelect: (target: HistoryTarget) => void;
   /** An entry picked elsewhere (Activity), to open here. */
   openRequest?: { id: string; nonce: number } | null;
+  /** Changes when the page is refreshed or a shift is saved, so the shifts are read again. */
+  refreshKey?: unknown;
 }) {
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<RoleHistoryFilter>("all");
@@ -65,7 +69,7 @@ export function RoleHistoryCard({
   const [message, setMessage] = useState("");
   const [open, setOpen] = useState<Entry | null>(null);
   const dialogRef = useRef<HTMLDialogElement>(null);
-  const shifts = useShifts(role.id);
+  const shifts = useShifts(`${role.id}:${String(refreshKey ?? "")}`, role.id);
   const timeFormat = useTimeFormat();
   // The shift line counts down, and turns to On shift when the shift starts.
   const [clock, setClock] = useState(() => new Date());
@@ -105,7 +109,7 @@ export function RoleHistoryCard({
   // An entry picked in Activity opens here.
   useEffect(() => {
     if (!openRequest) return;
-    const found = roleHistory(role).flatMap((year) => year.items).find((item) => item.id === openRequest.id);
+    const found = roleHistoryEntry(role, openRequest.id);
     if (found) openEntry(found);
     // Only a new request should open it.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -115,7 +119,7 @@ export function RoleHistoryCard({
   const shown: Entry | null = open
     ? open.kind === "now" || open.kind === "shift"
       ? open
-      : (roleHistory(role).flatMap((year) => year.items).find((item) => item.id === open.id) ?? open)
+      : (roleHistoryEntry(role, open.id) ?? open)
     : null;
 
   function openEntry(entry: Entry) {
@@ -137,9 +141,32 @@ export function RoleHistoryCard({
     });
   }
 
-  async function putDetails(body: Record<string, WorkMapMoment[]>, failure: string): Promise<boolean> {
+  const keyOf = (which: "note" | "milestone" | "event"): ListKey => (which === "note" ? "notes" : which === "milestone" ? "milestones" : "events");
+
+  /**
+   * Reads the job again before a list is written, so each save builds on the lists as the app holds
+   * them now: a note just saved, one another tab added, and the ids the app gave them. When the read
+   * fails, nothing is written.
+   */
+  async function latest(failure: string): Promise<WorkMapRole["details"] | null> {
     setBusy(true);
     setMessage("");
+    try {
+      const response = await fetch("/api/work-map");
+      const fresh = response.ok ? ((await response.json()) as { roles: WorkMapRole[] }).roles.find((item) => item.id === role.id) : undefined;
+      if (!fresh) throw new Error("not read");
+      return fresh.details;
+    } catch {
+      setMessage(failure);
+      setBusy(false);
+      return null;
+    }
+  }
+  const unreadFailure = "This job couldn't be read again, so nothing was saved. Check your connection and try again.";
+
+  /** Writes lists read just before; the save's own reply isn't needed, as the next save reads the job again. */
+  async function putDetails(body: Partial<Record<ListKey, WorkMapMoment[]>>, failure: string): Promise<boolean> {
+    setBusy(true);
     try {
       const response = await fetch(`/api/work-map/roles/${encodeURIComponent(role.id)}/details`, {
         method: "PUT",
@@ -160,16 +187,14 @@ export function RoleHistoryCard({
     }
   }
 
-  const listOf = (which: "note" | "milestone" | "event"): WorkMapMoment[] =>
-    (which === "note" ? role.details.notes : which === "milestone" ? role.details.milestones : role.details.events) ?? [];
-  const keyOf = (which: "note" | "milestone" | "event") => (which === "note" ? "notes" : which === "milestone" ? "milestones" : "events");
-
   async function add(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const text = draft.trim();
     if (!text || busy) return;
+    const details = await latest(unreadFailure);
+    if (!details) return;
     const entry = { date: today(), title: text, detail: "", isPublic: kind === "milestone" };
-    if (await putDetails({ [keyOf(kind)]: [...listOf(kind), entry as WorkMapMoment] }, `The ${kind} could not be saved.`)) {
+    if (await putDetails({ [keyOf(kind)]: [...(details[keyOf(kind)] ?? []), entry as WorkMapMoment] }, `The ${kind} could not be saved.`)) {
       setDraft("");
       setClosedYears((current) => {
         const next = new Set(current);
@@ -181,19 +206,31 @@ export function RoleHistoryCard({
 
   /** Saves a note or milestone with the same fields it was added with: its kind and its text. */
   async function save(from: "note" | "milestone", id: string, to: "note" | "milestone", text: string) {
-    const item = listOf(from).find((moment) => moment.id === id);
-    if (!item || !text.trim()) return;
-    const changed = { ...item, title: text.trim(), detail: "" };
+    if (!text.trim()) return;
+    const details = await latest(unreadFailure);
+    if (!details) return;
+    const fromList = details[keyOf(from)] ?? [];
+    const item = fromList.find((moment) => moment.id === id);
+    if (!item) {
+      setBusy(false);
+      setMessage(`This ${from} was removed elsewhere, so nothing was saved.`);
+      onSaved();
+      return;
+    }
+    // The window edits the text the row shows: the title, or the detail when there's no title. The other is kept.
+    const changed = item.title.trim() ? { ...item, title: text.trim() } : { ...item, detail: text.trim() };
     const body =
       from === to
-        ? { [keyOf(from)]: listOf(from).map((moment) => (moment.id === id ? changed : moment)) }
-        : { [keyOf(from)]: listOf(from).filter((moment) => moment.id !== id), [keyOf(to)]: [...listOf(to), changed] };
+        ? { [keyOf(from)]: fromList.map((moment) => (moment.id === id ? changed : moment)) }
+        : { [keyOf(from)]: fromList.filter((moment) => moment.id !== id), [keyOf(to)]: [...(details[keyOf(to)] ?? []), changed] };
     if (await putDetails(body, `The ${from} could not be saved.`)) closeEntry();
   }
 
   async function remove(which: "note" | "milestone" | "event", id: string) {
     if (!window.confirm(`Remove this ${which}?`)) return;
-    if (await putDetails({ [keyOf(which)]: listOf(which).filter((item) => item.id !== id) }, `The ${which} could not be removed.`)) closeEntry();
+    const details = await latest(unreadFailure);
+    if (!details) return;
+    if (await putDetails({ [keyOf(which)]: (details[keyOf(which)] ?? []).filter((item) => item.id !== id) }, `The ${which} could not be removed.`)) closeEntry();
   }
 
   async function undo(editId: string) {
@@ -204,8 +241,12 @@ export function RoleHistoryCard({
       if (!response.ok) {
         const body = (await response.json().catch(() => ({}))) as { error?: string };
         setMessage(body.error === "changed-since" ? BLOCK_LABEL["changed-since"]! : "That change could not be undone. Try again.");
+        onSaved();
+        return;
       }
       onSaved();
+      // Says now when the job can't be read; the next change reads it again before writing anything.
+      await latest("The change was undone, but this job couldn't be read again. Check your connection before changing its notes.");
     } catch {
       setMessage("That change could not be undone. Check your connection and try again.");
     } finally {
@@ -216,7 +257,7 @@ export function RoleHistoryCard({
   // Only notes, milestones and events saved as such change here; promotions and raises show as milestones but live elsewhere.
   const ownKind = (entry: Entry): "note" | "milestone" | "event" | null =>
     entry.kind === "note" || entry.kind === "milestone" || entry.kind === "event"
-      ? listOf(entry.kind).some((item) => item.id === entry.id)
+      ? (role.details[keyOf(entry.kind)] ?? []).some((item) => item.id === entry.id)
         ? entry.kind
         : null
       : null;

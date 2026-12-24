@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { Selector } from "@astryxdesign/core/Selector";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { VStack } from "@astryxdesign/core/VStack";
-import { clashesFor, hasLaterInSeries, localDay, scheduleItems, type ScheduleFeed } from "@core/home-schedule";
+import { clashesFor, endsOpenRepeat, hasLaterInSeries, localDay, scheduleItems, type ScheduleFeed } from "@core/home-schedule";
 import { restAmount, restGapFor } from "@core/shift-week";
 import { isOvernight, openRepeatDays, prepareRepeat, shiftTimes } from "@core/role-shifts";
 import { attempt, FormDialog, FormError, RequestError, send, useSaveGuard } from "./ScheduleForms";
@@ -175,13 +175,16 @@ export function ShiftForm({
     });
   }
 
-  const inSeries = found !== null && found.series_size > 1;
-  // "The later ones" only when there are some: the last shift of a repeat has none.
+  const inSeries = found !== null && (found.series_size > 1 || found.repeat_open === true);
+  // "The later ones" only when there are some: the last shift of a repeat has none,
+  // unless the repeat never ends, and choosing it ends the repeat.
   const hasLater = found !== null && hasLaterInSeries(feed.shifts ?? [], found.id);
+  // The only shift left of a repeat that never ends takes the repeat with it, so it says so.
+  const endsRepeat = found !== null && endsOpenRepeat(feed.shifts ?? [], found.id);
   const removeTitle = !found
     ? undefined
     : inSeries
-      ? `Remove ${found.name ? `the ${found.name} shift` : "the shift"} on ${shiftDayName(found.day)}?`
+      ? `Remove ${found.name ? `the ${found.name} shift` : "the shift"} on ${shiftDayName(found.day)}${endsRepeat ? " and end its weekly repeat" : ""}?`
       : "Remove this shift?";
   const repeat =
     found || repeats === "none" || !day

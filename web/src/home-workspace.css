@@ -95,14 +95,24 @@
   margin-bottom: 0.35rem;
 }
 
+/* The name is cut short on its own, so the eye beside it always keeps its room. */
 .home-ws-lane-label {
-  overflow: hidden;
+  display: flex;
+  align-items: center;
+  min-width: 0;
   padding-right: 0.5rem;
   color: #2d5e91;
   font-weight: 600;
   line-height: 22px;
+}
+.home-ws-lane-name {
+  min-width: 0;
+  overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+.home-ws-lane-label .home-ws-eye {
+  flex-shrink: 0;
 }
 
 .home-ws-rows {
@@ -612,7 +622,12 @@
 .home-ws-step-menu button:hover,
 .home-ws-step-menu button:focus-visible {
   background: #f5f3f0;
-  outline: none;
+}
+
+/* The background alone is too faint to find by keyboard; the outline matches Home's other menus. */
+.home-ws-step-menu button:focus-visible {
+  outline: 2px solid #2d5e91;
+  outline-offset: -2px;
 }
 
 .home-ws-step-menu-hint {
@@ -675,6 +690,10 @@
 .home-ws-bar.is-dimmed {
   opacity: 0.22;
 }
+/* A faded bar can still take the keyboard: while it has it, it shows in full, with its focus ring. */
+.home-ws-bar.is-dimmed:focus-visible {
+  opacity: 1;
+}
 
 /* Career History: dragging a bar onto another lane regroups it. */
 .home-ws-bar[draggable="true"] {
@@ -700,10 +719,13 @@
   line-height: 1;
   cursor: pointer;
 }
-.home-ws-eye:hover,
+.home-ws-eye:hover:not(:disabled),
 .home-ws-eye:focus-visible {
   background: rgb(13 52 94 / 0.08);
   color: #0d345e;
+}
+.home-ws-eye:disabled {
+  cursor: default;
 }
 
 /* Home's panels: a rounded card with a header (fold, title, its own tools, fill, close) and a body. */

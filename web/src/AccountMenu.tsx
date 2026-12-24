@@ -237,7 +237,16 @@ function ImportMenu({
   }
 
   return (
-    <div className="home-account-import" ref={root}>
+    <div
+      className="home-account-import"
+      ref={root}
+      onBlur={(event) => {
+        // Focus moved to something outside the button and its menu, as Tab does: the menu closes.
+        // Focus going nowhere (a click some browsers don't focus, leaving the window) is left to the pointer handler.
+        const next = event.relatedTarget as Node | null;
+        if (open && next && !root.current?.contains(next)) setOpen(false);
+      }}
+    >
       {open ? (
         <div className="home-user-menu home-account-menu home-import-menu" id={menuId} role="menu" aria-label="Import" onKeyDown={moveInMenu}>
           <p className="home-import-heading" aria-hidden="true">

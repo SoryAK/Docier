@@ -305,6 +305,11 @@ function HomeScreen({
 
   /** Opens Career history on the add form for a job, internship or school: the form that changes one too. */
   function startAdd(kind: CareerHistorySectionKey) {
+    // The add form lives in your own Career history in the sidebar: not in the preview, and not while the sidebar is folded.
+    leavePreview();
+    // Only a wide window folds the sidebar; on a narrow one the saved fold is left as it was.
+    if (leftClosed) showLeft();
+    else setMobileOpen(false);
     setFocusJobId(null);
     goPage("history");
     setAddRequest({ kind, nonce: Date.now() });

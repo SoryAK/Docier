@@ -59,6 +59,7 @@ import {
   SCHEDULE_TYPES,
   SCHEDULE_TYPE_LABEL,
   WORK_MODE_LABEL,
+  setupGroupsShown,
   shiftLabel,
   type WorkMode,
 } from "@core/role-work-setup";
@@ -109,12 +110,26 @@ function groupsFor(role: WorkMapRole): { label: string; panels: PanelConfig[] }[
     },
   ];
   if (school) {
-    // A school can hold skills and equipment (its Setup card shows them), so it can edit them; the rest of Setup and Pay are for jobs.
+    // A school can hold skills and equipment (its Setup card shows them), so it can edit them. Schedule, shifts, team, and
+    // uniform are for jobs, but a school that holds or publishes them (say, a job switched to Education) can still change them. Pay is for jobs.
+    const shown = setupGroupsShown(role.kind, role.details);
+    const held: PanelConfig[] = [
+      { id: "schedule", label: "Schedule", description: "Type, hours, and where you were.", icon: CalendarDaysIcon },
+      { id: "shifts", label: "Shifts", description: "The shifts you kept, with their times.", icon: ClockIcon },
+      { id: "team", label: "Team", description: "Who you reported to, the department, and the team.", icon: UserGroupIcon },
+    ];
     groups.push({
       label: "Setup",
       panels: [
-        { id: "growth", label: "Skills", description: "Skills you used and gained.", icon: SparklesIcon },
+        ...held.filter((item) => (shown as string[]).includes(item.id)),
+        {
+          id: "growth",
+          label: "Skills",
+          description: shown.includes("growth") ? "Skills you used and gained, promotions, and what you learned." : "Skills you used and gained.",
+          icon: SparklesIcon,
+        },
         { id: "equipment", label: "Equipment", description: "Tools, machines, and vehicles you had or worked on.", icon: WrenchScrewdriverIcon },
+        ...(shown.includes("uniform") ? [{ id: "uniform", label: "Uniform", description: "What you wore.", icon: ShieldCheckIcon } as PanelConfig] : []),
       ],
     });
   } else {
@@ -760,7 +775,9 @@ export function RoleSettings({
               control={<TextInput label="Skills gained" isLabelHidden size="sm" width={CONTROL_WIDTH} value={setup.skillsGained} onChange={(value) => editSetup({ skillsGained: value })} />}
             />
           </SettingsCard>
-          {role.kind === "school" ? null : (
+          {role.kind === "school" && !setupGroupsShown(role.kind, role.details).includes("growth") ? (
+            <ShareCard title="Show skills gained on my page" description="The skills you gained here." value={setup.shareGrowth} onChange={(value) => editSetup({ shareGrowth: value })} />
+          ) : (
             <>
               <VStack gap={3}>
                 {setup.promotions.length > 0 ? (
@@ -814,7 +831,12 @@ export function RoleSettings({
                   detail={<TextArea label="Growth notes" isLabelHidden size="sm" width="100%" rows={3} value={setup.growth} onChange={(value) => editSetup({ growth: value })} />}
                 />
               </SettingsCard>
-              <ShareCard title="Show my growth on my page" description="Promotions, skills gained, and growth notes." value={setup.shareGrowth} onChange={(value) => editSetup({ shareGrowth: value })} />
+              <ShareCard
+                title={role.kind === "school" ? "Show skills gained and growth on my page" : "Show my growth on my page"}
+                description="Promotions, skills gained, and growth notes."
+                value={setup.shareGrowth}
+                onChange={(value) => editSetup({ shareGrowth: value })}
+              />
             </>
           )}
         </>

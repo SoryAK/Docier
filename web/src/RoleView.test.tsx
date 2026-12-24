@@ -213,6 +213,84 @@ describe("a school's page", () => {
     }
   });
 
+  /** A school that holds job-only Setup data, as a job switched to Education keeps it, with Setup open. */
+  async function schoolWithJobSetup() {
+    const put = (path: string, body: unknown) => fetch(path, { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+    const created = await fetch("/api/work-map/roles", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ kind: "school", title: "Nursing", organization: "City College", startDate: "2020-09-01" }),
+    });
+    const roleId = ((await created.json()) as { role: { id: string } }).role.id;
+    await put(`/api/work-map/roles/${roleId}/work-setup`, {
+      schedule: { type: "part-time", workMode: "onsite", hoursPerWeek: 20 },
+      shifts: [{ name: "Lab", start: "08:00", end: "12:00" }],
+      team: { department: "Biology", size: 4 },
+      promotions: [{ title: "Lab lead", date: "2021-04" }],
+      growth: "Ran the lab",
+      share: { schedule: true, team: true, growth: true },
+    });
+    await put(`/api/work-map/roles/${roleId}/gear`, { uniform: "Scrubs", share: { uniform: true } });
+    const load = async () => ((await (await fetch("/api/work-map")).json()) as { roles: WorkMapRole[] }).roles;
+    const roles = await load();
+    const role = roles.find((item) => item.id === roleId)!;
+    render(<RoleView role={role} roles={roles} onSaved={() => {}} focusRequest={{ kind: "tab", id: "setup", nonce: 1 }} />);
+    const card = screen.getByRole("heading", { level: 2, name: "Setup" }).closest("section")!;
+    return { roleId, card, load };
+  }
+
+  it("still shows the job-only groups it holds, and each Edit opens its own editor", async () => {
+    const { card } = await schoolWithJobSetup();
+    const user = userEvent.setup();
+    for (const [group, heading] of [
+      ["Schedule", "Schedule"],
+      ["Shifts", "Shifts"],
+      ["Team", "Team"],
+      ["Growth", "Skills"],
+      ["Uniform", "Uniform"],
+    ] as const) {
+      expect(within(card).getByRole("region", { name: group })).toBeTruthy();
+      await user.click(within(card).getByRole("button", { name: `Edit ${group.toLowerCase()}` }));
+      const dialog = await screen.findByRole("dialog");
+      expect(within(dialog).getByRole("heading", { level: 2, name: heading })).toBeTruthy();
+      await user.click(within(dialog).getByRole("button", { name: /close/i }));
+    }
+  });
+
+  it("can remove a held promotion and turn off sharing its schedule", async () => {
+    const { roleId, card, load } = await schoolWithJobSetup();
+    const user = userEvent.setup();
+    await user.click(within(card).getByRole("button", { name: "Edit growth" }));
+    let dialog = await screen.findByRole("dialog");
+    await user.click(within(dialog).getByRole("button", { name: "Remove Lab lead" }));
+    await user.click(within(dialog).getByRole("button", { name: "Save" }));
+    await waitFor(async () => expect((await load()).find((item) => item.id === roleId)!.details.promotions).toEqual([]));
+    await user.click(within(dialog).getByRole("button", { name: /close/i }));
+    await user.click(within(card).getByRole("button", { name: "Edit schedule" }));
+    dialog = await screen.findByRole("dialog");
+    await user.click(within(dialog).getByRole("switch", { name: /Show my schedule on my page/ }));
+    await user.click(within(dialog).getByRole("button", { name: "Save" }));
+    await waitFor(async () => expect((await load()).find((item) => item.id === roleId)!.details.share.schedule).toBe(false));
+  });
+
+  it("can turn off showing its skills gained on its page from its Skills editor", async () => {
+    const { roleId, load } = await savedSchool();
+    await fetch(`/api/work-map/roles/${roleId}/work-setup`, {
+      method: "PUT",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ skills: ["Phlebotomy"], skillsGained: ["Triage"], share: { growth: true } }),
+    });
+    cleanup();
+    const roles = await load();
+    render(<RoleView role={roles.find((item) => item.id === roleId)!} roles={roles} onSaved={() => {}} focusRequest={{ kind: "settings", id: "growth", nonce: 1 }} />);
+    const user = userEvent.setup();
+    const dialog = await screen.findByRole("dialog");
+    const toggle = within(dialog).getByRole("switch", { name: /skills gained on my page/i });
+    await user.click(toggle);
+    await user.click(within(dialog).getByRole("button", { name: "Save" }));
+    await waitFor(async () => expect((await load()).find((item) => item.id === roleId)!.details.share.growth).toBe(false));
+  });
+
   it("has no Setup card when it holds no skills or equipment", async () => {
     const { role, roles } = await school();
     render(<RoleView role={role} roles={roles} onSaved={() => {}} />);

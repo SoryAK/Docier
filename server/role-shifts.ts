@@ -159,6 +159,21 @@ export function restoredRepeat<Row extends Record<string, unknown>>(db: Database
   return { ...row, through };
 }
 
+/** An open repeat with no week left on its role has nothing to stop it from, so it ends. */
+function endEmptyRepeat(db: DatabaseSync, occupantId: string, seriesId: string | null): void {
+  if (!seriesId) return;
+  db.prepare(
+    `DELETE FROM role_shift_repeats
+      WHERE occupant_id = ? AND series_id = ?
+        AND NOT EXISTS (
+          SELECT 1 FROM role_shifts s
+           WHERE s.occupant_id = role_shift_repeats.occupant_id
+             AND s.series_id = role_shift_repeats.series_id
+             AND s.role_id = role_shift_repeats.role_id
+        )`,
+  ).run(occupantId, seriesId);
+}
+
 /** Every shift, by day then start, and the roles a shift can be put on. */
 export function listShifts(db: DatabaseSync, occupantId: string): { shifts: ShiftRow[]; roles: ShiftRole[] } {
   fillOpenRepeats(db, occupantId);
@@ -245,7 +260,8 @@ export function addShifts(db: DatabaseSync, occupantId: string, roleId: string, 
 
 /**
  * Changes one shift. A field left out keeps its value. Moving it to another role leaves its
- * series. A repeat with no end date keeps its own times for the weeks still to come,.
+ * series. A repeat with no end date keeps its own times for the weeks still to come, and ends
+ * if the shift moved away was its last one.
  */
 export function changeShift(db: DatabaseSync, occupantId: string, shiftId: string, input: JsonObject): ShiftRow {
   const current = readShift(db, occupantId, shiftId);
@@ -266,12 +282,14 @@ export function changeShift(db: DatabaseSync, occupantId: string, shiftId: strin
         SET role_id = ?, day = ?, start_time = ?, end_time = ?, name = ?, note = ?, series_id = ?
       WHERE id = ? AND occupant_id = ?`,
   ).run(roleId, prepared.value.day, prepared.value.start, prepared.value.end, prepared.value.name, prepared.value.note, seriesId, shiftId, occupantId);
+  if (seriesId !== current.series_id) endEmptyRepeat(db, occupantId, current.series_id);
   return readShift(db, occupantId, shiftId);
 }
 
 /**
  * Removes one shift, or it and the later shifts of its series. Returns how many went.
- * Removing one week leaves a repeat with no end date going; removing the later ones ends it.
+ * Removing one week leaves a repeat with no end date going, unless it was the last one left;
+ * removing the later ones ends it.
  */
 export function removeShift(
   db: DatabaseSync,
@@ -289,5 +307,6 @@ export function removeShift(
     return Number(result.changes);
   }
   db.prepare("DELETE FROM role_shifts WHERE id = ? AND occupant_id = ?").run(shiftId, occupantId);
+  endEmptyRepeat(db, occupantId, current.series_id);
   return 1;
 }

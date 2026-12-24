@@ -318,14 +318,15 @@ describe("a repeat with no end date", () => {
     expect(shifts.find((s) => s.day === "2027-12-14")).toMatchObject({ start: "18:00", name: "Late", note: "Covering" });
   });
 
-  it("keeps going when its only week so far is removed on its own", async () => {
+  it("ends when its only week so far is removed on its own, since no week is left to stop it from", async () => {
     at("2026-12-16");
-    const { send, id, shift, list } = await setup();
+    const { db, send, id, shift, list } = await setup();
     const added = await send("POST", `/api/roles/${id}/shifts`, shift({ day: "2027-12-21", repeatOpen: true }));
     expect(added.body.shifts.map((s: any) => s.day)).toEqual(["2027-12-21"]);
     await send("DELETE", `/api/shifts/${added.body.shifts[0].id}?scope=one`);
+    expect(db.prepare("SELECT COUNT(*) AS n FROM role_shift_repeats").get()).toEqual({ n: 0 });
     at("2027-01-06");
-    expect((await list()).shifts.map((s) => s.day)).toEqual(["2027-12-28", "2028-01-04"]);
+    expect((await list()).shifts).toEqual([]);
   });
 
   it("can be ended from its only week, which says it never ends", async () => {
@@ -342,15 +343,28 @@ describe("a repeat with no end date", () => {
     expect((await list()).shifts.map((s) => s.day)).toEqual(["2027-12-22", "2027-12-29"]);
   });
 
-  it("keeps going when its only week so far moves to another role", async () => {
+  it("ends when its only week so far moves to another role, since no week is left to stop it from", async () => {
     at("2026-12-16");
-    const { send, id, addRole, shift, list } = await setup();
+    const { db, send, id, addRole, shift, list } = await setup();
     const other = await addRole("Medic", "Red Cross");
     const added = await send("POST", `/api/roles/${id}/shifts`, shift({ day: "2027-12-21", repeatOpen: true }));
     await send("PUT", `/api/shifts/${added.body.shifts[0].id}`, { roleId: other });
+    expect(db.prepare("SELECT COUNT(*) AS n FROM role_shift_repeats").get()).toEqual({ n: 0 });
     at("2026-12-30");
     const { shifts } = await list();
-    expect(shifts.map((s) => [s.day, s.role_id])).toEqual([["2027-12-21", other], ["2027-12-28", id]]);
+    expect(shifts.map((s) => [s.day, s.role_id])).toEqual([["2027-12-21", other]]);
+  });
+
+  it("keeps going when one of several weeks moves to another role", async () => {
+    at("2026-12-16");
+    const { db, send, id, addRole, shift, list } = await setup();
+    const other = await addRole("Medic", "Red Cross");
+    const added = await send("POST", `/api/roles/${id}/shifts`, shift({ day: "2027-12-14", repeatOpen: true }));
+    expect(added.body.shifts).toHaveLength(1);
+    at("2026-12-23");
+    const first = (await list()).shifts.find((s) => s.day === "2027-12-14")!;
+    await send("PUT", `/api/shifts/${first.id}`, { roleId: other });
+    expect(db.prepare("SELECT COUNT(*) AS n FROM role_shift_repeats").get()).toEqual({ n: 1 });
   });
 
   it("restoring an older backup after it filled further keeps each week once", async () => {

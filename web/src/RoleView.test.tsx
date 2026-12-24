@@ -1,4 +1,4 @@
-import { cleanup, render, screen, within } from "@testing-library/react";
+import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { WorkMapRole } from "@core/work-map";
@@ -154,6 +154,63 @@ describe("a school's page", () => {
     expect(document.activeElement).toBe(card);
     expect(within(card).getByText("Phlebotomy")).toBeTruthy();
     expect(screen.queryByRole("heading", { level: 2, name: "Pay & benefits" })).toBeNull();
+  });
+
+  /** A school saved as one, holding a skill and a piece of equipment, shown with its Setup card open. */
+  async function savedSchool() {
+    const put = (path: string, body: unknown) => fetch(path, { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+    const created = await fetch("/api/work-map/roles", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ kind: "school", title: "Nursing", organization: "City College", startDate: "2020-09-01" }),
+    });
+    const roleId = ((await created.json()) as { role: { id: string } }).role.id;
+    await put(`/api/work-map/roles/${roleId}/work-setup`, { skills: ["Phlebotomy"] });
+    await put(`/api/work-map/roles/${roleId}/gear`, { equipmentItems: [{ name: "Centrifuge", category: "machine" }] });
+    const load = async () => ((await (await fetch("/api/work-map")).json()) as { roles: WorkMapRole[] }).roles;
+    const roles = await load();
+    const role = roles.find((item) => item.id === roleId)!;
+    render(<RoleView role={role} roles={roles} onSaved={() => {}} focusRequest={{ kind: "tab", id: "setup", nonce: 1 }} />);
+    const card = screen.getByRole("heading", { level: 2, name: "Setup" }).closest("section")!;
+    return { roleId, card, load };
+  }
+
+  it("Edit on its skills opens the skills editor, and a change saves", async () => {
+    const { roleId, card, load } = await savedSchool();
+    const user = userEvent.setup();
+    await user.click(within(card).getByRole("button", { name: "Edit skills" }));
+    const dialog = await screen.findByRole("dialog");
+    const skills = within(dialog).getByLabelText("Skills used");
+    expect((skills as HTMLInputElement).value).toBe("Phlebotomy");
+    await user.clear(skills);
+    await user.type(skills, "Phlebotomy, Triage");
+    await user.click(within(dialog).getByRole("button", { name: "Save" }));
+    await waitFor(async () => expect((await load()).find((item) => item.id === roleId)!.details.skills).toEqual(["Phlebotomy", "Triage"]));
+  });
+
+  it("Edit on its equipment opens the equipment editor", async () => {
+    const { card } = await savedSchool();
+    const user = userEvent.setup();
+    await user.click(within(card).getByRole("button", { name: "Edit equipment" }));
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).getByRole("heading", { level: 2, name: "Equipment" })).toBeTruthy();
+    expect((within(dialog).getByLabelText("Name") as HTMLInputElement).value).toBe("Centrifuge");
+  });
+
+  it("offers only what a school holds, so no Edit falls back to Basics", async () => {
+    const { card } = await savedSchool();
+    for (const name of ["Schedule", "Shifts", "Team", "Growth", "Uniform"]) expect(within(card).queryByRole("region", { name })).toBeNull();
+    const user = userEvent.setup();
+    const buttons = within(card)
+      .getAllByRole("button")
+      .filter((button) => button.classList.contains("role-edit") || button.classList.contains("role-group-add"));
+    expect(buttons.length).toBeGreaterThan(0);
+    for (const button of buttons) {
+      await user.click(button);
+      const dialog = await screen.findByRole("dialog");
+      expect(within(dialog).queryByRole("heading", { level: 2, name: "Basics" })).toBeNull();
+      await user.click(within(dialog).getByRole("button", { name: /close/i }));
+    }
   });
 
   it("has no Setup card when it holds no skills or equipment", async () => {

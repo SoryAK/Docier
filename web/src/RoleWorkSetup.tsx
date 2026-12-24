@@ -31,6 +31,8 @@ export function RoleWorkSetup({ role, onEdit }: { role: WorkMapRole; onEdit: (pa
   const hasSkills = d.skills.length > 0 || d.skillsGained.length > 0;
   const hasGear = d.equipmentItems.length > 0 || d.equipment.length > 0;
   const hasUniform = d.uniformItems.length > 0 || d.uniform !== "";
+  // A school holds only skills and equipment here; its settings have no schedule, shifts, team, growth, or uniform to open.
+  const isJob = role.kind !== "school";
   const shared = [
     d.share.schedule && "the schedule",
     d.share.team && "the team",
@@ -42,46 +44,50 @@ export function RoleWorkSetup({ role, onEdit }: { role: WorkMapRole; onEdit: (pa
   return (
     <section className="role-view-section" aria-label="Setup">
       <RoleGroups label="Setup">
-        <RoleGroup title="Schedule" panel="schedule" onEdit={onEdit} empty={hasSchedule ? null : "Add the type, hours, and where you worked"} note={schedule.shift}>
-          <GroupFacts
-            rows={[
-              ["Type", schedule.type ? `${SCHEDULE_TYPE_LABEL[schedule.type]}, ${workModeText(schedule).toLowerCase()}` : workModeText(schedule)],
-              Boolean(schedule.hoursPerWeek) && ["Hours", `${schedule.hoursPerWeek} h/week`],
-            ]}
-          />
-        </RoleGroup>
+        {isJob ? (
+          <>
+            <RoleGroup title="Schedule" panel="schedule" onEdit={onEdit} empty={hasSchedule ? null : "Add the type, hours, and where you worked"} note={schedule.shift}>
+              <GroupFacts
+                rows={[
+                  ["Type", schedule.type ? `${SCHEDULE_TYPE_LABEL[schedule.type]}, ${workModeText(schedule).toLowerCase()}` : workModeText(schedule)],
+                  Boolean(schedule.hoursPerWeek) && ["Hours", `${schedule.hoursPerWeek} h/week`],
+                ]}
+              />
+            </RoleGroup>
 
-        <RoleGroup title="Shifts" panel="shifts" onEdit={onEdit} empty={d.shifts.length ? null : "Add the shifts you worked"}>
-          <ul className="role-group-shifts">
-            {d.shifts.map((shift) => (
-              <li key={shift.id}>
-                <span>
-                  <b>{shift.name}</b> {shiftLabel(shift, timeFormat)}
-                </span>
-                <ShiftDay start={shift.start} end={shift.end} />
-              </li>
-            ))}
-          </ul>
-          <ShiftScale />
-        </RoleGroup>
+            <RoleGroup title="Shifts" panel="shifts" onEdit={onEdit} empty={d.shifts.length ? null : "Add the shifts you worked"}>
+              <ul className="role-group-shifts">
+                {d.shifts.map((shift) => (
+                  <li key={shift.id}>
+                    <span>
+                      <b>{shift.name}</b> {shiftLabel(shift, timeFormat)}
+                    </span>
+                    <ShiftDay start={shift.start} end={shift.end} />
+                  </li>
+                ))}
+              </ul>
+              <ShiftScale />
+            </RoleGroup>
 
-        <RoleGroup title="Team" panel="team" onEdit={onEdit} empty={hasTeam ? null : "Add who you reported to and your team"}>
-          <GroupFacts
-            rows={[
-              Boolean(team.reportsTo) && [
-                "Reported to",
-                <span className="role-group-person">
-                  <span className="role-view-avatar" aria-hidden="true">
-                    {initials(team.reportsTo)}
-                  </span>
-                  {team.reportsTo}
-                </span>,
-              ],
-              Boolean(team.department) && ["Department", team.department],
-              Boolean(team.size) && ["Team size", String(team.size)],
-            ]}
-          />
-        </RoleGroup>
+            <RoleGroup title="Team" panel="team" onEdit={onEdit} empty={hasTeam ? null : "Add who you reported to and your team"}>
+              <GroupFacts
+                rows={[
+                  Boolean(team.reportsTo) && [
+                    "Reported to",
+                    <span className="role-group-person">
+                      <span className="role-view-avatar" aria-hidden="true">
+                        {initials(team.reportsTo)}
+                      </span>
+                      {team.reportsTo}
+                    </span>,
+                  ],
+                  Boolean(team.department) && ["Department", team.department],
+                  Boolean(team.size) && ["Team size", String(team.size)],
+                ]}
+              />
+            </RoleGroup>
+          </>
+        ) : null}
 
         <RoleGroup title="Skills" panel="growth" onEdit={onEdit} empty={hasSkills ? null : "Add the skills you used and gained"}>
           {d.skills.length ? (
@@ -98,11 +104,13 @@ export function RoleWorkSetup({ role, onEdit }: { role: WorkMapRole; onEdit: (pa
           ) : null}
         </RoleGroup>
 
-        <RoleGroup title="Growth" panel="growth" onEdit={onEdit} empty={hasGrowth ? null : "Add a promotion or what you grew into"} note={d.growth}>
-          {d.promotions.length ? (
-            <GroupTimeline items={d.promotions.map((item) => ({ id: item.id, when: monthYear(item.date), text: <b>{item.title}</b> }))} />
-          ) : null}
-        </RoleGroup>
+        {isJob ? (
+          <RoleGroup title="Growth" panel="growth" onEdit={onEdit} empty={hasGrowth ? null : "Add a promotion or what you grew into"} note={d.growth}>
+            {d.promotions.length ? (
+              <GroupTimeline items={d.promotions.map((item) => ({ id: item.id, when: monthYear(item.date), text: <b>{item.title}</b> }))} />
+            ) : null}
+          </RoleGroup>
+        ) : null}
 
         <RoleGroup title="Equipment" panel="equipment" onEdit={onEdit} wide empty={hasGear ? null : "Add the tools, machines, or vehicles you had or worked on"}>
           {d.equipmentItems.length ? (
@@ -118,23 +126,25 @@ export function RoleWorkSetup({ role, onEdit }: { role: WorkMapRole; onEdit: (pa
 
         <RoleOwnTools roleId={role.id} />
 
-        <RoleGroup title="Uniform" panel="uniform" onEdit={onEdit} wide empty={hasUniform ? null : "Add what you wore"} note={d.uniform}>
-          {d.uniformItems.length ? (
-            <ul className="role-group-rows">
-              {d.uniformItems.map((item) => (
-                <li key={item.id}>
-                  <span className="role-group-icon" aria-hidden="true">
-                    <Shirt size={16} />
-                  </span>
-                  <span className="role-group-row-text">
-                    <b>{item.item}</b>
-                    <small>{[item.color, item.providedBy === "employer" ? "provided" : item.providedBy === "me" ? "my own" : ""].filter(Boolean).join(" · ")}</small>
-                  </span>
-                </li>
-              ))}
-            </ul>
-          ) : null}
-        </RoleGroup>
+        {isJob ? (
+          <RoleGroup title="Uniform" panel="uniform" onEdit={onEdit} wide empty={hasUniform ? null : "Add what you wore"} note={d.uniform}>
+            {d.uniformItems.length ? (
+              <ul className="role-group-rows">
+                {d.uniformItems.map((item) => (
+                  <li key={item.id}>
+                    <span className="role-group-icon" aria-hidden="true">
+                      <Shirt size={16} />
+                    </span>
+                    <span className="role-group-row-text">
+                      <b>{item.item}</b>
+                      <small>{[item.color, item.providedBy === "employer" ? "provided" : item.providedBy === "me" ? "my own" : ""].filter(Boolean).join(" · ")}</small>
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            ) : null}
+          </RoleGroup>
+        ) : null}
       </RoleGroups>
       <p className="role-group-share">On your page: {shared.length ? shared.join(", ") : "nothing here; only you see it"}.</p>
     </section>

@@ -1,7 +1,8 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { strFromU8, unzipSync } from "fflate";
+import { createHash } from "node:crypto";
+import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createApp } from "./app";
 import { openDatabase } from "./db";
@@ -494,6 +495,46 @@ describe("a repeat with no end date", () => {
     expect(there.map((s) => s.note).sort()).toEqual(["", "Swapped"]);
   });
 
+  it("still adds a later week's own day when a week was moved onto it by its date alone", async () => {
+    at("2026-12-16");
+    const { send, id, shift, list } = await setup();
+    await send("POST", `/api/roles/${id}/shifts`, shift({ repeatOpen: true }));
+    const week = (await list()).shifts.find((s) => s.day === "2026-12-22")!;
+    await send("PUT", `/api/shifts/${week.id}`, { day: "2027-12-21" });
+    at("2026-12-23");
+    const there = (await list()).shifts.filter((s) => s.day === "2027-12-21");
+    expect(there).toHaveLength(2);
+    expect(there.map((s) => s.id)).toContain(week.id);
+  });
+
+  it("a backup from before each week said which repeat day it fills still adds no week twice", async () => {
+    const uploads = mkdtempSync(join(tmpdir(), "docier-shifts-"));
+    try {
+      at("2026-12-16");
+      const source = await setup();
+      await source.send("POST", `/api/roles/${source.id}/shifts`, source.shift({ repeatOpen: true }));
+      const archive = createPortableArchive(source.db, ensureOccupant(source.db).id, uploads);
+      // A backup from before each week said which repeat day it fills.
+      const files = unzipSync(archive);
+      const data = JSON.parse(strFromU8(files["data.json"]));
+      for (const row of data.tables.role_shifts) delete row.slot_day;
+      const dataBytes = strToU8(JSON.stringify(data));
+      const manifest = JSON.parse(strFromU8(files["manifest.json"]));
+      manifest.checksums["data.json"] = createHash("sha256").update(dataBytes).digest("hex");
+      const older = zipSync({ "manifest.json": strToU8(JSON.stringify(manifest)), "data.json": dataBytes });
+      const target = install(uploads);
+      restorePortableArchive(target.db, ensureOccupant(target.db).id, uploads, older);
+      const filled = target.db.prepare("SELECT COUNT(*) AS n FROM role_shifts WHERE slot_day = day").get() as { n: number };
+      expect(filled.n).toBe(data.tables.role_shifts.length);
+      at("2026-12-23");
+      const days = ((await target.send("GET", "/api/shifts")).body.shifts as any[]).map((s) => s.day);
+      expect(new Set(days).size).toBe(days.length);
+      expect(days).toContain("2027-12-21");
+    } finally {
+      rmSync(uploads, { recursive: true, force: true });
+    }
+  });
+
   describe("restored between two installs that each filled the same week", () => {
     async function twoInstalls(uploads: string) {
       at("2026-12-16");
@@ -599,6 +640,33 @@ describe("a repeat with no end date", () => {
       expect(db.prepare("SELECT COUNT(*) AS n FROM role_shifts WHERE repeat_through IS NOT NULL").get()).toEqual({ n: 0 });
       const shifts = (await (await createApp(db).request("/api/shifts")).json()) as any;
       expect(shifts.shifts.at(-1).day).toBe("2027-12-14");
+      db.close();
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("weeks saved before they said which repeat day they fill are marked from what still matches the repeat", async () => {
+    at("2026-12-16");
+    const dir = mkdtempSync(join(tmpdir(), "docier-shifts-"));
+    try {
+      const file = join(dir, "docier.db");
+      const first = openDatabase(file);
+      ensureOccupant(first);
+      const app = createApp(first);
+      const call = async (method: string, path: string, body?: unknown) =>
+        (await (await app.request(path, { method, headers: { "content-type": "application/json" }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) })).json()) as any;
+      const roleId = (await call("POST", "/api/work-map/roles", { kind: "job", title: "Nurse", organization: "Penn Medicine", startDate: "2022-03-01", isCurrent: true })).role.id as string;
+      await call("POST", `/api/roles/${roleId}/shifts`, { day: "2026-12-15", start: "19:00", end: "07:00", name: "Night", note: "", repeatOpen: true });
+      const weeks = (await call("GET", "/api/shifts")).shifts as any[];
+      const changed = weeks.find((s) => s.day === "2026-12-22")!;
+      await call("PUT", `/api/shifts/${changed.id}`, { day: "2026-12-23", note: "Swapped" });
+      first.exec("UPDATE role_shifts SET slot_day = NULL");
+      first.close();
+      const db = openDatabase(file);
+      const rows = db.prepare("SELECT id, day, slot_day FROM role_shifts").all() as Array<{ id: string; day: string; slot_day: string | null }>;
+      expect(rows.find((r) => r.id === changed.id)!.slot_day).toBeNull();
+      expect(rows.filter((r) => r.id !== changed.id).every((r) => r.slot_day === r.day)).toBe(true);
       db.close();
     } finally {
       rmSync(dir, { recursive: true, force: true });

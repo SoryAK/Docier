@@ -782,6 +782,10 @@ export function openDatabase(path: string): DatabaseSync {
     )
   `);
   carryOverShiftRepeats(db);
+  // The repeat day a week was made for. Moving the week to another day leaves it, so a
+  // moved week is never taken for the one its new day was made for.
+  addColumnIfMissing(db, "role_shifts", "slot_day", "TEXT");
+  markShiftSlotDays(db);
   // Documents kept with a role: a file in Documents linked to a role. One file
   // can sit on several roles; taking it off a role keeps it in Documents.
   db.exec(`
@@ -977,6 +981,26 @@ export function carryOverShiftRepeats(db: DatabaseSync): void {
        AND s.day = (SELECT MIN(x.day) FROM role_shifts x WHERE x.occupant_id = s.occupant_id AND x.series_id = s.series_id)
   `);
   db.exec("UPDATE role_shifts SET repeat_through = NULL WHERE repeat_through IS NOT NULL");
+}
+
+/**
+ * Weeks saved before they said which repeat day they fill: a week of a repeat with no end
+ * date that still says what the repeat says, on the repeat's weekday, is taken as made for
+ * its own day. A changed week isn't marked, so it never stands in for another. Opening the
+ * database and restoring a backup both run it.
+ */
+export function markShiftSlotDays(db: DatabaseSync): void {
+  db.exec(`
+    UPDATE role_shifts SET slot_day = day
+     WHERE slot_day IS NULL AND series_id IS NOT NULL
+       AND EXISTS (
+         SELECT 1 FROM role_shift_repeats r
+          WHERE r.occupant_id = role_shifts.occupant_id AND r.series_id = role_shifts.series_id
+            AND r.role_id = role_shifts.role_id AND r.start_time = role_shifts.start_time
+            AND r.end_time = role_shifts.end_time AND r.name = role_shifts.name AND r.note = role_shifts.note
+            AND strftime('%w', r.through) = strftime('%w', role_shifts.day)
+       )
+  `);
 }
 
 function addColumnIfMissing(

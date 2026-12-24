@@ -141,10 +141,23 @@ export function RoleHistoryCard({
     });
   }
 
-  // The lists a save just wrote, until the job is read again. The next save builds on them, so a
-  // second change made before the read lands (or when it fails) keeps the first.
-  const savedLists = useRef<{ role: WorkMapRole; lists: Partial<Record<ListKey, WorkMapMoment[]>> } | null>(null);
-  const keptLists = savedLists.current?.role === role ? savedLists.current.lists : {};
+  // The lists a save just wrote, as the app saved them, until the job as given shows them. The next
+  // save builds on them, so a second change made before the job is read again (or when that read
+  // fails, or a read begun before the save arrives) keeps the first.
+  const savedLists = useRef<{ roleId: string; lists: Partial<Record<ListKey, WorkMapMoment[]>> } | null>(null);
+  const keptLists = savedLists.current?.roleId === role.id ? savedLists.current.lists : {};
+  // Once the job shows a list as it was written, that list is the job's own again.
+  useEffect(() => {
+    const saved = savedLists.current;
+    if (!saved) return;
+    if (saved.roleId !== role.id) {
+      savedLists.current = null;
+      return;
+    }
+    for (const key of Object.keys(saved.lists) as ListKey[]) {
+      if (sameList(saved.lists[key] ?? [], role.details[key] ?? [])) delete saved.lists[key];
+    }
+  }, [role]);
 
   async function putDetails(body: Partial<Record<ListKey, WorkMapMoment[]>>, failure: string): Promise<boolean> {
     setBusy(true);
@@ -159,7 +172,12 @@ export function RoleHistoryCard({
         setMessage(`${failure} Try again.`);
         return false;
       }
-      savedLists.current = { role, lists: { ...keptLists, ...body } };
+      const saved = ((await response.json().catch(() => null)) as { details?: Partial<Record<ListKey, WorkMapMoment[]>> } | null)?.details;
+      const written = Object.fromEntries(
+        (Object.keys(body) as ListKey[]).map((key) => [key, saved?.[key] ?? body[key]]),
+      ) as Partial<Record<ListKey, WorkMapMoment[]>>;
+      const before = savedLists.current?.roleId === role.id ? savedLists.current.lists : {};
+      savedLists.current = { roleId: role.id, lists: { ...before, ...written } };
       onSaved();
       return true;
     } catch {
@@ -567,6 +585,12 @@ function EntryWindow({
       <div className="role-history-window-foot">{actions}</div>
     </div>
   );
+}
+
+/** Whether two lists hold the same entries, field by field, in the same order. */
+function sameList(a: WorkMapMoment[], b: WorkMapMoment[]): boolean {
+  const flat = (list: WorkMapMoment[]) => JSON.stringify(list.map((item) => [item.id, item.date, item.title, item.detail, item.isPublic]));
+  return flat(a) === flat(b);
 }
 
 function today(): string {

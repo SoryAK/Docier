@@ -143,6 +143,44 @@ describe("a job's History card", () => {
     expect((await readRole(role.id)).details.notes.map((note) => note.title)).toEqual(["B", "C"]);
   });
 
+  it("keeps a note just saved as the base when the job, read before the save landed, arrives during it", async () => {
+    const user = userEvent.setup();
+    const role = await job(async (id) => {
+      await fetch(`/api/work-map/roles/${id}/details`, {
+        method: "PUT",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ notes: [{ id: "a", date: "2026-12-15", title: "A", detail: "", isPublic: false }] }),
+      });
+    });
+    // The page shows whatever role it was last given; reading the job after a save fails.
+    const Live = ({ shown }: { shown: WorkMapRole }) => <RoleHistoryCard role={shown} onSaved={() => {}} onSelect={() => {}} />;
+    const { rerender } = render(<Live shown={role} />);
+    // The first save waits until the test lets it through.
+    let release: () => void = () => {};
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    const inner = globalThis.fetch;
+    let held = false;
+    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      if (!held && init?.method === "PUT" && String(input).endsWith("/details")) {
+        held = true;
+        await gate;
+      }
+      return inner(input, init);
+    }) as typeof fetch;
+    const input = within(card()).getByLabelText<HTMLInputElement>("New note");
+    await user.type(input, "B");
+    await user.click(within(card()).getByRole("button", { name: "Add" }));
+    await waitFor(() => expect(held).toBe(true));
+    // A refresh read the job before the save landed: the same notes, in a new role object.
+    rerender(<Live shown={structuredClone(role)} />);
+    release();
+    await waitFor(() => expect(input.value).toBe(""));
+    await waitFor(() => expect(input.disabled).toBe(false));
+    await addNote(user, "C");
+
+    expect((await readRole(role.id)).details.notes.map((note) => note.title)).toEqual(["A", "B", "C"]);
+  });
+
   it("removes a note from its window", async () => {
     const user = userEvent.setup();
     vi.spyOn(window, "confirm").mockReturnValue(true);

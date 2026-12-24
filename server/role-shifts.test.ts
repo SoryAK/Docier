@@ -353,6 +353,46 @@ describe("a repeat with no end date", () => {
     expect(shifts.map((s) => [s.day, s.role_id])).toEqual([["2027-12-21", other], ["2027-12-28", id]]);
   });
 
+  it("restoring an older backup after it filled further keeps each week once", async () => {
+    at("2026-12-16");
+    const uploads = mkdtempSync(join(tmpdir(), "docier-shifts-"));
+    try {
+      const { db, send, id, shift, list } = await setup();
+      await send("POST", `/api/roles/${id}/shifts`, shift({ repeatOpen: true }));
+      const occupantId = ensureOccupant(db).id;
+      const older = createPortableArchive(db, occupantId, uploads);
+      at("2026-12-23");
+      expect((await list()).shifts.filter((s) => s.day === "2027-12-21")).toHaveLength(1);
+      restorePortableArchive(db, occupantId, uploads, older);
+      expect(db.prepare("SELECT through FROM role_shift_repeats").get()).toEqual({ through: "2027-12-21" });
+      const days = (await list()).shifts.map((s) => s.day);
+      expect(days.filter((d) => d === "2027-12-21")).toHaveLength(1);
+      expect(new Set(days).size).toBe(days.length);
+    } finally {
+      rmSync(uploads, { recursive: true, force: true });
+    }
+  });
+
+  it("a backup whose weeks run past its repeat's mark doesn't add those weeks again", async () => {
+    at("2026-12-16");
+    const uploads = mkdtempSync(join(tmpdir(), "docier-shifts-"));
+    try {
+      const { db, send, id, shift, list } = await setup();
+      await send("POST", `/api/roles/${id}/shifts`, shift({ repeatOpen: true }));
+      at("2026-12-23");
+      await list();
+      db.prepare("UPDATE role_shift_repeats SET through = '2027-12-14'").run();
+      const bytes = createPortableArchive(db, ensureOccupant(db).id, uploads);
+      const target = install(uploads);
+      restorePortableArchive(target.db, ensureOccupant(target.db).id, uploads, bytes);
+      const days = ((await target.send("GET", "/api/shifts")).body.shifts as any[]).map((s) => s.day);
+      expect(days.filter((d) => d === "2027-12-21")).toHaveLength(1);
+      expect(new Set(days).size).toBe(days.length);
+    } finally {
+      rmSync(uploads, { recursive: true, force: true });
+    }
+  });
+
   it("a backup keeps it going", async () => {
     at("2026-12-16");
     const uploads = mkdtempSync(join(tmpdir(), "docier-shifts-"));

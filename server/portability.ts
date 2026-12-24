@@ -9,6 +9,7 @@ import { dirname } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
 import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
 import { carryOverShiftRepeats } from "./db";
+import { restoredRepeat } from "./role-shifts";
 import { isSafeStoredName, uploadPath } from "./upload-path";
 import {
   PORTABLE_FORMAT_VERSION,
@@ -375,7 +376,15 @@ export function restorePortableArchive(
           }
         }
         if (table === "resume_set_asides" && hasSameAside(db, row)) continue;
-        insertRow(db, table, table === "canvas_library" ? withBoardsHere(db, occupantId, row) : row);
+        insertRow(
+          db,
+          table,
+          table === "canvas_library"
+            ? withBoardsHere(db, occupantId, row)
+            : table === "role_shift_repeats"
+              ? restoredRepeat(db, occupantId, row)
+              : row,
+        );
         restoredRows += 1;
       }
     }

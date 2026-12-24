@@ -139,6 +139,26 @@ function fillOpenRepeats(db: DatabaseSync, occupantId: string): void {
   }
 }
 
+/**
+ * A repeat coming back from a backup. Its filled-to day never moves back past the one here or
+ * past the latest week already kept for it, so weeks it already filled aren't added again.
+ */
+export function restoredRepeat<Row extends Record<string, unknown>>(db: DatabaseSync, occupantId: string, row: Row): Row {
+  const seriesId = row.series_id;
+  if (typeof seriesId !== "string" || typeof row.through !== "string") return row;
+  const here = db
+    .prepare(
+      `SELECT
+         (SELECT through FROM role_shift_repeats WHERE occupant_id = ? AND series_id = ?) AS through,
+         (SELECT MAX(day) FROM role_shifts WHERE occupant_id = ? AND series_id = ?) AS last_day`,
+    )
+    .get(occupantId, seriesId, occupantId, seriesId) as { through: string | null; last_day: string | null };
+  const through = [row.through, here.through, here.last_day]
+    .filter((day): day is string => typeof day === "string")
+    .reduce((latest, day) => (day > latest ? day : latest));
+  return { ...row, through };
+}
+
 /** Every shift, by day then start, and the roles a shift can be put on. */
 export function listShifts(db: DatabaseSync, occupantId: string): { shifts: ShiftRow[]; roles: ShiftRole[] } {
   fillOpenRepeats(db, occupantId);
@@ -225,7 +245,7 @@ export function addShifts(db: DatabaseSync, occupantId: string, roleId: string, 
 
 /**
  * Changes one shift. A field left out keeps its value. Moving it to another role leaves its
- * series. A repeat with no end date keeps its own times for the weeks still to come.
+ * series. A repeat with no end date keeps its own times for the weeks still to come,.
  */
 export function changeShift(db: DatabaseSync, occupantId: string, shiftId: string, input: JsonObject): ShiftRow {
   const current = readShift(db, occupantId, shiftId);

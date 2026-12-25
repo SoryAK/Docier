@@ -347,11 +347,11 @@ export function ScheduleCard({
     setPicked(null);
   }
 
-  /** Shows another view, at the period that holds what was on show (or today, when that held today). */
+  /** Shows another view, at the period that holds what was on show (or today, when that held today).
+   * Only a pick from the view menu saves how Schedule opens, so another window's pick isn't overwritten. */
   function choose(view: ScheduleView, at?: string) {
     const anchor = at ?? (holdsToday(mode, start, todayDay) ? todayDay : start);
     setMode(view);
-    writeView(view);
     setStart(periodStart(view, anchor));
     setStop(null);
     setPicked(null);
@@ -509,6 +509,7 @@ export function ScheduleCard({
         onChange={(value) => {
           const chosen = value === "week" || value === "year" ? value : "month";
           if (chosen !== mode) viewSwitched.current = true;
+          writeView(chosen);
           choose(chosen);
         }}
       >

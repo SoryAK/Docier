@@ -85,6 +85,17 @@ describe("Schedule's header", () => {
     expect(window.localStorage.getItem("docier:schedule-view")).toBe("year");
   });
 
+  it("Today returns to today without saving the view, so a choice made in another window stays", async () => {
+    const region = await showCard();
+    const user = userEvent.setup();
+    await user.click(within(region).getByRole("button", { name: "Next month" }));
+    // Another window chose Week meanwhile.
+    window.localStorage.setItem("docier:schedule-view", "week");
+    await user.click(today(region));
+    expect(within(region).getByRole("heading", { name: "December 2026" })).toBeTruthy();
+    expect(window.localStorage.getItem("docier:schedule-view")).toBe("week");
+  });
+
   it("Add offers Shift and Task, and Interview and Offer decision while applying", async () => {
     let region = await showCard();
     const user = userEvent.setup();
@@ -161,6 +172,7 @@ describe("the Year view", () => {
     await userEvent.setup().click(within(region).getByRole("button", { name: "Open March 2026" }));
     expect(within(region).getByRole("heading", { name: "March 2026" })).toBeTruthy();
     expect(within(region).getByRole("button", { name: "View: Month" })).toBeTruthy();
-    expect(window.localStorage.getItem("docier:schedule-view")).toBe("month");
+    // Opening a month is not a pick from the view menu: Schedule still opens as it was chosen.
+    expect(window.localStorage.getItem("docier:schedule-view")).toBe("year");
   });
 });

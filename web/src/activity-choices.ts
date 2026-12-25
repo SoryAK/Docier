@@ -10,8 +10,13 @@ const SESSION_KEY = "docier:activity-seen-from";
 
 const listeners = new Set<() => void>();
 let cache: { raw: string | null; state: ActivityChoices } | null = null;
-/** This session's visit, kept here too, so it holds across pages when session storage refuses to keep it. */
+/** This session's visit, kept here only when session storage refuses it, so it still holds across pages. */
 let sessionVisit: string | null = null;
+
+function keepSessionVisit(value: string) {
+  save("sessionStorage", SESSION_KEY, value);
+  sessionVisit = stored("sessionStorage", SESSION_KEY) === value ? null : value;
+}
 
 type Place = "localStorage" | "sessionStorage";
 
@@ -79,18 +84,16 @@ export function useActivityChoices(): [ActivityChoices, (change: Partial<Activit
  */
 export function useLastVisit(now: Date): [string | null, () => void] {
   const [visit, setVisit] = useState<string | null>(() => {
-    const session = stored("sessionStorage", SESSION_KEY) ?? sessionVisit;
+    const session = sessionVisit ?? stored("sessionStorage", SESSION_KEY);
     if (session !== null) return session || null;
     const last = stored("localStorage", VISIT_KEY);
-    sessionVisit = last ?? "";
-    save("sessionStorage", SESSION_KEY, sessionVisit);
+    keepSessionVisit(last ?? "");
     save("localStorage", VISIT_KEY, latest(now));
     return last;
   });
   const markSeen = useCallback(() => {
     const at = latest(now);
-    sessionVisit = at;
-    save("sessionStorage", SESSION_KEY, at);
+    keepSessionVisit(at);
     save("localStorage", VISIT_KEY, at);
     setVisit(at);
   }, [now]);

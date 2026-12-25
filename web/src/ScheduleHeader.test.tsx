@@ -120,6 +120,24 @@ describe("what follows the period on show", () => {
     expect(within(region).queryByRole("heading", { name: "Tuesday 15" })).toBeNull();
   });
 
+  it("drops a picked day when Home stays open into the next month, and keeps it within the same month", async () => {
+    await seedShift("2026-12-15");
+    const view = render(<ScheduleCard today={TODAY} canAddApplicationItems={false} onOpenOpportunities={() => {}} />);
+    const region = await screen.findByRole("region", { name: "Schedule" });
+    await scheduleLoaded(region);
+    const user = userEvent.setup();
+    await user.click(within(region).getByRole("button", { name: /^Tuesday, December 15, 1 item/ }));
+    expect(within(region).getByRole("heading", { name: "Tuesday 15" })).toBeTruthy();
+    // Past midnight, still December: the picked day stays.
+    view.rerender(<ScheduleCard today={new Date(2026, 11, 16)} canAddApplicationItems={false} onOpenOpportunities={() => {}} />);
+    expect(within(region).getByRole("heading", { name: "December 2026" })).toBeTruthy();
+    expect(within(region).getByRole("heading", { name: "Tuesday 15" })).toBeTruthy();
+    // Past midnight into January: the calendar follows today and the December day goes.
+    view.rerender(<ScheduleCard today={new Date(2027, 0, 1)} canAddApplicationItems={false} onOpenOpportunities={() => {}} />);
+    expect(await within(region).findByRole("heading", { name: "January 2027" })).toBeTruthy();
+    expect(within(region).queryByRole("heading", { name: "Tuesday 15" })).toBeNull();
+  });
+
   it("shows this week's hours only beside a period that holds today", async () => {
     await seedShift("2026-12-15");
     const region = await showCard();

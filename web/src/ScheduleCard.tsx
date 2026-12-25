@@ -165,12 +165,22 @@ export function ScheduleCard({
   const [mode, setMode] = useState<ScheduleView>(readView);
   // The first day of the week, month or year on show. Not remembered: Schedule opens on today's period.
   const [start, setStart] = useState(() => periodStart(mode, todayDay));
-  // Home left open past midnight: a period that held today follows it into the next one.
+  // Home left open past midnight: a period that held today follows it into the next one,
+  // and a day picked in the period it leaves goes with it.
   const seenToday = useRef(todayDay);
+  const shownStart = useRef(start);
+  shownStart.current = start;
   useEffect(() => {
     const before = seenToday.current;
     seenToday.current = todayDay;
-    if (before !== todayDay) setStart((current) => (holdsToday(mode, current, before) ? periodStart(mode, todayDay) : current));
+    if (before === todayDay) return;
+    const current = shownStart.current;
+    if (!holdsToday(mode, current, before)) return;
+    const following = periodStart(mode, todayDay);
+    if (following === current) return;
+    setStart(following);
+    setStop(null);
+    setPicked(null);
   }, [todayDay, mode]);
   // The month on show, as its first day; Astryx lays out its weeks and names it.
   const shownMonth = monthOf(start) as ISODateString;

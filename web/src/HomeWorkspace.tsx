@@ -11,7 +11,7 @@ import type { WorkMapRole } from "@core/work-map";
 import { isHiddenArea } from "@core/release-areas";
 import { HOME_PANELS, closePanel, fillPanel, restorePanel, setFold, type HomePanelId } from "@core/home-panels";
 import type { PanelControls } from "./HomePanel";
-import { useHomePanels } from "./home-panels-store";
+import { useHomePanels, useLayoutHold } from "./home-panels-store";
 import { ActivityCard } from "./ActivityCard";
 import { ScheduleCard } from "./ScheduleCard";
 import { WorkspaceSteps } from "./WorkspaceSteps";
@@ -67,6 +67,9 @@ export function HomeWorkspace({
   const [panels, changePanels] = useHomePanels();
   // A walk through the steps, or a step dialog left open, keeps Next steps while its list empties.
   const [stepsHeld, setStepsHeld] = useState(false);
+  // While Schedule has a form with input or a save on its way, another window's layout waits, so it can't fold or close that work away.
+  const [scheduleBusy, setScheduleBusy] = useState(false);
+  useLayoutHold(scheduleBusy);
   // Next steps has nothing to show until its set-asides load, and none once nothing is missing.
   const hasSteps = stepsHeld || (setAsides !== null && (steps.length > 0 || asideSteps.length > 0));
   const shows = (id: HomePanelId) => !panels.closed.includes(id) && (id !== "steps" || hasSteps);
@@ -140,6 +143,7 @@ export function HomeWorkspace({
       onSetUpShifts={(id) => onOpenRole(id, { settings: "shifts" })}
       onShiftsChanged={() => setShiftSaves((count) => count + 1)}
       panel={controls("schedule")}
+      onBusyChange={setScheduleBusy}
     />
   ) : null;
   const activity = shows("activity") ? (

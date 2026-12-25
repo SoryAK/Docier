@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { CareerFile } from "@core/career-file";
@@ -484,6 +484,24 @@ describe("Home's panels", () => {
       await user.click(within(panel).getByRole("button", { name: `Close ${title}` }));
     }
     expect(await screen.findByText("All of Home's panels are closed. Bring them back from View.")).toBeTruthy();
+  });
+
+  it("keeps Schedule and a half-typed task when another window folds it, and folds once the form is done", async () => {
+    await twoJobs();
+    await showHome();
+    const user = userEvent.setup();
+    const schedule = await screen.findByRole("region", { name: "Schedule" });
+    await user.click(within(schedule).getByRole("button", { name: "Add to schedule" }));
+    await user.click(within(schedule).getByRole("button", { name: "Task" }));
+    const dialog = await screen.findByRole("dialog");
+    await user.type(within(dialog).getByLabelText(/^Title/), "Call Mercy HR");
+    act(() => {
+      window.localStorage.setItem("docier:home-panels", JSON.stringify({ folded: ["schedule"], closed: [], filled: null }));
+      window.dispatchEvent(new StorageEvent("storage", { key: "docier:home-panels" }));
+    });
+    expect((within(screen.getByRole("dialog")).getByLabelText(/^Title/) as HTMLInputElement).value).toBe("Call Mercy HR");
+    await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Cancel" }));
+    await waitFor(() => expect(within(screen.getByRole("region", { name: "Schedule" })).getByRole("button", { name: "Unfold Schedule" })).toBeTruthy());
   });
 
   it("filling one panel hides the others until Restore", async () => {

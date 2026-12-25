@@ -10,6 +10,8 @@ const SESSION_KEY = "docier:activity-seen-from";
 
 const listeners = new Set<() => void>();
 let cache: { raw: string | null; state: ActivityChoices } | null = null;
+/** This session's visit, kept here too, so it holds across pages when session storage refuses to keep it. */
+let sessionVisit: string | null = null;
 
 type Place = "localStorage" | "sessionStorage";
 
@@ -77,15 +79,17 @@ export function useActivityChoices(): [ActivityChoices, (change: Partial<Activit
  */
 export function useLastVisit(now: Date): [string | null, () => void] {
   const [visit, setVisit] = useState<string | null>(() => {
-    const session = stored("sessionStorage", SESSION_KEY);
+    const session = stored("sessionStorage", SESSION_KEY) ?? sessionVisit;
     if (session !== null) return session || null;
     const last = stored("localStorage", VISIT_KEY);
-    save("sessionStorage", SESSION_KEY, last ?? "");
+    sessionVisit = last ?? "";
+    save("sessionStorage", SESSION_KEY, sessionVisit);
     save("localStorage", VISIT_KEY, latest(now));
     return last;
   });
   const markSeen = useCallback(() => {
     const at = latest(now);
+    sessionVisit = at;
     save("sessionStorage", SESSION_KEY, at);
     save("localStorage", VISIT_KEY, at);
     setVisit(at);

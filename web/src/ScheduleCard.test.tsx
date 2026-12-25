@@ -344,7 +344,7 @@ describe("ScheduleCard on Home", () => {
       const response = await realFetch(input, init);
       if (init?.method === "POST" && /\/api\/plans\/[^/]+\/tasks$/.test(String(input))) {
         await held;
-        setTimeout(landed, 0);
+        if (response.ok) setTimeout(landed, 0);
       }
       return response;
     }) as typeof fetch;

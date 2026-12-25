@@ -1,5 +1,5 @@
 import { useTimeFormat } from "./time-format";
-import { useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent } from "react";
 import { DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuDivider, DropdownMenuGroup, DropdownMenuRadioGroup, DropdownMenuRadioItem } from "@astryxdesign/core/DropdownMenu";
 import type { RoleSearchTarget } from "@core/role-search";
 import { FEED_HEIGHT } from "@core/activity-choices";
@@ -104,6 +104,7 @@ export function ActivityCard({
   /** The feed while it is shown; folding the panel removes it, and unfolding brings a new one. */
   const [feed, setFeed] = useState<HTMLDivElement | null>(null);
   const backRef = useRef<HTMLButtonElement>(null);
+  const sideRef = useRef<HTMLDivElement>(null);
   /** The row whose entry the occupant just opened or closed, so the keyboard follows it. */
   const focusKey = useRef<string | null>(null);
   /** Wide enough for the pane to sit beside the list (activity-card.css's container query). */
@@ -156,6 +157,16 @@ export function ActivityCard({
 
   // While the pane covers the list, the list is out of the keyboard's reach.
   const covered = open !== null && !wide;
+  const wasCovered = useRef(covered);
+
+  // When the panel narrows and the pane comes over the list, the keyboard goes with it
+  // (before the list turns inert and drops focus).
+  useLayoutEffect(() => {
+    const was = wasCovered.current;
+    wasCovered.current = covered;
+    if (!covered || was) return;
+    if (sideRef.current?.contains(document.activeElement)) backRef.current?.focus({ preventScroll: true });
+  }, [covered]);
 
   useEffect(() => {
     const key = focusKey.current;
@@ -342,7 +353,7 @@ export function ActivityCard({
     <HomePanel title="Activity" titleId="activity-card-title" className="activity-card" panel={panel} tools={panel?.folded ? undefined : tools}>
       <div className="activity-feed" ref={setFeed} onKeyDown={onFeedKey}>
         <div className={`activity-split${open ? " has-open" : ""}`}>
-          <div className="activity-side" inert={covered}>
+          <div className="activity-side" ref={sideRef} inert={covered}>
             {searchOpen || filters ? (
               <div className="activity-tools">
                 {searchOpen ? (

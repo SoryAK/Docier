@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { WorkMapMoment, WorkMapRole } from "@core/work-map";
@@ -250,6 +250,14 @@ describe("the reading pane beside a wide list", () => {
     expect(within(region).getByLabelText("Activity entries").closest("[inert]")).toBeNull();
   });
 
+  it("moves the keyboard into the pane when the panel narrows and the pane covers the list", async () => {
+    const region = show();
+    await userEvent.setup().click(within(region).getByRole("button", { name: /^Change · Sharp Packaging · Changed the title/ }));
+    expect(document.activeElement).toBe(within(region).getByRole("button", { name: /^Change · Sharp Packaging · Changed the title/ }));
+    act(() => resize.forEach((to) => to(400)));
+    expect(within(region).getByLabelText("Activity entries").closest("[inert]")).not.toBeNull();
+    expect(within(region).getByRole("region", { name: "Entry" }).contains(document.activeElement)).toBe(true);
+  });
 });
 
 describe("the scroll box", () => {

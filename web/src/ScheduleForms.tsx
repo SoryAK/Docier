@@ -94,13 +94,19 @@ function RemoveChoices({ title, isOpen, onClose, choices }: { title: string; isO
   );
 }
 
-/** The guard every schedule form shares: one save or removal at a time. It stays held after a success, until the form opens again. */
-export function useSaveGuard() {
+/**
+ * The guard every schedule form shares: one save or removal at a time. It stays held after a success, until the form opens again.
+ * `onSaving` hears when a save or removal starts and when it lands, even if the form has gone by then.
+ */
+export function useSaveGuard(onSaving?: (saving: boolean) => void) {
   const [saving, setSaving] = useState(false);
   const busy = useRef(false);
+  const report = useRef(onSaving);
+  report.current = onSaving;
   return {
     saving,
     busy,
+    report,
     start() {
       busy.current = true;
       setSaving(true);
@@ -222,14 +228,20 @@ export async function attempt(
   done: () => void,
 ) {
   guard.start();
+  const report = guard.report.current;
+  report?.(true);
   try {
-    await run();
-  } catch (error) {
-    fail(typeof failure === "string" ? failure : failure(error));
-    guard.release();
-    return;
+    try {
+      await run();
+    } catch (error) {
+      fail(typeof failure === "string" ? failure : failure(error));
+      guard.release();
+      return;
+    }
+    done();
+  } finally {
+    report?.(false);
   }
-  done();
 }
 
 type TaskRecord = ScheduleFeed["plans"][number]["tasks"][number];
@@ -272,6 +284,7 @@ export function TaskForm({
   isOpen,
   onClose,
   onSaved,
+  onSaving,
 }: {
   feed: ScheduleFeed;
   editing: { taskId: string } | null;
@@ -279,6 +292,8 @@ export function TaskForm({
   isOpen: boolean;
   onClose: () => void;
   onSaved: () => void;
+  /** When a save or removal starts and when it lands. */
+  onSaving?: (saving: boolean) => void;
 }) {
   const found = editing ? findTask(feed, editing.taskId) : null;
   const choices = feed.plans.filter((plan) => plan.status !== "completed");
@@ -292,7 +307,7 @@ export function TaskForm({
   const [planTitle, setPlanTitle] = useState("");
   const [message, setMessage] = useState<string | null>(null);
   const [removing, setRemoving] = useState(false);
-  const guard = useSaveGuard();
+  const guard = useSaveGuard(onSaving);
   // A plan made by an earlier Save that did not finish. A retry adds to it.
   const [createdPlan, setCreatedPlan] = useState<{ id: string; title: string } | null>(null);
 
@@ -500,6 +515,7 @@ export function InterviewForm({
   isOpen,
   onClose,
   onSaved,
+  onSaving,
   onOpenOpportunities,
 }: {
   feed: ScheduleFeed;
@@ -508,6 +524,8 @@ export function InterviewForm({
   isOpen: boolean;
   onClose: () => void;
   onSaved: () => void;
+  /** When a save or removal starts and when it lands. */
+  onSaving?: (saving: boolean) => void;
   onOpenOpportunities: () => void;
 }) {
   const found = editing ? (feed.interviews.find((item) => item.id === editing.interviewId) ?? null) : null;
@@ -520,7 +538,7 @@ export function InterviewForm({
   const [notes, setNotes] = useState("");
   const [message, setMessage] = useState<string | null>(null);
   const [removing, setRemoving] = useState(false);
-  const guard = useSaveGuard();
+  const guard = useSaveGuard(onSaving);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -618,6 +636,7 @@ export function OfferForm({
   isOpen,
   onClose,
   onSaved,
+  onSaving,
   onOpenOpportunities,
 }: {
   feed: ScheduleFeed;
@@ -626,6 +645,8 @@ export function OfferForm({
   isOpen: boolean;
   onClose: () => void;
   onSaved: () => void;
+  /** When a save or removal starts and when it lands. */
+  onSaving?: (saving: boolean) => void;
   onOpenOpportunities: () => void;
 }) {
   const found = editing ? (feed.offers.find((item) => item.id === editing.offerId) ?? null) : null;
@@ -637,7 +658,7 @@ export function OfferForm({
   const [keptDecide, setKeptDecide] = useState("");
   const [message, setMessage] = useState<string | null>(null);
   const [removing, setRemoving] = useState(false);
-  const guard = useSaveGuard();
+  const guard = useSaveGuard(onSaving);
 
   useEffect(() => {
     if (!isOpen) return;

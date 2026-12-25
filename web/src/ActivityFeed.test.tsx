@@ -83,6 +83,7 @@ describe("Activity's toolbar", () => {
     expect(within(region).queryByRole("searchbox", { name: "Search activity" })).toBeNull();
     await user.click(within(region).getByRole("button", { name: "Search activity" }));
     await user.type(within(region).getByRole("searchbox", { name: "Search activity" }), "waters");
+    expect(rows(region).length).toBeGreaterThan(0);
     expect(rows(region).every((row) => row.getAttribute("aria-label")!.includes("Waters Corp."))).toBe(true);
     cleanup();
     region = show();

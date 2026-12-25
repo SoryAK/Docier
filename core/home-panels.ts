@@ -51,8 +51,10 @@ export function closePanel(state: HomePanelsState, id: HomePanelId): HomePanelsS
   };
 }
 
+/** Brings a closed panel back; if another panel fills the space, the others come back too, so this one is seen. */
 export function showPanel(state: HomePanelsState, id: HomePanelId): HomePanelsState {
-  return { ...state, closed: state.closed.filter((x) => x !== id) };
+  if (!state.closed.includes(id)) return state;
+  return { ...state, closed: state.closed.filter((x) => x !== id), filled: null };
 }
 
 export function isChanged(state: HomePanelsState): boolean {

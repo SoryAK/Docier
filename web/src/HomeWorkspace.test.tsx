@@ -605,4 +605,16 @@ describe("View and Home's panels", () => {
     await user.click(screen.getByRole("menuitem", { name: "Reset Home's panels" }));
     expect(within(screen.getByRole("region", { name: "Schedule" })).getByRole("button", { name: "Fold Schedule" }).getAttribute("aria-expanded")).toBe("true");
   });
+
+  it("shows a closed panel while another fills Home", async () => {
+    await twoJobs();
+    await showHome();
+    const user = userEvent.setup();
+    await user.click(within(await screen.findByRole("region", { name: "Activity" })).getByRole("button", { name: "Close Activity" }));
+    await user.click(within(screen.getByRole("region", { name: "Schedule" })).getByRole("button", { name: "Fill the space with Schedule" }));
+    await user.click(screen.getByRole("button", { name: "View menu" }));
+    await user.click(screen.getByRole("menuitem", { name: "Show Activity" }));
+    expect(await screen.findByRole("region", { name: "Activity" })).toBeTruthy();
+    expect(within(screen.getByRole("region", { name: "Schedule" })).getByRole("button", { name: "Fill the space with Schedule" })).toBeTruthy();
+  });
 });

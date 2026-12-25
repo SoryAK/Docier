@@ -50,6 +50,11 @@ describe("Home's panels", () => {
     expect(showPanel(closePanel(DEFAULT_HOME_PANELS, "activity"), "activity").closed).toEqual([]);
   });
 
+  it("showing a closed panel while another fills the space brings the others back", () => {
+    const state = fillPanel(closePanel(DEFAULT_HOME_PANELS, "activity"), "schedule");
+    expect(showPanel(state, "activity")).toEqual({ folded: [], closed: [], filled: null });
+  });
+
   it("knows when anything differs from the default", () => {
     expect(isChanged(DEFAULT_HOME_PANELS)).toBe(false);
     expect(isChanged(toggleFold(DEFAULT_HOME_PANELS, "timeline"))).toBe(true);

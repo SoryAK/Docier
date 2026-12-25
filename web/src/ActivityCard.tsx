@@ -101,7 +101,8 @@ export function ActivityCard({
   const [lastVisit, markSeen] = useLastVisit(now);
   const listRef = useRef<HTMLDivElement>(null);
   const searchRef = useRef<HTMLInputElement>(null);
-  const feedRef = useRef<HTMLDivElement>(null);
+  /** The feed while it is shown; folding the panel removes it, and unfolding brings a new one. */
+  const [feed, setFeed] = useState<HTMLDivElement | null>(null);
   const backRef = useRef<HTMLButtonElement>(null);
   /** The row whose entry the occupant just opened or closed, so the keyboard follows it. */
   const focusKey = useRef<string | null>(null);
@@ -144,7 +145,6 @@ export function ActivityCard({
   const openIndex = open ? rowsShown.indexOf(open) : -1;
 
   useEffect(() => {
-    const feed = feedRef.current;
     if (!feed) return;
     const measure = (width: number) => setWide(width >= WIDE);
     measure(feed.getBoundingClientRect().width);
@@ -152,7 +152,7 @@ export function ActivityCard({
     const observer = new ResizeObserver((entries) => measure(entries[0]?.contentRect.width ?? 0));
     observer.observe(feed);
     return () => observer.disconnect();
-  }, []);
+  }, [feed]);
 
   // While the pane covers the list, the list is out of the keyboard's reach.
   const covered = open !== null && !wide;
@@ -340,7 +340,7 @@ export function ActivityCard({
 
   return (
     <HomePanel title="Activity" titleId="activity-card-title" className="activity-card" panel={panel} tools={panel?.folded ? undefined : tools}>
-      <div className="activity-feed" ref={feedRef} onKeyDown={onFeedKey}>
+      <div className="activity-feed" ref={setFeed} onKeyDown={onFeedKey}>
         <div className={`activity-split${open ? " has-open" : ""}`}>
           <div className="activity-side" inert={covered}>
             {searchOpen || filters ? (

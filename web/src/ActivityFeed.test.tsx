@@ -216,6 +216,41 @@ describe("the reading pane", () => {
   });
 });
 
+describe("the reading pane beside a wide list", () => {
+  let resize: Array<(width: number) => void>;
+  beforeEach(() => {
+    resize = [];
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        constructor(private callback: ResizeObserverCallback) {}
+        observe() {
+          resize.push((width) => this.callback([{ contentRect: { width } } as ResizeObserverEntry], this as unknown as ResizeObserver));
+        }
+        unobserve() {}
+        disconnect() {}
+      },
+    );
+    const real = HTMLElement.prototype.getBoundingClientRect;
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+      return this.classList.contains("activity-feed") ? ({ width: 800, height: 400, top: 0, left: 0, right: 800, bottom: 400 } as DOMRect) : real.call(this);
+    });
+  });
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  it("keeps a wide list clickable when Activity starts folded and is unfolded", async () => {
+    const controls = { id: "activity", filled: false, onFold: () => {}, onFill: () => {}, onClose: () => {} } as const;
+    const view = render(<ActivityCard roles={ROLES} now={NOW} onOpen={vi.fn()} panel={{ ...controls, folded: true } as never} />);
+    view.rerender(<ActivityCard roles={ROLES} now={NOW} onOpen={vi.fn()} panel={{ ...controls, folded: false } as never} />);
+    const region = screen.getByRole("region", { name: "Activity" });
+    await userEvent.setup().click(within(region).getByRole("button", { name: /^Change · Sharp Packaging · Changed the title/ }));
+    expect(within(region).getByLabelText("Activity entries").closest("[inert]")).toBeNull();
+  });
+
+});
 
 describe("the scroll box", () => {
   it("grows and shrinks from its grip, and a double-click resets it", () => {

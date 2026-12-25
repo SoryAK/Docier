@@ -1,4 +1,4 @@
-import { useCallback, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useSyncExternalStore } from "react";
 import { DEFAULT_HOME_PANELS, isChanged, readHomePanels, type HomePanelsState } from "@core/home-panels";
 
 /** Which of Home's panels are folded, closed or filling the space, kept on this computer. */
@@ -6,6 +6,9 @@ const KEY = "docier:home-panels";
 
 const listeners = new Set<() => void>();
 let cache: { raw: string | null; state: HomePanelsState } | null = null;
+/** How many parts of this window hold the layout, and the layout they hold; null when nothing holds it. */
+let holds = 0;
+let holding: HomePanelsState | null = null;
 
 function stored(): string | null {
   try {
@@ -15,7 +18,8 @@ function stored(): string | null {
   }
 }
 
-function snapshot(): HomePanelsState {
+/** The layout as last kept, by this window or another. */
+function latest(): HomePanelsState {
   const raw = stored();
   // The same text gives the same object, so React sees no change.
   if (cache && cache.raw === raw) return cache.state;
@@ -29,7 +33,19 @@ function snapshot(): HomePanelsState {
   return cache.state;
 }
 
-function write(next: HomePanelsState) {
+/** The layout this window shows: while held, other windows' changes wait. */
+function snapshot(): HomePanelsState {
+  return holding ?? latest();
+}
+
+function notify() {
+  for (const listener of listeners) listener();
+}
+
+function write(change: (state: HomePanelsState) => HomePanelsState) {
+  const next = change(latest());
+  // This window's own change shows at once, even while the layout is held.
+  if (holding) holding = change(holding);
   const raw = isChanged(next) ? JSON.stringify(next) : null;
   try {
     if (raw === null) window.localStorage.removeItem(KEY);
@@ -39,7 +55,7 @@ function write(next: HomePanelsState) {
     // Storage can be unavailable; the panels then keep their state while Home is open.
     cache = { raw: stored(), state: next };
   }
-  for (const listener of listeners) listener();
+  notify();
 }
 
 function subscribe(listener: () => void) {
@@ -57,6 +73,24 @@ function subscribe(listener: () => void) {
 /** Home's panel state, shared by Home and the top bar's View menu. */
 export function useHomePanels(): [HomePanelsState, (change: (state: HomePanelsState) => HomePanelsState) => void] {
   const state = useSyncExternalStore(subscribe, snapshot, () => DEFAULT_HOME_PANELS);
-  const change = useCallback((fn: (state: HomePanelsState) => HomePanelsState) => write(fn(snapshot())), []);
+  const change = useCallback((fn: (state: HomePanelsState) => HomePanelsState) => write(fn), []);
   return [state, change];
+}
+
+/**
+ * While `held`, layout changes from other windows wait, so a panel with unfinished work isn't folded or closed
+ * under it; the latest one shows when the last hold lets go. Changes are still kept for the next visit.
+ */
+export function useLayoutHold(held: boolean): void {
+  useEffect(() => {
+    if (!held) return;
+    if (holds === 0) holding = latest();
+    holds += 1;
+    return () => {
+      holds -= 1;
+      if (holds > 0) return;
+      holding = null;
+      notify();
+    };
+  }, [held]);
 }

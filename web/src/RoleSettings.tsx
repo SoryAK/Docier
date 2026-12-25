@@ -59,6 +59,7 @@ import {
   SCHEDULE_TYPES,
   SCHEDULE_TYPE_LABEL,
   WORK_MODE_LABEL,
+  setupGroupsShown,
   shiftLabel,
   type WorkMode,
 } from "@core/role-work-setup";
@@ -108,7 +109,30 @@ function groupsFor(role: WorkMapRole): { label: string; panels: PanelConfig[] }[
       ],
     },
   ];
-  if (!school) {
+  if (school) {
+    // A school can hold skills and equipment (its Setup card shows them), so it can edit them. Schedule, shifts, team, and
+    // uniform are for jobs, but a school that holds or publishes them (say, a job switched to Education) can still change them. Pay is for jobs.
+    const shown = setupGroupsShown(role.kind, role.details);
+    const held: PanelConfig[] = [
+      { id: "schedule", label: "Schedule", description: "Type, hours, and where you were.", icon: CalendarDaysIcon },
+      { id: "shifts", label: "Shifts", description: "The shifts you kept, with their times.", icon: ClockIcon },
+      { id: "team", label: "Team", description: "Who you reported to, the department, and the team.", icon: UserGroupIcon },
+    ];
+    groups.push({
+      label: "Setup",
+      panels: [
+        ...held.filter((item) => (shown as string[]).includes(item.id)),
+        {
+          id: "growth",
+          label: "Skills",
+          description: shown.includes("growth") ? "Skills you used and gained, promotions, and what you learned." : "Skills you used and gained.",
+          icon: SparklesIcon,
+        },
+        { id: "equipment", label: "Equipment", description: "Tools, machines, and vehicles you had or worked on.", icon: WrenchScrewdriverIcon },
+        ...(shown.includes("uniform") ? [{ id: "uniform", label: "Uniform", description: "What you wore.", icon: ShieldCheckIcon } as PanelConfig] : []),
+      ],
+    });
+  } else {
     groups.push({
       label: "Setup",
       panels: [
@@ -751,59 +775,70 @@ export function RoleSettings({
               control={<TextInput label="Skills gained" isLabelHidden size="sm" width={CONTROL_WIDTH} value={setup.skillsGained} onChange={(value) => editSetup({ skillsGained: value })} />}
             />
           </SettingsCard>
-          <VStack gap={3}>
-            {setup.promotions.length > 0 ? (
-              <SettingsCard title="Promotions">
-                {setup.promotions.map((item, index) => {
-                  const change = (patch: Partial<PromotionDraft>) => editSetup({ promotions: setup.promotions.map((p, i) => (i === index ? { ...p, ...patch } : p)) });
-                  return (
-                    <SettingsRow
-                      key={item.key}
-                      title={item.title ? `Promoted to ${item.title}` : "New promotion"}
-                      icon={TrophyIcon}
-                      description="Shows in the role's History in its month."
-                      control={
-                        <IconButton
-                          label={`Remove ${item.title || "this promotion"}`}
-                          variant="ghost"
-                          size="sm"
-                          icon={<Icon icon={TrashIcon} size="sm" />}
-                          onClick={() => editSetup({ promotions: setup.promotions.filter((_, i) => i !== index) })}
+          {role.kind === "school" && !setupGroupsShown(role.kind, role.details).includes("growth") ? (
+            <ShareCard title="Show skills gained on my page" description="The skills you gained here." value={setup.shareGrowth} onChange={(value) => editSetup({ shareGrowth: value })} />
+          ) : (
+            <>
+              <VStack gap={3}>
+                {setup.promotions.length > 0 ? (
+                  <SettingsCard title="Promotions">
+                    {setup.promotions.map((item, index) => {
+                      const change = (patch: Partial<PromotionDraft>) => editSetup({ promotions: setup.promotions.map((p, i) => (i === index ? { ...p, ...patch } : p)) });
+                      return (
+                        <SettingsRow
+                          key={item.key}
+                          title={item.title ? `Promoted to ${item.title}` : "New promotion"}
+                          icon={TrophyIcon}
+                          description="Shows in the role's History in its month."
+                          control={
+                            <IconButton
+                              label={`Remove ${item.title || "this promotion"}`}
+                              variant="ghost"
+                              size="sm"
+                              icon={<Icon icon={TrashIcon} size="sm" />}
+                              onClick={() => editSetup({ promotions: setup.promotions.filter((_, i) => i !== index) })}
+                            />
+                          }
+                          detail={
+                            <HStack gap={2} wrap="wrap" align="end">
+                              <TextInput label="New title" size="sm" width={220} value={item.title} onChange={(value) => change({ title: value })} />
+                              <MonthInput label="Month" value={item.date} onChange={(value) => change({ date: value })} labelShown />
+                            </HStack>
+                          }
                         />
-                      }
-                      detail={
-                        <HStack gap={2} wrap="wrap" align="end">
-                          <TextInput label="New title" size="sm" width={220} value={item.title} onChange={(value) => change({ title: value })} />
-                          <MonthInput label="Month" value={item.date} onChange={(value) => change({ date: value })} labelShown />
-                        </HStack>
-                      }
-                    />
-                  );
-                })}
+                      );
+                    })}
+                  </SettingsCard>
+                ) : (
+                  <Text type="supporting" weight="semibold" color="secondary">
+                    Promotions
+                  </Text>
+                )}
+                <HStack>
+                  <Button
+                    label="Add a promotion"
+                    variant="secondary"
+                    size="sm"
+                    icon={<Icon icon={PlusIcon} size="sm" />}
+                    onClick={() => editSetup({ promotions: [...setup.promotions, { key: nextKey(), title: "", date: "" }] })}
+                  />
+                </HStack>
+              </VStack>
+              <SettingsCard title="Notes">
+                <SettingsRow
+                  title="Growth notes"
+                  icon={PencilSquareIcon}
+                  detail={<TextArea label="Growth notes" isLabelHidden size="sm" width="100%" rows={3} value={setup.growth} onChange={(value) => editSetup({ growth: value })} />}
+                />
               </SettingsCard>
-            ) : (
-              <Text type="supporting" weight="semibold" color="secondary">
-                Promotions
-              </Text>
-            )}
-            <HStack>
-              <Button
-                label="Add a promotion"
-                variant="secondary"
-                size="sm"
-                icon={<Icon icon={PlusIcon} size="sm" />}
-                onClick={() => editSetup({ promotions: [...setup.promotions, { key: nextKey(), title: "", date: "" }] })}
+              <ShareCard
+                title={role.kind === "school" ? "Show skills gained and growth on my page" : "Show my growth on my page"}
+                description="Promotions, skills gained, and growth notes."
+                value={setup.shareGrowth}
+                onChange={(value) => editSetup({ shareGrowth: value })}
               />
-            </HStack>
-          </VStack>
-          <SettingsCard title="Notes">
-            <SettingsRow
-              title="Growth notes"
-              icon={PencilSquareIcon}
-              detail={<TextArea label="Growth notes" isLabelHidden size="sm" width="100%" rows={3} value={setup.growth} onChange={(value) => editSetup({ growth: value })} />}
-            />
-          </SettingsCard>
-          <ShareCard title="Show my growth on my page" description="Promotions, skills gained, and growth notes." value={setup.shareGrowth} onChange={(value) => editSetup({ shareGrowth: value })} />
+            </>
+          )}
         </>
       ) : null}
       {(GEAR_PANELS as readonly string[]).includes(panel) ? (

@@ -92,6 +92,8 @@ An Upload icon button sits beside the settings gear, tooltip and menu heading
 ### Home (`HomeWorkspace`, `WorkspaceHeader`)
 
 - `WorkspaceHeader` is removed, with its facts list and buttons.
+- Home keeps one level-one heading, "Home", hidden from sight but still read
+  by screen readers, so heading navigation and the page's title stay.
 - Home with no roles keeps its "Read a resume" start choice; check it reads
   well without a header above it.
 
@@ -102,4 +104,5 @@ An Upload icon button sits beside the settings gear, tooltip and menu heading
 - Whether the two menus are Astryx `DropdownMenu` or the bar's own menu
   pattern: match the bar's existing menus.
 - Tests replace the `WorkspaceHeader` ones and cover each menu item's action,
-  the waiting badge in both states, keyboard opening, and search commands.
+  the waiting badge in both states, keyboard opening, and search commands,
+  and keep the check that Home has exactly one "Home" heading.

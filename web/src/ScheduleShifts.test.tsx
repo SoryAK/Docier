@@ -278,6 +278,26 @@ describe("Shift form on the Schedule card", () => {
     expect((await stored()).map((s) => s.name)).toEqual(["Night"]);
   });
 
+  it("says removing the only week left of a repeat that never ends also ends the repeat, with one Remove", async () => {
+    const role = await seedRole();
+    await addShifts(role, { day: "2026-12-15", repeatOpen: true });
+    server.db.prepare("DELETE FROM role_shifts WHERE day <> '2026-12-15'").run();
+    const region = await showCard();
+    const user = userEvent.setup();
+    await waitFor(() => expect(nightRows(region).length).toBe(1));
+    await user.click(nightRows(region)[0]!);
+    const dialog = await screen.findByRole("dialog");
+    await user.click(within(dialog).getByRole("button", { name: "Remove" }));
+    const alert = await screen.findByRole("alertdialog");
+    expect(within(alert).getByText("Remove the Night shift on Tue 15 Dec and end its weekly repeat?")).toBeTruthy();
+    expect(within(alert).queryByRole("button", { name: "Just this shift" })).toBeNull();
+    expect(within(alert).queryByRole("button", { name: "This and the later ones" })).toBeNull();
+    await user.click(within(alert).getByRole("button", { name: "Remove" }));
+    await waitFor(() => expect(nightRows(region).length).toBe(0));
+    expect(await stored()).toEqual([]);
+    expect(server.db.prepare("SELECT COUNT(*) AS n FROM role_shift_repeats").get()).toEqual({ n: 0 });
+  });
+
   it("removes one shift or the later ones", async () => {
     const role = await seedRole();
     await addShifts(role, { day: "2026-12-15", repeatUntil: "2026-12-29" });

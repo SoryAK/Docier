@@ -175,4 +175,15 @@ describe("the Year view", () => {
     // Opening a month is not a pick from the view menu: Schedule still opens as it was chosen.
     expect(window.localStorage.getItem("docier:schedule-view")).toBe("year");
   });
+
+  it("keeps keyboard focus in Schedule after opening a month from the keyboard", async () => {
+    const region = await showCard();
+    await chooseView(region, "Year");
+    const user = userEvent.setup();
+    within(region).getByRole("button", { name: "Open March 2026" }).focus();
+    await user.keyboard("{Enter}");
+    expect(within(region).getByRole("heading", { name: "March 2026" })).toBeTruthy();
+    expect(region.contains(document.activeElement)).toBe(true);
+    expect(document.activeElement).toBe(within(region).getByRole("button", { name: "View: Month" }));
+  });
 });

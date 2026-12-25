@@ -629,7 +629,11 @@ export function ScheduleCard({
       {mode === "week" ? (
         <ScheduleWeek items={items} today={todayDay} start={start} rest={rest} onOpen={(item) => openForm(item.kind, item.id)} />
       ) : mode === "year" ? (
-        <ScheduleYear items={items} today={todayDay} year={Number(start.slice(0, 4))} onOpenMonth={(first) => choose("month", first)} />
+        <ScheduleYear items={items} today={todayDay} year={Number(start.slice(0, 4))} onOpenMonth={(first) => {
+          // The month button goes; the keyboard moves to the view button.
+          viewSwitched.current = true;
+          choose("month", first);
+        }} />
       ) : (
         <>
       <div role="grid" className="sched-grid" aria-label={navigation.monthYearLabel}>

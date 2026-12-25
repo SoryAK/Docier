@@ -203,6 +203,8 @@ export function ScheduleCard({
   const [inputIn, setInputIn] = useState<number | null>(null);
   const [saves, setSaves] = useState(0);
   const onSaving = useCallback((saving: boolean) => setSaves((count) => count + (saving ? 1 : -1)), []);
+  // Marks the opening shown now as having input: typed, or picked from a chooser.
+  const markInput = () => setInputIn(shownOpening ?? null);
   const busy = (form !== null && inputIn === form.opening) || saves > 0;
   const reportBusy = useRef(onBusyChange);
   reportBusy.current = onBusyChange;
@@ -652,7 +654,7 @@ export function ScheduleCard({
       <div className="sched-list">{list()}</div>
       {feed ? (
         // Hears input from whichever form is open, through its dialog.
-        <div className="sched-forms" onInput={() => setInputIn(shownOpening ?? null)} onChange={() => setInputIn(shownOpening ?? null)}>
+        <div className="sched-forms" onInput={markInput} onChange={markInput}>
           <ShiftForm
             feed={feed}
             roles={roles}
@@ -661,6 +663,7 @@ export function ScheduleCard({
             isOpen={form?.kind === "shift"}
             onClose={closeForm}
             onSaving={onSaving}
+            onPicked={markInput}
             onSaved={() => {
               void reload();
               onShiftsChanged?.();
@@ -673,6 +676,7 @@ export function ScheduleCard({
             isOpen={form?.kind === "task"}
             onClose={closeForm}
             onSaving={onSaving}
+            onPicked={markInput}
             onSaved={() => void reload()}
           />
           <InterviewForm
@@ -681,6 +685,7 @@ export function ScheduleCard({
             isOpen={form?.kind === "interview"}
             onClose={closeForm}
             onSaving={onSaving}
+            onPicked={markInput}
             onSaved={() => void reload()}
             onOpenOpportunities={() => {
               setForm(null);
@@ -693,6 +698,7 @@ export function ScheduleCard({
             isOpen={form?.kind === "offer"}
             onClose={closeForm}
             onSaving={onSaving}
+            onPicked={markInput}
             onSaved={() => void reload()}
             onOpenOpportunities={() => {
               setForm(null);

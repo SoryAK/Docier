@@ -373,6 +373,24 @@ describe("ScheduleCard on Home", () => {
       globalThis.fetch = realFetch;
     }
   }, 20_000);
+  it("says it is busy once a named shift is picked, without any typing", async () => {
+    const added = await send("POST", "/api/work-map/roles", { kind: "job", title: "Nurse", organization: "Penn Medicine", startDate: "2022-03-01", isCurrent: true });
+    const role = ((await added.json()) as { role: { id: string } }).role.id;
+    await send("PUT", `/api/work-map/roles/${role}/work-setup`, { shifts: [{ name: "Night", start: "19:00", end: "07:00" }] });
+    const onBusyChange = vi.fn();
+    const busy = () => onBusyChange.mock.calls.at(-1)?.[0];
+    render(<Foldable onBusyChange={onBusyChange} />);
+    const add = await screen.findByRole("button", { name: "Add to schedule" });
+    await waitFor(() => expect((add as HTMLButtonElement).disabled).toBe(false));
+    const user = userEvent.setup();
+    await user.click(add);
+    await user.click(screen.getByRole("button", { name: "Shift" }));
+    const dialog = await screen.findByRole("dialog");
+    expect(busy()).toBe(false);
+    await user.click(within(dialog).getByRole("combobox", { name: "Shift" }));
+    await user.click(await screen.findByRole("option", { name: "Night · 19:00–07:00" }));
+    await waitFor(() => expect(busy()).toBe(true));
+  }, 20_000);
   it("says it is busy while a form has input or a save is under way", async () => {
     const onBusyChange = vi.fn();
     const busy = () => onBusyChange.mock.calls.at(-1)?.[0];

@@ -76,7 +76,9 @@ describe("careerActivity", () => {
 
   it("lists under Changes a change that only touched notes, milestones, events or achievements", () => {
     const noted = role({ edits: [{ id: "e3", at: at(16), area: "details", summary: "Removed a note", canUndo: true, blocked: null, keys: ["notes"] }] });
-    expect(careerActivity([noted], { lens: "change", now: NOW }).flatMap((day) => day.items.map((item) => item.id))).toEqual(["e3"]);
+    expect(careerActivity([noted], { kinds: ["edit"], now: NOW }).flatMap((day) => day.items.map((item) => item.id))).toEqual(["e3"]);
+    // Picked with notes it still shows, since Changes was asked for.
+    expect(careerActivity([noted], { kinds: ["edit", "note"], now: NOW }).flatMap((day) => day.items.map((item) => item.id))).toContain("e3");
     // Recent still leaves it out: the note itself is already there.
     expect(careerActivity([noted], { now: NOW }).flatMap((day) => day.items.map((item) => item.id))).not.toContain("e3");
   });

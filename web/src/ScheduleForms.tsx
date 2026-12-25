@@ -285,6 +285,7 @@ export function TaskForm({
   onClose,
   onSaved,
   onSaving,
+  onPicked,
 }: {
   feed: ScheduleFeed;
   editing: { taskId: string } | null;
@@ -294,6 +295,8 @@ export function TaskForm({
   onSaved: () => void;
   /** When a save or removal starts and when it lands. */
   onSaving?: (saving: boolean) => void;
+  /** When a pick is made in one of its choosers, which fires no input event of its own. */
+  onPicked?: () => void;
 }) {
   const found = editing ? findTask(feed, editing.taskId) : null;
   const choices = feed.plans.filter((plan) => plan.status !== "completed");
@@ -414,7 +417,10 @@ export function TaskForm({
           </dl>
         ) : (
           <div className="sched-form-row">
-            <Selector label="Plan" value={plan} onChange={setPlan} options={planOptions} />
+            <Selector label="Plan" value={plan} onChange={(next) => {
+                onPicked?.();
+                setPlan(next);
+              }} options={planOptions} />
             {plan === NEW_PLAN ? <TextInput label="Plan title" value={planTitle} onChange={setPlanTitle} /> : null}
           </div>
         )}
@@ -516,6 +522,7 @@ export function InterviewForm({
   onClose,
   onSaved,
   onSaving,
+  onPicked,
   onOpenOpportunities,
 }: {
   feed: ScheduleFeed;
@@ -526,6 +533,8 @@ export function InterviewForm({
   onSaved: () => void;
   /** When a save or removal starts and when it lands. */
   onSaving?: (saving: boolean) => void;
+  /** When a pick is made in one of its choosers, which fires no input event of its own. */
+  onPicked?: () => void;
   onOpenOpportunities: () => void;
 }) {
   const found = editing ? (feed.interviews.find((item) => item.id === editing.interviewId) ?? null) : null;
@@ -614,8 +623,14 @@ export function InterviewForm({
       ) : (
         <VStack gap={3}>
           <FormError message={message} />
-          <ApplicationField fixed={target.fixed} choices={target.choices} value={application} onChange={setApplication} />
-          <Selector label="Kind" value={kind} onChange={setKind} options={kindOptions} />
+          <ApplicationField fixed={target.fixed} choices={target.choices} value={application} onChange={(next) => {
+            onPicked?.();
+            setApplication(next);
+          }} />
+          <Selector label="Kind" value={kind} onChange={(next) => {
+            onPicked?.();
+            setKind(next);
+          }} options={kindOptions} />
           {kind === OTHER_KIND ? <TextInput label="Kind name" value={kindName} onChange={setKindName} /> : null}
           <div className="sched-field">
             <label htmlFor="interview-at">Date and time</label>
@@ -637,6 +652,7 @@ export function OfferForm({
   onClose,
   onSaved,
   onSaving,
+  onPicked,
   onOpenOpportunities,
 }: {
   feed: ScheduleFeed;
@@ -647,6 +663,8 @@ export function OfferForm({
   onSaved: () => void;
   /** When a save or removal starts and when it lands. */
   onSaving?: (saving: boolean) => void;
+  /** When a pick is made in one of its choosers, which fires no input event of its own. */
+  onPicked?: () => void;
   onOpenOpportunities: () => void;
 }) {
   const found = editing ? (feed.offers.find((item) => item.id === editing.offerId) ?? null) : null;
@@ -722,7 +740,10 @@ export function OfferForm({
       ) : (
         <VStack gap={3}>
           <FormError message={message} />
-          <ApplicationField fixed={target.fixed} choices={target.choices} value={application} onChange={setApplication} />
+          <ApplicationField fixed={target.fixed} choices={target.choices} value={application} onChange={(next) => {
+            onPicked?.();
+            setApplication(next);
+          }} />
           <TextInput label="Summary" isRequired value={summary} onChange={setSummary} />
           <div className="sched-field">
             <label htmlFor="offer-decide-by">Decide by</label>

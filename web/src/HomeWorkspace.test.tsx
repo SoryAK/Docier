@@ -499,6 +499,30 @@ describe("Home's panels", () => {
     expect(await screen.findByRole("region", { name: "Schedule" })).toBeTruthy();
   });
 
+  it("a Restore made after another window filled a different panel leaves that panel filled", async () => {
+    await twoJobs();
+    await showHome();
+    const user = userEvent.setup();
+    await user.click(within(await screen.findByRole("region", { name: "Schedule" })).getByRole("button", { name: "Fill the space with Schedule" }));
+    const restore = within(screen.getByRole("region", { name: "Schedule" })).getByRole("button", { name: "Restore Schedule" });
+    // Another window fills Activity; this one hasn't heard yet.
+    window.localStorage.setItem("docier:home-panels", JSON.stringify({ folded: [], closed: [], filled: "activity" }));
+    await user.click(restore);
+    expect(JSON.parse(window.localStorage.getItem("docier:home-panels") ?? "{}").filled).toBe("activity");
+    expect(await screen.findByRole("region", { name: "Activity" })).toBeTruthy();
+    expect(screen.queryByRole("region", { name: "Schedule" })).toBeNull();
+  });
+
+  it("a Fold made after another window folded the same panel leaves it folded", async () => {
+    await twoJobs();
+    await showHome();
+    const user = userEvent.setup();
+    const fold = within(await screen.findByRole("region", { name: "Schedule" })).getByRole("button", { name: "Fold Schedule" });
+    window.localStorage.setItem("docier:home-panels", JSON.stringify({ folded: ["schedule"], closed: [], filled: null }));
+    await user.click(fold);
+    expect(JSON.parse(window.localStorage.getItem("docier:home-panels") ?? "{}").folded).toEqual(["schedule"]);
+  });
+
   it("keeps what you typed in a panel when it fills and restores", async () => {
     await twoJobs();
     await showHome();

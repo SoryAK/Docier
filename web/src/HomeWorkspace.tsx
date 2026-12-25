@@ -9,7 +9,7 @@ import {
 import type { RoleSearchTarget } from "@core/role-search";
 import type { WorkMapRole } from "@core/work-map";
 import { isHiddenArea } from "@core/release-areas";
-import { HOME_PANELS, closePanel, fillPanel, toggleFold, type HomePanelId } from "@core/home-panels";
+import { HOME_PANELS, closePanel, fillPanel, restorePanel, setFold, type HomePanelId } from "@core/home-panels";
 import type { PanelControls } from "./HomePanel";
 import { useHomePanels } from "./home-panels-store";
 import { ActivityCard } from "./ActivityCard";
@@ -73,14 +73,17 @@ export function HomeWorkspace({
   // A filled panel that can't show (closed, or Next steps with nothing in it) fills nothing.
   const filled = panels.filled !== null && shows(panels.filled) ? panels.filled : null;
   function controls(id: HomePanelId): PanelControls {
+    const folded = panels.folded.includes(id);
+    const isFilled = filled === id;
     return {
       id,
-      folded: panels.folded.includes(id),
-      filled: filled === id,
+      folded,
+      filled: isFilled,
       // The others stay mounted while one fills, so what was typed or picked in them is still there after Restore.
       hidden: filled !== null && filled !== id,
-      onFold: () => changePanels((state) => toggleFold(state, id)),
-      onFill: () => changePanels((state) => fillPanel(state, state.filled === id ? null : id)),
+      // Each button does what it showed: fold or unfold, fill or restore, whatever another window kept since.
+      onFold: () => changePanels((state) => setFold(state, id, !folded)),
+      onFill: () => changePanels((state) => (isFilled ? restorePanel(state, id) : fillPanel(state, id))),
       onClose: () => changePanels((state) => closePanel(state, id)),
     };
   }

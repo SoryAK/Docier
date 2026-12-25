@@ -43,6 +43,17 @@ export function fillPanel(state: HomePanelsState, id: HomePanelId | null): HomeP
   return { ...state, folded: state.folded.filter((x) => x !== id), filled: id };
 }
 
+/** Folds or unfolds as the occupant asked, so a click made before another window changed the panel still does what it showed. */
+export function setFold(state: HomePanelsState, id: HomePanelId, folded: boolean): HomePanelsState {
+  if (state.folded.includes(id) === folded) return state;
+  return { ...state, folded: folded ? [...state.folded, id] : state.folded.filter((x) => x !== id) };
+}
+
+/** Brings the others back only if this panel still fills the space; a newer choice from another window is left alone. */
+export function restorePanel(state: HomePanelsState, id: HomePanelId): HomePanelsState {
+  return state.filled === id ? { ...state, filled: null } : state;
+}
+
 export function closePanel(state: HomePanelsState, id: HomePanelId): HomePanelsState {
   return {
     ...state,

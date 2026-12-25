@@ -5,6 +5,8 @@ import {
   fillPanel,
   isChanged,
   readHomePanels,
+  restorePanel,
+  setFold,
   showPanel,
   toggleFold,
 } from "./home-panels";
@@ -36,6 +38,20 @@ describe("Home's panels", () => {
     const filled = fillPanel({ ...DEFAULT_HOME_PANELS, folded: ["activity"] }, "activity");
     expect(filled).toEqual({ folded: [], closed: [], filled: "activity" });
     expect(fillPanel(filled, null).filled).toBeNull();
+  });
+
+  it("restoring a panel that no longer fills the space leaves the newer choice", () => {
+    const activity = fillPanel(DEFAULT_HOME_PANELS, "activity");
+    expect(restorePanel(activity, "schedule")).toBe(activity);
+    expect(restorePanel(activity, "activity").filled).toBeNull();
+  });
+
+  it("folds or unfolds as asked, whatever was kept", () => {
+    const folded = setFold(DEFAULT_HOME_PANELS, "steps", true);
+    expect(folded.folded).toEqual(["steps"]);
+    expect(setFold(folded, "steps", true)).toBe(folded);
+    expect(setFold(folded, "steps", false).folded).toEqual([]);
+    expect(setFold(DEFAULT_HOME_PANELS, "steps", false)).toBe(DEFAULT_HOME_PANELS);
   });
 
   it("closing the filled panel restores the layout", () => {

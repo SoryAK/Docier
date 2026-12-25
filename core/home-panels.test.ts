@@ -6,6 +6,7 @@ import {
   isChanged,
   readHomePanels,
   restorePanel,
+  revealPanels,
   setFold,
   showPanel,
   toggleFold,
@@ -74,5 +75,13 @@ describe("Home's panels", () => {
   it("knows when anything differs from the default", () => {
     expect(isChanged(DEFAULT_HOME_PANELS)).toBe(false);
     expect(isChanged(toggleFold(DEFAULT_HOME_PANELS, "timeline"))).toBe(true);
+  });
+
+  it("reveals panels for showing: opened, unfolded, nothing filling; the same object when nothing hides them", () => {
+    const kept = { folded: ["schedule" as const, "activity" as const], closed: ["timeline" as const], filled: "activity" as const };
+    expect(revealPanels(kept, ["timeline", "schedule"])).toEqual({ folded: ["activity"], closed: [], filled: null });
+    expect(kept).toEqual({ folded: ["schedule", "activity"], closed: ["timeline"], filled: "activity" });
+    const open = { folded: ["activity" as const], closed: ["steps" as const], filled: null };
+    expect(revealPanels(open, ["timeline", "schedule"])).toBe(open);
   });
 });

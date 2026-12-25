@@ -93,6 +93,41 @@ describe("Home as a workspace", () => {
     }
   }, 15_000);
 
+  for (const [kept, what] of [
+    [{ folded: [], closed: ["schedule"], filled: null }, "with Schedule closed"],
+    [{ folded: [], closed: [], filled: "activity" }, "with Activity filling Home"],
+  ] as const) {
+    it(`shows the overview and Schedule during the tour ${what}, and the kept layout after`, async () => {
+      await twoJobs();
+      const raw = JSON.stringify(kept);
+      window.localStorage.setItem("docier:home-panels", raw);
+      const real = HTMLElement.prototype.getBoundingClientRect;
+      const rect = vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+        return this.hasAttribute("data-tour") && !this.closest("[hidden]") ? new DOMRect(10, 10, 200, 100) : real.call(this);
+      });
+      try {
+        await showHome();
+        await screen.findByRole("region", { name: "Next steps" }).catch(() => screen.findByRole("region", { name: "Activity" }));
+        const user = userEvent.setup();
+        await user.click(screen.getByRole("button", { name: "Help menu" }));
+        await user.click(screen.getByRole("menuitem", { name: "Take the tour" }));
+        expect(await screen.findByText("Your career at a glance")).toBeTruthy();
+        await user.click(screen.getByRole("button", { name: "Next" }));
+        expect(await screen.findByText("Your schedule")).toBeTruthy();
+        await user.keyboard("{Escape}");
+        await waitFor(() => expect(screen.queryByText("Your schedule")).toBeNull());
+        await waitFor(() =>
+          kept.filled
+            ? expect(screen.queryByRole("region", { name: "Career timeline" })).toBeNull()
+            : expect(screen.queryByRole("region", { name: "Schedule" })).toBeNull(),
+        );
+        expect(window.localStorage.getItem("docier:home-panels")).toBe(raw);
+      } finally {
+        rect.mockRestore();
+      }
+    }, 20_000);
+  }
+
   it("each next step says why", async () => {
     await twoJobs();
     await showHome();

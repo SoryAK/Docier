@@ -1,5 +1,12 @@
 import { useCallback, useEffect, useSyncExternalStore } from "react";
-import { DEFAULT_HOME_PANELS, isChanged, readHomePanels, type HomePanelsState } from "@core/home-panels";
+import {
+  DEFAULT_HOME_PANELS,
+  isChanged,
+  readHomePanels,
+  revealPanels,
+  type HomePanelId,
+  type HomePanelsState,
+} from "@core/home-panels";
 
 /** Which of Home's panels are folded, closed or filling the space, kept on this computer. */
 const KEY = "docier:home-panels";
@@ -9,6 +16,9 @@ let cache: { raw: string | null; state: HomePanelsState } | null = null;
 /** How many parts of this window hold the layout, and the layout they hold; null when nothing holds it. */
 let holds = 0;
 let holding: HomePanelsState | null = null;
+/** Panels shown for now whatever the layout says, such as the ones the tour points at; never kept. */
+let revealed: readonly HomePanelId[] | null = null;
+let shownCache: { base: HomePanelsState; revealed: readonly HomePanelId[]; state: HomePanelsState } | null = null;
 
 function stored(): string | null {
   try {
@@ -35,7 +45,11 @@ function latest(): HomePanelsState {
 
 /** The layout this window shows: while held, other windows' changes wait. */
 function snapshot(): HomePanelsState {
-  return holding ?? latest();
+  const base = holding ?? latest();
+  if (!revealed) return base;
+  // The same layout gives the same object, so React sees no change.
+  if (shownCache?.base !== base || shownCache.revealed !== revealed) shownCache = { base, revealed, state: revealPanels(base, revealed) };
+  return shownCache.state;
 }
 
 function notify() {
@@ -75,6 +89,13 @@ export function useHomePanels(): [HomePanelsState, (change: (state: HomePanelsSt
   const state = useSyncExternalStore(subscribe, snapshot, () => DEFAULT_HOME_PANELS);
   const change = useCallback((fn: (state: HomePanelsState) => HomePanelsState) => write(fn), []);
   return [state, change];
+}
+
+/** Shows these panels over the kept layout until called with null, without changing what is kept. */
+export function revealHomePanels(ids: readonly HomePanelId[] | null): void {
+  if (revealed === ids) return;
+  revealed = ids;
+  notify();
 }
 
 /**

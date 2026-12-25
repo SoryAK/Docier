@@ -71,3 +71,17 @@ export function showPanel(state: HomePanelsState, id: HomePanelId): HomePanelsSt
 export function isChanged(state: HomePanelsState): boolean {
   return state.folded.length > 0 || state.closed.length > 0 || state.filled !== null;
 }
+
+/** The panels the Home tour points at: the overview on the timeline, and Schedule. */
+export const TOUR_PANELS: readonly HomePanelId[] = ["timeline", "schedule"];
+
+/** The layout with these panels open, unfolded and nothing filling the space; for showing only, never kept. */
+export function revealPanels(state: HomePanelsState, ids: readonly HomePanelId[]): HomePanelsState {
+  const hidden = state.filled !== null || ids.some((id) => state.closed.includes(id) || state.folded.includes(id));
+  if (!hidden) return state;
+  return {
+    folded: state.folded.filter((id) => !ids.includes(id)),
+    closed: state.closed.filter((id) => !ids.includes(id)),
+    filled: null,
+  };
+}

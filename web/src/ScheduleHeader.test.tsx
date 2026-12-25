@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { ScheduleCard } from "./ScheduleCard";
 import { send } from "./test/career-page";
 import { stubBrowser, useRealApp } from "./test/app-fetch";
-import { chooseView, scheduleLoaded } from "./test/schedule-view";
+import { chooseView, scheduleFirstLoaded } from "./test/schedule-view";
 
 let server: ReturnType<typeof useRealApp>;
 beforeEach(() => {
@@ -23,7 +23,7 @@ const TODAY = new Date(2026, 11, 14);
 async function showCard(applying = false) {
   render(<ScheduleCard today={TODAY} canAddApplicationItems={applying} onOpenOpportunities={() => {}} />);
   const region = await screen.findByRole("region", { name: "Schedule" });
-  await scheduleLoaded(region);
+  await scheduleFirstLoaded(region);
   return region;
 }
 
@@ -135,7 +135,7 @@ describe("what follows the period on show", () => {
     await seedShift("2026-12-15");
     const view = render(<ScheduleCard today={TODAY} canAddApplicationItems={false} onOpenOpportunities={() => {}} />);
     const region = await screen.findByRole("region", { name: "Schedule" });
-    await scheduleLoaded(region);
+    await scheduleFirstLoaded(region);
     const user = userEvent.setup();
     await user.click(within(region).getByRole("button", { name: /^Tuesday, December 15, 1 item/ }));
     expect(within(region).getByRole("heading", { name: "Tuesday 15" })).toBeTruthy();

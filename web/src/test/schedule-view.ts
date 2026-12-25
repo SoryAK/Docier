@@ -9,8 +9,11 @@ export async function chooseView(region: HTMLElement, view: "Week" | "Month" | "
   await user.click(await screen.findByRole("menuitemradio", { name: view }));
 }
 
-/** Waits for the Schedule card to load: Add turns on only once there is a schedule to add to. */
-export async function scheduleLoaded(scope?: HTMLElement) {
+/**
+ * Waits for the Schedule card's first load: Add turns on once there is a schedule to add to.
+ * Add stays on through later reloads, so this does not wait for a refresh after that.
+ */
+export async function scheduleFirstLoaded(scope?: HTMLElement) {
   const { waitFor } = await import("@testing-library/react");
   const where = scope ? within(scope) : screen;
   await waitFor(() => expect((where.getByRole("button", { name: "Add to schedule" }) as HTMLButtonElement).disabled).toBe(false));

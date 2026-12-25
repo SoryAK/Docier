@@ -6,7 +6,7 @@ import { Home } from "./Home";
 import { send } from "./test/career-page";
 import { stubBrowser, useRealApp } from "./test/app-fetch";
 import { fakeCanvas } from "./test/canvas";
-import { scheduleLoaded } from "./test/schedule-view";
+import { scheduleFirstLoaded } from "./test/schedule-view";
 
 let server: ReturnType<typeof useRealApp>;
 let canvas: ReturnType<typeof fakeCanvas>;
@@ -208,7 +208,7 @@ describe("Home as a workspace", () => {
     await showHome();
     const user = userEvent.setup();
     const schedule = await screen.findByRole("region", { name: "Schedule" });
-    await scheduleLoaded(schedule);
+    await scheduleFirstLoaded(schedule);
     await user.click(within(schedule).getByRole("button", { name: "Add to schedule" }));
     await user.click(within(schedule).getByRole("button", { name: "Shift" }));
     const form = await screen.findByRole("dialog", { name: "New shift" });
@@ -225,7 +225,7 @@ describe("Home as a workspace", () => {
     await showHome();
     const user = userEvent.setup();
     const schedule = await screen.findByRole("region", { name: "Schedule" });
-    await scheduleLoaded(schedule);
+    await scheduleFirstLoaded(schedule);
     expect(within(screen.getByRole("region", { name: "Activity" })).queryByText(/Next shift/)).toBeNull();
     await user.click(within(schedule).getByRole("button", { name: "Add to schedule" }));
     await user.click(within(schedule).getByRole("button", { name: "Shift" }));

@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ScheduleCard } from "./ScheduleCard";
 import { send } from "./test/career-page";
 import { stubBrowser, useRealApp } from "./test/app-fetch";
-import { scheduleLoaded } from "./test/schedule-view";
+import { scheduleFirstLoaded } from "./test/schedule-view";
 
 let server: ReturnType<typeof useRealApp>;
 beforeEach(() => {
@@ -96,7 +96,7 @@ describe("Task form on the Schedule card", () => {
   it("adds a task to a new plan", async () => {
     render(card());
     const region = await screen.findByRole("region", { name: "Schedule" });
-    await scheduleLoaded(region);
+    await scheduleFirstLoaded(region);
     const user = userEvent.setup();
     await user.click(within(region).getByRole("button", { name: "Add to schedule" }));
     await user.click(within(region).getByRole("button", { name: "Task" }));
@@ -115,7 +115,7 @@ describe("Task form on the Schedule card", () => {
   it("refuses a new plan without a title", async () => {
     render(card());
     const region = await screen.findByRole("region", { name: "Schedule" });
-    await scheduleLoaded(region);
+    await scheduleFirstLoaded(region);
     const user = userEvent.setup();
     await user.click(within(region).getByRole("button", { name: "Add to schedule" }));
     await user.click(within(region).getByRole("button", { name: "Task" }));
@@ -151,7 +151,7 @@ describe("Task form on the Schedule card", () => {
   it("retries into the plan it already made", async () => {
     render(card());
     const region = await screen.findByRole("region", { name: "Schedule" });
-    await scheduleLoaded(region);
+    await scheduleFirstLoaded(region);
     const user = userEvent.setup();
     await user.click(within(region).getByRole("button", { name: "Add to schedule" }));
     await user.click(within(region).getByRole("button", { name: "Task" }));
@@ -220,7 +220,7 @@ describe("Interview and offer forms on the Schedule card", () => {
   it("offers four kinds to add", async () => {
     render(appCard());
     const region = await screen.findByRole("region", { name: "Schedule" });
-    await scheduleLoaded(region);
+    await scheduleFirstLoaded(region);
     const user = userEvent.setup();
     const add = within(region).getByRole("button", { name: "Add to schedule" });
     expect(add.getAttribute("aria-expanded")).toBe("false");
@@ -234,7 +234,7 @@ describe("Interview and offer forms on the Schedule card", () => {
     render(appCard());
     const region = await screen.findByRole("region", { name: "Schedule" });
     const user = userEvent.setup();
-    await scheduleLoaded(region);
+    await scheduleFirstLoaded(region);
     await user.click(within(region).getByRole("button", { name: "Add to schedule" }));
     await user.click(within(region).getByRole("button", { name: "Interview" }));
     const dialog = await screen.findByRole("dialog");
@@ -255,7 +255,7 @@ describe("Interview and offer forms on the Schedule card", () => {
     render(appCard());
     const region = await screen.findByRole("region", { name: "Schedule" });
     const user = userEvent.setup();
-    await scheduleLoaded(region);
+    await scheduleFirstLoaded(region);
     await user.click(within(region).getByRole("button", { name: "Add to schedule" }));
     await user.click(within(region).getByRole("button", { name: "Offer decision" }));
     const dialog = await screen.findByRole("dialog");
@@ -288,7 +288,7 @@ describe("Interview and offer forms on the Schedule card", () => {
     render(appCard(true, open));
     const region = await screen.findByRole("region", { name: "Schedule" });
     const user = userEvent.setup();
-    await scheduleLoaded(region);
+    await scheduleFirstLoaded(region);
     await user.click(within(region).getByRole("button", { name: "Add to schedule" }));
     await user.click(within(region).getByRole("button", { name: "Interview" }));
     const dialog = await screen.findByRole("dialog");

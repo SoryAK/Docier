@@ -27,6 +27,8 @@ const KINDS: Array<{ value: ActivityKindFilter; label: string }> = [
   { value: "achievement", label: "Achievements" },
 ];
 
+const ALL_KINDS = KINDS.map((kind) => kind.value);
+
 const KIND_LABEL: Record<ActivityItem["kind"], string> = {
   now: "Now",
   shift: "Next shift",
@@ -118,11 +120,14 @@ export function ActivityCard({
   const narrowed = Boolean(query.trim()) || filters > 0;
 
   const everything = useMemo(() => careerActivity(roles, { now, shifts, timeFormat }).flatMap((day) => day.items), [roles, now, shifts, timeFormat]);
-  // What the Filter counts: the search and the job, before the kinds.
+  // What the Filter counts: the search and the job, before the kinds. Every kind is
+  // asked for, so Changes counts every edit it would show, even one to a note.
   const unkinded = useMemo(
-    () => careerActivity(roles, { query, roleId: job || null, now, shifts, timeFormat }).flatMap((day) => day.items),
+    () => careerActivity(roles, { kinds: ALL_KINDS, query, roleId: job || null, now, shifts, timeFormat }).flatMap((day) => day.items),
     [roles, query, job, now, shifts, timeFormat],
   );
+  // Every edit, even one the default list leaves out, so a new one Changes shows is counted and ✓ clears it.
+  const allEdits = useMemo(() => careerActivity(roles, { kinds: ["edit"], now, shifts, timeFormat }).flatMap((day) => day.items), [roles, now, shifts, timeFormat]);
   const days = useMemo(
     () => careerActivity(roles, { kinds, order, query, roleId: job || null, now, shifts, timeFormat }),
     [roles, kinds, order, query, job, now, shifts, timeFormat],
@@ -133,7 +138,7 @@ export function ActivityCard({
   const shown = days.flatMap((day) => day.items);
   const rowsShown = days.flatMap((day) => (isFolded(day.day) ? [] : day.items));
   const isNew = (item: ActivityItem) => isNewActivity(item, lastVisit);
-  const freshCount = everything.filter(isNew).length;
+  const freshCount = allEdits.filter(isNew).length;
   // An entry a filter or search now hides is not read in the pane.
   const open = shown.find((item) => keyOf(item) === choices.open) ?? null;
   const openIndex = open ? rowsShown.indexOf(open) : -1;

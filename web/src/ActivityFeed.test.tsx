@@ -144,6 +144,25 @@ describe("what's new since the last visit", () => {
     expect(seen.disabled).toBe(true);
   });
 
+  it("counts a new change that only touched a note, and lets ✓ clear it", async () => {
+    window.localStorage.setItem("docier:activity-visit", at(16, 8));
+    const noteEdit = { id: "e3", at: at(16, 11), area: "role", summary: "Added a note", canUndo: true, blocked: null, keys: ["notes"] };
+    render(<ActivityCard roles={[role({ notes: [moment("n1", "2026-12-15", "Asked about days")], edits: [noteEdit] as WorkMapRole["edits"] })]} now={NOW} onOpen={vi.fn()} />);
+    const region = screen.getByRole("region", { name: "Activity" });
+    const user = userEvent.setup();
+    const seen = within(region).getByRole("button", { name: "Mark all as seen" }) as HTMLButtonElement;
+    expect(seen.disabled).toBe(false);
+    await user.click(within(region).getByRole("button", { name: "Filter" }));
+    const changes = await screen.findByRole("menuitemcheckbox", { name: /^Changes/ });
+    expect(changes.textContent).toContain("1");
+    await user.click(changes);
+    await user.keyboard("{Escape}");
+    expect(within(region).getByRole("button", { name: /Added a note.*, new$/ })).toBeTruthy();
+    await user.click(seen);
+    expect(within(region).queryByRole("button", { name: /, new$/ })).toBeNull();
+    expect(seen.disabled).toBe(true);
+  });
+
   it("calls nothing new on a first visit", () => {
     const region = show();
     expect(within(region).queryByRole("button", { name: /, new$/ })).toBeNull();
@@ -196,6 +215,7 @@ describe("the reading pane", () => {
     await waitFor(() => expect(within(region).queryByRole("region", { name: "Entry" })).toBeNull());
   });
 });
+
 
 describe("the scroll box", () => {
   it("grows and shrinks from its grip, and a double-click resets it", () => {

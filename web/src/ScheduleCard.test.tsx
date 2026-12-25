@@ -1,6 +1,7 @@
 import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { useState } from "react";
 import { ScheduleCard } from "./ScheduleCard";
 import type { PanelControls } from "./HomePanel";
 import { send } from "./test/career-page";
@@ -308,5 +309,26 @@ describe("ScheduleCard on Home", () => {
     expect(panel.onFill).not.toHaveBeenCalled();
     await user.keyboard("{Escape}");
     expect(panel.onFill).toHaveBeenCalledTimes(1);
+  });
+  it("unfolds Schedule to show the form chosen from Add", async () => {
+    function Folded() {
+      const [folded, setFolded] = useState(true);
+      return (
+        <ScheduleCard
+          today={TODAY}
+          canAddApplicationItems={false}
+          onOpenOpportunities={() => {}}
+          panel={panelControls({ folded, onFold: () => setFolded((was) => !was) })}
+        />
+      );
+    }
+    render(<Folded />);
+    const add = await screen.findByRole("button", { name: "Add to schedule" });
+    await waitFor(() => expect((add as HTMLButtonElement).disabled).toBe(false));
+    const user = userEvent.setup();
+    await user.click(add);
+    await user.click(screen.getByRole("button", { name: "Task" }));
+    expect(await screen.findByText("New task")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Fold Schedule" })).toBeTruthy();
   });
 });

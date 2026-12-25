@@ -499,6 +499,8 @@ export function ScheduleCard({
                     type="button"
                     onClick={() => {
                       setMenuOpen(false);
+                      // The forms sit in the panel's body, which a folded panel leaves out.
+                      if (panel?.folded) panel.onFold();
                       setForm({ kind, id: null });
                     }}
                   >

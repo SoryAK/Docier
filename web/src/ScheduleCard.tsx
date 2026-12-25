@@ -26,6 +26,7 @@ import { nextShift, restGaps, restLabel } from "@core/shift-week";
 import { ScheduleWeek } from "./ScheduleWeek";
 import { InterviewForm, OfferForm, TaskForm } from "./ScheduleForms";
 import { ShiftForm, type ShiftRole } from "./ShiftForm";
+import { HomePanel, type PanelControls } from "./HomePanel";
 import "./schedule-card.css";
 
 /** How many items Coming up shows before "Show all". */
@@ -134,6 +135,8 @@ export function ScheduleCard({
   onOpenOpportunities,
   onSetUpShifts,
   onShiftsChanged,
+  panel,
+  onBusyChange,
 }: {
   today: Date;
   /** A change reloads the schedule; while a form is open the reload waits for it to close. */
@@ -144,6 +147,10 @@ export function ScheduleCard({
   onSetUpShifts?: (roleId: string) => void;
   /** After a shift is added, changed or removed here, so other cards can show it. */
   onShiftsChanged?: () => void;
+  /** On Home: fold, fill and close. */
+  panel?: PanelControls;
+  /** Whether a form has input or a save is under way, so Home can keep the panel as it is meanwhile. */
+  onBusyChange?: (busy: boolean) => void;
 }) {
   const todayDay = localDay(today);
   const timeFormat = useTimeFormat();
@@ -182,7 +189,30 @@ export function ScheduleCard({
   const live = useRef(true);
   const latest = useRef(0);
   const loaded = useRef(false);
-  const [form, setForm] = useState<{ kind: ScheduleKind; id: string | null } | null>(null);
+  // Each opening of a form has its own number, so a save from an earlier one can't close it.
+  const [form, setForm] = useState<{ kind: ScheduleKind; id: string | null; opening: number } | null>(null);
+  const openings = useRef(0);
+  function openForm(kind: ScheduleKind, id: string | null) {
+    setForm({ kind, id, opening: ++openings.current });
+  }
+  // Closes the form only if it is still the opening this render shows: a save started there
+  // may land after Schedule folded and another form opened.
+  const shownOpening = form?.opening;
+  const closeForm = () => setForm((open) => (open?.opening === shownOpening ? null : open));
+  // The opening that has been typed or chosen in; and how many saves or removals are under way.
+  const [inputIn, setInputIn] = useState<number | null>(null);
+  const [saves, setSaves] = useState(0);
+  const onSaving = useCallback((saving: boolean) => setSaves((count) => count + (saving ? 1 : -1)), []);
+  // Marks the opening shown now as having input: typed, or picked from a chooser.
+  const markInput = () => setInputIn(shownOpening ?? null);
+  const busy = (form !== null && inputIn === form.opening) || saves > 0;
+  const reportBusy = useRef(onBusyChange);
+  reportBusy.current = onBusyChange;
+  useEffect(() => {
+    reportBusy.current?.(busy);
+  }, [busy]);
+  // Gone from Home, it holds nothing.
+  useEffect(() => () => reportBusy.current?.(false), []);
   // Read by a reload as it lands: with a form open, the schedule on screen stays put until it closes.
   const formOpenNow = useRef(false);
   formOpenNow.current = form !== null;
@@ -196,6 +226,8 @@ export function ScheduleCard({
     if (!menuOpen) return;
     function onKey(event: globalThis.KeyboardEvent) {
       if (event.key !== "Escape") return;
+      // Taken here, so a filled panel isn't also restored.
+      event.preventDefault();
       setMenuOpen(false);
       triggerRef.current?.focus();
     }
@@ -321,7 +353,7 @@ export function ScheduleCard({
           type="button"
           className={`sched-item is-${item.kind}${item.done ? " is-done" : ""}${overlaps.length > 0 ? " is-clash" : ""}`}
           aria-label={`${item.title}, ${item.detail}, ${range ?? shown ?? "due"}${spoken}`}
-          onClick={() => setForm({ kind: item.kind, id: item.id })}
+          onClick={() => openForm(item.kind, item.id)}
         >
           <span className="sched-time">{time}</span>
           <span className={`sched-mark is-${item.kind}`} title={kindName(item.kind)} aria-hidden="true" />
@@ -454,54 +486,61 @@ export function ScheduleCard({
   );
 
   return (
-    <section ref={sectionRef} className="home-ws-card sched" aria-label="Schedule" data-tour="schedule">
-      <header className="sched-head">
-        <div className="sched-title">
-          <h2 className="home-ws-title">Schedule</h2>
+    <HomePanel
+      sectionRef={sectionRef}
+      title="Schedule"
+      className="sched"
+      tour="schedule"
+      panel={panel}
+      tools={
+        <>
           {weekMinutes > 0 ? <span className="sched-week-hours">{`${hoursLabel(weekMinutes)} this week`}</span> : null}
-        </div>
-        <div
-          className="sched-add-wrap"
-          ref={wrapRef}
-          onBlur={(event) => {
-            // Focus left the button and its list: the list closes.
-            if (!wrapRef.current?.contains(event.relatedTarget as Node | null)) setMenuOpen(false);
-          }}
-        >
-          <button
-            ref={triggerRef}
-            type="button"
-            className="sched-add"
-            aria-label="Add to schedule"
-            // The forms need the schedule; until it loads, an opened form would never show.
-            disabled={!feed}
-            aria-expanded={menuOpen}
-            aria-controls={menuOpen ? menuId : undefined}
-            onClick={() => setMenuOpen(!menuOpen)}
+          <div
+            className="sched-add-wrap"
+            ref={wrapRef}
+            onBlur={(event) => {
+              // Focus left the button and its list: the list closes.
+              if (!wrapRef.current?.contains(event.relatedTarget as Node | null)) setMenuOpen(false);
+            }}
           >
-            <Plus size={14} aria-hidden="true" /> Add
-          </button>
-          {menuOpen ? (
-            // Pressing a choice doesn't move focus first, so the list stays open for the click.
-            <div className="sched-add-menu" id={menuId} onMouseDown={(event) => event.preventDefault()}>
-              {(canAddApplicationItems ? (["shift", "interview", "offer", "task"] as const) : (["shift", "task"] as const)).map((kind) => (
-                <button
-                  key={kind}
-                  type="button"
-                  onClick={() => {
-                    setMenuOpen(false);
-                    setForm({ kind, id: null });
-                  }}
-                >
-                  {kindName(kind)}
-                </button>
-              ))}
-            </div>
-          ) : null}
-        </div>
-      </header>
+            <button
+              ref={triggerRef}
+              type="button"
+              className="sched-add"
+              aria-label="Add to schedule"
+              // The forms need the schedule; until it loads, an opened form would never show.
+              disabled={!feed}
+              aria-expanded={menuOpen}
+              aria-controls={menuOpen ? menuId : undefined}
+              onClick={() => setMenuOpen(!menuOpen)}
+            >
+              <Plus size={14} aria-hidden="true" /> Add
+            </button>
+            {menuOpen ? (
+              // Pressing a choice doesn't move focus first, so the list stays open for the click.
+              <div className="sched-add-menu" id={menuId} onMouseDown={(event) => event.preventDefault()}>
+                {(canAddApplicationItems ? (["shift", "interview", "offer", "task"] as const) : (["shift", "task"] as const)).map((kind) => (
+                  <button
+                    key={kind}
+                    type="button"
+                    onClick={() => {
+                      setMenuOpen(false);
+                      // The forms sit in the panel's body, which a folded panel leaves out.
+                      if (panel?.folded) panel.onFold();
+                      openForm(kind, null);
+                    }}
+                  >
+                    {kindName(kind)}
+                  </button>
+                ))}
+              </div>
+            ) : null}
+          </div>
+        </>
+      }
+    >
       {next ? (
-        <button type="button" className="sched-next" title={next.text} onClick={() => setForm({ kind: next.item.kind, id: next.item.id })}>
+        <button type="button" className="sched-next" title={next.text} onClick={() => openForm(next.item.kind, next.item.id)}>
           {next.text}
         </button>
       ) : null}
@@ -535,7 +574,7 @@ export function ScheduleCard({
           items={items}
           today={todayDay}
           rest={rest}
-          onOpen={(item) => setForm({ kind: item.kind, id: item.id })}
+          onOpen={(item) => openForm(item.kind, item.id)}
           viewMenu={viewMenu}
         />
       ) : (
@@ -614,14 +653,17 @@ export function ScheduleCard({
       )}
       <div className="sched-list">{list()}</div>
       {feed ? (
-        <>
+        // Hears input from whichever form is open, through its dialog.
+        <div className="sched-forms" onInput={markInput} onChange={markInput}>
           <ShiftForm
             feed={feed}
             roles={roles}
             restMinimumHours={restMinimum}
             editing={form?.kind === "shift" && form.id ? { shiftId: form.id } : null}
             isOpen={form?.kind === "shift"}
-            onClose={() => setForm(null)}
+            onClose={closeForm}
+            onSaving={onSaving}
+            onPicked={markInput}
             onSaved={() => {
               void reload();
               onShiftsChanged?.();
@@ -632,14 +674,18 @@ export function ScheduleCard({
             feed={feed}
             editing={form?.kind === "task" && form.id ? { taskId: form.id } : null}
             isOpen={form?.kind === "task"}
-            onClose={() => setForm(null)}
+            onClose={closeForm}
+            onSaving={onSaving}
+            onPicked={markInput}
             onSaved={() => void reload()}
           />
           <InterviewForm
             feed={feed}
             editing={form?.kind === "interview" && form.id ? { interviewId: form.id } : null}
             isOpen={form?.kind === "interview"}
-            onClose={() => setForm(null)}
+            onClose={closeForm}
+            onSaving={onSaving}
+            onPicked={markInput}
             onSaved={() => void reload()}
             onOpenOpportunities={() => {
               setForm(null);
@@ -650,15 +696,17 @@ export function ScheduleCard({
             feed={feed}
             editing={form?.kind === "offer" && form.id ? { offerId: form.id } : null}
             isOpen={form?.kind === "offer"}
-            onClose={() => setForm(null)}
+            onClose={closeForm}
+            onSaving={onSaving}
+            onPicked={markInput}
             onSaved={() => void reload()}
             onOpenOpportunities={() => {
               setForm(null);
               onOpenOpportunities();
             }}
           />
-        </>
+        </div>
       ) : null}
-    </section>
+    </HomePanel>
   );
 }

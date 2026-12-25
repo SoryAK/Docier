@@ -3,6 +3,7 @@ import { SegmentedControl, SegmentedControlItem } from "@astryxdesign/core/Segme
 import { formatHistoryPeriod } from "@core/career-history";
 import { laneKeyOf, workspaceTimeline, type TimelineRange } from "@core/home-workspace";
 import type { WorkMapRole } from "@core/work-map";
+import { HomePanel, type PanelControls } from "./HomePanel";
 import "./home-workspace.css";
 
 const RANGES: Array<{ value: TimelineRange; label: string }> = [
@@ -49,6 +50,7 @@ export function WorkspaceTimeline({
   hiddenOnPage,
   onTogglePage,
   pageTogglesDisabled,
+  panel,
 }: {
   roles: WorkMapRole[];
   now: Date;
@@ -64,6 +66,8 @@ export function WorkspaceTimeline({
   onTogglePage?: (groupKey: string) => void;
   /** The eyes show but can't be used (the page settings haven't loaded). */
   pageTogglesDisabled?: boolean;
+  /** On Home: fold, fill and close. */
+  panel?: PanelControls;
 }) {
   const [range, setRange] = useState<TimelineRange>("all");
   const [hidden, setHidden] = useState<string[]>([]);
@@ -115,9 +119,14 @@ export function WorkspaceTimeline({
   }
 
   return (
-    <section className="home-ws-card home-ws-timeline" aria-label="Career timeline" data-tour="overview">
-      <div className="home-ws-toolbar">
-        <h2 className="home-ws-title">Timeline</h2>
+    <HomePanel
+      title="Timeline"
+      ariaLabel="Career timeline"
+      className="home-ws-timeline"
+      tour="overview"
+      panel={panel}
+      tools={
+        <>
         <SegmentedControl
           label="Range"
           size="sm"
@@ -150,7 +159,9 @@ export function WorkspaceTimeline({
             {undated.length === 1 ? "1 role without dates" : `${undated.length} roles without dates`}
           </button>
         ) : null}
-      </div>
+        </>
+      }
+    >
 
       {lanes.length === 0 ? (
         <p className="home-ws-empty">No roles in this view.</p>
@@ -247,6 +258,6 @@ export function WorkspaceTimeline({
           </div>
         </div>
       )}
-    </section>
+    </HomePanel>
   );
 }

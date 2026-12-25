@@ -19,6 +19,8 @@ import mark from "./branding/docier-mark.svg";
 import { readPreviewPlacement } from "./preview-placement";
 import { announceRelayChange, useRelayStatus } from "./relay-status";
 import { WindowControls, startWindowDrag } from "./WindowBar";
+import { DEFAULT_HOME_PANELS, HOME_PANELS, HOME_PANEL_NAMES, isChanged, showPanel } from "@core/home-panels";
+import { useHomePanels } from "./home-panels-store";
 
 export type HomeBioMode = "browse" | "preview" | "share";
 
@@ -103,6 +105,7 @@ export function HomeBar({
   const publicationBusyRef = useRef(false);
   const settingsGeneration = useRef(0);
   const menuRef = useRef(menu);
+  const [homePanels, changeHomePanels] = useHomePanels();
   publicationRef.current = publication;
   slugDraftRef.current = slugDraft;
   const relay = useRelayStatus(revision);
@@ -235,7 +238,10 @@ export function HomeBar({
       if (!insideBar && !insideSearch) setMenu(null);
     }
     function onKey(event: KeyboardEvent) {
-      if (event.key === "Escape") setMenu(null);
+      if (event.key !== "Escape") return;
+      // Taken here, so a panel filling Home stays filled.
+      event.preventDefault();
+      setMenu(null);
     }
     document.addEventListener("mousedown", onPointer);
     document.addEventListener("keydown", onKey);
@@ -446,6 +452,15 @@ export function HomeBar({
   }
 
   // The window menus, as a desktop program has them. Each runs something the bar can already do.
+  // Home's closed panels come back from View, and Reset puts every panel back as Home starts.
+  const panelItems: AppMenuItem[] = [
+    ...homePanels.closed
+      .slice()
+      .sort((a, b) => HOME_PANELS.indexOf(a) - HOME_PANELS.indexOf(b))
+      .map((id) => ({ label: `Show ${HOME_PANEL_NAMES[id]}`, run: () => changeHomePanels((state) => showPanel(state, id)) })),
+    ...(isChanged(homePanels) ? [{ label: "Reset Home's panels", run: () => changeHomePanels(() => DEFAULT_HOME_PANELS) }] : []),
+  ];
+
   const appMenuItems: AppMenu[] = [
     {
       id: "app:career",
@@ -478,6 +493,7 @@ export function HomeBar({
                 else onPreview(placement);
               },
             },
+        ...(panelItems.length > 0 ? ["separator" as const, ...panelItems] : []),
       ],
     },
     {

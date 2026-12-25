@@ -402,10 +402,10 @@
   box-sizing: border-box;
   display: flex;
   flex-direction: column;
-  gap: 0.75rem;
+  gap: 8px;
   min-width: 0;
   min-height: 0;
-  padding: 0.75rem;
+  padding: 8px;
   overflow: auto;
   border-radius: 8px;
   background: #f5f3f0;
@@ -417,21 +417,21 @@
 .home-ws-body {
   display: grid;
   grid-template-columns: minmax(0, 1fr) var(--home-ws-side);
-  gap: 0.75rem;
+  gap: 8px;
   align-items: start;
 }
 
 .home-ws-side {
   display: flex;
   flex-direction: column;
-  gap: 0.75rem;
+  gap: 8px;
   min-width: 0;
 }
 
 .home-ws-main {
   display: flex;
   flex-direction: column;
-  gap: 0.75rem;
+  gap: 8px;
   min-width: 0;
 }
 
@@ -452,16 +452,9 @@
 }
 
 /* Next steps */
-.home-ws-steps {
+/* Next steps' rows run to the panel's edges. */
+.home-ws-steps .home-panel-body {
   padding: 0;
-}
-
-.home-ws-steps-head {
-  display: flex;
-  align-items: center;
-  gap: 0.4rem;
-  padding: 0.65rem 0.85rem;
-  border-bottom: 1px solid #f0ebe2;
 }
 
 .home-ws-count {
@@ -472,7 +465,7 @@
   font-size: 11px;
 }
 
-.home-ws-steps-head .home-ws-link {
+.home-ws-steps .home-panel-tools .home-ws-link {
   margin-left: auto;
   font-size: 12px;
 }
@@ -733,4 +726,144 @@
 }
 .home-ws-eye:disabled {
   cursor: default;
+}
+
+/* Home's panels: a rounded card with a header (fold, title, its own tools, fill, close) and a body. */
+.home-panel {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  border: 1px solid #ececef;
+  border-radius: 10px;
+  background: #fff;
+  box-shadow: 0 1px 2px rgb(13 52 94 / 5%);
+  font-family: "Geist Variable", system-ui, sans-serif;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Fold, title and fill/close stay on one line; a busy panel's tools wrap among themselves. */
+.home-panel-head {
+  display: flex;
+  align-items: center;
+  gap: 4px 6px;
+  min-height: 36px;
+  padding: 4px 6px 4px 8px;
+  border-bottom: 1px solid #f0ebe2;
+}
+
+.home-panel.is-folded .home-panel-head {
+  border-bottom: 0;
+}
+
+.home-panel-head .home-ws-title {
+  user-select: none;
+}
+
+.home-panel-tools {
+  display: flex;
+  flex: 1 1 auto;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem 0.6rem;
+  min-width: 0;
+}
+
+.home-panel-head .home-ws-title {
+  flex: none;
+}
+
+.home-panel-acts {
+  display: flex;
+  flex: none;
+  gap: 1px;
+  margin-left: auto;
+}
+
+.home-panel-icon {
+  display: inline-grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: #6b6b72;
+  cursor: pointer;
+}
+
+.home-panel-icon:hover {
+  background: #f0f0f2;
+  color: #171717;
+}
+
+.home-panel-icon:focus-visible {
+  outline: 2px solid #2d5e91;
+  outline-offset: 1px;
+}
+
+.home-panel-fold svg {
+  transition: transform 120ms;
+}
+
+.home-panel.is-folded .home-panel-fold svg {
+  transform: rotate(-90deg);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .home-panel-fold svg {
+    transition: none;
+  }
+}
+
+.home-panel-body {
+  min-height: 0;
+  padding: 0.75rem 1rem;
+}
+
+/* One panel fills Home's space; Escape or Restore brings the others back. The others stay mounted, hidden. */
+.home-ws-body [hidden] {
+  display: none;
+}
+
+.home-ws-body.is-filled {
+  flex: 1;
+  grid-template-rows: minmax(0, 1fr);
+  align-items: stretch;
+  min-height: 0;
+}
+
+.home-ws-body.is-filled > .home-ws-main,
+.home-ws-body.is-filled > .home-ws-side {
+  min-height: 0;
+}
+
+.home-ws-body.is-filled .home-panel.is-filled {
+  flex: 1;
+  height: auto;
+  min-height: 0;
+}
+
+.home-ws-body.is-filled .home-panel.is-filled > .home-panel-body {
+  flex: 1;
+  overflow: auto;
+}
+
+/* Activity keeps one scroll area, its list, even when it fills. */
+.home-ws-body.is-filled .activity-card.is-filled > .home-panel-body {
+  overflow: hidden;
+}
+
+.home-ws-all-closed {
+  margin: 0;
+  padding: 1.5rem 1rem;
+  color: #6b6b72;
+  text-align: center;
+}
+
+/* With one column's panels all closed, the other takes the width. */
+.home-ws-body.is-one-column {
+  grid-template-columns: minmax(0, 1fr);
 }

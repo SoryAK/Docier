@@ -58,6 +58,8 @@ export function ShiftForm({
   isOpen,
   onClose,
   onSaved,
+  onSaving,
+  onPicked,
   restMinimumHours,
   onSetUpShifts,
 }: {
@@ -67,6 +69,10 @@ export function ShiftForm({
   isOpen: boolean;
   onClose: () => void;
   onSaved: () => void;
+  /** When a save or removal starts and when it lands. */
+  onSaving?: (saving: boolean) => void;
+  /** When a pick is made in one of its choosers, which fires no input event of its own. */
+  onPicked?: () => void;
   /** The rest minimum, or null until it has loaded: no rest warning until then. */
   restMinimumHours: number | null;
   /** Opens a role's named shifts in its settings. Without it, the form doesn't offer to. */
@@ -94,7 +100,7 @@ export function ShiftForm({
   const [repeatUntil, setRepeatUntil] = useState("");
   const [message, setMessage] = useState<string | null>(null);
   const [removing, setRemoving] = useState(false);
-  const guard = useSaveGuard();
+  const guard = useSaveGuard(onSaving);
 
   const namedShifts = roles.find((item) => item.id === role)?.namedShifts ?? [];
 
@@ -124,11 +130,13 @@ export function ShiftForm({
   }, [isOpen, editing?.shiftId]);
 
   function pickRole(next: string) {
+    onPicked?.();
     setRole(next);
     setNamed(CUSTOM_TIMES);
   }
 
   function pickShift(next: string) {
+    onPicked?.();
     setNamed(next);
     const picked = namedShifts.find((item) => item.id === next);
     if (!picked) return;
@@ -280,9 +288,15 @@ export function ShiftForm({
           </div>
           {found ? null : (
             <div className="sched-form-row is-three">
-              <Selector label="Repeat" value={repeats} onChange={(next) => setRepeats(next === "weekly" ? "weekly" : "none")} options={REPEAT_CHOICES} />
+              <Selector label="Repeat" value={repeats} onChange={(next) => {
+                onPicked?.();
+                setRepeats(next === "weekly" ? "weekly" : "none");
+              }} options={REPEAT_CHOICES} />
               {repeats === "weekly" ? (
-                <Selector label="Ends" value={ends} onChange={(next) => setEnds(next === "date" ? "date" : "never")} options={END_CHOICES} />
+                <Selector label="Ends" value={ends} onChange={(next) => {
+                  onPicked?.();
+                  setEnds(next === "date" ? "date" : "never");
+                }} options={END_CHOICES} />
               ) : null}
               {repeats === "weekly" && ends === "date" ? (
                 <div className="sched-field">

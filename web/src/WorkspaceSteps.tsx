@@ -12,6 +12,7 @@ import {
 } from "lucide-react";
 import type { WorkMapRole } from "@core/work-map";
 import { DIALOG_KINDS, StepDialog } from "./StepDialog";
+import { HomePanel, type PanelControls } from "./HomePanel";
 import "./home-workspace.css";
 
 /** How many next steps show before "Show all". */
@@ -40,6 +41,9 @@ export function WorkspaceSteps({
   onBringBack,
   onSelect,
   onPlaced,
+  panel,
+  onHeldChange,
+  onDialogChange,
 }: {
   steps: HomeNextStep[];
   roles: WorkMapRole[];
@@ -52,6 +56,12 @@ export function WorkspaceSteps({
   onBringBack: (kind: HomeNextStepKind) => Promise<boolean>;
   onSelect: (id: string) => void;
   onPlaced: (unknown: string[]) => void;
+  /** On Home: fold, fill and close. */
+  panel?: PanelControls;
+  /** Whether a walk or an open step dialog needs the card kept, so Home keeps it while the list is empty. */
+  onHeldChange?: (held: boolean) => void;
+  /** Whether a step dialog is open; false again when the card goes, so Home can hold its layout while one is. */
+  onDialogChange?: (open: boolean) => void;
 }) {
   const [all, setAll] = useState(false);
   const [placing, setPlacing] = useState(false);
@@ -82,6 +92,17 @@ export function WorkspaceSteps({
     setWalked(false);
   }
 
+  const held = walked || dialogStep !== null;
+  useEffect(() => {
+    onHeldChange?.(held);
+  }, [held, onHeldChange]);
+  const dialogOpen = dialogStep !== null;
+  useEffect(() => {
+    if (!dialogOpen) return;
+    onDialogChange?.(true);
+    return () => onDialogChange?.(false);
+  }, [dialogOpen, onDialogChange]);
+
   useEffect(() => {
     if (!menuFor) return;
     function onDown(event: MouseEvent) {
@@ -89,6 +110,8 @@ export function WorkspaceSteps({
     }
     function onKey(event: KeyboardEvent) {
       if (event.key === "Escape") {
+        // Taken here, so a filled panel isn't also restored.
+        event.preventDefault();
         menuButtons.current.get(menuFor!)?.focus();
         setMenuFor(null);
       }
@@ -147,18 +170,22 @@ export function WorkspaceSteps({
   // An open dialog stays, even when a reload empties the list while its save is on its way.
   if (allDone && !walked && !dialogStep) return null;
   return (
-    <section className="home-ws-card home-ws-steps" aria-label="Next steps">
-      <header className="home-ws-steps-head">
-        <h2 className="home-ws-title" ref={headingRef} tabIndex={-1}>
-          Next steps
-        </h2>
-        {steps.length > 0 ? <span className="home-ws-count">{steps.length}</span> : null}
-        {steps.length > FIRST_STEPS ? (
-          <button type="button" className="home-ws-link" aria-expanded={all} aria-controls={listId} onClick={() => setAll(!all)}>
-            {all ? "Show fewer" : `Show all ${steps.length}`}
-          </button>
-        ) : null}
-      </header>
+    <HomePanel
+      title="Next steps"
+      className="home-ws-steps"
+      panel={panel}
+      headingRef={headingRef}
+      tools={
+        <>
+          {steps.length > 0 ? <span className="home-ws-count">{steps.length}</span> : null}
+          {steps.length > FIRST_STEPS ? (
+            <button type="button" className="home-ws-link" aria-expanded={all} aria-controls={listId} onClick={() => setAll(!all)}>
+              {all ? "Show fewer" : `Show all ${steps.length}`}
+            </button>
+          ) : null}
+        </>
+      }
+    >
       <ul id={listId} className="home-ws-steps-list">
         {(all ? steps : steps.slice(0, FIRST_STEPS)).map((step) => {
           const Mark = KIND_ICON[step.kind];
@@ -299,6 +326,6 @@ export function WorkspaceSteps({
             setDialogStep(null);
           }} />
       ) : null}
-    </section>
+    </HomePanel>
   );
 }

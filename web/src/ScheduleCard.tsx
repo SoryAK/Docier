@@ -136,6 +136,7 @@ export function ScheduleCard({
   onSetUpShifts,
   onShiftsChanged,
   panel,
+  onBusyChange,
 }: {
   today: Date;
   /** A change reloads the schedule; while a form is open the reload waits for it to close. */
@@ -148,6 +149,8 @@ export function ScheduleCard({
   onShiftsChanged?: () => void;
   /** On Home: fold, fill and close. */
   panel?: PanelControls;
+  /** Whether a form has input or a save is under way, so Home can keep the panel as it is meanwhile. */
+  onBusyChange?: (busy: boolean) => void;
 }) {
   const todayDay = localDay(today);
   const timeFormat = useTimeFormat();
@@ -196,6 +199,18 @@ export function ScheduleCard({
   // may land after Schedule folded and another form opened.
   const shownOpening = form?.opening;
   const closeForm = () => setForm((open) => (open?.opening === shownOpening ? null : open));
+  // The opening that has been typed or chosen in; and how many saves or removals are under way.
+  const [inputIn, setInputIn] = useState<number | null>(null);
+  const [saves, setSaves] = useState(0);
+  const onSaving = useCallback((saving: boolean) => setSaves((count) => count + (saving ? 1 : -1)), []);
+  const busy = (form !== null && inputIn === form.opening) || saves > 0;
+  const reportBusy = useRef(onBusyChange);
+  reportBusy.current = onBusyChange;
+  useEffect(() => {
+    reportBusy.current?.(busy);
+  }, [busy]);
+  // Gone from Home, it holds nothing.
+  useEffect(() => () => reportBusy.current?.(false), []);
   // Read by a reload as it lands: with a form open, the schedule on screen stays put until it closes.
   const formOpenNow = useRef(false);
   formOpenNow.current = form !== null;
@@ -636,7 +651,8 @@ export function ScheduleCard({
       )}
       <div className="sched-list">{list()}</div>
       {feed ? (
-        <>
+        // Hears input from whichever form is open, through its dialog.
+        <div className="sched-forms" onInput={() => setInputIn(shownOpening ?? null)} onChange={() => setInputIn(shownOpening ?? null)}>
           <ShiftForm
             feed={feed}
             roles={roles}
@@ -644,6 +660,7 @@ export function ScheduleCard({
             editing={form?.kind === "shift" && form.id ? { shiftId: form.id } : null}
             isOpen={form?.kind === "shift"}
             onClose={closeForm}
+            onSaving={onSaving}
             onSaved={() => {
               void reload();
               onShiftsChanged?.();
@@ -655,6 +672,7 @@ export function ScheduleCard({
             editing={form?.kind === "task" && form.id ? { taskId: form.id } : null}
             isOpen={form?.kind === "task"}
             onClose={closeForm}
+            onSaving={onSaving}
             onSaved={() => void reload()}
           />
           <InterviewForm
@@ -662,6 +680,7 @@ export function ScheduleCard({
             editing={form?.kind === "interview" && form.id ? { interviewId: form.id } : null}
             isOpen={form?.kind === "interview"}
             onClose={closeForm}
+            onSaving={onSaving}
             onSaved={() => void reload()}
             onOpenOpportunities={() => {
               setForm(null);
@@ -673,13 +692,14 @@ export function ScheduleCard({
             editing={form?.kind === "offer" && form.id ? { offerId: form.id } : null}
             isOpen={form?.kind === "offer"}
             onClose={closeForm}
+            onSaving={onSaving}
             onSaved={() => void reload()}
             onOpenOpportunities={() => {
               setForm(null);
               onOpenOpportunities();
             }}
           />
-        </>
+        </div>
       ) : null}
     </HomePanel>
   );

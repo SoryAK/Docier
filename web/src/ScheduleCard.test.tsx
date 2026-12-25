@@ -298,7 +298,7 @@ function panelControls(over: Partial<PanelControls> = {}): PanelControls {
 }
 
 /** Schedule on Home, folding as its button asks. */
-function Foldable({ folded: startFolded = false }: { folded?: boolean }) {
+function Foldable({ folded: startFolded = false, onBusyChange }: { folded?: boolean; onBusyChange?: (busy: boolean) => void }) {
   const [folded, setFolded] = useState(startFolded);
   return (
     <ScheduleCard
@@ -306,6 +306,7 @@ function Foldable({ folded: startFolded = false }: { folded?: boolean }) {
       canAddApplicationItems={false}
       onOpenOpportunities={() => {}}
       panel={panelControls({ folded, onFold: () => setFolded((was) => !was) })}
+      onBusyChange={onBusyChange}
     />
   );
 }
@@ -368,6 +369,48 @@ describe("ScheduleCard on Home", () => {
       await answered;
       await new Promise((resolve) => setTimeout(resolve, 300));
       expect(screen.getByRole("dialog", { name: /New shift/ })).toBeTruthy();
+    } finally {
+      globalThis.fetch = realFetch;
+    }
+  }, 20_000);
+  it("says it is busy while a form has input or a save is under way", async () => {
+    const onBusyChange = vi.fn();
+    const busy = () => onBusyChange.mock.calls.at(-1)?.[0];
+    const realFetch = globalThis.fetch;
+    let release!: () => void;
+    const held = new Promise<void>((done) => (release = done));
+    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      const response = await realFetch(input, init);
+      if (init?.method === "POST" && /\/api\/plans\/[^/]+\/tasks$/.test(String(input))) await held;
+      return response;
+    }) as typeof fetch;
+    try {
+      render(<Foldable onBusyChange={onBusyChange} />);
+      const add = await screen.findByRole("button", { name: "Add to schedule" });
+      await waitFor(() => expect((add as HTMLButtonElement).disabled).toBe(false));
+      const user = userEvent.setup();
+      // An empty form isn't busy; typing makes it so, and Cancel ends it.
+      await user.click(add);
+      await user.click(screen.getByRole("button", { name: "Task" }));
+      let dialog = await screen.findByRole("dialog");
+      expect(busy()).toBe(false);
+      await user.type(within(dialog).getByLabelText(/^Title/), "Call");
+      expect(busy()).toBe(true);
+      await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
+      await waitFor(() => expect(busy()).toBe(false));
+      // A save stays busy until it lands, even after Schedule folds away its form.
+      await user.click(screen.getByRole("button", { name: "Add to schedule" }));
+      await user.click(screen.getByRole("button", { name: "Task" }));
+      dialog = await screen.findByRole("dialog");
+      await user.type(within(dialog).getByLabelText(/^Title/), "Call the recruiter");
+      await user.type(within(dialog).getByLabelText(/^Plan title/), "Search");
+      await user.click(within(dialog).getByRole("button", { name: "Save" }));
+      fireEvent.click(screen.getByRole("button", { name: "Fold Schedule" }));
+      await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      expect(busy()).toBe(true);
+      release();
+      await waitFor(() => expect(busy()).toBe(false));
     } finally {
       globalThis.fetch = realFetch;
     }

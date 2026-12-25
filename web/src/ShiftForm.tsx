@@ -58,6 +58,7 @@ export function ShiftForm({
   isOpen,
   onClose,
   onSaved,
+  onSaving,
   restMinimumHours,
   onSetUpShifts,
 }: {
@@ -67,6 +68,8 @@ export function ShiftForm({
   isOpen: boolean;
   onClose: () => void;
   onSaved: () => void;
+  /** When a save or removal starts and when it lands. */
+  onSaving?: (saving: boolean) => void;
   /** The rest minimum, or null until it has loaded: no rest warning until then. */
   restMinimumHours: number | null;
   /** Opens a role's named shifts in its settings. Without it, the form doesn't offer to. */
@@ -94,7 +97,7 @@ export function ShiftForm({
   const [repeatUntil, setRepeatUntil] = useState("");
   const [message, setMessage] = useState<string | null>(null);
   const [removing, setRemoving] = useState(false);
-  const guard = useSaveGuard();
+  const guard = useSaveGuard(onSaving);
 
   const namedShifts = roles.find((item) => item.id === role)?.namedShifts ?? [];
 

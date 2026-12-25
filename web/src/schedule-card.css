@@ -62,7 +62,8 @@
 .sched-step {
   display: inline-flex;
   align-items: center;
-  height: 24px;
+  /* 24px inside its 1px border, so ‹ Today › each get a full 24px of height. */
+  height: 26px;
   border: 1px solid #e1e1e5;
   border-radius: 6px;
   overflow: hidden;
@@ -72,7 +73,7 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  /* A 24 × 24 target for ‹ and ›: the step is 24px tall inside its border, so each arrow is 24px wide too. */
+  /* A 24 × 24 target for ‹ and ›. */
   width: 24px;
   height: 100%;
   padding: 0;

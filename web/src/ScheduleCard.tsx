@@ -200,6 +200,8 @@ export function ScheduleCard({
     if (!menuOpen) return;
     function onKey(event: globalThis.KeyboardEvent) {
       if (event.key !== "Escape") return;
+      // Taken here, so a filled panel isn't also restored.
+      event.preventDefault();
       setMenuOpen(false);
       triggerRef.current?.focus();
     }

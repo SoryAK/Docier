@@ -101,6 +101,8 @@ export function WorkspaceSteps({
     }
     function onKey(event: KeyboardEvent) {
       if (event.key === "Escape") {
+        // Taken here, so a filled panel isn't also restored.
+        event.preventDefault();
         menuButtons.current.get(menuFor!)?.focus();
         setMenuFor(null);
       }

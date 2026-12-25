@@ -1,7 +1,8 @@
 import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ScheduleCard } from "./ScheduleCard";
+import type { PanelControls } from "./HomePanel";
 import { send } from "./test/career-page";
 import { stubBrowser, useRealApp } from "./test/app-fetch";
 
@@ -288,5 +289,24 @@ describe("ScheduleCard Coming up fold", () => {
     render(card(false));
     await screen.findByText("Nothing scheduled. Add a shift or a task with a due date.");
     expect(screen.queryByRole("button", { name: /^Coming up/ })).toBeNull();
+  });
+});
+
+function panelControls(over: Partial<PanelControls> = {}): PanelControls {
+  return { id: "schedule", folded: false, filled: false, onFold: vi.fn(), onFill: vi.fn(), onClose: vi.fn(), ...over };
+}
+
+describe("ScheduleCard on Home", () => {
+  it("keeps Schedule filled when Escape only closes the Add menu", async () => {
+    const panel = panelControls({ filled: true });
+    render(<ScheduleCard today={TODAY} canAddApplicationItems={false} onOpenOpportunities={() => {}} panel={panel} />);
+    await screen.findByText("Nothing scheduled. Add a shift or a task with a due date.");
+    const user = userEvent.setup();
+    await user.click(screen.getByRole("button", { name: "Add to schedule" }));
+    await user.keyboard("{Escape}");
+    expect(document.querySelector(".sched-add-menu")).toBeNull();
+    expect(panel.onFill).not.toHaveBeenCalled();
+    await user.keyboard("{Escape}");
+    expect(panel.onFill).toHaveBeenCalledTimes(1);
   });
 });

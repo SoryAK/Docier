@@ -606,6 +606,18 @@ describe("View and Home's panels", () => {
     expect(within(screen.getByRole("region", { name: "Schedule" })).getByRole("button", { name: "Fold Schedule" }).getAttribute("aria-expanded")).toBe("true");
   });
 
+  it("Escape closes a top-bar menu and leaves a filled panel filled", async () => {
+    await twoJobs();
+    await showHome();
+    const user = userEvent.setup();
+    await user.click(within(await screen.findByRole("region", { name: "Schedule" })).getByRole("button", { name: "Fill the space with Schedule" }));
+    await user.click(screen.getByRole("button", { name: "View menu" }));
+    await screen.findByRole("menu");
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
+    expect(within(screen.getByRole("region", { name: "Schedule" })).getByRole("button", { name: "Restore Schedule" })).toBeTruthy();
+  });
+
   it("shows a closed panel while another fills Home", async () => {
     await twoJobs();
     await showHome();

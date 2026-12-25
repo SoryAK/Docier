@@ -6,6 +6,7 @@ import { ScheduleCard } from "./ScheduleCard";
 import type { PanelControls } from "./HomePanel";
 import { send } from "./test/career-page";
 import { stubBrowser, useRealApp } from "./test/app-fetch";
+import { scheduleFirstLoaded } from "./test/schedule-view";
 
 let server: ReturnType<typeof useRealApp>;
 beforeEach(() => {
@@ -104,25 +105,36 @@ describe("ScheduleCard", () => {
     expect(rows().length).toBe(4);
   });
 
-  it("says how to add when nothing is scheduled", async () => {
-    const view = render(card(false));
-    await screen.findByText("Nothing scheduled. Add a shift or a task with a due date.");
-    view.rerender(card(true));
-    await screen.findByText("Nothing scheduled. Add a shift, an interview, an offer decision or a task.");
+  it("says nothing when nothing is scheduled: the calendar is enough", async () => {
+    render(card(true));
+    await scheduleFirstLoaded();
+    expect(screen.queryByText(/^Nothing scheduled/)).toBeNull();
+    expect(screen.queryByText(/Coming up/)).toBeNull();
+  });
+
+  it("says nothing when nothing is coming up", async () => {
+    // A shift already worked: something is scheduled, nothing is ahead.
+    const added = await send("POST", "/api/work-map/roles", { kind: "job", title: "Nurse", organization: "Penn Medicine", startDate: "2022-03-01", isCurrent: true });
+    const role = ((await added.json()) as { role: { id: string } }).role.id;
+    await send("POST", `/api/roles/${role}/shifts`, { day: "2026-12-01", start: "07:00", end: "19:00", name: "Day", note: "" });
+    render(card(false));
+    await screen.findByRole("button", { name: /^Tuesday, December 1, 1 item/ });
+    await scheduleFirstLoaded();
+    expect(screen.queryByText("Nothing coming up.")).toBeNull();
   });
 
   it("the Add menu lists Shift first", async () => {
     const view = render(card(false));
     const user = userEvent.setup();
     const names = () => [...document.querySelectorAll(".sched-add-menu button")].map((b) => b.textContent);
-    await screen.findByText("Nothing scheduled. Add a shift or a task with a due date.");
+    await scheduleFirstLoaded();
     await user.click(screen.getByRole("button", { name: "Add to schedule" }));
     expect(names()).toEqual(["Shift", "Task"]);
     await user.click(screen.getByRole("button", { name: "Task" }));
     expect(await screen.findByText("New task")).toBeTruthy();
     view.unmount();
     render(card(true));
-    await screen.findByText("Nothing scheduled. Add a shift, an interview, an offer decision or a task.");
+    await scheduleFirstLoaded();
     await user.click(screen.getByRole("button", { name: "Add to schedule" }));
     expect(names()).toEqual(["Shift", "Interview", "Offer decision", "Task"]);
   });
@@ -140,13 +152,13 @@ describe("ScheduleCard", () => {
     expect((screen.getByRole("button", { name: "Add to schedule" }) as HTMLButtonElement).disabled).toBe(true);
     server.failWhen(null);
     view.rerender(<ScheduleCard today={TODAY} canAddApplicationItems={false} onOpenOpportunities={() => {}} refreshKey={1} />);
-    await screen.findByText("Nothing scheduled. Add a shift or a task with a due date.");
+    await scheduleFirstLoaded();
     expect((screen.getByRole("button", { name: "Add to schedule" }) as HTMLButtonElement).disabled).toBe(false);
   });
 
   it("holds a reload that lands while a form is open until the form closes", async () => {
     const view = render(<ScheduleCard today={TODAY} canAddApplicationItems={false} onOpenOpportunities={() => {}} refreshKey={0} />);
-    await screen.findByText("Nothing scheduled. Add a shift or a task with a due date.");
+    await scheduleFirstLoaded();
     const plan = (await (await send("POST", "/api/plans", { title: "Search", outcome: "", horizon: "90 days" })).json()) as { plan: { id: string } };
     await send("POST", `/api/plans/${plan.plan.id}/tasks`, { title: "Call the recruiter", dueOn: "2026-12-20" });
     // The reload starts with no form open; its answer comes back after one opens.
@@ -288,7 +300,7 @@ describe("ScheduleCard Coming up fold", () => {
 
   it("has nothing to fold when nothing is scheduled", async () => {
     render(card(false));
-    await screen.findByText("Nothing scheduled. Add a shift or a task with a due date.");
+    await scheduleFirstLoaded();
     expect(screen.queryByRole("button", { name: /^Coming up/ })).toBeNull();
   });
 });
@@ -315,7 +327,7 @@ describe("ScheduleCard on Home", () => {
   it("keeps Schedule filled when Escape only closes the Add menu", async () => {
     const panel = panelControls({ filled: true });
     render(<ScheduleCard today={TODAY} canAddApplicationItems={false} onOpenOpportunities={() => {}} panel={panel} />);
-    await screen.findByText("Nothing scheduled. Add a shift or a task with a due date.");
+    await scheduleFirstLoaded();
     const user = userEvent.setup();
     await user.click(screen.getByRole("button", { name: "Add to schedule" }));
     await user.keyboard("{Escape}");

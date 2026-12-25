@@ -7,13 +7,17 @@
 /* Add sits at the end of Schedule's header, before fill and close. */
 .sched .home-panel-tools {
   flex: 1;
+  gap: 4px;
+}
+
+.sched .home-panel-head {
+  gap: 4px;
 }
 
 .sched .sched-add-wrap {
   margin-left: auto;
 }
 
-.sched-month,
 .sched-list-head {
   display: flex;
   align-items: center;
@@ -23,8 +27,7 @@
 
 .sched-add,
 .sched-link,
-.sched-fold,
-.sched-nav {
+.sched-fold {
   display: inline-flex;
   align-items: center;
   gap: 0.2rem;
@@ -35,12 +38,18 @@
   cursor: pointer;
 }
 
+/* ＋ in the header: a small square like the panel's own buttons. */
 .sched-add {
-  padding: 0.15rem 0.5rem;
-  border: 1px solid #ead8b4;
-  border-radius: 999px;
-  background: #f5f3f0;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border-radius: 6px;
   color: #0d345e;
+}
+
+.sched-add:hover:not(:disabled) {
+  background: #f2f2f4;
 }
 
 /* Until the schedule loads there is nothing to add to. */
@@ -49,24 +58,184 @@
   cursor: default;
 }
 
-.sched-nav {
-  padding: 0.15rem;
-  border-radius: 4px;
+/* ‹ Today › as one small control. */
+.sched-step {
+  display: inline-flex;
+  align-items: center;
+  /* 24px inside its 1px border, so ‹ Today › each get a full 24px of height. */
+  height: 26px;
+  border: 1px solid #e1e1e5;
+  border-radius: 6px;
+  overflow: hidden;
+}
+
+.sched-step-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  /* A 24 × 24 target for ‹ and ›. */
+  width: 24px;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: #0d345e;
+  font: inherit;
+  cursor: pointer;
+}
+
+.sched-step-btn:hover:not(:disabled) {
+  background: #f2f2f4;
+}
+
+.sched-step-btn.sched-today {
+  width: auto;
+  padding: 0 5px;
+  border-inline: 1px solid #ececef;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+/* Already on the period that holds today. */
+.sched-step-btn:disabled {
+  color: #9b9ba3;
+  cursor: default;
+}
+
+.sched-step-btn:focus-visible {
+  outline: 2px solid #0d345e;
+  outline-offset: -2px;
 }
 
 .sched-add:focus-visible,
 .sched-link:focus-visible,
 .sched-fold:focus-visible,
-.sched-nav:focus-visible,
 .sched-day-cell:focus-visible,
 .sched-item:focus-visible {
   outline: 2px solid #0d345e;
   outline-offset: 1px;
 }
 
-.sched-month-title {
-  font-weight: 600;
+.sched-view-wrap {
+  display: inline-flex;
+}
+
+/* Week, Month or Year: as small as ‹ Today ›, and it opens the kit's menu. */
+.sched-view {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  height: 24px;
+  padding: 0 4px 0 6px;
+  border: 1px solid #e1e1e5;
+  border-radius: 6px;
+  background: #fff;
   color: #0d345e;
+  font: inherit;
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.sched-view:hover,
+.sched-view[aria-expanded="true"] {
+  background: #f2f2f4;
+}
+
+.sched-view:focus-visible {
+  outline: 2px solid #0d345e;
+  outline-offset: 1px;
+}
+
+/* The period's name, with this week's hours at the row's end. */
+.sched-period-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+/* The period on show: "December 2026", "13 – 19 Dec" or "2026". */
+.sched-period {
+  margin: 0;
+  color: #0d345e;
+  font-size: inherit;
+  font-weight: 600;
+}
+
+/* Year: twelve small months. */
+.sched-year {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(84px, 1fr));
+  gap: 10px 12px;
+}
+
+.sched-mini-name {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 4px;
+  margin: 0 0 4px;
+  padding: 0 2px;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: #0d345e;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.sched-mini-name small {
+  color: #9a7412;
+  font-size: 10px;
+  font-weight: 600;
+}
+
+.sched-mini-name:hover {
+  text-decoration: underline;
+}
+
+.sched-mini-name:focus-visible {
+  outline: 2px solid #0d345e;
+  outline-offset: 1px;
+}
+
+.sched-mini.is-now .sched-mini-name {
+  color: #9a7412;
+}
+
+.sched-mini-days {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 2px;
+}
+
+.sched-mini-days span {
+  aspect-ratio: 1;
+  border-radius: 2px;
+  background: #f2f0ec;
+}
+
+.sched-mini-days .is-blank {
+  background: none;
+}
+
+/* Shape as well as colour: a shift day is a round dot, today is ringed, and both when they meet. */
+.sched-mini-days .is-dot {
+  border-radius: 999px;
+}
+
+.sched-mini-days .is-shift {
+  background: #9a7412;
+}
+
+.sched-mini-days .is-ring {
+  box-shadow: inset 0 0 0 1.5px #0d345e;
+}
+
+.sched-mini-days .is-today:not(.is-shift) {
+  background: #fff;
 }
 
 .sched-grid {
@@ -515,15 +684,6 @@
   margin-left: 12px;
 }
 
-.sched-today-link {
-  padding: 0;
-  border: 0;
-  background: none;
-  color: inherit;
-  font: inherit;
-  text-decoration: underline;
-  cursor: pointer;
-}
 
 .sched-bar.is-clash {
   background: #b4532a;
@@ -573,18 +733,7 @@
   inset: -4px;
 }
 
-h3.sched-month-title {
-  margin: 0;
-  font-size: inherit;
-}
 
-/* ‹ December 2026 › on the left, the Week/Month menu at the row's end. */
-.sched-month-nav {
-  display: flex;
-  align-items: center;
-  gap: 0.25rem;
-  min-width: 0;
-}
 
 /* A schedule form's fields, with room at the edges so no outline is cut off where it scrolls. */
 .sched-form-body {

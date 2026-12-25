@@ -168,7 +168,7 @@ describe("the Year view", () => {
     await chooseView(region, "Year");
     const months = within(region).getAllByRole("button", { name: /^Open \w+ 2026/ });
     expect(months).toHaveLength(12);
-    expect(within(region).getByRole("button", { name: "Open December 2026, 1 day with shifts" })).toBeTruthy();
+    expect(within(region).getByRole("button", { name: "Open December 2026, today is 14 December, 1 day with shifts: 15 December" })).toBeTruthy();
     await userEvent.setup().click(within(region).getByRole("button", { name: "Open March 2026" }));
     expect(within(region).getByRole("heading", { name: "March 2026" })).toBeTruthy();
     expect(within(region).getByRole("button", { name: "View: Month" })).toBeTruthy();
@@ -185,5 +185,19 @@ describe("the Year view", () => {
     expect(within(region).getByRole("heading", { name: "March 2026" })).toBeTruthy();
     expect(region.contains(document.activeElement)).toBe(true);
     expect(document.activeElement).toBe(within(region).getByRole("button", { name: "View: Month" }));
+  });
+
+  it("says which days have shifts and which is today, and marks them by shape as well as colour", async () => {
+    await seedShift("2026-12-03");
+    await seedShift("2026-12-14");
+    const region = await showCard();
+    await chooseView(region, "Year");
+    expect(within(region).getByRole("button", { name: "Open December 2026, today is 14 December, 2 days with shifts: 3 and 14 December" })).toBeTruthy();
+    const december = within(region).getByRole("button", { name: /^Open December 2026/ }).closest(".sched-mini")!;
+    const days = Array.from(december.querySelectorAll(".sched-mini-days span:not(.is-blank)"));
+    // Each marker carries a shape class, not only a colour: a dot for a shift, a ring for today, both when they meet.
+    expect(days[2].className).toBe("is-shift is-dot");
+    expect(days[13].className).toBe("is-today is-ring is-shift is-dot");
+    expect(days[14].className).toBe("");
   });
 });

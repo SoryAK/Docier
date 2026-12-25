@@ -72,7 +72,8 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 18px;
+  /* A 24 × 24 target for ‹ and ›: the step is 24px tall inside its border, so each arrow is 24px wide too. */
+  width: 24px;
   height: 100%;
   padding: 0;
   border: 0;
@@ -219,12 +220,21 @@
   background: none;
 }
 
+/* Shape as well as colour: a shift day is a round dot, today is ringed, and both when they meet. */
+.sched-mini-days .is-dot {
+  border-radius: 999px;
+}
+
 .sched-mini-days .is-shift {
   background: #9a7412;
 }
 
-.sched-mini-days .is-today {
-  background: #0d345e;
+.sched-mini-days .is-ring {
+  box-shadow: inset 0 0 0 1.5px #0d345e;
+}
+
+.sched-mini-days .is-today:not(.is-shift) {
+  background: #fff;
 }
 
 .sched-grid {

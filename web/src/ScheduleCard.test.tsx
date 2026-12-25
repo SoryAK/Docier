@@ -1,4 +1,4 @@
-import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useState } from "react";
@@ -297,6 +297,19 @@ function panelControls(over: Partial<PanelControls> = {}): PanelControls {
   return { id: "schedule", folded: false, filled: false, onFold: vi.fn(), onFill: vi.fn(), onClose: vi.fn(), ...over };
 }
 
+/** Schedule on Home, folding as its button asks. */
+function Foldable({ folded: startFolded = false }: { folded?: boolean }) {
+  const [folded, setFolded] = useState(startFolded);
+  return (
+    <ScheduleCard
+      today={TODAY}
+      canAddApplicationItems={false}
+      onOpenOpportunities={() => {}}
+      panel={panelControls({ folded, onFold: () => setFolded((was) => !was) })}
+    />
+  );
+}
+
 describe("ScheduleCard on Home", () => {
   it("keeps Schedule filled when Escape only closes the Add menu", async () => {
     const panel = panelControls({ filled: true });
@@ -311,18 +324,7 @@ describe("ScheduleCard on Home", () => {
     expect(panel.onFill).toHaveBeenCalledTimes(1);
   });
   it("unfolds Schedule to show the form chosen from Add", async () => {
-    function Folded() {
-      const [folded, setFolded] = useState(true);
-      return (
-        <ScheduleCard
-          today={TODAY}
-          canAddApplicationItems={false}
-          onOpenOpportunities={() => {}}
-          panel={panelControls({ folded, onFold: () => setFolded((was) => !was) })}
-        />
-      );
-    }
-    render(<Folded />);
+    render(<Foldable folded />);
     const add = await screen.findByRole("button", { name: "Add to schedule" });
     await waitFor(() => expect((add as HTMLButtonElement).disabled).toBe(false));
     const user = userEvent.setup();
@@ -331,4 +333,43 @@ describe("ScheduleCard on Home", () => {
     expect(await screen.findByText("New task")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Fold Schedule" })).toBeTruthy();
   });
+  it("a save that lands after its form went away doesn't close the form opened since", async () => {
+    const realFetch = globalThis.fetch;
+    let release!: () => void;
+    const held = new Promise<void>((done) => (release = done));
+    let landed!: () => void;
+    const answered = new Promise<void>((done) => (landed = done));
+    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      const response = await realFetch(input, init);
+      if (init?.method === "POST" && /\/api\/plans\/[^/]+\/tasks$/.test(String(input))) {
+        await held;
+        setTimeout(landed, 0);
+      }
+      return response;
+    }) as typeof fetch;
+    try {
+      render(<Foldable />);
+      const add = await screen.findByRole("button", { name: "Add to schedule" });
+      await waitFor(() => expect((add as HTMLButtonElement).disabled).toBe(false));
+      const user = userEvent.setup();
+      await user.click(add);
+      await user.click(screen.getByRole("button", { name: "Task" }));
+      const dialog = await screen.findByRole("dialog");
+      await user.type(within(dialog).getByLabelText(/^Title/), "Call the recruiter");
+      await user.type(within(dialog).getByLabelText(/^Plan title/), "Search");
+      await user.click(within(dialog).getByRole("button", { name: "Save" }));
+      // While the save is under way, Schedule folds and a shift form opens.
+      fireEvent.click(screen.getByRole("button", { name: "Fold Schedule" }));
+      await waitFor(() => expect(screen.queryByText("New task")).toBeNull());
+      fireEvent.click(screen.getByRole("button", { name: "Add to schedule" }));
+      fireEvent.click(screen.getByRole("button", { name: "Shift" }));
+      expect(await screen.findByRole("dialog", { name: /New shift/ })).toBeTruthy();
+      release();
+      await answered;
+      await new Promise((resolve) => setTimeout(resolve, 300));
+      expect(screen.getByRole("dialog", { name: /New shift/ })).toBeTruthy();
+    } finally {
+      globalThis.fetch = realFetch;
+    }
+  }, 20_000);
 });

@@ -186,7 +186,16 @@ export function ScheduleCard({
   const live = useRef(true);
   const latest = useRef(0);
   const loaded = useRef(false);
-  const [form, setForm] = useState<{ kind: ScheduleKind; id: string | null } | null>(null);
+  // Each opening of a form has its own number, so a save from an earlier one can't close it.
+  const [form, setForm] = useState<{ kind: ScheduleKind; id: string | null; opening: number } | null>(null);
+  const openings = useRef(0);
+  function openForm(kind: ScheduleKind, id: string | null) {
+    setForm({ kind, id, opening: ++openings.current });
+  }
+  // Closes the form only if it is still the opening this render shows: a save started there
+  // may land after Schedule folded and another form opened.
+  const shownOpening = form?.opening;
+  const closeForm = () => setForm((open) => (open?.opening === shownOpening ? null : open));
   // Read by a reload as it lands: with a form open, the schedule on screen stays put until it closes.
   const formOpenNow = useRef(false);
   formOpenNow.current = form !== null;
@@ -327,7 +336,7 @@ export function ScheduleCard({
           type="button"
           className={`sched-item is-${item.kind}${item.done ? " is-done" : ""}${overlaps.length > 0 ? " is-clash" : ""}`}
           aria-label={`${item.title}, ${item.detail}, ${range ?? shown ?? "due"}${spoken}`}
-          onClick={() => setForm({ kind: item.kind, id: item.id })}
+          onClick={() => openForm(item.kind, item.id)}
         >
           <span className="sched-time">{time}</span>
           <span className={`sched-mark is-${item.kind}`} title={kindName(item.kind)} aria-hidden="true" />
@@ -501,7 +510,7 @@ export function ScheduleCard({
                       setMenuOpen(false);
                       // The forms sit in the panel's body, which a folded panel leaves out.
                       if (panel?.folded) panel.onFold();
-                      setForm({ kind, id: null });
+                      openForm(kind, null);
                     }}
                   >
                     {kindName(kind)}
@@ -514,7 +523,7 @@ export function ScheduleCard({
       }
     >
       {next ? (
-        <button type="button" className="sched-next" title={next.text} onClick={() => setForm({ kind: next.item.kind, id: next.item.id })}>
+        <button type="button" className="sched-next" title={next.text} onClick={() => openForm(next.item.kind, next.item.id)}>
           {next.text}
         </button>
       ) : null}
@@ -548,7 +557,7 @@ export function ScheduleCard({
           items={items}
           today={todayDay}
           rest={rest}
-          onOpen={(item) => setForm({ kind: item.kind, id: item.id })}
+          onOpen={(item) => openForm(item.kind, item.id)}
           viewMenu={viewMenu}
         />
       ) : (
@@ -634,7 +643,7 @@ export function ScheduleCard({
             restMinimumHours={restMinimum}
             editing={form?.kind === "shift" && form.id ? { shiftId: form.id } : null}
             isOpen={form?.kind === "shift"}
-            onClose={() => setForm(null)}
+            onClose={closeForm}
             onSaved={() => {
               void reload();
               onShiftsChanged?.();
@@ -645,14 +654,14 @@ export function ScheduleCard({
             feed={feed}
             editing={form?.kind === "task" && form.id ? { taskId: form.id } : null}
             isOpen={form?.kind === "task"}
-            onClose={() => setForm(null)}
+            onClose={closeForm}
             onSaved={() => void reload()}
           />
           <InterviewForm
             feed={feed}
             editing={form?.kind === "interview" && form.id ? { interviewId: form.id } : null}
             isOpen={form?.kind === "interview"}
-            onClose={() => setForm(null)}
+            onClose={closeForm}
             onSaved={() => void reload()}
             onOpenOpportunities={() => {
               setForm(null);
@@ -663,7 +672,7 @@ export function ScheduleCard({
             feed={feed}
             editing={form?.kind === "offer" && form.id ? { offerId: form.id } : null}
             isOpen={form?.kind === "offer"}
-            onClose={() => setForm(null)}
+            onClose={closeForm}
             onSaved={() => void reload()}
             onOpenOpportunities={() => {
               setForm(null);

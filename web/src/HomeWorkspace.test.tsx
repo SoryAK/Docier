@@ -504,6 +504,24 @@ describe("Home's panels", () => {
     await waitFor(() => expect(within(screen.getByRole("region", { name: "Schedule" })).getByRole("button", { name: "Unfold Schedule" })).toBeTruthy());
   });
 
+  it("keeps a Next steps dialog and what was typed when another window closes Next steps, and closes it once the dialog is done", async () => {
+    await twoJobs();
+    await showHome();
+    const user = userEvent.setup();
+    const steps = await screen.findByRole("region", { name: "Next steps" });
+    await user.click(within(steps).getByRole("button", { name: /^Write what you did for/ }));
+    const dialog = await screen.findByRole("dialog");
+    await user.type(within(dialog).getByLabelText(/^What you did/), "Ran the night shift");
+    act(() => {
+      window.localStorage.setItem("docier:home-panels", JSON.stringify({ folded: [], closed: ["steps"], filled: null }));
+      window.dispatchEvent(new StorageEvent("storage", { key: "docier:home-panels" }));
+    });
+    expect((within(screen.getByRole("dialog")).getByLabelText(/^What you did/) as HTMLTextAreaElement).value).toBe("Ran the night shift");
+    expect(screen.getByRole("region", { name: "Next steps" })).toBeTruthy();
+    await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Done for now" }));
+    await waitFor(() => expect(screen.queryByRole("region", { name: "Next steps" })).toBeNull());
+  });
+
   it("filling one panel hides the others until Restore", async () => {
     await twoJobs();
     await showHome();

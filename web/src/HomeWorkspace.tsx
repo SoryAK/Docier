@@ -69,7 +69,9 @@ export function HomeWorkspace({
   const [stepsHeld, setStepsHeld] = useState(false);
   // While Schedule has a form with input or a save on its way, another window's layout waits, so it can't fold or close that work away.
   const [scheduleBusy, setScheduleBusy] = useState(false);
-  useLayoutHold(scheduleBusy);
+  // A step dialog in Next steps holds it the same way, so its input isn't lost to a close from another window.
+  const [stepsDialogOpen, setStepsDialogOpen] = useState(false);
+  useLayoutHold(scheduleBusy || stepsDialogOpen);
   // Next steps has nothing to show until its set-asides load, and none once nothing is missing.
   const hasSteps = stepsHeld || (setAsides !== null && (steps.length > 0 || asideSteps.length > 0));
   const shows = (id: HomePanelId) => !panels.closed.includes(id) && (id !== "steps" || hasSteps);
@@ -130,6 +132,7 @@ export function HomeWorkspace({
       }}
       panel={controls("steps")}
       onHeldChange={setStepsHeld}
+      onDialogChange={setStepsDialogOpen}
     />
   ) : null;
   const schedule = shows("schedule") ? (

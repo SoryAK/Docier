@@ -43,6 +43,7 @@ export function WorkspaceSteps({
   onPlaced,
   panel,
   onHeldChange,
+  onDialogChange,
 }: {
   steps: HomeNextStep[];
   roles: WorkMapRole[];
@@ -59,6 +60,8 @@ export function WorkspaceSteps({
   panel?: PanelControls;
   /** Whether a walk or an open step dialog needs the card kept, so Home keeps it while the list is empty. */
   onHeldChange?: (held: boolean) => void;
+  /** Whether a step dialog is open; false again when the card goes, so Home can hold its layout while one is. */
+  onDialogChange?: (open: boolean) => void;
 }) {
   const [all, setAll] = useState(false);
   const [placing, setPlacing] = useState(false);
@@ -93,6 +96,12 @@ export function WorkspaceSteps({
   useEffect(() => {
     onHeldChange?.(held);
   }, [held, onHeldChange]);
+  const dialogOpen = dialogStep !== null;
+  useEffect(() => {
+    if (!dialogOpen) return;
+    onDialogChange?.(true);
+    return () => onDialogChange?.(false);
+  }, [dialogOpen, onDialogChange]);
 
   useEffect(() => {
     if (!menuFor) return;

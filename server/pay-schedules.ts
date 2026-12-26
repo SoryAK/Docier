@@ -5,7 +5,7 @@
 import { randomUUID } from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
 import { legacyFrequency, preparePaySchedule, type PaySchedule, type PayScheduleError } from "../core/pay-schedule";
-import { clearPaySchedule } from "./work-map";
+import { clearPaySchedule, followPaySchedule } from "./work-map";
 
 type Row = {
   id: string;
@@ -81,6 +81,7 @@ export function changePaySchedule(db: DatabaseSync, occupantId: string, id: stri
   const prepared = preparePaySchedule(input, all, randomUUID, new Date().toISOString(), saved);
   if (!prepared.ok) return prepared;
   write(db, occupantId, prepared.value);
+  followPaySchedule(db, occupantId, id, legacyFrequency(prepared.value.kind));
   return { ok: true, schedule: prepared.value };
 }
 

@@ -1,6 +1,6 @@
-/** Schedule items for Home: shifts, interviews, offer decisions and dated tasks. */
+/** Schedule items for Home: events, shifts, interviews, offer decisions and dated tasks. */
 
-export type ScheduleKind = "shift" | "interview" | "offer" | "task";
+export type ScheduleKind = "event" | "shift" | "interview" | "offer" | "task";
 
 export type ScheduleFeed = {
   opportunities: Array<{ id: string; title: string; organization: string }>;
@@ -29,7 +29,23 @@ export type ScheduleFeed = {
     /** Part of a repeat with no end date. */
     repeat_open?: boolean;
   }>;
+  /** Events: a day or a run of days, all day (no times) or timed, maybe on a job. */
+  events?: Array<{
+    id: string;
+    title: string;
+    first: string;
+    last: string;
+    start: string | null;
+    end: string | null;
+    note: string;
+    role_id: string | null;
+    role_title: string | null;
+    organization: string | null;
+  }>;
 };
+
+/** Where a day falls in an event that runs across days. */
+export type ScheduleSpan = { first: string; last: string; index: number; count: number };
 
 export type ScheduleItem = {
   kind: ScheduleKind;
@@ -37,12 +53,14 @@ export type ScheduleItem = {
   parentId: string;
   day: string;
   time: string | null;
-  /** A shift's end time; null for other kinds. */
+  /** A shift's end time, or a timed event's on its last day; null otherwise. */
   until: string | null;
   title: string;
   detail: string;
   done: boolean;
   open: boolean;
+  /** Events only: an event is an item on each of its days, and this says which. */
+  span?: ScheduleSpan;
 };
 
 export const INTERVIEW_KINDS: ReadonlyArray<{ value: string; label: string }> = [
@@ -52,7 +70,7 @@ export const INTERVIEW_KINDS: ReadonlyArray<{ value: string; label: string }> = 
   { value: "final", label: "Final" },
 ];
 
-const KIND_ORDER: ScheduleKind[] = ["shift", "interview", "offer", "task"];
+const KIND_ORDER: ScheduleKind[] = ["event", "shift", "interview", "offer", "task"];
 const DECIDED_STAGES = new Set(["accepted", "declined", "withdrawn", "rejected"]);
 
 const pad = (n: number) => String(n).padStart(2, "0");
@@ -94,8 +112,17 @@ export function interviewKindLabel(kind: string): string {
   return INTERVIEW_KINDS.find((k) => k.value === kind)?.label ?? kind;
 }
 
+/** The day `by` days after `day`, by the calendar so a clock change never moves it. */
+function addDays(day: string, by: number): string {
+  const [y, m, d] = day.split("-").map(Number);
+  return new Date(Date.UTC(y, m - 1, d + by)).toISOString().slice(0, 10);
+}
+
 function byOrder(a: ScheduleItem, b: ScheduleItem): number {
   if (a.day !== b.day) return a.day < b.day ? -1 : 1;
+  // On a day, an event that runs across days comes first, as its bar does.
+  const aRange = (a.span?.count ?? 1) > 1;
+  if (aRange !== ((b.span?.count ?? 1) > 1)) return aRange ? -1 : 1;
   if ((a.time === null) !== (b.time === null)) return a.time === null ? -1 : 1;
   if (a.time !== b.time && a.time !== null && b.time !== null) return a.time < b.time ? -1 : 1;
   return a.title < b.title ? -1 : a.title > b.title ? 1 : 0;
@@ -185,6 +212,29 @@ export function scheduleItems(feed: ScheduleFeed): ScheduleItem[] {
     });
   }
 
+  for (const ev of feed.events ?? []) {
+    const first = readScheduleDate(ev.first);
+    const last = readScheduleDate(ev.last);
+    if (!first || !last || first.time !== null || last.time !== null || last.day < first.day) continue;
+    const count = Math.round((Date.parse(`${last.day}T00:00:00Z`) - Date.parse(`${first.day}T00:00:00Z`)) / 86_400_000) + 1;
+    const job = ev.role_id ? (ev.organization?.trim() || ev.role_title?.trim() || "") : "";
+    for (let index = 0; index < count; index++) {
+      items.push({
+        kind: "event",
+        id: ev.id,
+        parentId: ev.role_id ?? "",
+        day: addDays(first.day, index),
+        time: index === 0 ? ev.start : null,
+        until: index === count - 1 ? ev.end : null,
+        title: ev.title,
+        detail: job ? `Event · ${job}` : "Event",
+        done: false,
+        open: true,
+        span: { first: first.day, last: last.day, index, count },
+      });
+    }
+  }
+
   return items.sort(byOrder);
 }
 
@@ -198,6 +248,8 @@ export function comingUp(
   const days: Array<{ day: string; items: ScheduleItem[] }> = [];
   for (const item of [...items].sort(byOrder)) {
     if (item.day < today) continue;
+    // A range is listed once: on its first day, or on today while it runs.
+    if (item.span && item.span.index > 0 && item.day !== today) continue;
     if (item.kind === "task" && item.done) continue;
     if (item.kind === "offer" && !item.open) continue;
     const last = days[days.length - 1];
@@ -248,32 +300,40 @@ export function hoursLabel(minutes: number): string {
   return rest === 0 ? `${h} h` : `${h} h ${rest} m`;
 }
 
-/** What the Schedule card shows: everything, only shifts, or everything but shifts. */
-export type ScheduleFilter = "all" | "shifts" | "rest";
+/** What the Schedule card shows: everything, only shifts, only events, or the job search and tasks. */
+export type ScheduleFilter = "all" | "shifts" | "events" | "rest";
+
+function bucketOf(kind: ScheduleKind): Exclude<ScheduleFilter, "all"> {
+  return kind === "shift" ? "shifts" : kind === "event" ? "events" : "rest";
+}
 
 export function filterSchedule(items: ScheduleItem[], filter: ScheduleFilter): ScheduleItem[] {
-  if (filter === "shifts") return items.filter((item) => item.kind === "shift");
-  if (filter === "rest") return items.filter((item) => item.kind !== "shift");
-  return items;
+  if (filter === "all") return items;
+  return items.filter((item) => bucketOf(item.kind) === filter);
 }
 
 /**
- * The card's filter choices, or none when there's nothing to tell apart: only
- * shifts, or none at all. Everything but shifts reads "Tasks" while tasks are
- * all you can schedule, and "Job search" once interviews and offers are back.
+ * The card's filter choices, one for each kind of thing on the calendar, or
+ * none when only one kind is there. The job search and tasks read "Tasks" while
+ * tasks are all you can schedule there, and "Job search" once interviews and
+ * offers are back.
  */
 export function scheduleFilters(
   items: ScheduleItem[],
   canAddApplicationItems: boolean,
 ): Array<{ value: ScheduleFilter; label: string }> {
-  const shifts = items.some((item) => item.kind === "shift");
-  const rest = items.some((item) => item.kind !== "shift");
-  if (!shifts || !rest) return [];
-  return [
-    { value: "all", label: "All" },
-    { value: "shifts", label: "Shifts" },
-    { value: "rest", label: canAddApplicationItems ? "Job search" : "Tasks" },
-  ];
+  const present = new Set(items.map((item) => bucketOf(item.kind)));
+  if (present.size < 2) return [];
+  const choices: Array<{ value: ScheduleFilter; label: string }> = [{ value: "all", label: "All" }];
+  if (present.has("shifts")) choices.push({ value: "shifts", label: "Shifts" });
+  if (present.has("events")) choices.push({ value: "events", label: "Events" });
+  if (present.has("rest")) choices.push({ value: "rest", label: canAddApplicationItems ? "Job search" : "Tasks" });
+  return choices;
+}
+
+/** The filter on show: the saved one while it is still a choice, otherwise All, so nothing is hidden by a filter no longer offered. */
+export function shownFilter(saved: ScheduleFilter, choices: ReadonlyArray<{ value: ScheduleFilter }>): ScheduleFilter {
+  return choices.some((choice) => choice.value === saved) ? saved : "all";
 }
 
 /** Another shift a shift overlaps, and the clock times they overlap. */

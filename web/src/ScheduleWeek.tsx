@@ -4,6 +4,7 @@ import { useMemo } from "react";
 import type { ScheduleItem } from "@core/home-schedule";
 import { shiftTimes } from "@core/role-shifts";
 import { restLabel, weekRows, type RestGap } from "@core/shift-week";
+import { spanText } from "@core/schedule-month";
 
 const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 const WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
@@ -22,7 +23,7 @@ function longDay(day: string): string {
 /** Dots a row shows; the rest are counted, and still named in the row and in Coming up. */
 const MAX_DOTS = 2;
 
-/** The week as seven rows: a 0–24 h track of shift bars, and a dot for each task or other item. */
+/** The week as seven rows: a 0–24 h track of shift bars over an event's all-day band, and a dot for each task or other item. */
 export function ScheduleWeek({
   items,
   today,
@@ -35,7 +36,8 @@ export function ScheduleWeek({
   /** The Sunday of the week on show; Schedule's header steps it. */
   start: string;
   rest: Map<string, RestGap>;
-  onOpen: (item: ScheduleItem) => void;
+  /** Opens an item to read, beside what was clicked. */
+  onOpen: (item: ScheduleItem, anchor: HTMLElement) => void;
 }) {
   const timeFormat = useTimeFormat();
   const rows = useMemo(() => weekRows(items, start, today, rest), [items, start, today, rest]);
@@ -43,13 +45,18 @@ export function ScheduleWeek({
     <div className="sched-weekview">
       <div className="sched-rows">
         {rows.map((row) => {
+          // An event fills the day; the first is a band behind the shifts, any others are dots.
+          const band = row.dots.find((item) => item.kind === "event") ?? null;
+          const dots = row.dots.filter((item) => item !== band);
+          const bandText = band ? [band.time ? clock(band.time, timeFormat) : "all day", spanText(band)].filter(Boolean).join(", ") : "";
           const named = [
+            ...(band ? [`${band.title}, ${bandText}`] : []),
             ...row.bars.map((bar) =>
               bar.continued
                 ? `${bar.item.title} until ${clock(bar.item.until ?? "", timeFormat)}`
                 : `${bar.item.title} ${shiftTimes(bar.item.time ?? "", bar.item.until ?? "", timeFormat)}`,
             ),
-            ...row.dots.map((item) => item.title),
+            ...dots.map((item) => item.title),
           ];
           const name = `${longDay(row.day)}: ${named.length > 0 ? named.join(", ") : "nothing scheduled"}`;
           const { d, weekday } = parts(row.day);
@@ -59,6 +66,17 @@ export function ScheduleWeek({
                 {WEEKDAYS[weekday].slice(0, 3)} {d}
               </span>
               <span className="sched-track">
+                {band ? (
+                  <button
+                    type="button"
+                    className="sched-allday is-event"
+                    aria-label={`${band.title}, ${band.detail}, ${bandText}`}
+                    title={`${band.title} · ${bandText}`}
+                    onClick={(event) => onOpen(band, event.currentTarget)}
+                  >
+                    <span aria-hidden="true">{band.title}</span>
+                  </button>
+                ) : null}
                 {row.bars.map((bar) => {
                   const { item } = bar;
                   const label = bar.continued
@@ -72,7 +90,7 @@ export function ScheduleWeek({
                       style={{ left: `${(bar.from / 1440) * 100}%`, width: `${((bar.to - bar.from) / 1440) * 100}%` }}
                       aria-label={label}
                       title={label}
-                      onClick={() => onOpen(item)}
+                      onClick={(event) => onOpen(item, event.currentTarget)}
                     >
                       {bar.rest ? <span className="sched-rest-mark" aria-hidden="true" /> : null}
                       <span aria-hidden="true">{bar.continued ? `→ ${clock(item.until ?? "", timeFormat)}` : item.title}</span>
@@ -81,18 +99,18 @@ export function ScheduleWeek({
                 })}
               </span>
               <span className="sched-row-dots">
-                {row.dots.slice(0, MAX_DOTS).map((item) => (
+                {dots.slice(0, MAX_DOTS).map((item) => (
                   <button
                     key={`${item.kind}-${item.id}`}
                     type="button"
                     className={`sched-dot is-${item.kind} sched-row-dot`}
                     aria-label={item.title}
                     title={item.title}
-                    onClick={() => onOpen(item)}
+                    onClick={(event) => onOpen(item, event.currentTarget)}
                   />
                 ))}
-                {row.dots.length > MAX_DOTS ? (
-                  <span className="sched-row-more" aria-hidden="true">{`+${row.dots.length - MAX_DOTS}`}</span>
+                {dots.length > MAX_DOTS ? (
+                  <span className="sched-row-more" aria-hidden="true">{`+${dots.length - MAX_DOTS}`}</span>
                 ) : null}
               </span>
             </div>

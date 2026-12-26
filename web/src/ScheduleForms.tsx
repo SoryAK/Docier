@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { AlertDialog } from "@astryxdesign/core/AlertDialog";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
@@ -118,6 +118,65 @@ export function useSaveGuard(onSaving?: (saving: boolean) => void) {
   };
 }
 
+/** What ＋ adds: the three kinds the add form offers. Interviews and offers are added on their application. */
+export type AddKind = "event" | "shift" | "task";
+const ADD_KINDS: Array<{ value: AddKind; label: string }> = [
+  { value: "event", label: "Event" },
+  { value: "shift", label: "Shift" },
+  { value: "task", label: "Task" },
+];
+
+/** Event · Shift · Task, at the top of a new item's form: switching keeps the dialog's place. */
+// Set by an arrow key: the next form's tabs take the keyboard when they appear.
+let kindTabsTakeFocus = false;
+
+/** Whether the form around these tabs has a save under way. */
+const FormSaving = createContext(false);
+
+/** While the form's save is under way the tabs are locked: the form being saved stays the one that is open. */
+export function KindTabs({ value, onChange }: { value: AddKind; onChange: (kind: AddKind) => void }) {
+  const disabled = useContext(FormSaving);
+  const tabs = useRef<Array<HTMLButtonElement | null>>([]);
+  // Each kind's form is its own dialog: the one opened by an arrow key starts on its tab.
+  const [takeFocus] = useState(() => {
+    const take = kindTabsTakeFocus;
+    kindTabsTakeFocus = false;
+    return take;
+  });
+  return (
+    <div role="tablist" aria-label="Kind" className="sched-kinds">
+      {ADD_KINDS.map((kind, index) => (
+        <button
+          key={kind.value}
+          ref={(node) => {
+            tabs.current[index] = node;
+          }}
+          type="button"
+          role="tab"
+          className="sched-kind"
+          aria-selected={kind.value === value}
+          disabled={disabled && kind.value !== value}
+          tabIndex={kind.value === value ? 0 : -1}
+          data-autofocus={takeFocus && kind.value === value ? true : undefined}
+          onClick={() => {
+            if (kind.value !== value && !disabled) onChange(kind.value);
+          }}
+          onKeyDown={(event) => {
+            const by = event.key === "ArrowRight" ? 1 : event.key === "ArrowLeft" ? -1 : 0;
+            if (!by || disabled) return;
+            event.preventDefault();
+            const next = (index + by + ADD_KINDS.length) % ADD_KINDS.length;
+            kindTabsTakeFocus = true;
+            onChange(ADD_KINDS[next]!.value);
+          }}
+        >
+          {kind.label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
 /** The dialog every schedule form sits in: header, Remove (when changing), Cancel and Save. */
 export function FormDialog({
   title,
@@ -134,6 +193,7 @@ export function FormDialog({
   onRemove,
   onSave,
   width = 440,
+  kinds,
   children,
 }: {
   title: string;
@@ -153,6 +213,8 @@ export function FormDialog({
   onSave: () => void;
   /** How wide the window is; a form with fields side by side asks for more. */
   width?: number;
+  /** Event · Shift · Task, when adding from Schedule. */
+  kinds?: ReactNode;
   children: ReactNode;
 }) {
   return (
@@ -180,7 +242,10 @@ export function FormDialog({
           content={
             <LayoutContent label={label}>
               {/* Room at the edges, so the last field's outline isn't cut off where the form scrolls. */}
-              <div className="sched-form-body">{children}</div>
+              <div className="sched-form-body">
+                <FormSaving.Provider value={saving}>{kinds}</FormSaving.Provider>
+                {children}
+              </div>
             </LayoutContent>
           }
           footer={
@@ -286,6 +351,9 @@ export function TaskForm({
   onSaved,
   onSaving,
   onPicked,
+  kinds,
+  seed,
+  onTitle,
 }: {
   feed: ScheduleFeed;
   editing: { taskId: string } | null;
@@ -297,6 +365,11 @@ export function TaskForm({
   onSaving?: (saving: boolean) => void;
   /** When a pick is made in one of its choosers, which fires no input event of its own. */
   onPicked?: () => void;
+  /** Event · Shift · Task, shown only when adding. */
+  kinds?: ReactNode;
+  /** What a new task starts with: the title typed under another kind, and the picked day. */
+  seed?: { title?: string; day?: string };
+  onTitle?: (title: string) => void;
 }) {
   const found = editing ? findTask(feed, editing.taskId) : null;
   const choices = feed.plans.filter((plan) => plan.status !== "completed");
@@ -316,8 +389,8 @@ export function TaskForm({
 
   useEffect(() => {
     if (!isOpen) return;
-    setTitle(found?.task.title ?? "");
-    setDueOn(readScheduleDate(found?.task.due_on)?.day ?? "");
+    setTitle(found ? found.task.title : (seed?.title ?? ""));
+    setDueOn(found ? (readScheduleDate(found.task.due_on)?.day ?? "") : (seed?.day ?? ""));
     setKeptDue(unreadableDate(found?.task.due_on));
     setDone(found?.task.status === "done");
     setPlan(choices[0]?.id ?? NEW_PLAN);
@@ -389,11 +462,20 @@ export function TaskForm({
       onRemove={() => void remove()}
       onSave={() => void save()}
       width={620}
+      kinds={found ? undefined : kinds}
     >
       <VStack gap={3}>
         <FormError message={message} />
         <div className="sched-form-row">
-          <TextInput label="Title" isRequired value={title} onChange={setTitle} />
+          <TextInput
+            label="Title"
+            isRequired
+            value={title}
+            onChange={(next) => {
+              setTitle(next);
+              onTitle?.(next);
+            }}
+          />
           <div className="sched-field">
             <label htmlFor="task-due-on">Due date</label>
             <input

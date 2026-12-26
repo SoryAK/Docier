@@ -1,15 +1,18 @@
 /**
  * The newest backup format. Format 2 is a backup holding a repeat with no end date: a release from
  * before them reads only format 1 and would restore such a repeat as one that has stopped, so it
- * refuses format 2 instead. A backup without one stays format 1, which every release reads.
+ * refuses format 2 instead. Format 3 is a backup holding a Schedule event: a release from before
+ * events would restore everything else, leave the events out and still say it was restored, so it
+ * refuses format 3. A backup without either stays format 1, which every release reads.
  */
-export const PORTABLE_FORMAT_VERSION = 2;
+export const PORTABLE_FORMAT_VERSION = 3;
 
 /** Every backup format this release restores. */
-export const READABLE_PORTABLE_FORMATS: readonly number[] = [1, 2];
+export const READABLE_PORTABLE_FORMATS: readonly number[] = [1, 2, 3];
 
 /** The format a backup of these tables is written in: the oldest one that keeps it whole. */
 export function portableFormatFor(tables: Record<string, readonly unknown[] | undefined>): number {
+  if ((tables.schedule_events?.length ?? 0) > 0) return 3;
   return (tables.role_shift_repeats?.length ?? 0) > 0 ? 2 : 1;
 }
 

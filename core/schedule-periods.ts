@@ -4,6 +4,18 @@ import { weekStart } from "./shift-week";
 /** How Schedule shows its calendar. */
 export type ScheduleView = "week" | "month" | "year";
 
+/** The years Schedule can go to: four digits, as a day is written. */
+export const PERIOD_YEAR_MIN = 1000;
+export const PERIOD_YEAR_MAX = 9999;
+
+/** A typed year Schedule can go to, or null. */
+export function readPeriodYear(typed: string): number | null {
+  const value = typed.trim();
+  if (!/^\d{4}$/.test(value)) return null;
+  const year = Number(value);
+  return year >= PERIOD_YEAR_MIN && year <= PERIOD_YEAR_MAX ? year : null;
+}
+
 const SHORT_MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
 function parts(day: string): [number, number, number] {
@@ -37,7 +49,19 @@ export function holdsToday(view: ScheduleView, start: string, today: string): bo
   return periodStart(view, today) === start;
 }
 
-export type YearCell = { day: string; isShift: boolean; isToday: boolean };
+/**
+ * Where the period picker goes: the month, the year, or in Week the week that
+ * holds the month's first day (today's week, when that month holds today).
+ * `month` counts from 0.
+ */
+export function pickTarget(view: ScheduleView, year: number, month: number, today: string): string {
+  if (view === "year") return iso(year, 1, 1);
+  const first = iso(year, month + 1, 1);
+  if (view === "month") return first;
+  return weekStart(today.slice(0, 7) === first.slice(0, 7) ? today : first);
+}
+
+export type YearCell = { day: string; isShift: boolean; isEvent: boolean; isToday: boolean };
 
 export type YearMonth = {
   /** The month's first day. */
@@ -55,6 +79,7 @@ export type YearMonth = {
 /** The twelve months of a year, each with its shift days and today marked. */
 export function yearMonths(year: number, items: ScheduleItem[], today: string): YearMonth[] {
   const shiftDays = new Set(items.filter((item) => item.kind === "shift").map((item) => item.day));
+  const eventDays = new Set(items.filter((item) => item.kind === "event").map((item) => item.day));
   return SHORT_MONTHS.map((name, index) => {
     const first = iso(year, index + 1, 1);
     const lead = new Date(`${first}T00:00:00Z`).getUTCDay();
@@ -65,7 +90,7 @@ export function yearMonths(year: number, items: ScheduleItem[], today: string): 
       const day = iso(year, index + 1, d);
       const isShift = shiftDays.has(day);
       if (isShift) shifts++;
-      cells.push({ day, isShift, isToday: day === today });
+      cells.push({ day, isShift, isEvent: eventDays.has(day), isToday: day === today });
     }
     return { first, name, shiftDays: shifts, isNow: today.slice(0, 7) === first.slice(0, 7), cells };
   });

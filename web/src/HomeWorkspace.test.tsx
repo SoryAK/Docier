@@ -6,7 +6,7 @@ import { Home } from "./Home";
 import { send } from "./test/career-page";
 import { stubBrowser, useRealApp } from "./test/app-fetch";
 import { fakeCanvas } from "./test/canvas";
-import { scheduleFirstLoaded } from "./test/schedule-view";
+import { scheduleFirstLoaded, editFromCard, addKind } from "./test/schedule-view";
 
 let server: ReturnType<typeof useRealApp>;
 let canvas: ReturnType<typeof fakeCanvas>;
@@ -209,8 +209,7 @@ describe("Home as a workspace", () => {
     const user = userEvent.setup();
     const schedule = await screen.findByRole("region", { name: "Schedule" });
     await scheduleFirstLoaded(schedule);
-    await user.click(within(schedule).getByRole("button", { name: "Add to schedule" }));
-    await user.click(within(schedule).getByRole("button", { name: "Shift" }));
+    await addKind(user, schedule, "Shift");
     const form = await screen.findByRole("dialog", { name: "New shift" });
     await user.click(within(form).getByRole("button", { name: "Set up shifts for this role" }));
     await waitFor(() => expect(window.location.hash).toMatch(/^#\/history\//));
@@ -227,8 +226,7 @@ describe("Home as a workspace", () => {
     const schedule = await screen.findByRole("region", { name: "Schedule" });
     await scheduleFirstLoaded(schedule);
     expect(within(screen.getByRole("region", { name: "Activity" })).queryByText(/Next shift/)).toBeNull();
-    await user.click(within(schedule).getByRole("button", { name: "Add to schedule" }));
-    await user.click(within(schedule).getByRole("button", { name: "Shift" }));
+    await addKind(user, schedule, "Shift");
     const dialog = await screen.findByRole("dialog");
     await user.click(within(dialog).getByRole("combobox", { name: "Shift" }));
     await user.click(await screen.findByRole("option", { name: "Night · 19:00–07:00" }));
@@ -527,8 +525,8 @@ describe("Home's panels", () => {
     await showHome();
     const user = userEvent.setup();
     const schedule = await screen.findByRole("region", { name: "Schedule" });
-    await user.click(within(schedule).getByRole("button", { name: "Add to schedule" }));
-    await user.click(within(schedule).getByRole("button", { name: "Task" }));
+    await scheduleFirstLoaded(schedule);
+    await addKind(user, schedule, "Task");
     const dialog = await screen.findByRole("dialog");
     await user.type(within(dialog).getByLabelText(/^Title/), "Call Mercy HR");
     act(() => {
@@ -621,8 +619,7 @@ describe("Home's panels", () => {
     const add = within(screen.getByRole("region", { name: "Schedule" })).getByRole("button", { name: "Add to schedule" });
     await waitFor(() => expect((add as HTMLButtonElement).disabled).toBe(false));
     await user.click(add);
-    await user.click(screen.getByRole("button", { name: "Task" }));
-    await screen.findByRole("dialog");
+    await screen.findByRole("dialog", { name: "New event" });
     await user.keyboard("{Escape}");
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     expect(screen.queryByRole("region", { name: "Activity" })).toBeNull();

@@ -786,6 +786,23 @@ export function openDatabase(path: string): DatabaseSync {
   // moved week is never taken for the one its new day was made for.
   addColumnIfMissing(db, "role_shifts", "slot_day", "TEXT");
   markShiftSlotDays(db);
+  // Events on Schedule: a day or a run of days, all day or with clock times, and maybe a job.
+  // Removing the job keeps the event and clears role_id.
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS schedule_events (
+      id TEXT PRIMARY KEY,
+      occupant_id TEXT NOT NULL REFERENCES occupants(id),
+      title TEXT NOT NULL,
+      first_day TEXT NOT NULL,
+      last_day TEXT NOT NULL,
+      start_time TEXT,
+      end_time TEXT,
+      role_id TEXT,
+      note TEXT NOT NULL DEFAULT '',
+      created_at TEXT NOT NULL
+    )
+  `);
+  db.exec("CREATE INDEX IF NOT EXISTS schedule_events_by_day ON schedule_events(occupant_id, first_day)");
   // Documents kept with a role: a file in Documents linked to a role. One file
   // can sit on several roles; taking it off a role keeps it in Documents.
   db.exec(`

@@ -8,7 +8,7 @@ import { ScheduleCard } from "./ScheduleCard";
 import { TimeFormatProvider } from "./time-format";
 import { send } from "./test/career-page";
 import { stubBrowser, useRealApp } from "./test/app-fetch";
-import { chooseView, scheduleFirstLoaded } from "./test/schedule-view";
+import { chooseView, scheduleFirstLoaded, editFromCard, addKind } from "./test/schedule-view";
 import { fakeCanvas } from "./test/canvas";
 
 let server: ReturnType<typeof useRealApp>;
@@ -60,8 +60,7 @@ async function showCard() {
 async function openNewShift(region: HTMLElement) {
   const user = userEvent.setup();
   await scheduleFirstLoaded(region);
-  await user.click(within(region).getByRole("button", { name: "Add to schedule" }));
-  await user.click(within(region).getByRole("button", { name: "Shift" }));
+  await addKind(user, region, "Shift");
   const dialog = await screen.findByRole("dialog");
   return { user, dialog };
 }
@@ -248,6 +247,7 @@ describe("Shift form on the Schedule card", () => {
     const region = await showCard();
     const user = userEvent.setup();
     await user.click(await within(region).findByRole("button", { name: "Night, Penn Medicine, 19:00–07:00" }));
+    await editFromCard(user);
     const dialog = await screen.findByRole("dialog");
     expect(within(dialog).getByText("Change shift")).toBeTruthy();
     expect(within(dialog).getByRole("combobox", { name: "Role" }).textContent).toContain("Nurse · Penn Medicine");
@@ -270,6 +270,7 @@ describe("Shift form on the Schedule card", () => {
     const region = await showCard();
     const user = userEvent.setup();
     await user.click(await within(region).findByRole("button", { name: "Night, Penn Medicine, 19:00–07:00" }));
+    await editFromCard(user);
     const dialog = await screen.findByRole("dialog");
     expect(within(dialog).getByRole("combobox", { name: "Shift" }).textContent).toContain("Custom times");
     expect(valueOf(dialog, "Name")).toBe("Night");
@@ -286,6 +287,7 @@ describe("Shift form on the Schedule card", () => {
     const user = userEvent.setup();
     await waitFor(() => expect(nightRows(region).length).toBe(1));
     await user.click(nightRows(region)[0]!);
+    await editFromCard(user);
     const dialog = await screen.findByRole("dialog");
     await user.click(within(dialog).getByRole("button", { name: "Remove" }));
     const alert = await screen.findByRole("alertdialog");
@@ -298,6 +300,24 @@ describe("Shift form on the Schedule card", () => {
     expect(server.db.prepare("SELECT COUNT(*) AS n FROM role_shift_repeats").get()).toEqual({ n: 0 });
   });
 
+  it("says on its card too that removing the only week left of a repeat that never ends also ends the repeat", async () => {
+    const role = await seedRole();
+    await addShifts(role, { day: "2026-12-15", repeatOpen: true });
+    server.db.prepare("DELETE FROM role_shifts WHERE day <> '2026-12-15'").run();
+    const region = await showCard();
+    const user = userEvent.setup();
+    await waitFor(() => expect(nightRows(region).length).toBe(1));
+    await user.click(nightRows(region)[0]!);
+    expect(await screen.findByText("Weekly")).toBeTruthy();
+    await user.click(await screen.findByRole("button", { name: "Delete" }));
+    const alert = await screen.findByRole("alertdialog");
+    expect(within(alert).getByText(/and end its weekly repeat\?$/)).toBeTruthy();
+    expect(within(alert).queryByRole("button", { name: "This and the later ones" })).toBeNull();
+    await user.click(within(alert).getByRole("button", { name: "Remove" }));
+    await waitFor(() => expect(nightRows(region).length).toBe(0));
+    expect(server.db.prepare("SELECT COUNT(*) AS n FROM role_shift_repeats").get()).toEqual({ n: 0 });
+  });
+
   it("removes one shift or the later ones", async () => {
     const role = await seedRole();
     await addShifts(role, { day: "2026-12-15", repeatUntil: "2026-12-29" });
@@ -305,6 +325,7 @@ describe("Shift form on the Schedule card", () => {
     const user = userEvent.setup();
     await waitFor(() => expect(nightRows(region).length).toBe(3));
     await user.click(nightRows(region)[1]!);
+    await editFromCard(user);
     let dialog = await screen.findByRole("dialog");
     await user.click(within(dialog).getByRole("button", { name: "Remove" }));
     let alert = await screen.findByRole("alertdialog");
@@ -320,6 +341,7 @@ describe("Shift form on the Schedule card", () => {
     const dayRows = () => within(again).queryAllByRole("button", { name: /^Day, Penn Medicine, / });
     await waitFor(() => expect(dayRows().length).toBeGreaterThan(0));
     await user.click(dayRows()[0]!);
+    await editFromCard(user);
     dialog = await screen.findByRole("dialog");
     await user.click(within(dialog).getByRole("button", { name: "Remove" }));
     alert = await screen.findByRole("alertdialog");
@@ -331,6 +353,7 @@ describe("Shift form on the Schedule card", () => {
     expect(left.filter((s) => s.name === "Night").length).toBe(2);
 
     await user.click(await within(again).findByRole("button", { name: "Shift, Penn Medicine, 08:00–12:00" }));
+    await editFromCard(user);
     dialog = await screen.findByRole("dialog");
     await user.click(within(dialog).getByRole("button", { name: "Remove" }));
     alert = await screen.findByRole("alertdialog");
@@ -473,6 +496,16 @@ describe("Filtering the Schedule card", () => {
     expect(within(region).queryByText("Night")).toBeNull();
   });
 
+  it("shows All when the saved filter is no longer one of the choices", async () => {
+    window.localStorage.setItem(KEY, "events");
+    await shiftsAndTasks();
+    const region = await showCard();
+    await within(region).findByText("Send thank-you notes");
+    expect(within(region).queryByRole("radio", { name: "Events" })).toBeNull();
+    expect(within(region).getByRole("radio", { name: "All" }).getAttribute("aria-checked")).toBe("true");
+    expect(within(region).getAllByText("Night").length).toBeGreaterThan(0);
+  });
+
   it("keeps the filter the next time Home opens", async () => {
     await shiftsAndTasks();
     const region = await showCard();
@@ -563,6 +596,7 @@ describe("The shift form warns about overlapping shifts", () => {
     const region = await showCard();
     const user = userEvent.setup();
     await user.click(await within(region).findByRole("button", { name: "Night, Penn Medicine, 19:00–07:00" }));
+    await editFromCard(user);
     const dialog = await screen.findByRole("dialog", { name: "Change shift" });
     setValue(dialog, "Start", "18:00");
     expect(within(dialog).queryByText(/^Overlaps/)).toBeNull();
@@ -577,6 +611,7 @@ describe("Removing the last shift of a repeat", () => {
     const user = userEvent.setup();
     await waitFor(() => expect(nightRows(region).length).toBe(3));
     await user.click(nightRows(region)[2]!);
+    await editFromCard(user);
     const dialog = await screen.findByRole("dialog");
     await user.click(within(dialog).getByRole("button", { name: "Remove" }));
     const alert = await screen.findByRole("alertdialog");
@@ -647,6 +682,8 @@ describe("the Next line", () => {
     const region = await showCardAt(new Date(2026, 11, 14, 15, 0));
     const next = await within(region).findByRole("button", { name: "Next: Night, tomorrow 19:00–07:00 · Penn Medicine · in 28 h" });
     fireEvent.click(next);
+    // The next shift opens to read; Edit changes it.
+    await editFromCard(userEvent.setup());
     expect(await screen.findByRole("dialog", { name: "Change shift" })).toBeTruthy();
   });
 

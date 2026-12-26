@@ -1,6 +1,17 @@
 import { describe, expect, it } from "vitest";
 import type { ScheduleItem } from "./home-schedule";
-import { holdsToday, periodStart, stepPeriod, yearMonths } from "./schedule-periods";
+import { holdsToday, periodStart, readPeriodYear, stepPeriod, yearMonths } from "./schedule-periods";
+
+describe("readPeriodYear", () => {
+  it("reads a four-digit year Schedule can go to, and nothing else", () => {
+    expect(readPeriodYear("2031")).toBe(2031);
+    expect(readPeriodYear(" 1000 ")).toBe(1000);
+    expect(readPeriodYear("9999")).toBe(9999);
+    expect(readPeriodYear("0099")).toBeNull();
+    expect(readPeriodYear("999")).toBeNull();
+    expect(readPeriodYear("")).toBeNull();
+  });
+});
 
 function item(kind: ScheduleItem["kind"], day: string): ScheduleItem {
   return { kind, id: `${kind}-${day}`, parentId: "r", day, time: null, until: null, title: "x", detail: "", done: false, open: true };
@@ -40,9 +51,9 @@ describe("the year's months", () => {
     expect(december.isNow).toBe(true);
     expect(december.shiftDays).toBe(1);
     // 1 December 2026 is a Tuesday: Sunday and Monday are blank.
-    expect(december.cells.slice(0, 3)).toEqual([null, null, { day: "2026-12-01", isShift: false, isToday: false }]);
+    expect(december.cells.slice(0, 3)).toEqual([null, null, { day: "2026-12-01", isShift: false, isEvent: false, isToday: false }]);
     expect(december.cells.filter((c) => c !== null)).toHaveLength(31);
-    expect(december.cells.find((c) => c?.day === "2026-12-16")).toEqual({ day: "2026-12-16", isShift: true, isToday: true });
+    expect(december.cells.find((c) => c?.day === "2026-12-16")).toEqual({ day: "2026-12-16", isShift: true, isEvent: false, isToday: true });
     expect(december.cells.find((c) => c?.day === "2026-12-17")?.isShift).toBe(false);
     expect(months[0]!.isNow).toBe(false);
     expect(months[0]!.shiftDays).toBe(0);

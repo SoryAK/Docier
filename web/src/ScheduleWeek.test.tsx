@@ -131,6 +131,9 @@ describe("the Week view", () => {
     const region = await showWeek();
     const wed = rowOf(region, /^Wednesday, December 16/);
     fireEvent.click(within(wed).getByRole("button", { name: "Renew licence" }));
+    // It opens to read; Edit changes it.
+    expect(await screen.findByRole("dialog", { name: "Renew licence" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Edit" }));
     expect(await screen.findByText("Edit task")).toBeTruthy();
   });
 

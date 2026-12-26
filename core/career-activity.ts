@@ -179,26 +179,31 @@ export function careerActivity(
         add("Now", { id: `${role.id}:shift`, roleId: role.id, organization, kind: "shift", label: shift.label, text: shift.text, stamp: "", at: "", when: "", key: role.startDate });
       }
     }
-    for (const year of roleHistory(role, { now })) {
-      for (const item of year.items) {
-        if (LEFT_OUT.has(item.kind)) continue;
-        if (!picks(activityKindOf(item))) continue;
-        if (!matches(organization, item.text)) continue;
-        const time = when(item);
-        const day = dayName(time.day, now);
-        add(day, {
-          id: item.id,
-          roleId: role.id,
-          organization,
-          kind: item.kind,
-          text: item.text,
-          stamp: day === "Earlier" ? stampOf(item.edit ? item.edit.at : item.date) : "",
-          at: item.edit ? item.edit.at : item.date,
-          when: activityWhen(item.edit ? item.edit.at : item.date, now),
-          ...(item.edit?.changes?.length ? { changes: item.edit.changes } : {}),
-          key: time.key,
-        });
-      }
+    // Picking Changes asks for every edit, even one that only touched a note or
+    // milestone; otherwise edits to entries already listed are left out.
+    const everyEdit = kinds.includes("edit");
+    const items = [
+      ...roleHistory(role, { now }).flatMap((year) => year.items).filter((item) => !(everyEdit && item.kind === "edit")),
+      ...(everyEdit ? roleHistory(role, { now, filter: "edit" }).flatMap((year) => year.items) : []),
+    ];
+    for (const item of items) {
+      if (LEFT_OUT.has(item.kind)) continue;
+      if (!picks(activityKindOf(item))) continue;
+      if (!matches(organization, item.text)) continue;
+      const time = when(item);
+      const day = dayName(time.day, now);
+      add(day, {
+        id: item.id,
+        roleId: role.id,
+        organization,
+        kind: item.kind,
+        text: item.text,
+        stamp: day === "Earlier" ? stampOf(item.edit ? item.edit.at : item.date) : "",
+        at: item.edit ? item.edit.at : item.date,
+        when: activityWhen(item.edit ? item.edit.at : item.date, now),
+        ...(item.edit?.changes?.length ? { changes: item.edit.changes } : {}),
+        key: time.key,
+      });
     }
   }
 

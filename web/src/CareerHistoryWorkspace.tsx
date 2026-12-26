@@ -1,5 +1,5 @@
 import type { RoleSearchTarget } from "@core/role-search";
-import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { SegmentedControl, SegmentedControlItem } from "@astryxdesign/core/SegmentedControl";
 import { formatHistoryPeriod } from "@core/career-history";
 import { careerGroupKey } from "@core/career-groups";
@@ -66,6 +66,7 @@ export function CareerHistoryWorkspace({
   onOpenAt,
   onOpenMap,
   onRolesChanged,
+  refreshKey,
 }: {
   roles: WorkMapRole[];
   now: Date;
@@ -79,6 +80,8 @@ export function CareerHistoryWorkspace({
   onOpenMap: () => void;
   /** After roles were changed here, so the page reloads them. */
   onRolesChanged: () => void;
+  /** Changes when the page should read again what it shows (the window came back into focus, a shift was saved). */
+  refreshKey?: unknown;
 }) {
   const [kind, setKind] = useState<Kind | null>(null);
   const [view, setView] = useState<View>("timeline");
@@ -87,20 +90,29 @@ export function CareerHistoryWorkspace({
   const [newGroupFor, setNewGroupFor] = useState<string | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const [publication, setPublication] = useState<Publication | null>(null);
+  const [publicationFailed, setPublicationFailed] = useState(false);
   const [showSteps, setShowSteps] = useState(false);
+  /** Counts reads and saves of the page settings as they begin. */
+  const publicationTurn = useRef(0);
+  /** The turn whose answer is showing: only an answer from a later turn may replace it, and a failed read replaces nothing. */
+  const shownTurn = useRef(0);
 
+  /** Shows settings that arrived, unless an answer from a later read or save is already showing. */
+  function showPublication(turn: number, body: Publication) {
+    if (turn <= shownTurn.current) return;
+    shownTurn.current = turn;
+    setPublication({ settings: body.settings, updatedAt: body.updatedAt });
+    setPublicationFailed(false);
+  }
+
+  // Read again whenever the page is told to (the window came back into focus), not only at first.
   useEffect(() => {
     let live = true;
-    void fetch("/api/work-map/settings")
-      .then(async (response) => (response.ok ? ((await response.json()) as Publication) : null))
-      .then((body) => {
-        if (live && body) setPublication({ settings: body.settings, updatedAt: body.updatedAt });
-      })
-      .catch(() => null);
+    void loadPublication(() => live);
     return () => {
       live = false;
     };
-  }, []);
+  }, [refreshKey]);
 
   const counts = useMemo(() => careerOverview(roles, now), [roles, now]);
   const groups = useMemo(() => overviewGroups(roles), [roles]);
@@ -118,11 +130,12 @@ export function CareerHistoryWorkspace({
   const mapRoles = kind ? roles.filter((role) => role.kind === kind) : roles;
   const placed = mapRoles.filter(roleHasMapPlace);
 
-  async function call(path: string, init: RequestInit): Promise<boolean> {
+  /** Sends a change; the response when it saved, or null after saying what went wrong. */
+  async function call(path: string, init: RequestInit): Promise<Response | null> {
     setProblem(null);
     try {
       const response = await fetch(path, { headers: { "Content-Type": "application/json" }, ...init });
-      if (response.ok) return true;
+      if (response.ok) return response;
       const body = (await response.json().catch(() => ({}))) as { error?: string };
       setProblem(
         body.error === "name-taken"
@@ -135,10 +148,10 @@ export function CareerHistoryWorkspace({
                 ? "Your page settings changed somewhere else. Try again."
                 : "That didn't save. Try again.",
       );
-      return false;
+      return null;
     } catch {
       setProblem("That didn't save. Try again.");
-      return false;
+      return null;
     }
   }
 
@@ -155,21 +168,34 @@ export function CareerHistoryWorkspace({
     }
   }
 
+  /** Reads the page settings; until they load, nothing can be shown on or hidden from the page. */
+  async function loadPublication(live: () => boolean = () => true) {
+    const turn = ++publicationTurn.current;
+    const body = await fetch("/api/work-map/settings")
+      .then(async (response) => (response.ok ? ((await response.json()) as Publication) : null))
+      .catch(() => null);
+    if (!live()) return;
+    if (body) showPublication(turn, body);
+    else if (!publication) setPublicationFailed(true);
+  }
+
   async function reloadPublication() {
-    const response = await fetch("/api/work-map/settings").catch(() => null);
-    if (response?.ok) {
-      const body = (await response.json()) as Publication;
-      setPublication({ settings: body.settings, updatedAt: body.updatedAt });
-    }
+    await loadPublication();
   }
 
   async function togglePage(groupKey: string) {
     if (!publication) return;
     const next = hiddenOnPage.includes(groupKey) ? hiddenOnPage.filter((key) => key !== groupKey) : [...hiddenOnPage, groupKey];
-    await call("/api/work-map/settings", {
+    // The save takes its turn when it is sent, like a read: a read begun after it may have seen a newer change.
+    const turn = ++publicationTurn.current;
+    const response = await call("/api/work-map/settings", {
       method: "PUT",
       body: JSON.stringify({ ...publication.settings, hiddenGroups: next, updatedAt: publication.updatedAt }),
     });
+    // The save itself says what is now saved, so a read that fails after it can't leave the old state showing.
+    const saved = response ? ((await response.json().catch(() => null)) as Publication | null) : null;
+    // Only a read begun after it that succeeded can have replaced it; a read that failed never does.
+    if (saved) showPublication(turn, saved);
     await reloadPublication();
   }
 
@@ -303,6 +329,15 @@ export function CareerHistoryWorkspace({
               </p>
             ) : null}
 
+            {publicationFailed ? (
+              <p className="ch-problem" role="alert">
+                Your page settings didn't load, so groups can't be shown or hidden on your page yet.{" "}
+                <button type="button" className="ch-link" onClick={() => void loadPublication()}>
+                  Try again
+                </button>
+              </p>
+            ) : null}
+
             {view === "timeline" ? (
               <WorkspaceTimeline
                 roles={roles}
@@ -313,6 +348,7 @@ export function CareerHistoryWorkspace({
                 onMoveToGroup={(id, group) => void moveToGroup(id, group)}
                 hiddenOnPage={hiddenOnPage}
                 onTogglePage={(key) => void togglePage(key)}
+                pageTogglesDisabled={!publication}
               />
             ) : view === "groups" ? (
               <ul className="ch-rows" aria-label="Groups">
@@ -337,7 +373,7 @@ export function CareerHistoryWorkspace({
                             <button type="button" className="ch-link" aria-label={`Rename ${group.label}`} onClick={() => startRename(group.label)}>
                               Rename
                             </button>
-                            <button type="button" className="ch-link" onClick={() => void togglePage(careerGroupKey(group.label))}>
+                            <button type="button" className="ch-link" disabled={!publication} onClick={() => void togglePage(careerGroupKey(group.label))}>
                               {off ? "Show on page" : "Hide from page"}
                             </button>
                           </span>
@@ -429,6 +465,7 @@ export function CareerHistoryWorkspace({
           <ActivityCard
             roles={roles}
             now={now}
+            refreshKey={refreshKey}
             onOpen={(id, target) => (target && onOpenAt ? onOpenAt(id, target) : onOpenRole(id))}
           />
         </aside>

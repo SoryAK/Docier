@@ -71,7 +71,7 @@ function prepared(db: DatabaseSync, occupantId: string, input: Record<string, un
   if (!read.ok) throw new CareerManagementStoreError(read.error);
   if (read.value.roleId) {
     const role = db.prepare("SELECT id FROM work_history WHERE id = ? AND occupant_id = ?").get(read.value.roleId, occupantId);
-    if (!role) throw new CareerManagementStoreError("not-found");
+    if (!role) throw new CareerManagementStoreError("event-job-missing");
   }
   return read.value;
 }

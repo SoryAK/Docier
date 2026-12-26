@@ -5,7 +5,7 @@ import { HomeScheduleSettings } from "./HomeScheduleSettings";
 import { HomeSettings } from "./HomeSettings";
 import { ScheduleCard } from "./ScheduleCard";
 import { stubBrowser, useRealApp } from "./test/app-fetch";
-import { editFromCard, scheduleLoaded } from "./test/schedule-view";
+import { editFromCard, scheduleFirstLoaded } from "./test/schedule-view";
 
 let server: ReturnType<typeof useRealApp>;
 const FILTER_KEY = "docier:schedule-filter";
@@ -82,7 +82,7 @@ describe("Paydays on Schedule", () => {
     await nurseOnSchedule();
     const region = await showCard();
     const user = userEvent.setup();
-    await scheduleLoaded(region);
+    await scheduleFirstLoaded(region);
     await user.click(within(region).getAllByRole("button", { name: /^Night, Penn Medicine/ })[0]!);
     await editFromCard(user);
     expect(await screen.findByRole("dialog", { name: /shift/i })).toBeTruthy();
@@ -95,7 +95,7 @@ describe("Paydays on Schedule", () => {
     await setPay(clerk, { amount: 20, payType: "hourly", payScheduleId: schedule });
     const region = await showCard();
     const user = userEvent.setup();
-    await scheduleLoaded(region);
+    await scheduleFirstLoaded(region);
     await user.click(within(region).getByRole("button", { name: "Filter" }));
     expect(await screen.findByRole("menuitemradio", { name: /^Unit Clerk · Penn Medicine/ })).toBeTruthy();
   });

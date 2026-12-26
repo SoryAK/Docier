@@ -48,3 +48,7 @@ export function fromPanelsState(raw: unknown): WorkspaceLayout<HomePanelId> | nu
   const filled = isPanel(body.filled) && !closed.includes(body.filled) ? `g-${body.filled}` : null;
   return { columns: columns.length > 0 ? columns : [{ id: "main", groups: [] }], bottom: null, filled };
 }
+
+/** The panels the Home tour points at: the overview on the timeline, and Schedule. */
+export const TOUR_PANELS: readonly HomePanelId[] = ["timeline", "schedule"];
+

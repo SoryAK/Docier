@@ -22,3 +22,18 @@ describe("the open entry", () => {
     expect(readActivityChoices({ open: "r1:n1" }).open).toBe("r1:n1");
   });
 });
+
+describe("the folded days", () => {
+  it("fall back to the default when none of the stored names is a day", () => {
+    expect(readActivityChoices({ folded: ["Someday"] }).folded).toEqual(DEFAULT_ACTIVITY_CHOICES.folded);
+    expect(readActivityChoices({ folded: "Today" }).folded).toEqual(DEFAULT_ACTIVITY_CHOICES.folded);
+  });
+
+  it("keep an explicit empty list, so every day can stay open", () => {
+    expect(readActivityChoices({ folded: [] }).folded).toEqual([]);
+  });
+
+  it("keep the sound names from a mixed list", () => {
+    expect(readActivityChoices({ folded: ["Someday", "Yesterday"] }).folded).toEqual(["Yesterday"]);
+  });
+});

@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { WorkMapMoment, WorkMapRole } from "@core/work-map";
@@ -83,6 +83,7 @@ describe("Activity's toolbar", () => {
     expect(within(region).queryByRole("searchbox", { name: "Search activity" })).toBeNull();
     await user.click(within(region).getByRole("button", { name: "Search activity" }));
     await user.type(within(region).getByRole("searchbox", { name: "Search activity" }), "waters");
+    expect(rows(region).length).toBeGreaterThan(0);
     expect(rows(region).every((row) => row.getAttribute("aria-label")!.includes("Waters Corp."))).toBe(true);
     cleanup();
     region = show();
@@ -144,6 +145,25 @@ describe("what's new since the last visit", () => {
     expect(seen.disabled).toBe(true);
   });
 
+  it("counts a new change that only touched a note, and lets ✓ clear it", async () => {
+    window.localStorage.setItem("docier:activity-visit", at(16, 8));
+    const noteEdit = { id: "e3", at: at(16, 11), area: "role", summary: "Added a note", canUndo: true, blocked: null, keys: ["notes"] };
+    render(<ActivityCard roles={[role({ notes: [moment("n1", "2026-12-15", "Asked about days")], edits: [noteEdit] as WorkMapRole["edits"] })]} now={NOW} onOpen={vi.fn()} />);
+    const region = screen.getByRole("region", { name: "Activity" });
+    const user = userEvent.setup();
+    const seen = within(region).getByRole("button", { name: "Mark all as seen" }) as HTMLButtonElement;
+    expect(seen.disabled).toBe(false);
+    await user.click(within(region).getByRole("button", { name: "Filter" }));
+    const changes = await screen.findByRole("menuitemcheckbox", { name: /^Changes/ });
+    expect(changes.textContent).toContain("1");
+    await user.click(changes);
+    await user.keyboard("{Escape}");
+    expect(within(region).getByRole("button", { name: /Added a note.*, new$/ })).toBeTruthy();
+    await user.click(seen);
+    expect(within(region).queryByRole("button", { name: /, new$/ })).toBeNull();
+    expect(seen.disabled).toBe(true);
+  });
+
   it("calls nothing new on a first visit", () => {
     const region = show();
     expect(within(region).queryByRole("button", { name: /, new$/ })).toBeNull();
@@ -194,6 +214,50 @@ describe("the reading pane", () => {
     await user.click(await screen.findByRole("menuitemcheckbox", { name: /^Changes/ }));
     await user.keyboard("{Escape}");
     await waitFor(() => expect(within(region).queryByRole("region", { name: "Entry" })).toBeNull());
+  });
+});
+
+describe("the reading pane beside a wide list", () => {
+  let resize: Array<(width: number) => void>;
+  beforeEach(() => {
+    resize = [];
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        constructor(private callback: ResizeObserverCallback) {}
+        observe() {
+          resize.push((width) => this.callback([{ contentRect: { width } } as ResizeObserverEntry], this as unknown as ResizeObserver));
+        }
+        unobserve() {}
+        disconnect() {}
+      },
+    );
+    const real = HTMLElement.prototype.getBoundingClientRect;
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+      return this.classList.contains("activity-feed") ? ({ width: 800, height: 400, top: 0, left: 0, right: 800, bottom: 400 } as DOMRect) : real.call(this);
+    });
+  });
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  it("keeps a wide list clickable when Activity starts folded and is unfolded", async () => {
+    const controls = { id: "activity", filled: false, onFold: () => {}, onFill: () => {}, onClose: () => {} } as const;
+    const view = render(<ActivityCard roles={ROLES} now={NOW} onOpen={vi.fn()} panel={{ ...controls, folded: true } as never} />);
+    view.rerender(<ActivityCard roles={ROLES} now={NOW} onOpen={vi.fn()} panel={{ ...controls, folded: false } as never} />);
+    const region = screen.getByRole("region", { name: "Activity" });
+    await userEvent.setup().click(within(region).getByRole("button", { name: /^Change · Sharp Packaging · Changed the title/ }));
+    expect(within(region).getByLabelText("Activity entries").closest("[inert]")).toBeNull();
+  });
+
+  it("moves the keyboard into the pane when the panel narrows and the pane covers the list", async () => {
+    const region = show();
+    await userEvent.setup().click(within(region).getByRole("button", { name: /^Change · Sharp Packaging · Changed the title/ }));
+    expect(document.activeElement).toBe(within(region).getByRole("button", { name: /^Change · Sharp Packaging · Changed the title/ }));
+    act(() => resize.forEach((to) => to(400)));
+    expect(within(region).getByLabelText("Activity entries").closest("[inert]")).not.toBeNull();
+    expect(within(region).getByRole("region", { name: "Entry" }).contains(document.activeElement)).toBe(true);
   });
 });
 

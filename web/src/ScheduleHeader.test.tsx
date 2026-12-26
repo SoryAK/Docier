@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { ScheduleCard } from "./ScheduleCard";
 import { send } from "./test/career-page";
 import { stubBrowser, useRealApp } from "./test/app-fetch";
-import { chooseView, scheduleLoaded } from "./test/schedule-view";
+import { chooseView, scheduleFirstLoaded } from "./test/schedule-view";
 
 let server: ReturnType<typeof useRealApp>;
 beforeEach(() => {
@@ -23,7 +23,7 @@ const TODAY = new Date(2026, 11, 14);
 async function showCard(applying = false) {
   render(<ScheduleCard today={TODAY} canAddApplicationItems={applying} onOpenOpportunities={() => {}} />);
   const region = await screen.findByRole("region", { name: "Schedule" });
-  await scheduleLoaded(region);
+  await scheduleFirstLoaded(region);
   return region;
 }
 
@@ -85,6 +85,17 @@ describe("Schedule's header", () => {
     expect(window.localStorage.getItem("docier:schedule-view")).toBe("year");
   });
 
+  it("Today returns to today without saving the view, so a choice made in another window stays", async () => {
+    const region = await showCard();
+    const user = userEvent.setup();
+    await user.click(within(region).getByRole("button", { name: "Next month" }));
+    // Another window chose Week meanwhile.
+    window.localStorage.setItem("docier:schedule-view", "week");
+    await user.click(today(region));
+    expect(within(region).getByRole("heading", { name: "December 2026" })).toBeTruthy();
+    expect(window.localStorage.getItem("docier:schedule-view")).toBe("week");
+  });
+
   it("Add opens on Event, with Shift and Task; interviews and offers are added on their application", async () => {
     for (const applying of [false, true]) {
       const region = await showCard(applying);
@@ -116,6 +127,24 @@ describe("what follows the period on show", () => {
     expect(within(region).queryByRole("heading", { name: "Tuesday, December 15" })).toBeNull();
   });
 
+  it("drops a picked day when Home stays open into the next month, and keeps it within the same month", async () => {
+    await seedShift("2026-12-15");
+    const view = render(<ScheduleCard today={TODAY} canAddApplicationItems={false} onOpenOpportunities={() => {}} />);
+    const region = await screen.findByRole("region", { name: "Schedule" });
+    await scheduleFirstLoaded(region);
+    const user = userEvent.setup();
+    await user.click(within(region).getByRole("button", { name: /^Tuesday, December 15, 1 item/ }));
+    expect(within(region).getByRole("heading", { name: "Tuesday, December 15" })).toBeTruthy();
+    // Past midnight, still December: the picked day stays.
+    view.rerender(<ScheduleCard today={new Date(2026, 11, 16)} canAddApplicationItems={false} onOpenOpportunities={() => {}} />);
+    expect(within(region).getByRole("heading", { name: "December 2026" })).toBeTruthy();
+    expect(within(region).getByRole("heading", { name: "Tuesday, December 15" })).toBeTruthy();
+    // Past midnight into January: the calendar follows today and the December day goes.
+    view.rerender(<ScheduleCard today={new Date(2027, 0, 1)} canAddApplicationItems={false} onOpenOpportunities={() => {}} />);
+    expect(await within(region).findByRole("heading", { name: "January 2027" })).toBeTruthy();
+    expect(within(region).queryByRole("heading", { name: "Tuesday, December 15" })).toBeNull();
+  });
+
   it("shows this week's hours only beside a period that holds today", async () => {
     await seedShift("2026-12-15");
     const region = await showCard();
@@ -135,10 +164,48 @@ describe("the Year view", () => {
     await chooseView(region, "Year");
     const months = within(region).getAllByRole("button", { name: /^Open \w+ 2026/ });
     expect(months).toHaveLength(12);
-    expect(within(region).getByRole("button", { name: "Open December 2026, 1 day with shifts" })).toBeTruthy();
+    expect(within(region).getByRole("button", { name: "Open December 2026, today is 14 December, 1 day with shifts: 15 December" })).toBeTruthy();
     await userEvent.setup().click(within(region).getByRole("button", { name: "Open March 2026" }));
     expect(within(region).getByRole("heading", { name: "March 2026" })).toBeTruthy();
     expect(within(region).getByRole("button", { name: "View: Month" })).toBeTruthy();
-    expect(window.localStorage.getItem("docier:schedule-view")).toBe("month");
+    // Opening a month is not a pick from the view menu: Schedule still opens as it was chosen.
+    expect(window.localStorage.getItem("docier:schedule-view")).toBe("year");
+  });
+
+  it("keeps keyboard focus in Schedule after opening a month from the keyboard", async () => {
+    const region = await showCard();
+    await chooseView(region, "Year");
+    const user = userEvent.setup();
+    within(region).getByRole("button", { name: "Open March 2026" }).focus();
+    await user.keyboard("{Enter}");
+    expect(within(region).getByRole("heading", { name: "March 2026" })).toBeTruthy();
+    expect(region.contains(document.activeElement)).toBe(true);
+    expect(document.activeElement).toBe(within(region).getByRole("button", { name: "View: Month" }));
+  });
+
+  it("says which days have shifts and which is today, and marks them by shape as well as colour", async () => {
+    await seedShift("2026-12-03");
+    await seedShift("2026-12-14");
+    const region = await showCard();
+    await chooseView(region, "Year");
+    expect(within(region).getByRole("button", { name: "Open December 2026, today is 14 December, 2 days with shifts: 3 and 14 December" })).toBeTruthy();
+    const december = within(region).getByRole("button", { name: /^Open December 2026/ }).closest(".sched-mini")!;
+    const days = Array.from(december.querySelectorAll(".sched-mini-days span:not(.is-blank)"));
+    // Each marker carries a shape class, not only a colour: a dot for a shift, a ring for today, both when they meet.
+    expect(days[2].className).toBe("is-shift is-dot");
+    expect(days[13].className).toBe("is-today is-ring is-shift is-dot");
+    expect(days[14].className).toBe("");
+  });
+
+  it("says which days have events, and marks them by shape as well as colour", async () => {
+    await send("POST", "/api/schedule-events", { title: "Training", first: "2026-12-21", last: "2026-12-22", allDay: true });
+    const region = await showCard();
+    await chooseView(region, "Year");
+    expect(within(region).getByRole("button", { name: "Open December 2026, today is 14 December, 2 days with events: 21 and 22 December" })).toBeTruthy();
+    const december = within(region).getByRole("button", { name: /^Open December 2026/ }).closest(".sched-mini")!;
+    const days = Array.from(december.querySelectorAll(".sched-mini-days span:not(.is-blank)"));
+    // A band along the day's foot, so an event day isn't told apart by colour alone.
+    expect(days[20].className).toBe("is-event is-band");
+    expect(days[21].className).toBe("is-event is-band");
   });
 });

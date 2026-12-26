@@ -1,7 +1,7 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { CalendarClock, Briefcase, NotebookText, Pencil, Repeat, Trash2, Wallet, X } from "lucide-react";
 import { clock, clockRange } from "@core/clock";
-import { hasLaterInSeries, type ScheduleFeed, type ScheduleItem, type ScheduleKind } from "@core/home-schedule";
+import { endsOpenRepeat, hasLaterInSeries, type ScheduleFeed, type ScheduleItem, type ScheduleKind } from "@core/home-schedule";
 import { payScheduleKindText } from "@core/pay-schedule";
 import { dayText, rangeText } from "@core/schedule-month";
 import { paydayText, periodDaysText } from "./PayScheduleBox";
@@ -53,6 +53,7 @@ export function ScheduleItemCard({
   onOpenApplication,
   onRemoved,
   onPayChanged,
+  onSaving,
   applicationShown = true,
 }: {
   item: ScheduleItem;
@@ -64,12 +65,21 @@ export function ScheduleItemCard({
   onRemoved: () => void;
   /** A payday was changed: load Schedule again. */
   onPayChanged?: () => void;
+  /** When a removal starts and when it lands; and while a payday is being changed, so Home keeps its layout for the form. */
+  onSaving?: (saving: boolean) => void;
   /** Off while Opportunities is left out of the app: interviews and offers are changed here instead. */
   applicationShown?: boolean;
 }) {
   const format = useTimeFormat();
   const [removing, setRemoving] = useState(false);
   const [changingPay, setChangingPay] = useState(false);
+  const reportSaving = useRef(onSaving);
+  reportSaving.current = onSaving;
+  useEffect(() => {
+    if (!changingPay) return;
+    reportSaving.current?.(true);
+    return () => reportSaving.current?.(false);
+  }, [changingPay]);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const fromApplication = (item.kind === "interview" || item.kind === "offer") && applicationShown;
@@ -95,13 +105,16 @@ export function ScheduleItemCard({
           ? ""
           : item.detail;
   const notes = (ev?.note ?? shift?.note ?? interview?.notes ?? "").trim();
-  const repeats = shift ? shift.series_size > 1 : false;
+  const repeats = shift ? shift.series_size > 1 || shift.repeat_open === true : false;
   const later = shift ? hasLaterInSeries(feed.shifts ?? [], shift.id) : false;
+  // The only shift left of a repeat that never ends takes the repeat with it, so it says so.
+  const endsRepeat = shift ? endsOpenRepeat(feed.shifts ?? [], shift.id) : false;
 
   async function remove(scope: "one" | "following" = "one") {
     if (busy) return;
     setRemoving(false);
     setBusy(true);
+    onSaving?.(true);
     const url =
       item.kind === "event"
         ? `/api/schedule-events/${item.id}`
@@ -114,11 +127,15 @@ export function ScheduleItemCard({
     } catch {
       setMessage(`Could not remove that ${KIND_NAMES[item.kind].toLowerCase()}.`);
       setBusy(false);
+    } finally {
+      onSaving?.(false);
     }
   }
 
   const removeTitle =
-    item.kind === "shift" ? `Remove the shift "${item.title}" on ${dayText(item.day)}?` : `Remove the ${KIND_NAMES[item.kind].toLowerCase()} "${item.title}"?`;
+    item.kind === "shift"
+      ? `Remove the shift "${item.title}" on ${dayText(item.day)}${endsRepeat ? " and end its weekly repeat" : ""}?`
+      : `Remove the ${KIND_NAMES[item.kind].toLowerCase()} "${item.title}"?`;
 
   return (
     <FloatingCard anchor={anchor} label={item.title} className={`sched-read is-${item.kind}`} width={340} holdOpen={removing || changingPay} onClose={onClose}>

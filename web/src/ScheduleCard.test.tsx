@@ -1,10 +1,12 @@
-import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { useState } from "react";
 import { ScheduleCard } from "./ScheduleCard";
+import type { PanelControls } from "./HomePanel";
 import { send } from "./test/career-page";
 import { stubBrowser, useRealApp } from "./test/app-fetch";
-import { scheduleLoaded } from "./test/schedule-view";
+import { addKind, scheduleFirstLoaded } from "./test/schedule-view";
 
 let server: ReturnType<typeof useRealApp>;
 beforeEach(() => {
@@ -101,7 +103,7 @@ describe("ScheduleCard", () => {
 
   it("says nothing when nothing is scheduled: the calendar is enough", async () => {
     render(card(true));
-    await scheduleLoaded();
+    await scheduleFirstLoaded();
     expect(screen.queryByText(/^Nothing scheduled/)).toBeNull();
     expect(screen.queryByText(/Coming up/)).toBeNull();
   });
@@ -113,7 +115,7 @@ describe("ScheduleCard", () => {
     await send("POST", `/api/roles/${role}/shifts`, { day: "2026-12-01", start: "07:00", end: "19:00", name: "Day", note: "" });
     render(card(false));
     await screen.findByRole("button", { name: /^Tuesday, December 1, 1 item/ });
-    await scheduleLoaded();
+    await scheduleFirstLoaded();
     expect(screen.queryByText("Nothing coming up.")).toBeNull();
   });
 
@@ -130,13 +132,13 @@ describe("ScheduleCard", () => {
     expect((screen.getByRole("button", { name: "Add to schedule" }) as HTMLButtonElement).disabled).toBe(true);
     server.failWhen(null);
     view.rerender(<ScheduleCard today={TODAY} canAddApplicationItems={false} onOpenOpportunities={() => {}} refreshKey={1} />);
-    await scheduleLoaded();
+    await scheduleFirstLoaded();
     expect((screen.getByRole("button", { name: "Add to schedule" }) as HTMLButtonElement).disabled).toBe(false);
   });
 
   it("holds a reload that lands while a form is open until the form closes", async () => {
     const view = render(<ScheduleCard today={TODAY} canAddApplicationItems={false} onOpenOpportunities={() => {}} refreshKey={0} />);
-    await scheduleLoaded();
+    await scheduleFirstLoaded();
     const plan = (await (await send("POST", "/api/plans", { title: "Search", outcome: "", horizon: "90 days" })).json()) as { plan: { id: string } };
     await send("POST", `/api/plans/${plan.plan.id}/tasks`, { title: "Call the recruiter", dueOn: "2026-12-20" });
     // The reload starts with no form open; its answer comes back after one opens.
@@ -277,7 +279,248 @@ describe("ScheduleCard Coming up fold", () => {
 
   it("has nothing to fold when nothing is scheduled", async () => {
     render(card(false));
-    await scheduleLoaded();
+    await scheduleFirstLoaded();
     expect(screen.queryByRole("button", { name: /^Coming up/ })).toBeNull();
   });
+});
+
+function panelControls(over: Partial<PanelControls> = {}): PanelControls {
+  return { id: "schedule", folded: false, filled: false, onFold: vi.fn(), onFill: vi.fn(), onClose: vi.fn(), ...over };
+}
+
+/** Schedule on Home, folding as its button asks. */
+function Foldable({ folded: startFolded = false, onBusyChange }: { folded?: boolean; onBusyChange?: (busy: boolean) => void }) {
+  const [folded, setFolded] = useState(startFolded);
+  return (
+    <ScheduleCard
+      today={TODAY}
+      canAddApplicationItems={false}
+      onOpenOpportunities={() => {}}
+      panel={panelControls({ folded, onFold: () => setFolded((was) => !was) })}
+      onBusyChange={onBusyChange}
+    />
+  );
+}
+
+describe("ScheduleCard on Home", () => {
+  it("keeps Schedule filled when Escape only closes the Add form", async () => {
+    const panel = panelControls({ filled: true });
+    render(<ScheduleCard today={TODAY} canAddApplicationItems={false} onOpenOpportunities={() => {}} panel={panel} />);
+    await scheduleFirstLoaded();
+    const user = userEvent.setup();
+    await user.click(screen.getByRole("button", { name: "Add to schedule" }));
+    await screen.findByRole("dialog", { name: "New event" });
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(panel.onFill).not.toHaveBeenCalled();
+    await user.keyboard("{Escape}");
+    expect(panel.onFill).toHaveBeenCalledTimes(1);
+  });
+  it("unfolds Schedule to show the form chosen from Add", async () => {
+    render(<Foldable folded />);
+    const add = await screen.findByRole("button", { name: "Add to schedule" });
+    await waitFor(() => expect((add as HTMLButtonElement).disabled).toBe(false));
+    const user = userEvent.setup();
+    await addKind(user, screen.getByRole("region", { name: "Schedule" }), "Task");
+    expect(await screen.findByText("New task")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Fold Schedule" })).toBeTruthy();
+  });
+  it("a save that lands after its form went away doesn't close the form opened since", async () => {
+    const realFetch = globalThis.fetch;
+    let release!: () => void;
+    const held = new Promise<void>((done) => (release = done));
+    let landed!: () => void;
+    const answered = new Promise<void>((done) => (landed = done));
+    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      const response = await realFetch(input, init);
+      if (init?.method === "POST" && /\/api\/plans\/[^/]+\/tasks$/.test(String(input))) {
+        await held;
+        if (response.ok) setTimeout(landed, 0);
+      }
+      return response;
+    }) as typeof fetch;
+    try {
+      render(<Foldable />);
+      const add = await screen.findByRole("button", { name: "Add to schedule" });
+      await waitFor(() => expect((add as HTMLButtonElement).disabled).toBe(false));
+      const user = userEvent.setup();
+      await addKind(user, screen.getByRole("region", { name: "Schedule" }), "Task");
+      const dialog = await screen.findByRole("dialog");
+      await user.type(within(dialog).getByLabelText(/^Title/), "Call the recruiter");
+      await user.type(within(dialog).getByLabelText(/^Plan title/), "Search");
+      await user.click(within(dialog).getByRole("button", { name: "Save" }));
+      // While the save is under way, Schedule folds and a shift form opens.
+      fireEvent.click(screen.getByRole("button", { name: "Fold Schedule" }));
+      await waitFor(() => expect(screen.queryByText("New task")).toBeNull());
+      fireEvent.click(screen.getByRole("button", { name: "Add to schedule" }));
+      fireEvent.click(await screen.findByRole("tab", { name: "Shift" }));
+      expect(await screen.findByRole("dialog", { name: /New shift/ })).toBeTruthy();
+      release();
+      await answered;
+      await new Promise((resolve) => setTimeout(resolve, 300));
+      expect(screen.getByRole("dialog", { name: /New shift/ })).toBeTruthy();
+    } finally {
+      globalThis.fetch = realFetch;
+    }
+  }, 20_000);
+  it("keeps the Add form on its kind while its save is under way", async () => {
+    const realFetch = globalThis.fetch;
+    let release!: () => void;
+    const held = new Promise<void>((done) => (release = done));
+    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      const response = await realFetch(input, init);
+      if (init?.method === "POST" && /\/api\/schedule-events$/.test(String(input))) await held;
+      return response;
+    }) as typeof fetch;
+    try {
+      await seedPlan();
+      const region = await showCard();
+      const user = userEvent.setup();
+      await addKind(user, region, "Event");
+      const dialog = screen.getByRole("dialog", { name: "New event" });
+      await user.type(within(dialog).getByLabelText(/^Title/), "Training");
+      fireEvent.change(within(dialog).getByLabelText("From"), { target: { value: "2026-12-21" } });
+      fireEvent.change(within(dialog).getByLabelText("To"), { target: { value: "2026-12-22" } });
+      await user.click(within(dialog).getByRole("button", { name: "Save" }));
+      const task = screen.getByRole("tab", { name: "Task" }) as HTMLButtonElement;
+      await waitFor(() => expect(task.disabled).toBe(true));
+      fireEvent.click(task);
+      expect(screen.getByRole("dialog", { name: "New event" })).toBeTruthy();
+      release();
+      await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    } finally {
+      globalThis.fetch = realFetch;
+    }
+  }, 20_000);
+
+  it("says it is busy once an event's job is picked, without any typing", async () => {
+    await send("POST", "/api/work-map/roles", { kind: "job", title: "Nurse", organization: "Penn Medicine", startDate: "2022-03-01", isCurrent: true });
+    const onBusyChange = vi.fn();
+    const busy = () => onBusyChange.mock.calls.at(-1)?.[0];
+    render(<Foldable onBusyChange={onBusyChange} />);
+    await scheduleFirstLoaded();
+    const user = userEvent.setup();
+    await addKind(user, screen.getByRole("region", { name: "Schedule" }), "Event");
+    const dialog = await screen.findByRole("dialog", { name: "New event" });
+    expect(busy()).toBe(false);
+    await user.click(within(dialog).getByRole("combobox", { name: "Job" }));
+    await user.click(await screen.findByRole("option", { name: /^Nurse/ }));
+    await waitFor(() => expect(busy()).toBe(true));
+  }, 20_000);
+  it("says it is busy while a removal from an item's card is under way", async () => {
+    await send("POST", "/api/schedule-events", { title: "Training", first: "2026-12-15", last: "2026-12-15", allDay: true });
+    const onBusyChange = vi.fn();
+    const busy = () => onBusyChange.mock.calls.at(-1)?.[0];
+    const realFetch = globalThis.fetch;
+    let release!: () => void;
+    const held = new Promise<void>((done) => (release = done));
+    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      const response = await realFetch(input, init);
+      if (init?.method === "DELETE") await held;
+      return response;
+    }) as typeof fetch;
+    try {
+      render(<Foldable onBusyChange={onBusyChange} />);
+      const user = userEvent.setup();
+      await user.click(await screen.findByRole("button", { name: /^Training, / }));
+      await user.click(await screen.findByRole("button", { name: "Delete" }));
+      await user.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Remove" }));
+      await waitFor(() => expect(busy()).toBe(true));
+      release();
+      await waitFor(() => expect(busy()).toBe(false));
+    } finally {
+      globalThis.fetch = realFetch;
+    }
+  }, 20_000);
+  it("a removal that lands after its card was closed leaves the card opened since", async () => {
+    await send("POST", "/api/schedule-events", { title: "Training", first: "2026-12-15", last: "2026-12-15", allDay: true });
+    await send("POST", "/api/schedule-events", { title: "Visit", first: "2026-12-16", last: "2026-12-16", allDay: true });
+    const realFetch = globalThis.fetch;
+    let release!: () => void;
+    const held = new Promise<void>((done) => (release = done));
+    let removed!: () => void;
+    const answered = new Promise<void>((done) => (removed = done));
+    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      const response = await realFetch(input, init);
+      if (init?.method === "DELETE") {
+        await held;
+        setTimeout(removed, 0);
+      }
+      return response;
+    }) as typeof fetch;
+    try {
+      render(<Foldable />);
+      const user = userEvent.setup();
+      await user.click(await screen.findByRole("button", { name: /^Training, / }));
+      await user.click(await screen.findByRole("button", { name: "Delete" }));
+      await user.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Remove" }));
+      await user.keyboard("{Escape}");
+      await waitFor(() => expect(screen.queryByRole("dialog", { name: "Training" })).toBeNull());
+      await user.click(await screen.findByRole("button", { name: /^Visit, / }));
+      expect(await screen.findByRole("dialog", { name: "Visit" })).toBeTruthy();
+      release();
+      await answered;
+      await new Promise((resolve) => setTimeout(resolve, 300));
+      expect(screen.getByRole("dialog", { name: "Visit" })).toBeTruthy();
+    } finally {
+      globalThis.fetch = realFetch;
+    }
+  }, 20_000);
+  it("says it is busy once a named shift is picked, without any typing", async () => {
+    const added = await send("POST", "/api/work-map/roles", { kind: "job", title: "Nurse", organization: "Penn Medicine", startDate: "2022-03-01", isCurrent: true });
+    const role = ((await added.json()) as { role: { id: string } }).role.id;
+    await send("PUT", `/api/work-map/roles/${role}/work-setup`, { shifts: [{ name: "Night", start: "19:00", end: "07:00" }] });
+    const onBusyChange = vi.fn();
+    const busy = () => onBusyChange.mock.calls.at(-1)?.[0];
+    render(<Foldable onBusyChange={onBusyChange} />);
+    const add = await screen.findByRole("button", { name: "Add to schedule" });
+    await waitFor(() => expect((add as HTMLButtonElement).disabled).toBe(false));
+    const user = userEvent.setup();
+    await addKind(user, screen.getByRole("region", { name: "Schedule" }), "Shift");
+    const dialog = await screen.findByRole("dialog");
+    expect(busy()).toBe(false);
+    await user.click(within(dialog).getByRole("combobox", { name: "Shift" }));
+    await user.click(await screen.findByRole("option", { name: "Night · 19:00–07:00" }));
+    await waitFor(() => expect(busy()).toBe(true));
+  }, 20_000);
+  it("says it is busy while a form has input or a save is under way", async () => {
+    const onBusyChange = vi.fn();
+    const busy = () => onBusyChange.mock.calls.at(-1)?.[0];
+    const realFetch = globalThis.fetch;
+    let release!: () => void;
+    const held = new Promise<void>((done) => (release = done));
+    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      const response = await realFetch(input, init);
+      if (init?.method === "POST" && /\/api\/plans\/[^/]+\/tasks$/.test(String(input))) await held;
+      return response;
+    }) as typeof fetch;
+    try {
+      render(<Foldable onBusyChange={onBusyChange} />);
+      const add = await screen.findByRole("button", { name: "Add to schedule" });
+      await waitFor(() => expect((add as HTMLButtonElement).disabled).toBe(false));
+      const user = userEvent.setup();
+      // An empty form isn't busy; typing makes it so, and Cancel ends it.
+      await addKind(user, screen.getByRole("region", { name: "Schedule" }), "Task");
+      let dialog = await screen.findByRole("dialog");
+      expect(busy()).toBe(false);
+      await user.type(within(dialog).getByLabelText(/^Title/), "Call");
+      expect(busy()).toBe(true);
+      await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
+      await waitFor(() => expect(busy()).toBe(false));
+      // A save stays busy until it lands, even after Schedule folds away its form.
+      await addKind(user, screen.getByRole("region", { name: "Schedule" }), "Task");
+      dialog = await screen.findByRole("dialog");
+      await user.type(within(dialog).getByLabelText(/^Title/), "Call the recruiter");
+      await user.type(within(dialog).getByLabelText(/^Plan title/), "Search");
+      await user.click(within(dialog).getByRole("button", { name: "Save" }));
+      fireEvent.click(screen.getByRole("button", { name: "Fold Schedule" }));
+      await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      expect(busy()).toBe(true);
+      release();
+      await waitFor(() => expect(busy()).toBe(false));
+    } finally {
+      globalThis.fetch = realFetch;
+    }
+  }, 20_000);
 });

@@ -130,6 +130,25 @@ describe("weekRows", () => {
     expect(rowOf(rows, "2026-12-16").bars).toEqual([]);
   });
 
+  it("gives overlapping bars their own lanes, so none covers another", () => {
+    const rows = weekRows(
+      [shift("a", "2026-12-15", "07:00", "19:00"), shift("b", "2026-12-15", "07:00", "19:00"), shift("c", "2026-12-15", "20:00", "23:00"), shift("d", "2026-12-14", "19:00", "08:00")],
+      start,
+      "2026-12-14",
+      none,
+    );
+    const tue = rowOf(rows, "2026-12-15");
+    // The night carried over from Monday ends at 08:00, so it shares lane 0 with nothing after it starts.
+    expect(tue.bars.map((bar) => [bar.item.id, bar.lane])).toEqual([
+      ["d", 0],
+      ["a", 1],
+      ["b", 2],
+      ["c", 0],
+    ]);
+    expect(tue.lanes).toBe(3);
+    expect(rowOf(rows, "2026-12-16").lanes).toBe(1);
+  });
+
   it("marks clashing bars and puts other items as dots", () => {
     const task: ScheduleItem = {
       kind: "task", id: "t", parentId: "p", day: "2026-12-16", time: null, until: null,

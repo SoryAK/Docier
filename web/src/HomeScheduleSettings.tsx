@@ -76,7 +76,8 @@ export function HomeScheduleSettings({ onSaved }: { onSaved?: () => void }) {
               label="Time format"
               size="sm"
               value={timeFormat}
-              isDisabled={!loaded}
+              // Held while saving: the saved value comes back and would replace a later change.
+              isDisabled={busy || !loaded}
               onChange={(value) => setTimeFormat(value === "12h" ? "12h" : "24h")}
             >
               <SegmentedControlItem value="24h" label="24-hour (19:00)" />
@@ -100,7 +101,7 @@ export function HomeScheduleSettings({ onSaved }: { onSaved?: () => void }) {
                 step={1}
                 hasClear
                 value={hours}
-                isDisabled={!loaded}
+                isDisabled={busy || !loaded}
                 onChange={(value) => setHours(typeof value === "number" ? value : null)}
               />
               <Text type="supporting" color="secondary">

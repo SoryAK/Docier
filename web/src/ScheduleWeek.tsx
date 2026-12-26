@@ -20,6 +20,9 @@ function longDay(day: string): string {
   return `${WEEKDAYS[weekday]}, ${MONTHS[m - 1]} ${d}`;
 }
 
+/** One lane of a day's track, in rem: the track's own height. */
+const LANE_REM = 1.5;
+
 /** Dots a row shows; the rest are counted, and still named in the row and in Coming up. */
 const MAX_DOTS = 2;
 
@@ -65,7 +68,7 @@ export function ScheduleWeek({
               <span className="sched-row-day" aria-hidden="true">
                 {WEEKDAYS[weekday].slice(0, 3)} {d}
               </span>
-              <span className="sched-track">
+              <span className="sched-track" style={row.lanes > 1 ? { height: `${row.lanes * LANE_REM}rem` } : undefined}>
                 {band ? (
                   <button
                     type="button"
@@ -79,21 +82,34 @@ export function ScheduleWeek({
                 ) : null}
                 {row.bars.map((bar) => {
                   const { item } = bar;
+                  // A clash is said and marked, not shown by colour alone.
+                  const overlaps = bar.clash ? ", overlaps another shift" : "";
                   const label = bar.continued
-                    ? `${item.title}, ${item.detail}, until ${clock(item.until ?? "", timeFormat)}`
-                    : `${item.title}, ${item.detail}, ${shiftTimes(item.time ?? "", item.until ?? "", timeFormat)}${bar.rest ? `, ${restLabel(bar.rest)}` : ""}`;
+                    ? `${item.title}, ${item.detail}, until ${clock(item.until ?? "", timeFormat)}${overlaps}`
+                    : `${item.title}, ${item.detail}, ${shiftTimes(item.time ?? "", item.until ?? "", timeFormat)}${bar.rest ? `, ${restLabel(bar.rest)}` : ""}${overlaps}`;
                   return (
                     <button
                       key={`${item.id}-${bar.continued ? "c" : "s"}`}
                       type="button"
                       className={`sched-bar${bar.clash ? " is-clash" : ""}${bar.continued ? " is-continued" : ""}${bar.rest ? " has-rest" : ""}`}
-                      style={{ left: `${(bar.from / 1440) * 100}%`, width: `${((bar.to - bar.from) / 1440) * 100}%` }}
+                      style={{
+                        left: `${(bar.from / 1440) * 100}%`,
+                        width: `${((bar.to - bar.from) / 1440) * 100}%`,
+                        // Overlapping bars stack in lanes, so none covers another.
+                        top: `calc(${bar.lane * LANE_REM}rem + 2px)`,
+                        bottom: "auto",
+                        height: `calc(${LANE_REM}rem - 4px)`,
+                      }}
                       aria-label={label}
                       title={label}
                       onClick={(event) => onOpen(item, event.currentTarget)}
                     >
                       {bar.rest ? <span className="sched-rest-mark" aria-hidden="true" /> : null}
-                      <span aria-hidden="true">{bar.continued ? `→ ${clock(item.until ?? "", timeFormat)}` : item.title}</span>
+                      <span aria-hidden="true">
+                        {/* In the title, so it steps past a rest dot with it. */}
+                        {bar.clash ? <span className="sched-clash-mark">!</span> : null}
+                        {bar.continued ? `→ ${clock(item.until ?? "", timeFormat)}` : item.title}
+                      </span>
                     </button>
                   );
                 })}

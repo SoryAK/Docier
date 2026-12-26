@@ -86,7 +86,7 @@ describe("schedule events", () => {
     const backwards = await send("POST", "/api/schedule-events", training({ last: "2026-12-20" }));
     expect(backwards).toEqual({ status: 400, body: { error: "event-order-invalid" } });
     expect((await send("POST", "/api/schedule-events", training({ title: "" }))).body.error).toBe("event-title-missing");
-    expect((await send("POST", "/api/schedule-events", training({ roleId: "nobody" }))).status).toBe(404);
+    expect(await send("POST", "/api/schedule-events", training({ roleId: "nobody" }))).toEqual({ status: 404, body: { error: "event-job-missing" } });
     expect(await list()).toEqual([]);
   });
 

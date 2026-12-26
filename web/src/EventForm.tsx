@@ -18,7 +18,8 @@ const MESSAGES: Record<string, string> = {
   "event-day-invalid": "Pick the first and last days.",
   "event-order-invalid": "An event runs for a year at most.",
   "event-time-invalid": "Pick a start and an end. On one day, the end comes after the start.",
-  "not-found": "That job is no longer in your career history.",
+  "event-job-missing": "That job is no longer in your career history.",
+  "not-found": "That event is no longer on Schedule.",
 };
 
 /** Near the limit, how much of it is used: "180 of 200 characters". */

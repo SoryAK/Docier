@@ -134,6 +134,18 @@ describe("reading an item", () => {
     await waitFor(async () => expect(await stored()).toMatchObject([{ title: "Training week" }]));
   });
 
+  it("says the event itself is gone when it was removed elsewhere while being changed", async () => {
+    const id = await addEvent({ title: "Visit", first: "2026-12-26", last: "2026-12-28" });
+    const region = await showCard();
+    const user = userEvent.setup();
+    await user.click(await within(region).findByRole("button", { name: /^Visit, Event/ }));
+    await user.click(within(await screen.findByRole("dialog", { name: "Visit" })).getByRole("button", { name: "Edit" }));
+    const form = await screen.findByRole("dialog", { name: "Edit event" });
+    await send("DELETE", `/api/schedule-events/${id}`);
+    await user.click(within(form).getByRole("button", { name: "Save" }));
+    expect(await within(form).findByText("That event is no longer on Schedule.")).toBeTruthy();
+  });
+
   it("goes back to reading when Edit is cancelled", async () => {
     await addEvent({ title: "Visit", first: "2026-12-26", last: "2026-12-28" });
     const region = await showCard();

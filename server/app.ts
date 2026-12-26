@@ -3071,7 +3071,7 @@ export function createApp(db: DatabaseSync, options: AppOptions = {}): Hono {
     }
   });
 
-  const notFound = new Set(["not-found", "role-not-current", "evidence-missing", "change-set-missing", "action-missing"]);
+  const notFound = new Set(["not-found", "role-not-current", "evidence-missing", "change-set-missing", "action-missing", "event-job-missing"]);
   const careerError = (c: Context, error: unknown) => {
     if (error instanceof CareerManagementStoreError || error instanceof CareerMemoryStoreError) {
       const status = notFound.has(error.code) ? 404 : error.code === "evidence-cited" ? 409 : 400;

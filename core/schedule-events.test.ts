@@ -32,6 +32,14 @@ describe("prepareEvent", () => {
     expect(read.ok).toBe(true);
   });
 
+  it("refuses a title or a note that is too long, instead of cutting it short", () => {
+    const base = { first: "2026-12-21", allDay: true };
+    expect(prepareEvent({ ...base, title: "T".repeat(200) })).toMatchObject({ ok: true });
+    expect(prepareEvent({ ...base, title: "T".repeat(201) })).toEqual({ ok: false, error: "event-title-long" });
+    expect(prepareEvent({ ...base, title: "Training", note: "N".repeat(2000) })).toMatchObject({ ok: true });
+    expect(prepareEvent({ ...base, title: "Training", note: "N".repeat(2001) })).toEqual({ ok: false, error: "event-note-long" });
+  });
+
   it("caps an event at a year", () => {
     expect(prepareEvent({ title: "A", first: "2026-01-01", last: "2027-01-02", allDay: true })).toEqual({ ok: false, error: "event-order-invalid" });
     expect(prepareEvent({ title: "A", first: "2026-01-01", last: "2026-12-31", allDay: true }).ok).toBe(true);

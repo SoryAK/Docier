@@ -94,3 +94,34 @@ export function openRepeatDays(day: string, today: string): string[] {
 export function openRepeatTopUp(through: string, today: string): string[] {
   return weeklyDays(through, openRepeatHorizon(today)).slice(1);
 }
+
+/** What a week of a repeat says: its role, times, name and note. */
+export type ShiftOccurrence = { role_id: unknown; start_time: unknown; end_time: unknown; name: unknown; note: unknown };
+
+const OCCURRENCE_FIELDS = ["role_id", "start_time", "end_time", "name", "note"] as const;
+
+function sameOccurrence(a: ShiftOccurrence, b: ShiftOccurrence): boolean {
+  return OCCURRENCE_FIELDS.every((field) => a[field] === b[field]);
+}
+
+/**
+ * A repeat's week coming back from a backup, when the repeat already has a week here on that day
+ * under another id (two installs restored from the same backup each fill the same week with their
+ * own id). It is one occurrence, not two:
+ * - if the two say the same, the one here stays and the backup's isn't added;
+ * - if only one was changed from the repeat's own role, times, name and note, the changed one is kept;
+ * - if both were changed, each their own way, both are kept, so no change is lost.
+ * `repeat` is the repeat's own week, if it is known. Returns whether to add the backup's week and
+ * which of the weeks here to drop.
+ */
+export function restoredOccurrence<Here extends ShiftOccurrence & { id: string }>(
+  incoming: ShiftOccurrence,
+  here: ReadonlyArray<Here>,
+  repeat: ShiftOccurrence | undefined,
+): { add: boolean; drop: string[] } {
+  if (here.length === 0) return { add: true, drop: [] };
+  if (here.some((week) => sameOccurrence(week, incoming))) return { add: false, drop: [] };
+  if (!repeat) return { add: true, drop: [] };
+  if (sameOccurrence(incoming, repeat)) return { add: false, drop: [] };
+  return { add: true, drop: here.filter((week) => sameOccurrence(week, repeat)).map((week) => week.id) };
+}

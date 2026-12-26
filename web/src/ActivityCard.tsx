@@ -1,5 +1,5 @@
 import { useTimeFormat } from "./time-format";
-import { useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent } from "react";
 import { DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuDivider, DropdownMenuGroup, DropdownMenuRadioGroup, DropdownMenuRadioItem } from "@astryxdesign/core/DropdownMenu";
 import type { RoleSearchTarget } from "@core/role-search";
 import { FEED_HEIGHT } from "@core/activity-choices";
@@ -26,6 +26,8 @@ const KINDS: Array<{ value: ActivityKindFilter; label: string }> = [
   { value: "milestone", label: "Milestones" },
   { value: "achievement", label: "Achievements" },
 ];
+
+const ALL_KINDS = KINDS.map((kind) => kind.value);
 
 const KIND_LABEL: Record<ActivityItem["kind"], string> = {
   now: "Now",
@@ -99,8 +101,10 @@ export function ActivityCard({
   const [lastVisit, markSeen] = useLastVisit(now);
   const listRef = useRef<HTMLDivElement>(null);
   const searchRef = useRef<HTMLInputElement>(null);
-  const feedRef = useRef<HTMLDivElement>(null);
+  /** The feed while it is shown; folding the panel removes it, and unfolding brings a new one. */
+  const [feed, setFeed] = useState<HTMLDivElement | null>(null);
   const backRef = useRef<HTMLButtonElement>(null);
+  const sideRef = useRef<HTMLDivElement>(null);
   /** The row whose entry the occupant just opened or closed, so the keyboard follows it. */
   const focusKey = useRef<string | null>(null);
   /** Wide enough for the pane to sit beside the list (activity-card.css's container query). */
@@ -118,11 +122,14 @@ export function ActivityCard({
   const narrowed = Boolean(query.trim()) || filters > 0;
 
   const everything = useMemo(() => careerActivity(roles, { now, shifts, timeFormat }).flatMap((day) => day.items), [roles, now, shifts, timeFormat]);
-  // What the Filter counts: the search and the job, before the kinds.
+  // What the Filter counts: the search and the job, before the kinds. Every kind is
+  // asked for, so Changes counts every edit it would show, even one to a note.
   const unkinded = useMemo(
-    () => careerActivity(roles, { query, roleId: job || null, now, shifts, timeFormat }).flatMap((day) => day.items),
+    () => careerActivity(roles, { kinds: ALL_KINDS, query, roleId: job || null, now, shifts, timeFormat }).flatMap((day) => day.items),
     [roles, query, job, now, shifts, timeFormat],
   );
+  // Every edit, even one the default list leaves out, so a new one Changes shows is counted and ✓ clears it.
+  const allEdits = useMemo(() => careerActivity(roles, { kinds: ["edit"], now, shifts, timeFormat }).flatMap((day) => day.items), [roles, now, shifts, timeFormat]);
   const days = useMemo(
     () => careerActivity(roles, { kinds, order, query, roleId: job || null, now, shifts, timeFormat }),
     [roles, kinds, order, query, job, now, shifts, timeFormat],
@@ -133,13 +140,12 @@ export function ActivityCard({
   const shown = days.flatMap((day) => day.items);
   const rowsShown = days.flatMap((day) => (isFolded(day.day) ? [] : day.items));
   const isNew = (item: ActivityItem) => isNewActivity(item, lastVisit);
-  const freshCount = everything.filter(isNew).length;
+  const freshCount = allEdits.filter(isNew).length;
   // An entry a filter or search now hides is not read in the pane.
   const open = shown.find((item) => keyOf(item) === choices.open) ?? null;
   const openIndex = open ? rowsShown.indexOf(open) : -1;
 
   useEffect(() => {
-    const feed = feedRef.current;
     if (!feed) return;
     const measure = (width: number) => setWide(width >= WIDE);
     measure(feed.getBoundingClientRect().width);
@@ -147,10 +153,20 @@ export function ActivityCard({
     const observer = new ResizeObserver((entries) => measure(entries[0]?.contentRect.width ?? 0));
     observer.observe(feed);
     return () => observer.disconnect();
-  }, []);
+  }, [feed]);
 
   // While the pane covers the list, the list is out of the keyboard's reach.
   const covered = open !== null && !wide;
+  const wasCovered = useRef(covered);
+
+  // When the panel narrows and the pane comes over the list, the keyboard goes with it
+  // (before the list turns inert and drops focus).
+  useLayoutEffect(() => {
+    const was = wasCovered.current;
+    wasCovered.current = covered;
+    if (!covered || was) return;
+    if (sideRef.current?.contains(document.activeElement)) backRef.current?.focus({ preventScroll: true });
+  }, [covered]);
 
   useEffect(() => {
     const key = focusKey.current;
@@ -335,9 +351,9 @@ export function ActivityCard({
 
   return (
     <HomePanel title="Activity" titleId="activity-card-title" className="activity-card" panel={panel} tools={panel?.folded ? undefined : tools}>
-      <div className="activity-feed" ref={feedRef} onKeyDown={onFeedKey}>
+      <div className="activity-feed" ref={setFeed} onKeyDown={onFeedKey}>
         <div className={`activity-split${open ? " has-open" : ""}`}>
-          <div className="activity-side" inert={covered}>
+          <div className="activity-side" ref={sideRef} inert={covered}>
             {searchOpen || filters ? (
               <div className="activity-tools">
                 {searchOpen ? (

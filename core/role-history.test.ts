@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { roleHistory } from "./role-history";
+import { roleHistory, roleHistoryEntry } from "./role-history";
 import type { WorkMapMoment, WorkMapRole } from "./work-map";
 
 const moment = (id: string, date: string, title: string): WorkMapMoment => ({ id, date, title, detail: "", isPublic: true });
@@ -172,5 +172,21 @@ describe("roleHistory", () => {
     expect(all).toContain("n1");
     expect(all).not.toContain("e3");
     expect(roleHistory(role({ edits, notes }), { filter: "edit", now: NOW }).flatMap((year) => year.items.map((item) => item.id))).toEqual(["e3"]);
+  });
+});
+
+describe("roleHistoryEntry", () => {
+  it("finds an entry the years show", () => {
+    const item = roleHistoryEntry(role({ milestones: [moment("m1", "2025-03", "Night lead")] }), "m1");
+    expect(item).toMatchObject({ id: "m1", kind: "milestone", text: "Night lead", date: "2025-03", month: "Mar" });
+  });
+
+  it("finds a milestone, event, or note with no date, which the years leave out", () => {
+    const undated = role({ milestones: [moment("m0", "", "Trained hires")], events: [moment("e0", "", "Fire drill")], notes: [moment("n0", "soon", "Ask about days")] });
+    expect(roleHistory(undated).flatMap((year) => year.items).some((item) => item.id === "m0")).toBe(false);
+    expect(roleHistoryEntry(undated, "m0")).toMatchObject({ id: "m0", kind: "milestone", text: "Trained hires", date: "", month: "" });
+    expect(roleHistoryEntry(undated, "e0")).toMatchObject({ kind: "event", text: "Fire drill", date: "" });
+    expect(roleHistoryEntry(undated, "n0")).toMatchObject({ kind: "note", text: "Ask about days", date: "" });
+    expect(roleHistoryEntry(undated, "missing")).toBeNull();
   });
 });

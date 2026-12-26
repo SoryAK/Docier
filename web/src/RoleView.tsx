@@ -7,6 +7,7 @@ import {
 } from "@core/career-history";
 import { roleGlance, type GlanceKind } from "@core/role-glance";
 import { roleLinkList } from "@core/role-links";
+import { setupGroupsShown } from "@core/role-work-setup";
 import { roleHasMapPlace } from "@core/home-workspace";
 import type { MapSettings } from "@core/map-settings";
 import { roleCoverPhoto, type WorkMapRole } from "@core/work-map";
@@ -80,6 +81,7 @@ export function RoleView({
   focusRequest = null,
   onClose,
   mapSettings = null,
+  refreshKey,
 }: {
   role: WorkMapRole;
   roles: WorkMapRole[];
@@ -89,6 +91,8 @@ export function RoleView({
   onClose?: () => void;
   /** The map's look, for the role's map card. */
   mapSettings?: MapSettings | null;
+  /** Changes when Home is refreshed (the window comes back) or its schedule is saved. */
+  refreshKey?: unknown;
 }) {
   // Setup and Pay start folded to one line each; the card a request asked for gets the keyboard.
   // Which of Setup, Pay & benefits and Pay periods are open, kept as the occupant left them, for every job.
@@ -101,6 +105,8 @@ export function RoleView({
     });
   const [focusCard, setFocusCard] = useState<{ id: RoleTab; nonce: number } | null>(null);
   const [settings, setSettings] = useState<RoleSettingsPanel | null>(null);
+  // Saves from the role's settings, its shifts among them, so History reads the shifts again.
+  const [settingsSaves, setSettingsSaves] = useState(0);
   const galleryRef = useRef<HTMLDialogElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const [photoBusy, setPhotoBusy] = useState(false);
@@ -230,6 +236,15 @@ export function RoleView({
   const links = roleLinkList(details);
   const isJob = role.kind !== "school";
   const glance = isJob ? roleGlance(details) : [];
+  // A school keeps Setup only for what it holds there (skills, equipment, or job-only data kept from before); Pay is for jobs.
+  const holdsSetup =
+    details.skills.length > 0 ||
+    details.skillsGained.length > 0 ||
+    details.techStack.length > 0 ||
+    details.equipmentItems.length > 0 ||
+    details.equipment.length > 0 ||
+    setupGroupsShown(role.kind, details).length > 0;
+  const foldParts: FoldPart[] = isJob ? ["setup", "pay", "periods"] : holdsSetup ? ["setup"] : [];
   // Each part is a card; a request for a part (once a tab) lands on its card.
   const cardId = (id: RoleTab) => `${role.id}-card-${id}`;
 
@@ -248,7 +263,17 @@ export function RoleView({
         </button>
       ) : null}
 
-      {settings ? <RoleSettings role={role} panel={settings} onClose={() => setSettings(null)} onSaved={onSaved} /> : null}
+      {settings ? (
+        <RoleSettings
+          role={role}
+          panel={settings}
+          onClose={() => setSettings(null)}
+          onSaved={() => {
+            setSettingsSaves((count) => count + 1);
+            onSaved();
+          }}
+        />
+      ) : null}
 
       {/* The role's parts as cards, all in view at once: its banner and story on the left, and beside them from the top its map and people. */}
       <div className="role-ws">
@@ -444,7 +469,7 @@ export function RoleView({
             <div className="role-ws-map-frame">
               <CareerMap
                 emptyNote={roleHasMapPlace(role) ? null : { title: "No place yet.", detail: "Add a workplace under Places." }}
-                fitKey={`role-view:${role.id}`}
+                fitKey={`role-view:${role.id}:${roleHasMapPlace(role) ? "placed" : "unplaced"}`}
                 fitMode={roleHasMapPlace(role) ? "pin" : "hold"}
                 onSelect={() => {}}
                 roles={[role]}
@@ -455,7 +480,13 @@ export function RoleView({
             </div>
           </section>
 
-          <RoleHistoryCard role={role} onSaved={onSaved} onSelect={showFromHistory} openRequest={historyRequest} />
+          <RoleHistoryCard
+            role={role}
+            onSaved={onSaved}
+            onSelect={showFromHistory}
+            openRequest={historyRequest}
+            refreshKey={`${String(refreshKey ?? "")}:${settingsSaves}`}
+          />
 
           <section className="role-ws-card" id={cardId("colleagues")} tabIndex={-1} aria-labelledby={`${role.id}-colleagues`}>
             <div className="role-view-section-head">
@@ -480,36 +511,34 @@ export function RoleView({
             <RolePlaces role={role} mainPlace={place} onSaved={onSaved} />
           </section>
 
-          {isJob
-            ? (["setup", "pay", "periods"] as const).map((part) => (
-                <section key={part} className="role-ws-card role-ws-fold" id={cardId(part)} tabIndex={-1} aria-labelledby={`${role.id}-${part}`}>
-                  <div className="role-view-section-head">
-                    <h2 id={`${role.id}-${part}`}>{part === "setup" ? "Setup" : part === "pay" ? "Pay & benefits" : "Pay periods"}</h2>
-                    {part !== "setup" ? <Lock size={12} aria-label="Only you see this" className="role-view-tab-lock" /> : null}
-                    <button
-                      type="button"
-                      className="role-view-text role-ws-fold-toggle"
-                      aria-expanded={unfolded.includes(part)}
-                      aria-controls={`${cardId(part)}-body`}
-                      onClick={() => setUnfolded((list) => (list.includes(part) ? list.filter((item) => item !== part) : [...list, part]))}
-                    >
-                      {unfolded.includes(part) ? "Close" : "Open"}
-                    </button>
-                  </div>
-                  {unfolded.includes(part) ? (
-                    <div className="role-ws-fold-body" id={`${cardId(part)}-body`}>
-                      {part === "setup" ? (
-                        <RoleWorkSetup role={role} onEdit={setSettings} />
-                      ) : part === "pay" ? (
-                        <RolePaySection role={role} onEdit={setSettings} onSaved={onSaved} />
-                      ) : (
-                        <RolePayPeriods role={role} onEdit={setSettings} />
-                      )}
-                    </div>
-                  ) : null}
-                </section>
-              ))
-            : null}
+          {foldParts.map((part) => (
+            <section key={part} className="role-ws-card role-ws-fold" id={cardId(part)} tabIndex={-1} aria-labelledby={`${role.id}-${part}`}>
+              <div className="role-view-section-head">
+                <h2 id={`${role.id}-${part}`}>{part === "setup" ? "Setup" : part === "pay" ? "Pay & benefits" : "Pay periods"}</h2>
+                {part !== "setup" ? <Lock size={12} aria-label="Only you see this" className="role-view-tab-lock" /> : null}
+                <button
+                  type="button"
+                  className="role-view-text role-ws-fold-toggle"
+                  aria-expanded={unfolded.includes(part)}
+                  aria-controls={`${cardId(part)}-body`}
+                  onClick={() => setUnfolded((list) => (list.includes(part) ? list.filter((item) => item !== part) : [...list, part]))}
+                >
+                  {unfolded.includes(part) ? "Close" : "Open"}
+                </button>
+              </div>
+              {unfolded.includes(part) ? (
+                <div className="role-ws-fold-body" id={`${cardId(part)}-body`}>
+                  {part === "setup" ? (
+                    <RoleWorkSetup role={role} onEdit={setSettings} />
+                  ) : part === "pay" ? (
+                    <RolePaySection role={role} onEdit={setSettings} onSaved={onSaved} />
+                  ) : (
+                    <RolePayPeriods role={role} onEdit={setSettings} />
+                  )}
+                </div>
+              ) : null}
+            </section>
+          ))}
         </aside>
       </div>
 

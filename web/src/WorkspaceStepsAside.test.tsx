@@ -99,6 +99,20 @@ describe("Next steps set aside", () => {
     expect(within(steps).queryByRole("menu")).toBeNull();
   });
 
+  it("keeps Next steps filled when Escape only closes its More menu", async () => {
+    await twoJobs();
+    await showHome();
+    const user = userEvent.setup();
+    const steps = await screen.findByRole("region", { name: "Next steps" });
+    await user.click(within(steps).getByRole("button", { name: "Fill the space with Next steps" }));
+    await user.click(within(steps).getByRole("button", { name: "More for Add skills to 2 roles" }));
+    await user.keyboard("{Escape}");
+    expect(within(steps).queryByRole("menu")).toBeNull();
+    expect(within(steps).getByRole("button", { name: "Restore Next steps" })).toBeTruthy();
+    await user.keyboard("{Escape}");
+    expect(within(steps).getByRole("button", { name: "Fill the space with Next steps" })).toBeTruthy();
+  });
+
   it("lists set-aside steps and brings one back", async () => {
     await twoJobs();
     await send("PUT", "/api/home-step-set-asides/skills", { until: null });
@@ -112,6 +126,124 @@ describe("Next steps set aside", () => {
     await waitFor(() => expect(within(steps).getByText("Add skills to 2 roles")).toBeTruthy());
     expect(within(steps).queryByText(/set aside/)).toBeNull();
     expect(await stored()).toEqual([]);
+  });
+
+  it("doesn't let an older reload bring back a step just set aside", async () => {
+    await twoJobs();
+    await showHome();
+    const user = userEvent.setup();
+    const steps = await screen.findByRole("region", { name: "Next steps" });
+    // The next set-aside read starts now but lands late, with the list from before the change.
+    let release = () => {};
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    const base = globalThis.fetch;
+    let held = false;
+    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      const path = typeof input === "string" ? input : input instanceof URL ? input.pathname : input.url;
+      if (!held && path === "/api/home-step-set-asides" && (init?.method ?? "GET") === "GET") {
+        held = true;
+        const early = base(input, init);
+        await gate;
+        return early;
+      }
+      return base(input, init);
+    }) as typeof fetch;
+    restoreFetch = () => {
+      globalThis.fetch = base;
+    };
+    window.dispatchEvent(new Event("focus"));
+    await waitFor(() => expect(held).toBe(true));
+    await user.click(within(steps).getByRole("button", { name: "More for Add skills to 2 roles" }));
+    await user.click(within(steps).getByRole("menuitem", { name: /^Not now/ }));
+    await waitFor(() => expect(within(steps).queryByText("Add skills to 2 roles")).toBeNull());
+    release();
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(within(steps).queryByText("Add skills to 2 roles")).toBeNull();
+  });
+
+  it("says when a step couldn't be set aside, and keeps it", async () => {
+    await twoJobs();
+    await showHome();
+    const user = userEvent.setup();
+    const steps = await screen.findByRole("region", { name: "Next steps" });
+    server.failWhen((method, path) => method === "PUT" && path.startsWith("/api/home-step-set-asides/"));
+    await user.click(within(steps).getByRole("button", { name: "More for Add skills to 2 roles" }));
+    await user.click(within(steps).getByRole("menuitem", { name: /^Not now/ }));
+    expect(await within(steps).findByText("That step couldn't be set aside. Try again.")).toBeTruthy();
+    expect(within(steps).getByText("Add skills to 2 roles")).toBeTruthy();
+    // Trying again works, and the note goes with the step.
+    server.failWhen(null);
+    await user.click(within(steps).getByRole("button", { name: "More for Add skills to 2 roles" }));
+    await user.click(within(steps).getByRole("menuitem", { name: /^Not now/ }));
+    await waitFor(() => expect(within(steps).queryByText("Add skills to 2 roles")).toBeNull());
+    expect(within(steps).queryByText("That step couldn't be set aside. Try again.")).toBeNull();
+  });
+
+  it("moves a step aside even when the list can't be read again after", async () => {
+    await twoJobs();
+    await showHome();
+    const user = userEvent.setup();
+    const steps = await screen.findByRole("region", { name: "Next steps" });
+    server.failWhen((method, path) => method === "GET" && path === "/api/home-step-set-asides");
+    await user.click(within(steps).getByRole("button", { name: "More for Add skills to 2 roles" }));
+    await user.click(within(steps).getByRole("menuitem", { name: /^Not now/ }));
+    await waitFor(() => expect(within(steps).queryByText("Add skills to 2 roles")).toBeNull());
+    expect(within(steps).queryByText("That step couldn't be set aside. Try again.")).toBeNull();
+    // And back again, still without a fresh read.
+    await user.click(within(steps).getByRole("button", { name: "Show" }));
+    await user.click(within(steps).getByRole("button", { name: "Bring back" }));
+    expect(await within(steps).findByText("Add skills to 2 roles")).toBeTruthy();
+  });
+
+  it("doesn't let a late failed reread undo a newer change", async () => {
+    await twoJobs();
+    await showHome();
+    const user = userEvent.setup();
+    const steps = await screen.findByRole("region", { name: "Next steps" });
+    let puts = 0;
+    let held = false;
+    let release = () => {};
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    const base = globalThis.fetch;
+    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      const path = typeof input === "string" ? input : input instanceof URL ? input.pathname : input.url;
+      if (init?.method === "PUT" && path.startsWith("/api/home-step-set-asides/")) puts++;
+      if ((init?.method ?? "GET") === "GET" && path === "/api/home-step-set-asides" && puts === 1 && !held) {
+        held = true;
+        await gate;
+        return new Response("{}", { status: 500 });
+      }
+      return base(input, init);
+    }) as typeof fetch;
+    try {
+      // The first Not now's reread hangs, then fails.
+      await user.click(within(steps).getByRole("button", { name: "More for Add skills to 2 roles" }));
+      await user.click(within(steps).getByRole("menuitem", { name: /^Not now/ }));
+      await user.click(within(steps).getByRole("button", { name: "More for Add skills to 2 roles" }));
+      await user.click(within(steps).getByRole("menuitem", { name: /^Not now/ }));
+      await waitFor(() => expect(within(steps).queryByText("Add skills to 2 roles")).toBeNull());
+      await user.click(within(steps).getByRole("button", { name: "Show" }));
+      await user.click(within(steps).getByRole("button", { name: "Bring back" }));
+      expect(await within(steps).findByRole("button", { name: /^Add skills to 2 roles/ })).toBeTruthy();
+      release();
+      await new Promise((resolve) => setTimeout(resolve, 150));
+      expect(within(steps).getByRole("button", { name: /^Add skills to 2 roles/ })).toBeTruthy();
+    } finally {
+      globalThis.fetch = base;
+    }
+  });
+
+  it("says when a step couldn't be brought back, and keeps it aside", async () => {
+    await twoJobs();
+    await send("PUT", "/api/home-step-set-asides/skills", { until: null });
+    await showHome();
+    const user = userEvent.setup();
+    const steps = await screen.findByRole("region", { name: "Next steps" });
+    server.failWhen((method, path) => method === "DELETE" && path.startsWith("/api/home-step-set-asides/"));
+    await user.click(within(steps).getByRole("button", { name: "Show" }));
+    await user.click(within(steps).getByRole("button", { name: "Bring back" }));
+    expect(await within(steps).findByText("That step couldn't be brought back. Try again.")).toBeTruthy();
+    expect(within(steps).getByText("1 step set aside")).toBeTruthy();
   });
 
   it("keeps the footer when every step is set aside", async () => {

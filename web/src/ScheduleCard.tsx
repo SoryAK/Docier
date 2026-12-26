@@ -161,6 +161,7 @@ export function ScheduleCard({
   onShiftsChanged,
   panel,
   hideWhenEmpty = false,
+  onBusyChange,
 }: {
   today: Date;
   /** A change reloads the schedule; while a form is open the reload waits for it to close. */
@@ -173,6 +174,8 @@ export function ScheduleCard({
   panel?: PanelControls;
   /** Shows only once loaded with something on it (Home with no jobs or schools: a task or event can outlive its job). */
   hideWhenEmpty?: boolean;
+  /** Whether a form has input or a save is under way, so Home can keep the panel as it is meanwhile. */
+  onBusyChange?: (busy: boolean) => void;
 }) {
   const todayDay = localDay(today);
   const timeFormat = useTimeFormat();
@@ -183,12 +186,22 @@ export function ScheduleCard({
   const [mode, setMode] = useState<ScheduleView>(readView);
   // The first day of the week, month or year on show. Not remembered: Schedule opens on today's period.
   const [start, setStart] = useState(() => periodStart(mode, todayDay));
-  // Home left open past midnight: a period that held today follows it into the next one.
+  // Home left open past midnight: a period that held today follows it into the next one,
+  // and a day picked in the period it leaves goes with it.
   const seenToday = useRef(todayDay);
+  const shownStart = useRef(start);
+  shownStart.current = start;
   useEffect(() => {
     const before = seenToday.current;
     seenToday.current = todayDay;
-    if (before !== todayDay) setStart((current) => (holdsToday(mode, current, before) ? periodStart(mode, todayDay) : current));
+    if (before === todayDay) return;
+    const current = shownStart.current;
+    if (!holdsToday(mode, current, before)) return;
+    const following = periodStart(mode, todayDay);
+    if (following === current) return;
+    setStart(following);
+    setStop(null);
+    setPicked(null);
   }, [todayDay, mode]);
   // The month on show, as its first day; Astryx lays out its weeks and names it.
   const shownMonth = monthOf(start) as ISODateString;
@@ -197,6 +210,14 @@ export function ScheduleCard({
   const calendarMonth = navigation.visibleCalendarMonths[0]!;
   const { days, weeks, dayNames } = useCalendarDays({ year: calendarMonth.year, month: calendarMonth.month, hasVariableRowCount: true });
   const [picked, setPicked] = useState<string | null>(null);
+  // A view picked from the menu keeps keyboard focus on the view button.
+  const sectionRef = useRef<HTMLElement>(null);
+  const viewSwitched = useRef(false);
+  useEffect(() => {
+    if (!viewSwitched.current) return;
+    viewSwitched.current = false;
+    sectionRef.current?.querySelector<HTMLButtonElement>('button[aria-label^="View:"]')?.focus();
+  }, [mode]);
   const [folded, setFolded] = useState(readFolded);
   const listId = useId();
 
@@ -212,10 +233,33 @@ export function ScheduleCard({
   const latest = useRef(0);
   const loaded = useRef(false);
   // Interviews and offers open here only to change, while their own area is left out.
-  const [form, setForm] = useState<{ kind: AddKind | "interview" | "offer"; id: string | null } | null>(null);
+  // Each opening of a form has its own number, so a save from an earlier one can't close it.
+  const [form, setForm] = useState<{ kind: AddKind | "interview" | "offer"; id: string | null; opening: number } | null>(null);
+  const openings = useRef(0);
+  function openForm(kind: AddKind | "interview" | "offer", id: string | null) {
+    setForm({ kind, id, opening: ++openings.current });
+  }
+  const shownOpening = form?.opening;
+  // The opening that has been typed or chosen in; and how many saves or removals are under way.
+  const [inputIn, setInputIn] = useState<number | null>(null);
+  const [saves, setSaves] = useState(0);
+  const onSaving = useCallback((saving: boolean) => setSaves((count) => count + (saving ? 1 : -1)), []);
+  // Marks the opening shown now as having input: typed, or picked from a chooser.
+  const markInput = () => setInputIn(shownOpening ?? null);
+  const busy = (form !== null && inputIn === form.opening) || saves > 0;
+  const reportBusy = useRef(onBusyChange);
+  reportBusy.current = onBusyChange;
+  useEffect(() => {
+    reportBusy.current?.(busy);
+  }, [busy]);
+  // Gone from Home, it holds nothing.
+  useEffect(() => () => reportBusy.current?.(false), []);
   // A new item's title and day, kept while you switch between Event, Shift and Task.
   const [draft, setDraft] = useState<{ title: string; day: string | undefined }>({ title: "", day: undefined });
   const [reading, setReading] = useState<{ item: ScheduleItem; anchor: HTMLElement } | null>(null);
+  // The card open now, so a removal that finishes later can tell whether its own card is still the one open.
+  const readingNow = useRef(reading);
+  readingNow.current = reading;
   // What Edit was pressed on: Cancel goes back to reading it.
   const [editedFrom, setEditedFrom] = useState<{ item: ScheduleItem; anchor: HTMLElement } | null>(null);
   const [picking, setPicking] = useState<HTMLElement | null>(null);
@@ -343,11 +387,11 @@ export function ScheduleCard({
     setPicked(null);
   }
 
-  /** Shows another view, at the period that holds what was on show (or today, when that held today). */
+  /** Shows another view, at the period that holds what was on show (or today, when that held today).
+   * Only a pick from the view menu saves how Schedule opens, so another window's pick isn't overwritten. */
   function choose(view: ScheduleView, at?: string) {
     const anchor = at ?? (holdsToday(mode, start, todayDay) ? todayDay : start);
     setMode(view);
-    writeView(view);
     setStart(periodStart(view, anchor));
     setStop(null);
     setPicked(null);
@@ -380,7 +424,9 @@ export function ScheduleCard({
     setReading(null);
     setEditedFrom(null);
     setDraft({ title: "", day: day ?? undefined });
-    setForm({ kind: "event", id: null });
+    // The forms sit in the panel's body, which a folded panel leaves out.
+    if (panel?.folded) panel.onFold();
+    openForm("event", null);
   }
 
   function editItem(item: ScheduleItem) {
@@ -388,11 +434,11 @@ export function ScheduleCard({
     if (item.kind === "pay") return;
     setEditedFrom(reading);
     setReading(null);
-    setForm({ kind: item.kind, id: item.id });
+    openForm(item.kind, item.id);
   }
 
   const adding = form && form.id === null && form.kind !== "interview" && form.kind !== "offer" ? form.kind : null;
-  const kindTabs = adding ? <KindTabs value={adding} onChange={(kind) => setForm({ kind, id: null })} /> : undefined;
+  const kindTabs = adding ? <KindTabs value={adding} onChange={(kind) => setForm((open) => (open ? { ...open, kind, id: null } : open))} /> : undefined;
 
   /** After a save or a delete the item's row may be gone: the keyboard goes back to it, or to the period. */
   function refocus(anchor: HTMLElement | undefined) {
@@ -405,6 +451,8 @@ export function ScheduleCard({
   /** When a row says it happens: a shift's times, a range's day, a time, All day, or Due. */
   /** A form closed: after Cancel on a change, the item opens to read again. */
   function closeForm() {
+    // A save started in an earlier opening may land after another form opened: that one stays.
+    if (shownOpening !== openings.current) return;
     setForm(null);
     if (editedFrom?.anchor.isConnected) setReading(editedFrom);
     setEditedFrom(null);
@@ -412,10 +460,11 @@ export function ScheduleCard({
 
   /** A form saved: it closed first, and what it changed is read again from the calendar. */
   function savedForm() {
+    void reload();
+    if (shownOpening !== openings.current) return;
     const back = editedFrom?.anchor;
     setReading(null);
     setEditedFrom(null);
-    void reload();
     refocus(back);
   }
 
@@ -566,7 +615,12 @@ export function ScheduleCard({
       <DropdownMenuRadioGroup
         label="View"
         value={mode}
-        onChange={(value) => choose(value === "week" || value === "year" ? value : "month")}
+        onChange={(value) => {
+          const chosen = value === "week" || value === "year" ? value : "month";
+          if (chosen !== mode) viewSwitched.current = true;
+          writeView(chosen);
+          choose(chosen);
+        }}
       >
         <DropdownMenuRadioItem value="week" label="Week" />
         <DropdownMenuRadioItem value="month" label="Month" />
@@ -577,6 +631,7 @@ export function ScheduleCard({
 
   return (
     <HomePanel
+      sectionRef={sectionRef}
       title="Schedule"
       className="sched"
       tour="schedule"
@@ -710,7 +765,11 @@ export function ScheduleCard({
       {mode === "week" ? (
         <ScheduleWeek items={items} today={todayDay} start={start} rest={rest} onOpen={openItem} />
       ) : mode === "year" ? (
-        <ScheduleYear items={items} today={todayDay} year={Number(start.slice(0, 4))} onOpenMonth={(first) => choose("month", first)} />
+        <ScheduleYear items={items} today={todayDay} year={Number(start.slice(0, 4))} onOpenMonth={(first) => {
+          // The month button goes; the keyboard moves to the view button.
+          viewSwitched.current = true;
+          choose("month", first);
+        }} />
       ) : (
         <>
       <div role="grid" className="sched-grid" aria-label={navigation.monthYearLabel}>
@@ -795,12 +854,16 @@ export function ScheduleCard({
       {listed ? <div className="sched-list">{listed}</div> : null}
       {feed ? (
         <>
+          {/* Hears input from whichever form is open, through its dialog. */}
+          <div className="sched-forms" onInput={markInput} onChange={markInput}>
           <EventForm
             feed={windowed!}
             roles={roles}
             editing={form?.kind === "event" && form.id ? { eventId: form.id } : null}
             isOpen={form?.kind === "event"}
             onClose={closeForm}
+            onSaving={onSaving}
+            onPicked={markInput}
             onSaved={savedForm}
             kinds={adding === "event" ? kindTabs : undefined}
             seed={draft}
@@ -814,6 +877,8 @@ export function ScheduleCard({
             editing={form?.kind === "shift" && form.id ? { shiftId: form.id } : null}
             isOpen={form?.kind === "shift"}
             onClose={closeForm}
+            onSaving={onSaving}
+            onPicked={markInput}
             onSaved={() => {
               savedForm();
               onShiftsChanged?.();
@@ -826,6 +891,8 @@ export function ScheduleCard({
             editing={form?.kind === "task" && form.id ? { taskId: form.id } : null}
             isOpen={form?.kind === "task"}
             onClose={closeForm}
+            onSaving={onSaving}
+            onPicked={markInput}
             onSaved={savedForm}
             kinds={adding === "task" ? kindTabs : undefined}
             seed={draft}
@@ -836,6 +903,8 @@ export function ScheduleCard({
             editing={form?.kind === "interview" && form.id ? { interviewId: form.id } : null}
             isOpen={form?.kind === "interview" && form.id !== null}
             onClose={closeForm}
+            onSaving={onSaving}
+            onPicked={markInput}
             onSaved={savedForm}
             onOpenOpportunities={closeForm}
           />
@@ -844,9 +913,12 @@ export function ScheduleCard({
             editing={form?.kind === "offer" && form.id ? { offerId: form.id } : null}
             isOpen={form?.kind === "offer" && form.id !== null}
             onClose={closeForm}
+            onSaving={onSaving}
+            onPicked={markInput}
             onSaved={savedForm}
             onOpenOpportunities={closeForm}
           />
+          </div>
           {reading ? (
             <ScheduleItemCard
               key={`${reading.item.kind}-${reading.item.id}-${reading.item.day}`}
@@ -865,9 +937,13 @@ export function ScheduleCard({
               }}
               applicationShown={canAddApplicationItems}
               onPayChanged={() => void reload()}
+              onSaving={onSaving}
               onRemoved={() => {
-                refocus(reading.anchor);
-                setReading(null);
+                // Only this card closes: one opened since its removal started stays open.
+                if (readingNow.current === reading) {
+                  refocus(reading.anchor);
+                  setReading(null);
+                }
                 void reload();
                 if (reading.item.kind === "shift") onShiftsChanged?.();
               }}

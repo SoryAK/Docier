@@ -1,4 +1,4 @@
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { HomeScheduleSettings } from "./HomeScheduleSettings";
@@ -139,5 +139,23 @@ describe("Settings, Home", () => {
     const settings = ((await (await send("GET", "/api/home-settings")).json()) as { settings: { timeFormat: string } }).settings;
     expect(settings.timeFormat).toBe("12h");
     expect(screen.getByLabelText("Times read").textContent).toBe("12h");
+  });
+
+  it("lets the time format change only once Settings has loaded, so the load can't undo a choice", async () => {
+    const inner = globalThis.fetch;
+    let release = () => {};
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      if ((init?.method ?? "GET").toUpperCase() === "GET" && input === "/api/home-settings") await gate;
+      return inner(input, init);
+    }) as typeof fetch;
+    render(<HomeScheduleSettings />);
+    const twelve = screen.getByRole("radio", { name: /12-hour/ });
+    expect(twelve.getAttribute("aria-disabled")).toBe("true");
+    await userEvent.setup().click(twelve);
+    expect(twelve.getAttribute("aria-checked")).toBe("false");
+    await act(async () => release());
+    await field();
+    expect(screen.getByRole("radio", { name: /12-hour/ }).getAttribute("aria-disabled")).not.toBe("true");
   });
 });

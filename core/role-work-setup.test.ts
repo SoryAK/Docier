@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { prepareWorkSetup, shiftLabel, workSetupSummary } from "./role-work-setup";
+import { prepareWorkSetup, setupGroupsShown, shiftLabel, workSetupSummary } from "./role-work-setup";
 
 let n = 0;
 const makeId = () => `id${++n}`;
@@ -71,5 +71,39 @@ describe("work setup", () => {
     // On site is the default, so it only shows next to something else.
     expect(workSetupSummary({ schedule: { type: "", workMode: "onsite", daysOnSite: null, hoursPerWeek: null, shift: "" }, team: { reportsTo: "", department: "", size: null } })).toBe("");
     expect(workSetupSummary({ schedule: { type: "part-time", workMode: "onsite", daysOnSite: null, hoursPerWeek: null, shift: "" }, team: { reportsTo: "", department: "Lab", size: 4 } })).toBe("Part-time · On site · Lab, team of 4");
+  });
+});
+
+describe("which Setup groups a role shows", () => {
+  const blank = {
+    schedule: { type: "" as const, workMode: "onsite" as const, daysOnSite: null, hoursPerWeek: null, shift: "" },
+    shifts: [],
+    team: { reportsTo: "", department: "", size: null },
+    promotions: [],
+    growth: "",
+    uniformItems: [],
+    uniform: "",
+    share: { schedule: false, team: false, uniform: false },
+  };
+
+  it("a job shows every group, held or not", () => {
+    expect(setupGroupsShown("job", blank)).toEqual(["schedule", "shifts", "team", "growth", "uniform"]);
+  });
+
+  it("a school holding nothing job-only shows none of them", () => {
+    expect(setupGroupsShown("school", blank)).toEqual([]);
+  });
+
+  it("a school shows each group it holds data for", () => {
+    expect(setupGroupsShown("school", { ...blank, schedule: { ...blank.schedule, hoursPerWeek: 20 } })).toEqual(["schedule"]);
+    expect(setupGroupsShown("school", { ...blank, shifts: [{ id: "s", name: "Lab", start: "08:00", end: "12:00" }] })).toEqual(["shifts"]);
+    expect(setupGroupsShown("school", { ...blank, team: { ...blank.team, department: "Biology" } })).toEqual(["team"]);
+    expect(setupGroupsShown("school", { ...blank, promotions: [{ id: "p", title: "TA", date: "2021-01" }] })).toEqual(["growth"]);
+    expect(setupGroupsShown("school", { ...blank, growth: "Learned a lot" })).toEqual(["growth"]);
+    expect(setupGroupsShown("school", { ...blank, uniform: "Scrubs" })).toEqual(["uniform"]);
+  });
+
+  it("a school shows a group whose share flag is on, so it can be turned off", () => {
+    expect(setupGroupsShown("school", { ...blank, share: { schedule: true, team: true, uniform: true } })).toEqual(["schedule", "team", "uniform"]);
   });
 });

@@ -123,6 +123,23 @@ describe("Changing a payday on Schedule", () => {
   });
 });
 
+describe("A payday change keeps Home's layout", () => {
+  it("tells Home that Schedule is busy while a payday is being changed, so another window can't fold the form away", async () => {
+    await onSchedule([await addJob()]);
+    const busy = vi.fn();
+    render(<ScheduleCard today={TODAY} canAddApplicationItems={false} onOpenOpportunities={() => {}} onBusyChange={busy} />);
+    const region = await screen.findByRole("region", { name: "Schedule" });
+    const user = userEvent.setup();
+    await user.click((await within(region).findAllByRole("button", { name: /^Payday · Registered Nurse/ }))[0]!);
+    const card = within(await screen.findByRole("dialog", { name: /^Payday · Registered Nurse/ }));
+    expect(busy).not.toHaveBeenLastCalledWith(true);
+    await user.click(card.getByRole("button", { name: "Change this payday…" }));
+    await waitFor(() => expect(busy).toHaveBeenLastCalledWith(true));
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(busy).toHaveBeenLastCalledWith(false));
+  });
+});
+
 describe("Changing a payday on a job's page", () => {
   it("marks a changed payday and opens it to change there too", async () => {
     const nurse = await addJob();

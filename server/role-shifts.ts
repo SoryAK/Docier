@@ -1,7 +1,14 @@
 import { randomUUID } from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
 import { localDay } from "../core/home-schedule";
-import { openRepeatDays, openRepeatTopUp, prepareRepeat, prepareShift } from "../core/role-shifts";
+import {
+  openRepeatDays,
+  openRepeatTopUp,
+  prepareRepeat,
+  prepareShift,
+  restoredOccurrence,
+  type ShiftOccurrence,
+} from "../core/role-shifts";
 import { normalizeWorkMapDetails, type WorkMapRoleDetails } from "../core/work-map";
 import { CareerManagementStoreError } from "./career-management";
 
@@ -31,6 +38,8 @@ export type ShiftRow = {
   organization: string;
   role_current: boolean;
   series_size: number;
+  /** Part of a repeat with no end date, so later weeks are still to come. */
+  repeat_open: boolean;
 };
 
 export type ShiftRole = {
@@ -45,13 +54,15 @@ const SHIFT_COLUMNS = `s.id, s.role_id, s.day, s.start_time, s.end_time, s.name,
   w.title AS role_title, w.company AS organization, w.is_current AS role_current,
   CASE WHEN s.series_id IS NULL THEN 1 ELSE
     (SELECT COUNT(*) FROM role_shifts x WHERE x.occupant_id = s.occupant_id AND x.series_id = s.series_id)
-  END AS series_size`;
+  END AS series_size,
+  EXISTS (SELECT 1 FROM role_shift_repeats r WHERE r.occupant_id = s.occupant_id AND r.series_id = s.series_id) AS repeat_open`;
 
 type JoinedShift = StoredShift & {
   role_title: string;
   organization: string;
   role_current: number;
   series_size: number;
+  repeat_open: number;
 };
 
 function mapShift(row: JoinedShift): ShiftRow {
@@ -68,6 +79,7 @@ function mapShift(row: JoinedShift): ShiftRow {
     organization: row.organization,
     role_current: Boolean(row.role_current),
     series_size: Number(row.series_size),
+    repeat_open: Boolean(row.repeat_open),
   };
 }
 
@@ -96,26 +108,24 @@ function namedShifts(db: DatabaseSync, occupantId: string, roleId: string) {
   );
 }
 
-/** Every shift, by day then start, and the roles a shift can be put on. */
 /**
  * Keeps each repeat with no end date a year ahead: adds the weeks past the last day it was
- * filled to, from its latest shift. A repeat on a role that has ended stops filling.
+ * filled to, with the repeat's own times, name, and note, not those of a week changed on its
+ * own. A day the repeat already made its week for (say from a backup that ran past its filled-to
+ * day) isn't filled again; a week moved there from another day, even by its date alone, doesn't
+ * stand in for it. A repeat on a role that has ended stops filling.
  */
 function fillOpenRepeats(db: DatabaseSync, occupantId: string): void {
   const today = localDay(new Date());
   const open = db
     .prepare(
-      `SELECT s.series_id, s.role_id, s.repeat_through, s.start_time, s.end_time, s.name, s.note
-         FROM role_shifts s JOIN work_history w ON w.id = s.role_id AND w.occupant_id = s.occupant_id
-        WHERE s.occupant_id = ? AND s.repeat_through IS NOT NULL AND w.is_current = 1
-          AND s.day = (SELECT MAX(x.day) FROM role_shifts x WHERE x.occupant_id = s.occupant_id AND x.series_id = s.series_id)`,
+      `SELECT r.series_id, r.role_id, r.through, r.start_time, r.end_time, r.name, r.note
+         FROM role_shift_repeats r JOIN work_history w ON w.id = r.role_id AND w.occupant_id = r.occupant_id
+        WHERE r.occupant_id = ? AND w.is_current = 1`,
     )
-    .all(occupantId) as Array<{ series_id: string; role_id: string; repeat_through: string; start_time: string; end_time: string; name: string; note: string }>;
-  const seen = new Set<string>();
+    .all(occupantId) as Array<{ series_id: string; role_id: string; through: string; start_time: string; end_time: string; name: string; note: string }>;
   for (const series of open) {
-    if (seen.has(series.series_id)) continue;
-    seen.add(series.series_id);
-    const days = openRepeatTopUp(series.repeat_through, today);
+    const days = openRepeatTopUp(series.through, today);
     if (days.length === 0) continue;
     const through = days[days.length - 1];
     const now = new Date().toISOString();
@@ -123,13 +133,15 @@ function fillOpenRepeats(db: DatabaseSync, occupantId: string): void {
     try {
       const insert = db.prepare(
         `INSERT INTO role_shifts
-           (id, occupant_id, role_id, day, start_time, end_time, name, note, series_id, repeat_through, created_at)
+           (id, occupant_id, role_id, day, start_time, end_time, name, note, series_id, slot_day, created_at)
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       );
+      const kept = db.prepare("SELECT 1 FROM role_shifts WHERE occupant_id = ? AND series_id = ? AND slot_day = ?");
       for (const day of days) {
-        insert.run(randomUUID(), occupantId, series.role_id, day, series.start_time, series.end_time, series.name, series.note, series.series_id, through, now);
+        if (kept.get(occupantId, series.series_id, day)) continue;
+        insert.run(randomUUID(), occupantId, series.role_id, day, series.start_time, series.end_time, series.name, series.note, series.series_id, day, now);
       }
-      db.prepare("UPDATE role_shifts SET repeat_through = ? WHERE occupant_id = ? AND series_id = ?").run(through, occupantId, series.series_id);
+      db.prepare("UPDATE role_shift_repeats SET through = ? WHERE occupant_id = ? AND series_id = ?").run(through, occupantId, series.series_id);
       db.exec("COMMIT");
     } catch (error) {
       db.exec("ROLLBACK");
@@ -138,6 +150,75 @@ function fillOpenRepeats(db: DatabaseSync, occupantId: string): void {
   }
 }
 
+/**
+ * A repeat coming back from a backup. Its filled-to day never moves back past the one here, so
+ * weeks it already filled aren't added again. Only the stored filled-to days count: a week kept
+ * past them was moved there by hand, and the repeat goes on from its own day of the week.
+ */
+export function restoredRepeat<Row extends Record<string, unknown>>(db: DatabaseSync, occupantId: string, row: Row): Row {
+  const seriesId = row.series_id;
+  if (typeof seriesId !== "string" || typeof row.through !== "string") return row;
+  const here = db
+    .prepare("SELECT through FROM role_shift_repeats WHERE occupant_id = ? AND series_id = ?")
+    .get(occupantId, seriesId) as { through: string | null } | undefined;
+  const through = [row.through, here?.through]
+    .filter((day): day is string => typeof day === "string")
+    .reduce((latest, day) => (day > latest ? day : latest));
+  return { ...row, through };
+}
+
+/**
+ * A repeat's week coming back from a backup. A week the repeat already has here on that day, under
+ * another id, is the same occurrence; restoredOccurrence decides which copy stays. A week whose id
+ * the backup itself holds is never such a copy: two weeks of one repeat can share a day when one was
+ * moved there. Returns whether the backup's week should be added.
+ */
+export function restoredShift(
+  db: DatabaseSync,
+  occupantId: string,
+  row: Record<string, unknown>,
+  backupRepeats: ReadonlyArray<unknown>,
+  backupShiftIds: ReadonlySet<unknown>,
+): boolean {
+  const { id, series_id: seriesId, day } = row;
+  if (typeof id !== "string" || typeof seriesId !== "string" || typeof day !== "string") return true;
+  const sameDay = db
+    .prepare(
+      `SELECT id, role_id, start_time, end_time, name, note FROM role_shifts
+        WHERE occupant_id = ? AND series_id = ? AND day = ? AND id <> ?`,
+    )
+    .all(occupantId, seriesId, day, id) as Array<ShiftOccurrence & { id: string }>;
+  const here = sameDay.filter((week) => !backupShiftIds.has(week.id));
+  if (here.length === 0) return true;
+  const repeat =
+    (backupRepeats.find(
+      (r) => typeof r === "object" && r !== null && (r as Record<string, unknown>).series_id === seriesId,
+    ) as ShiftOccurrence | undefined) ??
+    (db
+      .prepare("SELECT role_id, start_time, end_time, name, note FROM role_shift_repeats WHERE occupant_id = ? AND series_id = ?")
+      .get(occupantId, seriesId) as ShiftOccurrence | undefined);
+  const decided = restoredOccurrence(row as ShiftOccurrence, here, repeat);
+  const drop = db.prepare("DELETE FROM role_shifts WHERE id = ? AND occupant_id = ?");
+  for (const dropId of decided.drop) drop.run(dropId, occupantId);
+  return decided.add;
+}
+
+/** An open repeat with no week left on its role has nothing to stop it from, so it ends. */
+function endEmptyRepeat(db: DatabaseSync, occupantId: string, seriesId: string | null): void {
+  if (!seriesId) return;
+  db.prepare(
+    `DELETE FROM role_shift_repeats
+      WHERE occupant_id = ? AND series_id = ?
+        AND NOT EXISTS (
+          SELECT 1 FROM role_shifts s
+           WHERE s.occupant_id = role_shift_repeats.occupant_id
+             AND s.series_id = role_shift_repeats.series_id
+             AND s.role_id = role_shift_repeats.role_id
+        )`,
+  ).run(occupantId, seriesId);
+}
+
+/** Every shift, by day then start, and the roles a shift can be put on. */
 export function listShifts(db: DatabaseSync, occupantId: string): { shifts: ShiftRow[]; roles: ShiftRole[] } {
   fillOpenRepeats(db, occupantId);
   const shifts = (
@@ -198,13 +279,21 @@ export function addShifts(db: DatabaseSync, occupantId: string, roleId: string, 
   try {
     const insert = db.prepare(
       `INSERT INTO role_shifts
-         (id, occupant_id, role_id, day, start_time, end_time, name, note, series_id, repeat_through, created_at)
+         (id, occupant_id, role_id, day, start_time, end_time, name, note, series_id, slot_day, created_at)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     );
+    // Each week of a series keeps the repeat day it was made for, even once moved.
     for (const day of repeat.days) {
       const id = randomUUID();
       ids.push(id);
-      insert.run(id, occupantId, roleId, day, prepared.value.start, prepared.value.end, prepared.value.name, prepared.value.note, seriesId, through, now);
+      insert.run(id, occupantId, roleId, day, prepared.value.start, prepared.value.end, prepared.value.name, prepared.value.note, seriesId, seriesId ? day : null, now);
+    }
+    if (openEnded) {
+      db.prepare(
+        `INSERT INTO role_shift_repeats
+           (series_id, occupant_id, role_id, start_time, end_time, name, note, through, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      ).run(seriesId, occupantId, roleId, prepared.value.start, prepared.value.end, prepared.value.name, prepared.value.note, through, now);
     }
     db.exec("COMMIT");
   } catch (error) {
@@ -214,7 +303,11 @@ export function addShifts(db: DatabaseSync, occupantId: string, roleId: string, 
   return ids.map((id) => readShift(db, occupantId, id));
 }
 
-/** Changes one shift. A field left out keeps its value. Moving it to another role leaves its series. */
+/**
+ * Changes one shift. A field left out keeps its value. Moving it to another role leaves its
+ * series. A repeat with no end date keeps its own times for the weeks still to come, and ends
+ * if the shift moved away was its last one.
+ */
 export function changeShift(db: DatabaseSync, occupantId: string, shiftId: string, input: JsonObject): ShiftRow {
   const current = readShift(db, occupantId, shiftId);
   const roleId = "roleId" in input ? input.roleId : current.role_id;
@@ -232,13 +325,18 @@ export function changeShift(db: DatabaseSync, occupantId: string, shiftId: strin
   db.prepare(
     `UPDATE role_shifts
         SET role_id = ?, day = ?, start_time = ?, end_time = ?, name = ?, note = ?, series_id = ?,
-            repeat_through = CASE WHEN ? IS NULL THEN NULL ELSE repeat_through END
+            slot_day = CASE WHEN ? IS NULL THEN NULL ELSE slot_day END
       WHERE id = ? AND occupant_id = ?`,
   ).run(roleId, prepared.value.day, prepared.value.start, prepared.value.end, prepared.value.name, prepared.value.note, seriesId, seriesId, shiftId, occupantId);
+  if (seriesId !== current.series_id) endEmptyRepeat(db, occupantId, current.series_id);
   return readShift(db, occupantId, shiftId);
 }
 
-/** Removes one shift, or it and the later shifts of its series. Returns how many went. */
+/**
+ * Removes one shift, or it and the later shifts of its series. Returns how many went.
+ * Removing one week leaves a repeat with no end date going, unless it was the last one left;
+ * removing the later ones ends it.
+ */
 export function removeShift(
   db: DatabaseSync,
   occupantId: string,
@@ -251,9 +349,10 @@ export function removeShift(
       .prepare("DELETE FROM role_shifts WHERE occupant_id = ? AND series_id = ? AND day >= ?")
       .run(occupantId, current.series_id, current.day);
     // Removing the later ones ends a repeat with no end date.
-    db.prepare("UPDATE role_shifts SET repeat_through = NULL WHERE occupant_id = ? AND series_id = ?").run(occupantId, current.series_id);
+    db.prepare("DELETE FROM role_shift_repeats WHERE occupant_id = ? AND series_id = ?").run(occupantId, current.series_id);
     return Number(result.changes);
   }
   db.prepare("DELETE FROM role_shifts WHERE id = ? AND occupant_id = ?").run(shiftId, occupantId);
+  endEmptyRepeat(db, occupantId, current.series_id);
   return 1;
 }

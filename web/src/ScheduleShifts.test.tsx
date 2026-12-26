@@ -8,7 +8,7 @@ import { ScheduleCard } from "./ScheduleCard";
 import { TimeFormatProvider } from "./time-format";
 import { send } from "./test/career-page";
 import { stubBrowser, useRealApp } from "./test/app-fetch";
-import { chooseView, scheduleLoaded, editFromCard, addKind } from "./test/schedule-view";
+import { chooseView, scheduleFirstLoaded, editFromCard, addKind } from "./test/schedule-view";
 import { fakeCanvas } from "./test/canvas";
 
 let server: ReturnType<typeof useRealApp>;
@@ -65,7 +65,7 @@ async function showCard() {
 
 async function openNewShift(region: HTMLElement) {
   const user = userEvent.setup();
-  await scheduleLoaded(region);
+  await scheduleFirstLoaded(region);
   await addKind(user, region, "Shift");
   const dialog = await screen.findByRole("dialog");
   return { user, dialog };
@@ -285,6 +285,45 @@ describe("Shift form on the Schedule card", () => {
     await user.click(within(dialog).getByRole("button", { name: "Save" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     expect((await stored()).map((s) => s.name)).toEqual(["Night"]);
+  });
+
+  it("says removing the only week left of a repeat that never ends also ends the repeat, with one Remove", async () => {
+    const role = await seedRole();
+    await addShifts(role, { day: "2026-12-15", repeatOpen: true });
+    server.db.prepare("DELETE FROM role_shifts WHERE day <> '2026-12-15'").run();
+    const region = await showCard();
+    const user = userEvent.setup();
+    await waitFor(() => expect(nightRows(region).length).toBe(1));
+    await user.click(nightRows(region)[0]!);
+    await editFromCard(user);
+    const dialog = await screen.findByRole("dialog");
+    await user.click(within(dialog).getByRole("button", { name: "Remove" }));
+    const alert = await screen.findByRole("alertdialog");
+    expect(within(alert).getByText("Remove the Night shift on Tue 15 Dec and end its weekly repeat?")).toBeTruthy();
+    expect(within(alert).queryByRole("button", { name: "Just this shift" })).toBeNull();
+    expect(within(alert).queryByRole("button", { name: "This and the later ones" })).toBeNull();
+    await user.click(within(alert).getByRole("button", { name: "Remove" }));
+    await waitFor(() => expect(nightRows(region).length).toBe(0));
+    expect(await stored()).toEqual([]);
+    expect(server.db.prepare("SELECT COUNT(*) AS n FROM role_shift_repeats").get()).toEqual({ n: 0 });
+  });
+
+  it("says on its card too that removing the only week left of a repeat that never ends also ends the repeat", async () => {
+    const role = await seedRole();
+    await addShifts(role, { day: "2026-12-15", repeatOpen: true });
+    server.db.prepare("DELETE FROM role_shifts WHERE day <> '2026-12-15'").run();
+    const region = await showCard();
+    const user = userEvent.setup();
+    await waitFor(() => expect(nightRows(region).length).toBe(1));
+    await user.click(nightRows(region)[0]!);
+    expect(await screen.findByText("Weekly")).toBeTruthy();
+    await user.click(await screen.findByRole("button", { name: "Delete" }));
+    const alert = await screen.findByRole("alertdialog");
+    expect(within(alert).getByText(/and end its weekly repeat\?$/)).toBeTruthy();
+    expect(within(alert).queryByRole("button", { name: "This and the later ones" })).toBeNull();
+    await user.click(within(alert).getByRole("button", { name: "Remove" }));
+    await waitFor(() => expect(nightRows(region).length).toBe(0));
+    expect(server.db.prepare("SELECT COUNT(*) AS n FROM role_shift_repeats").get()).toEqual({ n: 0 });
   });
 
   it("removes one shift or the later ones", async () => {
@@ -619,6 +658,16 @@ describe("Filtering the Schedule card", () => {
     await user.click(within(region).getByRole("button", { name: "Tuesday, December 15, 1 item" }));
     expect(within(region).getByText("Send thank-you notes")).toBeTruthy();
     expect(within(region).queryByText("Night")).toBeNull();
+  });
+
+  it("shows All when the saved filter is no longer one of the choices", async () => {
+    window.localStorage.setItem(KEY, "events");
+    await shiftsAndTasks();
+    const region = await showCard();
+    await within(region).findByText("Send thank-you notes");
+    expect(within(region).queryByRole("radio", { name: "Events" })).toBeNull();
+    expect(within(region).getByRole("radio", { name: "All" }).getAttribute("aria-checked")).toBe("true");
+    expect(within(region).getAllByText("Night").length).toBeGreaterThan(0);
   });
 
   it("keeps the filter the next time Home opens", async () => {

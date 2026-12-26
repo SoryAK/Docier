@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { careerGroupKey, careerGroupsInUse, mergedCareerGroup, planGroupRename, prepareCareerGroup, renamedHiddenGroups } from "./career-groups";
+import { careerGroupKey, careerGroupsInUse, mergedCareerGroup, planGroupRename, prepareCareerGroup, renamedHiddenGroups, renameReliesOnHiddenGroup } from "./career-groups";
 
 describe("prepareCareerGroup", () => {
   it("tidies spaces and keeps the spelling", () => {
@@ -91,12 +91,22 @@ describe("planGroupRename", () => {
 });
 
 describe("renamedHiddenGroups", () => {
-  it("carries a hidden group to its new name", () => {
-    expect(renamedHiddenGroups(["food", "care"], "Food ", "Kitchen")).toEqual(["kitchen", "care"]);
+  it("hides a hidden group's new name and keeps its old one hidden", () => {
+    expect(renamedHiddenGroups(["food", "care"], "Food ", "Kitchen")).toEqual(["food", "care", "kitchen"]);
   });
 
   it("says nothing changed when the group wasn't hidden or only its case changed", () => {
     expect(renamedHiddenGroups(["care"], "Food", "Kitchen")).toBeNull();
     expect(renamedHiddenGroups(["food"], "food", "FOOD")).toBeNull();
+    expect(renamedHiddenGroups(["food", "kitchen"], "Kitchen", "Food")).toBeNull();
+  });
+});
+
+describe("renameReliesOnHiddenGroup", () => {
+  it("is true only when a hidden group moves into a name already hidden", () => {
+    expect(renameReliesOnHiddenGroup(["food", "kitchen"], "Food", "Kitchen ")).toBe(true);
+    expect(renameReliesOnHiddenGroup(["food"], "Food", "Kitchen")).toBe(false);
+    expect(renameReliesOnHiddenGroup(["kitchen"], "Food", "Kitchen")).toBe(false);
+    expect(renameReliesOnHiddenGroup(["food"], "Food", "FOOD")).toBe(false);
   });
 });

@@ -8,9 +8,11 @@ import {
 import { dirname } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
 import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
+import { carryOverShiftRepeats, markShiftSlotDays } from "./db";
+import { restoredRepeat, restoredShift } from "./role-shifts";
 import { isSafeStoredName, uploadPath } from "./upload-path";
 import {
-  PORTABLE_FORMAT_VERSION,
+  portableFormatFor,
   validatePortableManifest,
   type PortableManifest,
 } from "../core/index";
@@ -30,6 +32,7 @@ const directTables = [
   "job_source_settings",
   "work_history",
   "role_shifts",
+  "role_shift_repeats",
   "schedule_events",
   "skills",
   "evidence",
@@ -89,6 +92,7 @@ export const restoreOrder = [
   "job_source_settings",
   "work_history",
   "role_shifts",
+  "role_shift_repeats",
   "schedule_events",
   "skills",
   "evidence",
@@ -235,7 +239,7 @@ export function createPortableArchive(
     checksums[name] = checksum(bytes);
   }
   const manifest: PortableManifest = {
-    formatVersion: PORTABLE_FORMAT_VERSION,
+    formatVersion: portableFormatFor(tables),
     product: "Proforna",
     exportedAt: new Date().toISOString(),
     occupantId,
@@ -359,6 +363,9 @@ export function restorePortableArchive(
     throw new PortabilityError("path-invalid");
   }
 
+  const repeatRows: unknown = dataValue.tables.role_shift_repeats;
+  const backupRepeats = Array.isArray(repeatRows) ? repeatRows : [];
+  const backupShiftIds = new Set((dataValue.tables.role_shifts ?? []).map((row) => row.id));
   let restoredRows = 0;
   db.exec("BEGIN");
   try {
@@ -374,10 +381,23 @@ export function restorePortableArchive(
           }
         }
         if (table === "resume_set_asides" && hasSameAside(db, row)) continue;
-        insertRow(db, table, table === "canvas_library" ? withBoardsHere(db, occupantId, row) : row);
+        if (table === "role_shifts" && !restoredShift(db, occupantId, row, backupRepeats, backupShiftIds)) continue;
+        insertRow(
+          db,
+          table,
+          table === "canvas_library"
+            ? withBoardsHere(db, occupantId, row)
+            : table === "role_shift_repeats"
+              ? restoredRepeat(db, occupantId, row)
+              : row,
+        );
         restoredRows += 1;
       }
     }
+    // A backup from before repeats had their own table marks them on their weeks.
+    carryOverShiftRepeats(db);
+    // A backup from before each week said which repeat day it fills.
+    markShiftSlotDays(db);
     db.exec("COMMIT");
   } catch (error) {
     db.exec("ROLLBACK");

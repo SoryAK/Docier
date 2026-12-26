@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { ScheduleCard } from "./ScheduleCard";
 import { send } from "./test/career-page";
 import { stubBrowser, useRealApp } from "./test/app-fetch";
-import { chooseView, scheduleLoaded } from "./test/schedule-view";
+import { chooseView, scheduleFirstLoaded } from "./test/schedule-view";
 
 let server: ReturnType<typeof useRealApp>;
 beforeEach(() => {
@@ -46,7 +46,7 @@ async function showWeek() {
   render(<ScheduleCard today={TODAY} canAddApplicationItems={false} onOpenOpportunities={() => {}} />);
   const region = await screen.findByRole("region", { name: "Schedule" });
   await within(region).findByRole("heading", { name: "Schedule" });
-  await scheduleLoaded(region);
+  await scheduleFirstLoaded(region);
   await chooseView(region, "Week");
   return region;
 }
@@ -57,7 +57,7 @@ describe("the view menu", () => {
   it("is one button that names the view, with Week and Month in its menu", async () => {
     render(<ScheduleCard today={TODAY} canAddApplicationItems={false} onOpenOpportunities={() => {}} />);
     const region = await screen.findByRole("region", { name: "Schedule" });
-    await scheduleLoaded(region);
+    await scheduleFirstLoaded(region);
     expect(within(region).queryByRole("radiogroup", { name: "View" })).toBeNull();
     const trigger = within(region).getByRole("button", { name: "View: Month" });
     expect(trigger.textContent).toContain("Month");
@@ -67,6 +67,24 @@ describe("the view menu", () => {
     fireEvent.click(screen.getByRole("menuitemradio", { name: "Week" }));
     expect(await within(region).findByRole("button", { name: "View: Week" })).toBeTruthy();
     expect(within(region).getByRole("heading", { name: "13 – 19 Dec" })).toBeTruthy();
+  });
+
+  it("keeps focus on the view button after switching, both ways", async () => {
+    // The card remembers the last view; this test starts from Month.
+    window.localStorage.removeItem("docier:schedule-view");
+    render(<ScheduleCard today={TODAY} canAddApplicationItems={false} onOpenOpportunities={() => {}} />);
+    const region = await screen.findByRole("region", { name: "Schedule" });
+    await scheduleFirstLoaded(region);
+    const pick = async (from: string, to: string) => {
+      const trigger = within(region).getByRole("button", { name: `View: ${from}` });
+      trigger.focus();
+      fireEvent.click(trigger);
+      fireEvent.click(await screen.findByRole("menuitemradio", { name: to }));
+      const now = await within(region).findByRole("button", { name: `View: ${to}` });
+      await waitFor(() => expect(document.activeElement).toBe(now));
+    };
+    await pick("Month", "Week");
+    await pick("Week", "Month");
   });
 });
 
@@ -193,7 +211,7 @@ describe("the Week view", () => {
     await seedRole();
     const view = render(<ScheduleCard today={TODAY} canAddApplicationItems={false} onOpenOpportunities={() => {}} />);
     const region = await screen.findByRole("region", { name: "Schedule" });
-    await scheduleLoaded(region);
+    await scheduleFirstLoaded(region);
     await chooseView(region, "Week");
     view.rerender(<ScheduleCard today={new Date(2026, 11, 20)} canAddApplicationItems={false} onOpenOpportunities={() => {}} />);
     expect(await within(region).findByRole("heading", { name: "20 – 26 Dec" })).toBeTruthy();

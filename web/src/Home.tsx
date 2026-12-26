@@ -56,6 +56,8 @@ import {
 import { RoleCanvasEntry } from "./RoleCanvas";
 import type { OnboardingProfileValue } from "./OnboardingProfile";
 import { WelcomeTour, type FirstRunMarks } from "./WelcomeTour";
+import { TOUR_PANELS } from "@core/home-panels";
+import { revealHomePanels } from "./home-panels-store";
 import { clearEvidenceRole } from "./onboarding-evidence";
 import { careerPreviewWindowUrl, isCareerPreview } from "./preview-placement";
 import type { RoleSearchTarget } from "@core/role-search";
@@ -142,6 +144,13 @@ function HomeScreen({
   const [searchOpen, setSearchOpen] = useState(false);
   // While the tour shows, a floating chat steps aside (see HomeProforna below).
   const [touring, setTouring] = useState(false);
+  // The tour shows the panels it points at; once it ends, Home shows the kept layout again.
+  const wasTouring = useRef(false);
+  useEffect(() => {
+    if (wasTouring.current && !touring) revealHomePanels(null);
+    wasTouring.current = touring;
+  }, [touring]);
+  useEffect(() => () => revealHomePanels(null), []);
   const [centerView, setCenterView] = useState<{
     id: number;
     updates: boolean;
@@ -305,6 +314,11 @@ function HomeScreen({
 
   /** Opens Career history on the add form for a job, internship or school: the form that changes one too. */
   function startAdd(kind: CareerHistorySectionKey) {
+    // The add form lives in your own Career history in the sidebar: not in the preview, and not while the sidebar is folded.
+    leavePreview();
+    // Only a wide window folds the sidebar; on a narrow one the saved fold is left as it was.
+    if (leftClosed) showLeft();
+    else setMobileOpen(false);
     setFocusJobId(null);
     goPage("history");
     setAddRequest({ kind, nonce: Date.now() });
@@ -849,6 +863,8 @@ function HomeScreen({
           setSettingsOpen(false);
           // Open, the activity panel slides over Home's right column and would cover the Schedule card.
           assist("closePanel");
+          // A closed, folded or covered panel would drop its stop; it shows for the tour without changing the kept layout.
+          revealHomePanels(TOUR_PANELS);
           if (page !== "home") goPage("home");
         }}
         onSaved={(saved) => onProfileSaved({ ...profile, ...saved })}

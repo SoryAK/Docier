@@ -92,6 +92,22 @@ describe("role confirmed as still current", () => {
     expect(again.body.role.currentConfirmedAt).toBeNull();
   });
 
+  it("forgets the confirmation when undo ends the role, and keeps it when undo leaves it current", async () => {
+    const id = await makeRole(source, false);
+    await source.send("PUT", `/api/work-map/roles/${id}`, { isCurrent: true, endDate: "" });
+    await source.send("PUT", `/api/work-map/roles/${id}/current-confirmed`, { date: "2026-12-14" });
+    await source.send("PUT", `/api/work-map/roles/${id}`, { title: "Senior Nursing Assistant" });
+    const edits = async () => ((await source.send("GET", "/api/work-map")).body.roles.find((r: any) => r.id === id).edits as Array<{ id: string }>);
+    const confirmed = async () => (await source.send("GET", "/api/work-map")).body.roles.find((r: any) => r.id === id).currentConfirmedAt;
+    // Undoing the title change leaves the role current, so the confirmation stays.
+    expect((await source.send("POST", `/api/work-map/roles/${id}/edits/${(await edits())[0]!.id}/undo`)).status).toBe(200);
+    expect(await confirmed()).toBe("2026-12-14");
+    // Undoing the change that made it current ends it again, so the confirmation goes.
+    const opened = (await edits()).find((edit: any) => /current|end/i.test(edit.summary ?? "")) ?? (await edits())[1]!;
+    expect((await source.send("POST", `/api/work-map/roles/${id}/edits/${opened.id}/undo`)).status).toBe(200);
+    expect(await confirmed()).toBeNull();
+  });
+
   it("refuses a bad date or a role that isn't current", async () => {
     const id = await makeRole(source);
     const bad = await source.send("PUT", `/api/work-map/roles/${id}/current-confirmed`, {

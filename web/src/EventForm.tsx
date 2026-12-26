@@ -4,7 +4,7 @@ import { Selector } from "@astryxdesign/core/Selector";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { VStack } from "@astryxdesign/core/VStack";
 import type { ScheduleFeed } from "@core/home-schedule";
-import { eventDays } from "@core/schedule-events";
+import { EVENT_NOTE_MAX, EVENT_TITLE_MAX, eventDays } from "@core/schedule-events";
 import { rangeText } from "@core/schedule-month";
 import { attempt, FormDialog, FormError, RequestError, send, useSaveGuard } from "./ScheduleForms";
 import type { ShiftRole } from "./ShiftForm";
@@ -13,11 +13,19 @@ const NO_JOB = "__no-job__";
 
 const MESSAGES: Record<string, string> = {
   "event-title-missing": "Give the event a title.",
+  "event-title-long": `Keep the title to ${EVENT_TITLE_MAX.toLocaleString("en-US")} characters.`,
+  "event-note-long": `Keep the notes to ${EVENT_NOTE_MAX.toLocaleString("en-US")} characters.`,
   "event-day-invalid": "Pick the first and last days.",
   "event-order-invalid": "An event runs for a year at most.",
   "event-time-invalid": "Pick a start and an end. On one day, the end comes after the start.",
-  "not-found": "That job is no longer in your career history.",
+  "event-job-missing": "That job is no longer in your career history.",
+  "not-found": "That event is no longer on Schedule.",
 };
+
+/** Near the limit, how much of it is used: "180 of 200 characters". */
+function limitNote(value: string, max: number): string | undefined {
+  return value.length >= max * 0.75 ? `${value.length.toLocaleString("en-US")} of ${max.toLocaleString("en-US")} characters` : undefined;
+}
 
 function jobLabel(title: string | null | undefined, organization: string | null | undefined): string {
   return [title?.trim(), organization?.trim()].filter(Boolean).join(" · ") || "Job";
@@ -31,6 +39,8 @@ export function EventForm({
   isOpen,
   onClose,
   onSaved,
+  onSaving,
+  onPicked,
   kinds,
   seed,
   onTitle,
@@ -41,6 +51,10 @@ export function EventForm({
   isOpen: boolean;
   onClose: () => void;
   onSaved: () => void;
+  /** When a save or removal starts and when it lands. */
+  onSaving?: (saving: boolean) => void;
+  /** When a pick is made in one of its choosers, which fires no input event of its own. */
+  onPicked?: () => void;
   /** Event · Shift · Task, shown only when adding. */
   kinds?: ReactNode;
   /** What a new event starts with: the title typed under another kind, and the picked day. */
@@ -66,7 +80,7 @@ export function EventForm({
   const [note, setNote] = useState("");
   const [message, setMessage] = useState<string | null>(null);
   const [removing, setRemoving] = useState(false);
-  const guard = useSaveGuard();
+  const guard = useSaveGuard(onSaving);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -90,6 +104,8 @@ export function EventForm({
   async function save() {
     if (guard.busy.current) return;
     if (!title.trim()) return setMessage(MESSAGES["event-title-missing"]!);
+    if (title.trim().replace(/\s+/g, " ").length > EVENT_TITLE_MAX) return setMessage(MESSAGES["event-title-long"]!);
+    if (note.trim().length > EVENT_NOTE_MAX) return setMessage(MESSAGES["event-note-long"]!);
     if (!first || !last) return setMessage(MESSAGES["event-day-invalid"]!);
     if (last < first) return setMessage("The last day comes before the first.");
     const body = { title: title.trim(), first, last, allDay, start: allDay ? null : start, end: allDay ? null : end, roleId: job === NO_JOB ? null : job, note };
@@ -135,6 +151,7 @@ export function EventForm({
           label="Title"
           isRequired
           value={title}
+          description={limitNote(title, EVENT_TITLE_MAX)}
           onChange={(next) => {
             setTitle(next);
             onTitle?.(next);
@@ -177,8 +194,11 @@ export function EventForm({
             </div>
           </div>
         )}
-        {jobChoices.length > 1 ? <Selector label="Job" value={job} onChange={setJob} options={jobChoices} /> : null}
-        <TextInput label="Notes" value={note} onChange={setNote} />
+        {jobChoices.length > 1 ? <Selector label="Job" value={job} onChange={(next) => {
+          onPicked?.();
+          setJob(next);
+        }} options={jobChoices} /> : null}
+        <TextInput label="Notes" value={note} onChange={setNote} description={limitNote(note, EVENT_NOTE_MAX)} />
       </VStack>
     </FormDialog>
   );

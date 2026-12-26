@@ -172,6 +172,17 @@ describe("WorkspaceTimeline on Career History", () => {
     expect(screen.queryByRole("button", { name: /School .*your page/ })).toBeNull();
   });
 
+  it("keeps the eye out of a long group name, which is cut short on its own", () => {
+    const long = [role({ id: "rd", title: "Analyst", organization: "Acme", careerGroup: "Research and Development", startDate: "2020-01-01", endDate: "2022-01-01" })];
+    render(<WorkspaceTimeline roles={long} now={now} selectedId={null} onSelect={() => {}} onTogglePage={() => {}} />);
+    const label = lane("Research and Development").querySelector(".home-ws-lane-label")!;
+    const name = label.querySelector(".home-ws-lane-name")!;
+    expect(name.textContent).toBe("Research and Development");
+    const eye = screen.getByRole("button", { name: "Hide Research and Development from your page" });
+    expect(eye.parentElement).toBe(label);
+    expect(name.contains(eye)).toBe(false);
+  });
+
   it("Home's timeline has no eye and no dragging", () => {
     render(<WorkspaceTimeline roles={mixed} now={now} selectedId={null} onSelect={() => {}} />);
     expect(screen.queryByRole("button", { name: /your page/ })).toBeNull();

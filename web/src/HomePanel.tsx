@@ -32,6 +32,7 @@ export function HomePanel({
   tour,
   ariaLabel,
   headingRef,
+  sectionRef,
   children,
 }: {
   title: string;
@@ -43,6 +44,8 @@ export function HomePanel({
   ariaLabel?: string;
   /** For a card that moves focus to its heading (Next steps, after bringing a step back). */
   headingRef?: Ref<HTMLHeadingElement>;
+  /** For a card that finds its own controls again after it redraws them (Schedule, after Week and Month switch). */
+  sectionRef?: Ref<HTMLElement>;
   children: ReactNode;
 }) {
   const filled = panel?.filled ?? false;
@@ -62,6 +65,7 @@ export function HomePanel({
   const folded = panel?.folded ?? false;
   return (
     <section
+      ref={sectionRef}
       className={`home-panel${folded ? " is-folded" : ""}${filled ? " is-filled" : ""}${className ? ` ${className}` : ""}`}
       aria-label={titleId ? undefined : (ariaLabel ?? title)}
       aria-labelledby={titleId}

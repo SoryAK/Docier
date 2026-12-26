@@ -9,9 +9,9 @@ import {
 import type { RoleSearchTarget } from "@core/role-search";
 import type { WorkMapRole } from "@core/work-map";
 import { isHiddenArea } from "@core/release-areas";
-import { HOME_PANELS, closePanel, fillPanel, toggleFold, type HomePanelId } from "@core/home-panels";
+import { HOME_PANELS, closePanel, fillPanel, restorePanel, setFold, type HomePanelId } from "@core/home-panels";
 import type { PanelControls } from "./HomePanel";
-import { useHomePanels } from "./home-panels-store";
+import { useHomePanels, useLayoutHold } from "./home-panels-store";
 import { ActivityCard } from "./ActivityCard";
 import { ScheduleCard } from "./ScheduleCard";
 import { WorkspaceSteps } from "./WorkspaceSteps";
@@ -44,7 +44,8 @@ export function HomeWorkspace({
   refreshKey?: number;
   /** The set-aside next steps; null until they have loaded, and the steps card waits for them. */
   setAsides: HomeStepSetAside[] | null;
-  onReloadSetAsides: () => Promise<void>;
+  /** Reads the set-aside steps again; `change` is what was just saved, applied if the read fails. */
+  onReloadSetAsides: (change: (list: HomeStepSetAside[]) => HomeStepSetAside[]) => Promise<void>;
   /** Opens a role in Career History, as any pick of a role does. */
   onSelectRole: (id: string) => void;
   /** Opens a role in Career History at a section, or with an entry of its History open. */
@@ -64,36 +65,52 @@ export function HomeWorkspace({
   const asideSteps = useMemo(() => setAsideSteps(roles, unknownPlaces, setAsides ?? [], today), [roles, unknownPlaces, setAsides, today]);
 
   const [panels, changePanels] = useHomePanels();
+  // A walk through the steps, or a step dialog left open, keeps Next steps while its list empties.
+  const [stepsHeld, setStepsHeld] = useState(false);
+  // While Schedule has a form with input or a save on its way, another window's layout waits, so it can't fold or close that work away.
+  const [scheduleBusy, setScheduleBusy] = useState(false);
+  // A step dialog in Next steps holds it the same way, so its input isn't lost to a close from another window.
+  const [stepsDialogOpen, setStepsDialogOpen] = useState(false);
+  useLayoutHold(scheduleBusy || stepsDialogOpen);
   // Next steps has nothing to show until its set-asides load, and none once nothing is missing.
-  const hasSteps = setAsides !== null && (steps.length > 0 || asideSteps.length > 0);
+  const hasSteps = stepsHeld || (setAsides !== null && (steps.length > 0 || asideSteps.length > 0));
   const shows = (id: HomePanelId) => !panels.closed.includes(id) && (id !== "steps" || hasSteps);
   // A filled panel that can't show (closed, or Next steps with nothing in it) fills nothing.
   const filled = panels.filled !== null && shows(panels.filled) ? panels.filled : null;
   function controls(id: HomePanelId): PanelControls {
+    const folded = panels.folded.includes(id);
+    const isFilled = filled === id;
     return {
       id,
-      folded: panels.folded.includes(id),
-      filled: filled === id,
+      folded,
+      filled: isFilled,
       // The others stay mounted while one fills, so what was typed or picked in them is still there after Restore.
       hidden: filled !== null && filled !== id,
-      onFold: () => changePanels((state) => toggleFold(state, id)),
-      onFill: () => changePanels((state) => fillPanel(state, state.filled === id ? null : id)),
+      // Each button does what it showed: fold or unfold, fill or restore, whatever another window kept since.
+      onFold: () => changePanels((state) => setFold(state, id, !folded)),
+      onFill: () => changePanels((state) => (isFilled ? restorePanel(state, id) : fillPanel(state, id))),
       onClose: () => changePanels((state) => closePanel(state, id)),
     };
   }
 
-  async function setAside(kind: HomeNextStepKind, until: string | null) {
-    await fetch(`/api/home-step-set-asides/${kind}`, {
+  /** Whether the step was set aside; the list reloads only when it was. */
+  async function setAside(kind: HomeNextStepKind, until: string | null): Promise<boolean> {
+    const response = await fetch(`/api/home-step-set-asides/${kind}`, {
       method: "PUT",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ until }),
     }).catch(() => null);
-    await onReloadSetAsides();
+    if (!response?.ok) return false;
+    await onReloadSetAsides((list) => [...list.filter((item) => item.kind !== kind), { kind, until }]);
+    return true;
   }
 
-  async function bringBack(kind: HomeNextStepKind) {
-    await fetch(`/api/home-step-set-asides/${kind}`, { method: "DELETE" }).catch(() => null);
-    await onReloadSetAsides();
+  /** Whether the step came back; the list reloads only when it did. */
+  async function bringBack(kind: HomeNextStepKind): Promise<boolean> {
+    const response = await fetch(`/api/home-step-set-asides/${kind}`, { method: "DELETE" }).catch(() => null);
+    if (!response?.ok) return false;
+    await onReloadSetAsides((list) => list.filter((item) => item.kind !== kind));
+    return true;
   }
 
   const timeline = shows("timeline") ? (
@@ -114,6 +131,8 @@ export function HomeWorkspace({
         onPlaced(unknown);
       }}
       panel={controls("steps")}
+      onHeldChange={setStepsHeld}
+      onDialogChange={setStepsDialogOpen}
     />
   ) : null;
   const schedule = shows("schedule") ? (
@@ -126,6 +145,7 @@ export function HomeWorkspace({
       }}
       onShiftsChanged={() => setShiftSaves((count) => count + 1)}
       panel={controls("schedule")}
+      onBusyChange={setScheduleBusy}
     />
   ) : null;
   const activity = shows("activity") ? (

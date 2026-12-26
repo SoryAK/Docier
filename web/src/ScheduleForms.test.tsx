@@ -7,7 +7,7 @@ import { ScheduleCard } from "./ScheduleCard";
 import { InterviewForm, OfferForm } from "./ScheduleForms";
 import { send } from "./test/career-page";
 import { stubBrowser, useRealApp } from "./test/app-fetch";
-import { scheduleLoaded, editFromCard, addKind } from "./test/schedule-view";
+import { scheduleFirstLoaded, editFromCard, addKind } from "./test/schedule-view";
 
 let server: ReturnType<typeof useRealApp>;
 beforeEach(() => {
@@ -96,7 +96,7 @@ describe("Task form on the Schedule card", () => {
   it("adds a task to a new plan", async () => {
     render(card());
     const region = await screen.findByRole("region", { name: "Schedule" });
-    await scheduleLoaded(region);
+    await scheduleFirstLoaded(region);
     const user = userEvent.setup();
     await addKind(user, region, "Task");
     const dialog = await screen.findByRole("dialog");
@@ -114,7 +114,7 @@ describe("Task form on the Schedule card", () => {
   it("refuses a new plan without a title", async () => {
     render(card());
     const region = await screen.findByRole("region", { name: "Schedule" });
-    await scheduleLoaded(region);
+    await scheduleFirstLoaded(region);
     const user = userEvent.setup();
     await addKind(user, region, "Task");
     const dialog = await screen.findByRole("dialog");
@@ -150,7 +150,7 @@ describe("Task form on the Schedule card", () => {
   it("retries into the plan it already made", async () => {
     render(card());
     const region = await screen.findByRole("region", { name: "Schedule" });
-    await scheduleLoaded(region);
+    await scheduleFirstLoaded(region);
     const user = userEvent.setup();
     await addKind(user, region, "Task");
     const dialog = await screen.findByRole("dialog");

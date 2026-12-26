@@ -4,6 +4,18 @@ import { weekStart } from "./shift-week";
 /** How Schedule shows its calendar. */
 export type ScheduleView = "week" | "month" | "year";
 
+/** The years Schedule can go to: four digits, as a day is written. */
+export const PERIOD_YEAR_MIN = 1000;
+export const PERIOD_YEAR_MAX = 9999;
+
+/** A typed year Schedule can go to, or null. */
+export function readPeriodYear(typed: string): number | null {
+  const value = typed.trim();
+  if (!/^\d{4}$/.test(value)) return null;
+  const year = Number(value);
+  return year >= PERIOD_YEAR_MIN && year <= PERIOD_YEAR_MAX ? year : null;
+}
+
 const SHORT_MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
 function parts(day: string): [number, number, number] {

@@ -43,6 +43,17 @@ export function fillPanel(state: HomePanelsState, id: HomePanelId | null): HomeP
   return { ...state, folded: state.folded.filter((x) => x !== id), filled: id };
 }
 
+/** Folds or unfolds as the occupant asked, so a click made before another window changed the panel still does what it showed. */
+export function setFold(state: HomePanelsState, id: HomePanelId, folded: boolean): HomePanelsState {
+  if (state.folded.includes(id) === folded) return state;
+  return { ...state, folded: folded ? [...state.folded, id] : state.folded.filter((x) => x !== id) };
+}
+
+/** Brings the others back only if this panel still fills the space; a newer choice from another window is left alone. */
+export function restorePanel(state: HomePanelsState, id: HomePanelId): HomePanelsState {
+  return state.filled === id ? { ...state, filled: null } : state;
+}
+
 export function closePanel(state: HomePanelsState, id: HomePanelId): HomePanelsState {
   return {
     ...state,
@@ -51,10 +62,26 @@ export function closePanel(state: HomePanelsState, id: HomePanelId): HomePanelsS
   };
 }
 
+/** Brings a closed panel back; if another panel fills the space, the others come back too, so this one is seen. */
 export function showPanel(state: HomePanelsState, id: HomePanelId): HomePanelsState {
-  return { ...state, closed: state.closed.filter((x) => x !== id) };
+  if (!state.closed.includes(id)) return state;
+  return { ...state, closed: state.closed.filter((x) => x !== id), filled: null };
 }
 
 export function isChanged(state: HomePanelsState): boolean {
   return state.folded.length > 0 || state.closed.length > 0 || state.filled !== null;
+}
+
+/** The panels the Home tour points at: the overview on the timeline, and Schedule. */
+export const TOUR_PANELS: readonly HomePanelId[] = ["timeline", "schedule"];
+
+/** The layout with these panels open, unfolded and nothing filling the space; for showing only, never kept. */
+export function revealPanels(state: HomePanelsState, ids: readonly HomePanelId[]): HomePanelsState {
+  const hidden = state.filled !== null || ids.some((id) => state.closed.includes(id) || state.folded.includes(id));
+  if (!hidden) return state;
+  return {
+    folded: state.folded.filter((id) => !ids.includes(id)),
+    closed: state.closed.filter((id) => !ids.includes(id)),
+    filled: null,
+  };
 }

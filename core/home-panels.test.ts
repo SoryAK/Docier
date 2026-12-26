@@ -5,6 +5,9 @@ import {
   fillPanel,
   isChanged,
   readHomePanels,
+  restorePanel,
+  revealPanels,
+  setFold,
   showPanel,
   toggleFold,
 } from "./home-panels";
@@ -38,6 +41,20 @@ describe("Home's panels", () => {
     expect(fillPanel(filled, null).filled).toBeNull();
   });
 
+  it("restoring a panel that no longer fills the space leaves the newer choice", () => {
+    const activity = fillPanel(DEFAULT_HOME_PANELS, "activity");
+    expect(restorePanel(activity, "schedule")).toBe(activity);
+    expect(restorePanel(activity, "activity").filled).toBeNull();
+  });
+
+  it("folds or unfolds as asked, whatever was kept", () => {
+    const folded = setFold(DEFAULT_HOME_PANELS, "steps", true);
+    expect(folded.folded).toEqual(["steps"]);
+    expect(setFold(folded, "steps", true)).toBe(folded);
+    expect(setFold(folded, "steps", false).folded).toEqual([]);
+    expect(setFold(DEFAULT_HOME_PANELS, "steps", false)).toBe(DEFAULT_HOME_PANELS);
+  });
+
   it("closing the filled panel restores the layout", () => {
     expect(closePanel({ ...DEFAULT_HOME_PANELS, filled: "schedule" }, "schedule")).toEqual({
       folded: [],
@@ -50,8 +67,21 @@ describe("Home's panels", () => {
     expect(showPanel(closePanel(DEFAULT_HOME_PANELS, "activity"), "activity").closed).toEqual([]);
   });
 
+  it("showing a closed panel while another fills the space brings the others back", () => {
+    const state = fillPanel(closePanel(DEFAULT_HOME_PANELS, "activity"), "schedule");
+    expect(showPanel(state, "activity")).toEqual({ folded: [], closed: [], filled: null });
+  });
+
   it("knows when anything differs from the default", () => {
     expect(isChanged(DEFAULT_HOME_PANELS)).toBe(false);
     expect(isChanged(toggleFold(DEFAULT_HOME_PANELS, "timeline"))).toBe(true);
+  });
+
+  it("reveals panels for showing: opened, unfolded, nothing filling; the same object when nothing hides them", () => {
+    const kept = { folded: ["schedule" as const, "activity" as const], closed: ["timeline" as const], filled: "activity" as const };
+    expect(revealPanels(kept, ["timeline", "schedule"])).toEqual({ folded: ["activity"], closed: [], filled: null });
+    expect(kept).toEqual({ folded: ["schedule", "activity"], closed: ["timeline"], filled: "activity" });
+    const open = { folded: ["activity" as const], closed: ["steps" as const], filled: null };
+    expect(revealPanels(open, ["timeline", "schedule"])).toBe(open);
   });
 });

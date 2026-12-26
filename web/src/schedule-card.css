@@ -237,16 +237,30 @@
   background: none;
 }
 
+/* Shape as well as colour: a shift day is a round dot, today is ringed, and both when they meet. */
+.sched-mini-days .is-dot {
+  border-radius: 999px;
+}
+
 .sched-mini-days .is-event {
   background: #ddd2ec;
+}
+
+/* An event day: a band along its foot, which stays under a shift's dot or today's ring. */
+.sched-mini-days .is-band {
+  background-image: linear-gradient(to top, #6d4c9f 0 35%, transparent 35%);
 }
 
 .sched-mini-days .is-shift {
   background: #9a7412;
 }
 
-.sched-mini-days .is-today {
-  background: #0d345e;
+.sched-mini-days .is-ring {
+  box-shadow: inset 0 0 0 1.5px #0d345e;
+}
+
+.sched-mini-days .is-today:not(.is-shift) {
+  background: #fff;
 }
 
 .sched-grid {
@@ -866,6 +880,11 @@
 .sched-field input:focus-visible {
   outline: 2px solid #2d5e91;
   outline-offset: 1px;
+}
+
+/* Only a listener for the forms' input: it takes no room. */
+.sched-forms {
+  display: contents;
 }
 
 /* Coming up, or the picked day: a fixed height that scrolls, so the card never grows with the list. */

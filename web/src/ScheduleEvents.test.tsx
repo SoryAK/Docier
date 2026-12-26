@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ScheduleCard } from "./ScheduleCard";
 import { send } from "./test/career-page";
 import { stubBrowser, useRealApp } from "./test/app-fetch";
-import { chooseView, scheduleLoaded } from "./test/schedule-view";
+import { chooseView, scheduleFirstLoaded } from "./test/schedule-view";
 
 let server: ReturnType<typeof useRealApp>;
 beforeEach(() => {
@@ -21,7 +21,7 @@ const TODAY = new Date(2026, 11, 14);
 async function showCard(onOpenOpportunities = () => {}) {
   render(<ScheduleCard today={TODAY} canAddApplicationItems={true} onOpenOpportunities={onOpenOpportunities} />);
   const region = await screen.findByRole("region", { name: "Schedule" });
-  await scheduleLoaded(region);
+  await scheduleFirstLoaded(region);
   return region;
 }
 

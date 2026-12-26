@@ -15,6 +15,7 @@ import {
   shiftClashes,
   clashesFor,
   hasLaterInSeries,
+  endsOpenRepeat,
   scheduleFilters,
   type ScheduleItem,
   hoursLabel,
@@ -440,9 +441,38 @@ describe("hasLaterInSeries", () => {
     expect(hasLaterInSeries(shifts, "c")).toBe(false);
   });
 
+  it("says yes for the last week so far of a repeat that never ends, while other weeks are left", () => {
+    const open = [
+      shift("f", "2027-12-14", { series_id: "s3", series_size: 2, repeat_open: true }),
+      shift("g", "2027-12-21", { series_id: "s3", series_size: 2, repeat_open: true }),
+    ];
+    expect(hasLaterInSeries(open, "g")).toBe(true);
+    expect(hasLaterInSeries(open, "f")).toBe(true);
+  });
+
+  it("says no for the only shift left of a repeat that never ends, since removing it ends the repeat", () => {
+    expect(hasLaterInSeries([shift("f", "2027-12-21", { series_id: "s3", series_size: 1, repeat_open: true })], "f")).toBe(false);
+  });
+
   it("says no for a shift on its own, or one it doesn't know", () => {
     expect(hasLaterInSeries(shifts, "d")).toBe(false);
     expect(hasLaterInSeries(shifts, "e")).toBe(false);
     expect(hasLaterInSeries(shifts, "zzz")).toBe(false);
+  });
+});
+
+describe("endsOpenRepeat", () => {
+  it("says yes for the only shift left of a repeat that never ends", () => {
+    expect(endsOpenRepeat([shift("f", "2027-12-21", { series_id: "s3", series_size: 1, repeat_open: true })], "f")).toBe(true);
+  });
+
+  it("says no while the repeat has other shifts, even ones outside the list", () => {
+    expect(endsOpenRepeat([shift("f", "2027-12-21", { series_id: "s3", series_size: 2, repeat_open: true })], "f")).toBe(false);
+  });
+
+  it("says no for a repeat with an end date, a shift on its own, or one it doesn't know", () => {
+    expect(endsOpenRepeat([shift("d", "2026-12-30", { series_id: "s2", series_size: 1 })], "d")).toBe(false);
+    expect(endsOpenRepeat([shift("e", "2026-12-31")], "e")).toBe(false);
+    expect(endsOpenRepeat([], "zzz")).toBe(false);
   });
 });

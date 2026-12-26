@@ -31,6 +31,8 @@ export function EventForm({
   isOpen,
   onClose,
   onSaved,
+  onSaving,
+  onPicked,
   kinds,
   seed,
   onTitle,
@@ -41,6 +43,10 @@ export function EventForm({
   isOpen: boolean;
   onClose: () => void;
   onSaved: () => void;
+  /** When a save or removal starts and when it lands. */
+  onSaving?: (saving: boolean) => void;
+  /** When a pick is made in one of its choosers, which fires no input event of its own. */
+  onPicked?: () => void;
   /** Event · Shift · Task, shown only when adding. */
   kinds?: ReactNode;
   /** What a new event starts with: the title typed under another kind, and the picked day. */
@@ -66,7 +72,7 @@ export function EventForm({
   const [note, setNote] = useState("");
   const [message, setMessage] = useState<string | null>(null);
   const [removing, setRemoving] = useState(false);
-  const guard = useSaveGuard();
+  const guard = useSaveGuard(onSaving);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -177,7 +183,10 @@ export function EventForm({
             </div>
           </div>
         )}
-        {jobChoices.length > 1 ? <Selector label="Job" value={job} onChange={setJob} options={jobChoices} /> : null}
+        {jobChoices.length > 1 ? <Selector label="Job" value={job} onChange={(next) => {
+          onPicked?.();
+          setJob(next);
+        }} options={jobChoices} /> : null}
         <TextInput label="Notes" value={note} onChange={setNote} />
       </VStack>
     </FormDialog>

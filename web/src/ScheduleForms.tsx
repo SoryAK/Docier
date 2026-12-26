@@ -94,13 +94,19 @@ function RemoveChoices({ title, isOpen, onClose, choices }: { title: string; isO
   );
 }
 
-/** The guard every schedule form shares: one save or removal at a time. It stays held after a success, until the form opens again. */
-export function useSaveGuard() {
+/**
+ * The guard every schedule form shares: one save or removal at a time. It stays held after a success, until the form opens again.
+ * `onSaving` hears when a save or removal starts and when it lands, even if the form has gone by then.
+ */
+export function useSaveGuard(onSaving?: (saving: boolean) => void) {
   const [saving, setSaving] = useState(false);
   const busy = useRef(false);
+  const report = useRef(onSaving);
+  report.current = onSaving;
   return {
     saving,
     busy,
+    report,
     start() {
       busy.current = true;
       setSaving(true);
@@ -281,14 +287,20 @@ export async function attempt(
   done: () => void,
 ) {
   guard.start();
+  const report = guard.report.current;
+  report?.(true);
   try {
-    await run();
-  } catch (error) {
-    fail(typeof failure === "string" ? failure : failure(error));
-    guard.release();
-    return;
+    try {
+      await run();
+    } catch (error) {
+      fail(typeof failure === "string" ? failure : failure(error));
+      guard.release();
+      return;
+    }
+    done();
+  } finally {
+    report?.(false);
   }
-  done();
 }
 
 type TaskRecord = ScheduleFeed["plans"][number]["tasks"][number];
@@ -331,6 +343,8 @@ export function TaskForm({
   isOpen,
   onClose,
   onSaved,
+  onSaving,
+  onPicked,
   kinds,
   seed,
   onTitle,
@@ -341,6 +355,10 @@ export function TaskForm({
   isOpen: boolean;
   onClose: () => void;
   onSaved: () => void;
+  /** When a save or removal starts and when it lands. */
+  onSaving?: (saving: boolean) => void;
+  /** When a pick is made in one of its choosers, which fires no input event of its own. */
+  onPicked?: () => void;
   /** Event · Shift · Task, shown only when adding. */
   kinds?: ReactNode;
   /** What a new task starts with: the title typed under another kind, and the picked day. */
@@ -359,7 +377,7 @@ export function TaskForm({
   const [planTitle, setPlanTitle] = useState("");
   const [message, setMessage] = useState<string | null>(null);
   const [removing, setRemoving] = useState(false);
-  const guard = useSaveGuard();
+  const guard = useSaveGuard(onSaving);
   // A plan made by an earlier Save that did not finish. A retry adds to it.
   const [createdPlan, setCreatedPlan] = useState<{ id: string; title: string } | null>(null);
 
@@ -475,7 +493,10 @@ export function TaskForm({
           </dl>
         ) : (
           <div className="sched-form-row">
-            <Selector label="Plan" value={plan} onChange={setPlan} options={planOptions} />
+            <Selector label="Plan" value={plan} onChange={(next) => {
+                onPicked?.();
+                setPlan(next);
+              }} options={planOptions} />
             {plan === NEW_PLAN ? <TextInput label="Plan title" value={planTitle} onChange={setPlanTitle} /> : null}
           </div>
         )}
@@ -576,6 +597,8 @@ export function InterviewForm({
   isOpen,
   onClose,
   onSaved,
+  onSaving,
+  onPicked,
   onOpenOpportunities,
 }: {
   feed: ScheduleFeed;
@@ -584,6 +607,10 @@ export function InterviewForm({
   isOpen: boolean;
   onClose: () => void;
   onSaved: () => void;
+  /** When a save or removal starts and when it lands. */
+  onSaving?: (saving: boolean) => void;
+  /** When a pick is made in one of its choosers, which fires no input event of its own. */
+  onPicked?: () => void;
   onOpenOpportunities: () => void;
 }) {
   const found = editing ? (feed.interviews.find((item) => item.id === editing.interviewId) ?? null) : null;
@@ -596,7 +623,7 @@ export function InterviewForm({
   const [notes, setNotes] = useState("");
   const [message, setMessage] = useState<string | null>(null);
   const [removing, setRemoving] = useState(false);
-  const guard = useSaveGuard();
+  const guard = useSaveGuard(onSaving);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -672,8 +699,14 @@ export function InterviewForm({
       ) : (
         <VStack gap={3}>
           <FormError message={message} />
-          <ApplicationField fixed={target.fixed} choices={target.choices} value={application} onChange={setApplication} />
-          <Selector label="Kind" value={kind} onChange={setKind} options={kindOptions} />
+          <ApplicationField fixed={target.fixed} choices={target.choices} value={application} onChange={(next) => {
+            onPicked?.();
+            setApplication(next);
+          }} />
+          <Selector label="Kind" value={kind} onChange={(next) => {
+            onPicked?.();
+            setKind(next);
+          }} options={kindOptions} />
           {kind === OTHER_KIND ? <TextInput label="Kind name" value={kindName} onChange={setKindName} /> : null}
           <div className="sched-field">
             <label htmlFor="interview-at">Date and time</label>
@@ -694,6 +727,8 @@ export function OfferForm({
   isOpen,
   onClose,
   onSaved,
+  onSaving,
+  onPicked,
   onOpenOpportunities,
 }: {
   feed: ScheduleFeed;
@@ -702,6 +737,10 @@ export function OfferForm({
   isOpen: boolean;
   onClose: () => void;
   onSaved: () => void;
+  /** When a save or removal starts and when it lands. */
+  onSaving?: (saving: boolean) => void;
+  /** When a pick is made in one of its choosers, which fires no input event of its own. */
+  onPicked?: () => void;
   onOpenOpportunities: () => void;
 }) {
   const found = editing ? (feed.offers.find((item) => item.id === editing.offerId) ?? null) : null;
@@ -713,7 +752,7 @@ export function OfferForm({
   const [keptDecide, setKeptDecide] = useState("");
   const [message, setMessage] = useState<string | null>(null);
   const [removing, setRemoving] = useState(false);
-  const guard = useSaveGuard();
+  const guard = useSaveGuard(onSaving);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -777,7 +816,10 @@ export function OfferForm({
       ) : (
         <VStack gap={3}>
           <FormError message={message} />
-          <ApplicationField fixed={target.fixed} choices={target.choices} value={application} onChange={setApplication} />
+          <ApplicationField fixed={target.fixed} choices={target.choices} value={application} onChange={(next) => {
+            onPicked?.();
+            setApplication(next);
+          }} />
           <TextInput label="Summary" isRequired value={summary} onChange={setSummary} />
           <div className="sched-field">
             <label htmlFor="offer-decide-by">Decide by</label>

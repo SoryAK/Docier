@@ -243,12 +243,14 @@ export function editChanges(
   if (!before || !after || (area !== "role" && area !== "details")) return [];
   const shown = (value: unknown): string | null =>
     typeof value === "string" ? value : typeof value === "boolean" ? (value ? "Yes" : "No") : typeof value === "number" ? String(value) : null;
+  // A side left unset reads as blank when the other side is a plain value; a list stays out.
+  const unset = (other: unknown): string | undefined => (shown(other) === null ? undefined : "");
   const changes: EditFieldChange[] = [];
   for (const key of keys) {
     // Pay stays out: it reads as "Changed pay", and its amounts show only in the job.
     if (key === "compensation" || key === "payHistory") continue;
-    const was = shown(before[key] ?? (typeof after[key] === "string" ? "" : undefined));
-    const now = shown(after[key] ?? (typeof before[key] === "string" ? "" : undefined));
+    const was = shown(before[key] ?? unset(after[key]));
+    const now = shown(after[key] ?? unset(before[key]));
     if (was === null || now === null) continue;
     const name =
       area === "role"

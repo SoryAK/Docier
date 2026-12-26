@@ -606,6 +606,30 @@ describe("POST /api/history retry", () => {
     }
   });
 
+  it("clears the still-current confirmation when a re-import gives a school an end date", async () => {
+    const ctx = setupUploads();
+    try {
+      const form = new FormData();
+      form.append("file", new File(["%PDF-1.4 school"], "school.pdf", { type: "application/pdf" }));
+      const resumeId = ((await (await ctx.app.request("/api/resumes", { method: "POST", body: form })).json()) as { resume: { id: string } }).resume.id;
+      const post = (school: Record<string, unknown>) =>
+        ctx.app.request("/api/history", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ experience: [], education: [school], skills: [], educationRoleIds: ["file-0-school-0"], resumeId }),
+        });
+      const school = { institution: "City College", degree: "AAS", startDate: "2024-01-01", endDate: "" };
+      expect((await post(school)).status).toBe(201);
+      const id = ((await (await ctx.app.request("/api/history")).json()) as { schools: Array<{ id: string }> }).schools[0]!.id;
+      ctx.db.prepare("UPDATE work_history SET is_current = 1, end_date = '', current_confirmed_at = '2026-12-14' WHERE id = ?").run(id);
+      expect((await post({ ...school, endDate: "2025-06-01" })).status).toBe(201);
+      const at = (ctx.db.prepare("SELECT current_confirmed_at AS at FROM work_history WHERE id = ?").get(id) as { at: string | null }).at;
+      expect(at).toBeNull();
+    } finally {
+      ctx.close();
+    }
+  });
+
   it("inserts a role the resume has not imported yet", async () => {
     const ctx = setupUploads();
     try {

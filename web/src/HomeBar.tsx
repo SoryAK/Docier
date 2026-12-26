@@ -238,7 +238,10 @@ export function HomeBar({
       if (!insideBar && !insideSearch) setMenu(null);
     }
     function onKey(event: KeyboardEvent) {
-      if (event.key === "Escape") setMenu(null);
+      if (event.key !== "Escape") return;
+      // Taken here, so a panel filling Home stays filled.
+      event.preventDefault();
+      setMenu(null);
     }
     document.addEventListener("mousedown", onPointer);
     document.addEventListener("keydown", onKey);

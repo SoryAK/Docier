@@ -4,7 +4,13 @@
  */
 import { localDay } from "./home-schedule";
 
-export type EventError = "event-title-missing" | "event-day-invalid" | "event-order-invalid" | "event-time-invalid";
+export type EventError =
+  | "event-title-missing"
+  | "event-title-long"
+  | "event-note-long"
+  | "event-day-invalid"
+  | "event-order-invalid"
+  | "event-time-invalid";
 
 export type PreparedEvent = {
   title: string;
@@ -17,8 +23,9 @@ export type PreparedEvent = {
   note: string;
 };
 
-const TITLE_MAX = 200;
-const NOTE_MAX = 2000;
+/** The longest title and note an event keeps. Longer is refused, never cut short. */
+export const EVENT_TITLE_MAX = 200;
+export const EVENT_NOTE_MAX = 2000;
 /** The longest an event runs: a year, so a typo in the year can't fill the calendar. */
 const SPAN_MAX_DAYS = 365;
 const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
@@ -35,8 +42,9 @@ function readDay(value: unknown): [number, number, number] | null {
 
 export function prepareEvent(input: unknown): { ok: true; value: PreparedEvent } | { ok: false; error: EventError } {
   const body = input && typeof input === "object" && !Array.isArray(input) ? (input as Record<string, unknown>) : {};
-  const title = typeof body.title === "string" ? body.title.trim().replace(/\s+/g, " ").slice(0, TITLE_MAX) : "";
+  const title = typeof body.title === "string" ? body.title.trim().replace(/\s+/g, " ") : "";
   if (!title) return { ok: false, error: "event-title-missing" };
+  if (title.length > EVENT_TITLE_MAX) return { ok: false, error: "event-title-long" };
   const from = readDay(body.first);
   if (!from) return { ok: false, error: "event-day-invalid" };
   const first = body.first as string;
@@ -55,7 +63,8 @@ export function prepareEvent(input: unknown): { ok: true; value: PreparedEvent }
     if (first === last && end <= start) return { ok: false, error: "event-time-invalid" };
   }
   const roleId = typeof body.roleId === "string" && body.roleId ? body.roleId : null;
-  const note = typeof body.note === "string" ? body.note.trim().slice(0, NOTE_MAX) : "";
+  const note = typeof body.note === "string" ? body.note.trim() : "";
+  if (note.length > EVENT_NOTE_MAX) return { ok: false, error: "event-note-long" };
   return { ok: true, value: { title, first, last, start, end, roleId, note } };
 }
 

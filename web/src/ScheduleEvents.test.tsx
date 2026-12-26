@@ -51,6 +51,25 @@ describe("adding to Schedule", () => {
     expect(await screen.findByRole("dialog", { name: "New task" })).toBeTruthy();
   });
 
+  it("says when a title or a note is too long, and saves nothing cut short", async () => {
+    const region = await showCard();
+    const user = userEvent.setup();
+    await user.click(within(region).getByRole("button", { name: "Add to schedule" }));
+    const dialog = await screen.findByRole("dialog", { name: "New event" });
+    const title = within(dialog).getByLabelText(/^Title/);
+    fireEvent.change(title, { target: { value: "T".repeat(201) } });
+    setValue(dialog, "From", "2026-12-21");
+    setValue(dialog, "To", "2026-12-21");
+    await user.click(within(dialog).getByRole("button", { name: "Save" }));
+    expect(await within(dialog).findByText("Keep the title to 200 characters.")).toBeTruthy();
+    expect(within(dialog).getByText("201 of 200 characters")).toBeTruthy();
+    fireEvent.change(title, { target: { value: "Training" } });
+    setValue(dialog, "Notes", "N".repeat(2001));
+    await user.click(within(dialog).getByRole("button", { name: "Save" }));
+    expect(await within(dialog).findByText("Keep the notes to 2,000 characters.")).toBeTruthy();
+    expect(await stored()).toEqual([]);
+  });
+
   it("adds two weeks of training, and shows it once in Coming up", async () => {
     const region = await showCard();
     const user = userEvent.setup();

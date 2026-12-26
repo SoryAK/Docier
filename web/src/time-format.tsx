@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import type { TimeFormat } from "@core/clock";
 import type { HomeSettings } from "@core/home-settings";
 
@@ -9,13 +9,19 @@ const TimeFormatContext = createContext<TimeFormatValue>({ format: "24h", setFor
 
 /** The occupant's time format for every view inside it, loaded from Settings once. */
 export function TimeFormatProvider({ children }: { children: ReactNode }) {
-  const [format, setFormat] = useState<TimeFormat>("24h");
+  const [format, setShown] = useState<TimeFormat>("24h");
+  // A format Settings saved while the first load was on its way is newer than that load.
+  const chosen = useRef(false);
+  const setFormat = useCallback((next: TimeFormat) => {
+    chosen.current = true;
+    setShown(next);
+  }, []);
   useEffect(() => {
     let live = true;
     fetch("/api/home-settings")
       .then((response) => (response.ok ? (response.json() as Promise<{ settings?: HomeSettings }>) : null))
       .then((body) => {
-        if (live && body?.settings) setFormat(body.settings.timeFormat);
+        if (live && !chosen.current && body?.settings) setShown(body.settings.timeFormat);
       })
       .catch(() => {});
     return () => {

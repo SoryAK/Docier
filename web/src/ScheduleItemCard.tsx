@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { CalendarClock, Briefcase, NotebookText, Pencil, Repeat, Trash2, X } from "lucide-react";
 import { clock, clockRange } from "@core/clock";
-import { hasLaterInSeries, type ScheduleFeed, type ScheduleItem, type ScheduleKind } from "@core/home-schedule";
+import { endsOpenRepeat, hasLaterInSeries, type ScheduleFeed, type ScheduleItem, type ScheduleKind } from "@core/home-schedule";
 import { dayText, rangeText } from "@core/schedule-month";
 import { FloatingCard } from "./FloatingCard";
 import { FormError, RemoveConfirm, send } from "./ScheduleForms";
@@ -47,6 +47,7 @@ export function ScheduleItemCard({
   onEdit,
   onOpenApplication,
   onRemoved,
+  onSaving,
   applicationShown = true,
 }: {
   item: ScheduleItem;
@@ -56,6 +57,8 @@ export function ScheduleItemCard({
   onEdit: () => void;
   onOpenApplication: () => void;
   onRemoved: () => void;
+  /** When a removal starts and when it lands. */
+  onSaving?: (saving: boolean) => void;
   /** Off while Opportunities is left out of the app: interviews and offers are changed here instead. */
   applicationShown?: boolean;
 }) {
@@ -80,13 +83,16 @@ export function ScheduleItemCard({
         ? item.detail.replace(/^Task · /, "Plan · ")
         : item.detail;
   const notes = (ev?.note ?? shift?.note ?? interview?.notes ?? "").trim();
-  const repeats = shift ? shift.series_size > 1 : false;
+  const repeats = shift ? shift.series_size > 1 || shift.repeat_open === true : false;
   const later = shift ? hasLaterInSeries(feed.shifts ?? [], shift.id) : false;
+  // The only shift left of a repeat that never ends takes the repeat with it, so it says so.
+  const endsRepeat = shift ? endsOpenRepeat(feed.shifts ?? [], shift.id) : false;
 
   async function remove(scope: "one" | "following" = "one") {
     if (busy) return;
     setRemoving(false);
     setBusy(true);
+    onSaving?.(true);
     const url =
       item.kind === "event"
         ? `/api/schedule-events/${item.id}`
@@ -99,11 +105,15 @@ export function ScheduleItemCard({
     } catch {
       setMessage(`Could not remove that ${KIND_NAMES[item.kind].toLowerCase()}.`);
       setBusy(false);
+    } finally {
+      onSaving?.(false);
     }
   }
 
   const removeTitle =
-    item.kind === "shift" ? `Remove the shift "${item.title}" on ${dayText(item.day)}?` : `Remove the ${KIND_NAMES[item.kind].toLowerCase()} "${item.title}"?`;
+    item.kind === "shift"
+      ? `Remove the shift "${item.title}" on ${dayText(item.day)}${endsRepeat ? " and end its weekly repeat" : ""}?`
+      : `Remove the ${KIND_NAMES[item.kind].toLowerCase()} "${item.title}"?`;
 
   return (
     <FloatingCard anchor={anchor} label={item.title} className={`sched-read is-${item.kind}`} width={340} holdOpen={removing} onClose={onClose}>

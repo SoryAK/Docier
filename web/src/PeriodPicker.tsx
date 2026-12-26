@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
-import type { ScheduleView } from "@core/schedule-periods";
+import { PERIOD_YEAR_MAX, PERIOD_YEAR_MIN, readPeriodYear, type ScheduleView } from "@core/schedule-periods";
 import { FloatingCard } from "./FloatingCard";
 
 const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
@@ -26,12 +26,14 @@ export function PeriodPicker({
   onClose: (refocus: boolean) => void;
 }) {
   const [typed, setTyped] = useState(String(year));
-  const [page, setPage] = useState(year - 5);
-  const read = /^\d{4}$/.test(typed.trim()) ? Number(typed.trim()) : null;
+  // A page of twelve years stays within the years Schedule can go to.
+  const clampPage = (first: number) => Math.min(Math.max(first, PERIOD_YEAR_MIN), PERIOD_YEAR_MAX - 11);
+  const [page, setPage] = useState(() => clampPage(year - 5));
+  const read = readPeriodYear(typed);
   const pickYear = view === "year";
 
   function stepYear(by: number) {
-    const next = (read ?? year) + by;
+    const next = Math.min(Math.max((read ?? year) + by, PERIOD_YEAR_MIN), PERIOD_YEAR_MAX);
     setTyped(String(next));
   }
 
@@ -74,11 +76,11 @@ export function PeriodPicker({
       {pickYear ? (
         <>
           <div className="sched-pick-page">
-            <button type="button" className="sched-step-btn" aria-label="Earlier years" onClick={() => setPage(page - 12)}>
+            <button type="button" className="sched-step-btn" aria-label="Earlier years" disabled={page <= PERIOD_YEAR_MIN} onClick={() => setPage(clampPage(page - 12))}>
               <ChevronLeft size={14} aria-hidden="true" />
             </button>
             <span>{`${page}–${page + 11}`}</span>
-            <button type="button" className="sched-step-btn" aria-label="Later years" onClick={() => setPage(page + 12)}>
+            <button type="button" className="sched-step-btn" aria-label="Later years" disabled={page >= PERIOD_YEAR_MAX - 11} onClick={() => setPage(clampPage(page + 12))}>
               <ChevronRight size={14} aria-hidden="true" />
             </button>
           </div>

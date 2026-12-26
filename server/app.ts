@@ -347,6 +347,7 @@ import {
   saveReflection,
   undoRoleEdit,
   savePayAndBenefits,
+  listPayJobs,
   saveWorkMapSettings,
   updateWorkMapLocation,
   updateWorkMapRole,
@@ -359,6 +360,7 @@ import {
   removeLinkedEvidence,
   updateLinkedEvidence,
 } from "./work-map";
+import { addPaySchedule, changePaySchedule, listPaySchedules, removePaySchedule } from "./pay-schedules";
 import {
   fetchPublicFrameHeaders,
   fetchPublicPage,
@@ -1668,6 +1670,34 @@ export function createApp(db: DatabaseSync, options: AppOptions = {}): Hono {
       }
       throw error;
     }
+  });
+
+  // Pay schedules, and every job's pay, for Schedule's paydays and a job's pay periods.
+  app.get("/api/pay-schedules", (c) => {
+    const occupant = ensureOccupant(db);
+    return c.json({ schedules: listPaySchedules(db, occupant.id), jobs: listPayJobs(db, occupant.id) });
+  });
+
+  app.post("/api/pay-schedules", async (c) => {
+    const occupant = ensureOccupant(db);
+    const saved = addPaySchedule(db, occupant.id, await c.req.json().catch(() => ({})));
+    if (!saved.ok) return c.json({ error: saved.error }, 400);
+    return c.json({ schedule: saved.schedule }, 201);
+  });
+
+  app.put("/api/pay-schedules/:id", async (c) => {
+    const occupant = ensureOccupant(db);
+    const saved = changePaySchedule(db, occupant.id, c.req.param("id"), await c.req.json().catch(() => ({})));
+    if (!saved.ok) return c.json({ error: saved.error }, saved.error === "not-found" ? 404 : 400);
+    return c.json({ schedule: saved.schedule });
+  });
+
+  // Removing a schedule clears it from its jobs in the same step; they keep its frequency.
+  app.delete("/api/pay-schedules/:id", (c) => {
+    const occupant = ensureOccupant(db);
+    const removed = removePaySchedule(db, occupant.id, c.req.param("id"));
+    if (!removed.ok) return c.json({ error: removed.error }, 404);
+    return c.json({ cleared: removed.cleared });
   });
 
   // A role's pay and benefits, saved together. Never published from here.

@@ -599,6 +599,7 @@ function HomeScreen({
           onRequests={openRequests}
           onAdd={startAdd}
           addRequest={addMenuRequest}
+          layoutControls={page === "home"}
           bioMode={bioMode}
           onBioMode={chooseBioMode}
           notice={previewNote}

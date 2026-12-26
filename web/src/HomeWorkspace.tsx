@@ -25,17 +25,19 @@ import {
   selectTab,
   setFold,
   shareColumn,
+  toggleBottom,
   type DropTarget,
   type PanelGroup,
 } from "@core/workspace-layout";
 import type { PanelControls } from "./HomePanel";
-import { newGroupId, useHomeLayout, useLayoutHold, type HomeLayout } from "./home-panels-store";
+import { newGroupId, useHomeLayout, useHomePanelsOnScreen, useLayoutHold, type HomeLayout } from "./home-panels-store";
 import { ActivityCard } from "./ActivityCard";
 import { ScheduleCard } from "./ScheduleCard";
 import { WorkspaceSteps } from "./WorkspaceSteps";
 import { WorkspaceTimeline } from "./WorkspaceTimeline";
 import { DropZone } from "./WorkspaceDrop";
 import { ResizeGap } from "./WorkspaceResize";
+import { BOTTOM_EMPTY_NOTE } from "./HomeLayoutMenu";
 import "./home-workspace.css";
 
 /** The local calendar date as YYYY-MM-DD. */
@@ -92,7 +94,8 @@ export function HomeWorkspace({
   const steps = useMemo(() => homeNextSteps(roles, unknownPlaces, setAsides ?? [], today), [roles, unknownPlaces, setAsides, today]);
   const asideSteps = useMemo(() => setAsideSteps(roles, unknownPlaces, setAsides ?? [], today), [roles, unknownPlaces, setAsides, today]);
 
-  const { layout: kept, change, undo, note, dismissNote } = useHomeLayout();
+  const { layout: kept, change, undo, note, dismissNote, say } = useHomeLayout();
+  useHomePanelsOnScreen();
   // While a gap is dragged, the page shows the size it would get; it is kept only when the drag ends.
   const [preview, setPreview] = useState<HomeLayout | null>(null);
   const layout = preview ?? kept;
@@ -111,22 +114,36 @@ export function HomeWorkspace({
     return () => window.clearTimeout(timer);
   }, [note, dismissNote]);
 
-  // Ctrl+Z (⌘Z on a Mac) takes back the last change to the layout. A field keeps it for its own text.
+  // Ctrl+Z (⌘Z on a Mac) takes back the last change to the layout, and Ctrl+J hides or shows the bottom strip.
+  // A field keeps both keys for its own use.
+  const keptNow = useRef(kept);
+  keptNow.current = kept;
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      if (event.key.toLowerCase() !== "z" || !(event.ctrlKey || event.metaKey) || event.shiftKey || event.altKey || event.defaultPrevented) return;
+      const key = event.key.toLowerCase();
+      if ((key !== "z" && key !== "j") || !(event.ctrlKey || event.metaKey) || event.shiftKey || event.altKey || event.defaultPrevented) return;
       const target = event.target;
       if (target instanceof HTMLElement && (target.matches("input, textarea, select") || target.isContentEditable)) return;
+      // An open dialog or menu keeps the keys too: the layout behind it is not what the occupant is working on.
+      if (document.querySelector("dialog[open], [role='dialog'][aria-modal='true']")) return;
+      if (target instanceof Element && target.closest("[role='menu']")) return;
+      if (key === "j") {
+        event.preventDefault();
+        const now = keptNow.current;
+        if (!now.bottom) say(BOTTOM_EMPTY_NOTE);
+        else change((current) => toggleBottom(current), now.bottomHidden ? "Showed the bottom strip" : "Hid the bottom strip");
+        return;
+      }
       if (undo()) event.preventDefault();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [undo]);
+  }, [undo, change, say]);
   // Next steps has nothing to show until its set-asides load, and none once nothing is missing.
   const hasSteps = stepsHeld || (setAsides !== null && (steps.length > 0 || asideSteps.length > 0));
   const shows = (id: HomePanelId) => id !== "steps" || hasSteps;
   const showing = (grp: PanelGroup<HomePanelId>) => grp.tabs.filter(shows);
-  const groupsShown = [...layout.columns.flatMap((col) => col.groups), ...(layout.bottom ? [layout.bottom] : [])].filter((grp) => showing(grp).length > 0);
+  const groupsShown = [...layout.columns.flatMap((col) => col.groups), ...(layout.bottom && !layout.bottomHidden ? [layout.bottom] : [])].filter((grp) => showing(grp).length > 0);
   // A filled group that can't show (Next steps with nothing in it) fills nothing.
   const filled = layout.filled !== null && groupsShown.some((grp) => grp.id === layout.filled) ? layout.filled : null;
 
@@ -334,7 +351,8 @@ export function HomeWorkspace({
     .filter((item) => item.shown.length > 0 || dragging !== null);
   // The main column takes the room the others leave; the others keep the side column's width, as Home always had.
   const wideColumn = (columns.find((item) => item.col.id === "main") ?? columns[0])?.col.id;
-  const bottom = layout.bottom && showing(layout.bottom).length > 0 ? layout.bottom : null;
+  // A hidden strip keeps its panels but shows nothing; a drop on the bottom zone shows it again.
+  const bottom = layout.bottom && !layout.bottomHidden && showing(layout.bottom).length > 0 ? layout.bottom : null;
   const panelName = (grp: PanelGroup<HomePanelId>) => {
     const tabs = showing(grp);
     return HOME_PANEL_NAMES[tabs.includes(grp.active) ? grp.active : tabs[0]];
@@ -462,15 +480,20 @@ export function HomeWorkspace({
         </>
       ) : (
         <p className="home-ws-all-closed">
-          {allClosed ? "All of Home's panels are closed." : "Nothing to show here yet."} Bring them back from View.
+          {layout.bottomHidden && !allClosed
+            ? "Home's panels are on the hidden bottom strip. Show it with Ctrl+J."
+            : `${allClosed ? "All of Home's panels are closed." : "Nothing to show here yet."} Bring them back from View.`}
         </p>
       )}
       {note ? (
         <div className="home-ws-note" role="status">
           <span>{note.text}</span>
-          <button type="button" className="home-ws-note-undo" onClick={() => undo()}>
-            Undo
-          </button>
+          {/* A note that changed nothing has nothing to undo. */}
+          {note.undo === false ? null : (
+            <button type="button" className="home-ws-note-undo" onClick={() => undo()}>
+              Undo
+            </button>
+          )}
         </div>
       ) : null}
     </div>

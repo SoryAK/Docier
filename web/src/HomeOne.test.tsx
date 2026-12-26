@@ -42,16 +42,19 @@ describe("Home with one job", () => {
     const missing = await screen.findByRole("region", { name: "Next steps" });
     expect(await within(missing).findByRole("button", { name: "Add skills to Penn Medicine" })).toBeTruthy();
     expect(within(missing).queryByText(/1 role/)).toBeNull();
-    expect(missing.querySelector(".home-story-gap-box")).toBeNull();
   });
 
-  it("puts three next steps above the timeline, most useful first, with the rest a click away", async () => {
+  it("puts three next steps under the timeline, most useful first, with the rest a click away", async () => {
     await oneJob();
     await showHome();
     const steps = await screen.findByRole("region", { name: "Next steps" });
     const timeline = screen.getByRole("region", { name: "Career timeline" });
-    expect(steps.compareDocumentPosition(timeline) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    const labels = () => within(steps).getAllByRole("listitem").map((item) => item.textContent?.replace("›", ""));
+    expect(timeline.compareDocumentPosition(steps) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    // Each row also says why; the step itself is its button (the "⋯" menu aside).
+    const labels = () =>
+      within(steps)
+        .getAllByRole("listitem")
+        .map((item) => item.querySelector(".home-ws-step-action")?.textContent?.replace("›", ""));
     expect(labels()).toEqual([
       "Write what you did for Penn Medicine",
       "Add a workplace to Penn Medicine",
@@ -76,7 +79,9 @@ describe("jobs with a city and no pin", () => {
     await user.click(await screen.findByRole("button", { name: "Put Harbor Foods on the map" }));
     await waitFor(() => expect(screen.queryByRole("button", { name: "Put Harbor Foods on the map" })).toBeNull());
     expect(screen.queryByRole("button", { name: "Add a workplace to Harbor Foods" })).toBeNull();
-    expect(screen.getByText("1 place")).toBeTruthy();
+    // The role now has its place on the map, where the lookup found it.
+    const placed = (await (await fetch("/api/work-map")).json()) as { roles: Array<{ organization: string; locations: Array<{ latitude: number; longitude: number }> }> };
+    expect(placed.roles.find((role) => role.organization === "Harbor Foods")?.locations.map((place) => [place.latitude, place.longitude])).toEqual([[39.94, -75.12]]);
   });
 });
 

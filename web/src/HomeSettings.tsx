@@ -27,6 +27,7 @@ import { VStack } from "@astryxdesign/core/VStack";
 import {
   BriefcaseIcon,
   ChevronRightIcon,
+  ClockIcon,
   CpuChipIcon,
   MagnifyingGlassIcon,
   MapPinIcon,
@@ -43,9 +44,10 @@ import {
   ProfileSettingsPanel,
   PublicationSettingsPanel,
 } from "./HomeSettingsPanels";
+import { HomeScheduleSettings } from "./HomeScheduleSettings";
 import type { OnboardingProfileValue } from "./OnboardingProfile";
 
-export type SettingsSection = "profile" | "models" | "maps" | "jobs" | "publication" | "integrations";
+export type SettingsSection = "profile" | "home" | "models" | "maps" | "jobs" | "publication" | "integrations";
 type Section = SettingsSection;
 type IconComponent = ComponentType<SVGProps<SVGSVGElement>>;
 
@@ -117,6 +119,12 @@ const GROUPS: { label: string; panels: PanelConfig[] }[] = [
   {
     label: "Career",
     panels: [
+      {
+        id: "home",
+        label: "Home",
+        description: "Time format, and warnings on your Schedule card.",
+        icon: ClockIcon,
+      },
       {
         id: "maps",
         label: "Maps",
@@ -192,6 +200,16 @@ const SEARCHABLE_SETTINGS: SearchableSetting[] = [
     panel: "models",
     title: "Model connection",
     description: "Base URL, model, and key.",
+  },
+  {
+    panel: "home",
+    title: "Time format",
+    description: "24-hour or 12-hour times.",
+  },
+  {
+    panel: "home",
+    title: "Rest between shifts",
+    description: "Warn when rest between shifts is short.",
   },
   {
     panel: "maps",
@@ -315,7 +333,7 @@ function SettingsSearchResults({
       <VStack id="settings-search-results" gap={0.5} padding={2}>
         <Text type="label">No settings found</Text>
         <Text type="supporting" color="secondary">
-          Try profile, models, maps, jobs, publication, or integrations.
+          Try profile, home, models, maps, jobs, publication, or integrations.
         </Text>
       </VStack>
     );
@@ -455,6 +473,7 @@ function SettingsFields({
   onClose,
   onProfileSaved,
   onMapsSaved,
+  onHomeSaved,
   onSaveModel,
   onRemoveModel,
 }: {
@@ -469,6 +488,7 @@ function SettingsFields({
   onClose: () => void;
   onProfileSaved: (profile: OnboardingProfileValue) => void;
   onMapsSaved?: () => void;
+  onHomeSaved?: () => void;
   onSaveModel: (input: {
     hosting: ModelHosting;
     baseUrl: string;
@@ -501,6 +521,7 @@ function SettingsFields({
       />
     );
   }
+  if (section === "home") return <HomeScheduleSettings key={session} onSaved={onHomeSaved} />;
   if (section === "maps") return <MapSettingsPanel key={session} onSaved={onMapsSaved} />;
   if (section === "jobs") return <JobSettingsPanel key={session} />;
   if (section === "publication") return <PublicationSettingsPanel key={session} />;
@@ -642,6 +663,7 @@ export function HomeSettings({
   onClose,
   onProfileSaved,
   onMapsSaved,
+  onHomeSaved,
 }: {
   open: boolean;
   /** The panel Settings opens on. */
@@ -650,6 +672,7 @@ export function HomeSettings({
   onClose: () => void;
   onProfileSaved: (profile: OnboardingProfileValue) => void;
   onMapsSaved?: () => void;
+  onHomeSaved?: () => void;
 }) {
   const titleId = useId();
   const isNarrow = useMediaQuery(NARROW_VIEWPORT);
@@ -781,6 +804,7 @@ export function HomeSettings({
       onClose={onClose}
       onProfileSaved={onProfileSaved}
       onMapsSaved={onMapsSaved}
+      onHomeSaved={onHomeSaved}
       onSaveModel={(input) => void saveModel(input)}
       connections={connections}
       onRemoveModel={(id) => void removeModel(id)}

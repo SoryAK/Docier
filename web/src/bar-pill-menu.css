@@ -1,0 +1,192 @@
+/* A circle in the top bar that opens into "+ Add ▾" or "Rq Requests ▾". */
+.bar-pill {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  height: 30px;
+}
+
+/* The button is the 30px target; the face inside it is what shows. */
+.bar-pill-button {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  height: 30px;
+  margin: 0;
+  padding: 0 4px;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+}
+
+.bar-pill-face {
+  display: inline-flex;
+  align-items: center;
+  height: 22px;
+  border: 1px solid #cecece;
+  border-radius: 999px;
+  background: #fff;
+  color: #0d345e;
+  font: 600 12px/20px system-ui, sans-serif;
+  white-space: nowrap;
+  transition: box-shadow 160ms ease;
+}
+
+.bar-pill[data-tone="navy"] .bar-pill-face {
+  border-color: #0d345e;
+  background: #0d345e;
+  color: #fff;
+}
+
+.bar-pill-button:focus-visible {
+  outline: none;
+}
+
+.bar-pill-button:focus-visible .bar-pill-face {
+  outline: 2px solid #005fb8;
+  outline-offset: 2px;
+}
+
+.bar-pill-mark {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1;
+}
+
+.bar-pill[data-tone="navy"] .bar-pill-mark {
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+
+/* The label takes no room at rest and grows into the row when wide. */
+.bar-pill-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 0;
+  overflow: hidden;
+  opacity: 0;
+  transition: max-width 180ms ease, opacity 120ms ease, padding 180ms ease;
+}
+
+.bar-pill[data-wide="true"] .bar-pill-label {
+  max-width: 9rem;
+  padding-right: 8px;
+  opacity: 1;
+  transition-delay: 0s, 60ms, 0s;
+}
+
+.bar-pill[data-wide="true"] .bar-pill-face {
+  box-shadow: 0 2px 8px rgb(13 52 94 / 0.18);
+}
+
+.bar-pill-count {
+  min-width: 14px;
+  height: 14px;
+  padding: 0 3px;
+  border-radius: 999px;
+  background: #fff;
+  color: #0d345e;
+  font-size: 9px;
+  line-height: 14px;
+  text-align: center;
+}
+
+.bar-pill[data-tone="plain"] .bar-pill-count {
+  background: #0d345e;
+  color: #fff;
+}
+
+/* The count on the circle; inside the pill once it widens. */
+.bar-pill-badge {
+  position: absolute;
+  top: 0;
+  right: -2px;
+  min-width: 0.95rem;
+  height: 0.95rem;
+  padding: 0 0.18rem;
+  border-radius: 999px;
+  background: #171717;
+  color: #fff;
+  font-size: 0.58rem;
+  font-weight: 600;
+  line-height: 0.95rem;
+  text-align: center;
+  pointer-events: none;
+}
+
+.bar-pill[data-wide="true"] .bar-pill-badge {
+  display: none;
+}
+
+.bar-pill-menu {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 4px;
+  z-index: 40;
+  display: grid;
+  min-width: 11rem;
+  padding: 4px;
+  border: 1px solid #dcdcdc;
+  border-radius: 8px;
+  background: #fff;
+  box-shadow: 0 8px 24px rgb(0 0 0 / 0.14);
+}
+
+.bar-pill-heading {
+  padding: 4px 8px 2px;
+  color: #6b6b6b;
+  font-size: 11px;
+}
+
+.bar-pill-item {
+  display: grid;
+  gap: 1px;
+  padding: 6px 8px;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: #1f1f1f;
+  font: 400 13px/18px system-ui, sans-serif;
+  text-align: left;
+  cursor: pointer;
+}
+
+.bar-pill-item:hover,
+.bar-pill-item:focus-visible {
+  outline: none;
+  background: #f1f1f1;
+}
+
+.bar-pill-hint {
+  color: #6b6b6b;
+  font-size: 11px;
+  line-height: 15px;
+}
+
+/* Narrow windows keep the circles. */
+@media (max-width: 767px) {
+  .bar-pill[data-wide="true"] .bar-pill-label {
+    max-width: 0;
+    padding-right: 0;
+    opacity: 0;
+  }
+
+  .bar-pill[data-wide="true"] .bar-pill-badge {
+    display: block;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bar-pill-label,
+  .bar-pill-face {
+    transition: none;
+  }
+}

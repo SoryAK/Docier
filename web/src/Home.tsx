@@ -1,7 +1,9 @@
+import { TimeFormatProvider } from "./time-format";
 import { useEffect, useRef, useState } from "react";
 import { CareerPreviewProvider, useCareerPreview } from "./CareerPreviewData";
 import { CareerPreviewCenter } from "./CareerPreviewCenter";
 import { CareerPreviewList } from "./CareerPreviewList";
+import type { CareerHistorySectionKey } from "@core/career-history";
 import type { CanvasBoard } from "@core/canvas-board";
 import { isHiddenArea } from "@core/release-areas";
 import type { WorkMapRole } from "@core/work-map";
@@ -54,6 +56,8 @@ import {
 import { RoleCanvasEntry } from "./RoleCanvas";
 import type { OnboardingProfileValue } from "./OnboardingProfile";
 import { WelcomeTour, type FirstRunMarks } from "./WelcomeTour";
+import { TOUR_PANELS } from "@core/home-panels";
+import { revealHomePanels } from "./home-panels-store";
 import { clearEvidenceRole } from "./onboarding-evidence";
 import { careerPreviewWindowUrl, isCareerPreview } from "./preview-placement";
 import type { RoleSearchTarget } from "@core/role-search";
@@ -67,9 +71,17 @@ const NAV_COLLAPSED_KEY = "proforna.navCollapsed";
 const PANEL_OPEN_KEY = "proforna.panelOpen";
 const ASSISTANT_KEY = "proforna.assistant";
 const WORKBENCH = "(min-width: 760px)";
-const SPLIT_SCREEN = "(min-width: 801px)";
 
-export function Home({
+/** Home, with the occupant's time format shared to every view in it. */
+export function Home(props: Parameters<typeof HomeScreen>[0]) {
+  return (
+    <TimeFormatProvider>
+      <HomeScreen {...props} />
+    </TimeFormatProvider>
+  );
+}
+
+function HomeScreen({
   initialFocusJobId = null,
   initialFocusTab,
   profile,
@@ -106,7 +118,9 @@ export function Home({
   }, [openedBackup]);
   const [relayRequest, setRelayRequest] = useState(0);
   // A first job or school started from the empty Home opens in Career History.
-  const [addRequest, setAddRequest] = useState<{ kind: "job" | "school"; nonce: number } | null>(null);
+  const [addRequest, setAddRequest] = useState<{ kind: CareerHistorySectionKey; nonce: number } | null>(null);
+  /** Goes up by one each time the Add menu in the bar is asked to open. */
+  const [addMenuRequest, setAddMenuRequest] = useState(0);
   const [careerRevision, setCareerRevision] = useState(0);
   // Whether there's any job or school yet; follows adds and removals made here.
   const [hasCareer, setHasCareer] = useState(career.jobs.length + career.schools.length > 0);
@@ -128,6 +142,15 @@ export function Home({
     };
   }, [careerRevision]);
   const [searchOpen, setSearchOpen] = useState(false);
+  // While the tour shows, a floating chat steps aside (see HomeProforna below).
+  const [touring, setTouring] = useState(false);
+  // The tour shows the panels it points at; once it ends, Home shows the kept layout again.
+  const wasTouring = useRef(false);
+  useEffect(() => {
+    if (wasTouring.current && !touring) revealHomePanels(null);
+    wasTouring.current = touring;
+  }, [touring]);
+  useEffect(() => () => revealHomePanels(null), []);
   const [centerView, setCenterView] = useState<{
     id: number;
     updates: boolean;
@@ -137,6 +160,7 @@ export function Home({
   const [focusJobId, setFocusJobId] = useState<string | null>(() => initialFocusJobId ?? readRoleId());
   const [photoTick, setPhotoTick] = useState(0);
   const [mapRevision, setMapRevision] = useState(0);
+  const [scheduleRevision, setScheduleRevision] = useState(0);
   const [mobileOpen, setMobileOpen] = useState(false);
   // Something found by search inside a role, shown when the role opens.
   const [roleRequest, setRoleRequest] = useState<RoleFocusRequest | null>(null);
@@ -144,10 +168,8 @@ export function Home({
   const bioPopRef = useRef<HTMLDivElement>(null);
   const [assistant, setAssistant] = useState<AssistantState>(readAssistant);
   const chatDocked = chatInPanel(assistant);
-  // On wider screens docked chat sits over History's own place, so switching
-  // between them moves nothing else. Phones (and the old reserve page) give it a row of its own.
-  const [splitScreen, setSplitScreen] = useState(() => window.matchMedia(SPLIT_SCREEN).matches);
-  const chatOverRail = chatDocked && splitScreen && page !== "historyReserve";
+  // The panel holds chat alone, so docked chat takes a column of its own beside the page.
+  const chatOverRail = false;
   const [requests, setRequests] = useState<{ tab: RequestsTab; focusId: string | null } | null>(null);
   const [previewNote, setPreviewNote] = useState("");
   const [bioDialog, setBioDialog] = useState<"know" | "contact" | "place" | null>(null);
@@ -156,13 +178,6 @@ export function Home({
   const photoSrc = profile.avatarUrl
     ? `${profile.avatarUrl}?v=${photoTick}`
     : null;
-
-  useEffect(() => {
-    const mq = window.matchMedia(SPLIT_SCREEN);
-    const onChange = () => setSplitScreen(mq.matches);
-    mq.addEventListener("change", onChange);
-    return () => mq.removeEventListener("change", onChange);
-  }, []);
 
   useEffect(() => {
     const mq = window.matchMedia(WORKBENCH);
@@ -194,6 +209,13 @@ export function Home({
 
   useEffect(() => {
     function onKey(event: KeyboardEvent) {
+      // Alt+N (⌥N on a Mac) opens the Add menu. Ctrl+N is left to the browser, which keeps it.
+      if (event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey && event.code === "KeyN") {
+        if (typingIn(event.target) || document.querySelector("dialog[open], [role='dialog'][aria-modal='true']")) return;
+        event.preventDefault();
+        setAddMenuRequest((count) => count + 1);
+        return;
+      }
       const mod = event.metaKey || event.ctrlKey;
       if (!mod || event.shiftKey || event.key.toLowerCase() !== "k") return;
       if (document.querySelector("dialog.home-settings-dialog[open]")) return;
@@ -288,6 +310,18 @@ export function Home({
 
   function openRequests(tab: RequestsTab, focusId?: string) {
     setRequests({ tab, focusId: focusId ?? null });
+  }
+
+  /** Opens Career history on the add form for a job, internship or school: the form that changes one too. */
+  function startAdd(kind: CareerHistorySectionKey) {
+    // The add form lives in your own Career history in the sidebar: not in the preview, and not while the sidebar is folded.
+    leavePreview();
+    // Only a wide window folds the sidebar; on a narrow one the saved fold is left as it was.
+    if (leftClosed) showLeft();
+    else setMobileOpen(false);
+    setFocusJobId(null);
+    goPage("history");
+    setAddRequest({ kind, nonce: Date.now() });
   }
 
   useEffect(() => {
@@ -389,17 +423,19 @@ export function Home({
     setRoleRequest(
       "tab" in target
         ? { kind: "tab", id: target.tab, nonce }
-        : "achievement" in target
-          ? { kind: "achievement", id: target.achievement, nonce }
-          : { kind: "person", id: target.person, nonce },
+        : "settings" in target
+          ? { kind: "settings", id: target.settings, nonce }
+          : "achievement" in target
+            ? { kind: "achievement", id: target.achievement, nonce }
+            : "history" in target
+              ? { kind: "history", id: target.history, nonce }
+              : { kind: "person", id: target.person, nonce },
     );
   }
 
+  // An update found by search opens its job, with the entry open in the job's History.
   function openSearchUpdate(id: string, roleId: string) {
-    leavePreview();
-    showCenter();
-    setFocusJobId(roleId);
-    setCenterView({ id: Date.now(), updates: true, updateId: id });
+    openSearchRole(roleId, id.endsWith("-now") ? undefined : { history: id });
   }
 
   function chooseBioMode(mode: HomeBioMode) {
@@ -471,6 +507,7 @@ export function Home({
       }}
       onTour={() => setTourRequest((count) => count + 1)}
       onRestore={() => setRestoreOpen(true)}
+      onImport={() => setImportOpen(true)}
     />
   );
 
@@ -483,6 +520,7 @@ export function Home({
         onPlace={openSearchPlace}
         onRole={openSearchRole}
         onUpdate={openSearchUpdate}
+        onAdd={startAdd}
         onTool={(id) => {
           setEditing(false);
           window.location.hash = `#/tools/${encodeURIComponent(id)}`;
@@ -498,6 +536,7 @@ export function Home({
           onProfileSaved(next);
         }}
         onMapsSaved={() => setMapRevision((n) => n + 1)}
+        onHomeSaved={() => setScheduleRevision((n) => n + 1)}
       />
       {restoreOpen ? (
         <RestoreBackup
@@ -558,6 +597,8 @@ export function Home({
           assistant={assistant}
           onAssist={assist}
           onRequests={openRequests}
+          onAdd={startAdd}
+          addRequest={addMenuRequest}
           bioMode={bioMode}
           onBioMode={chooseBioMode}
           notice={previewNote}
@@ -706,15 +747,16 @@ export function Home({
         ) : (
           <HomeCenter
             revision={careerRevision}
+            scheduleRevision={scheduleRevision}
             focusRoleId={focusJobId}
             roleView={page === "history"}
-            assistant={{ chatPopped: assistant.chat === "floating", onAssist: assist }}
             onRoleSaved={() => setCareerRevision((n) => n + 1)}
             viewRequest={centerView}
             roleRequest={roleRequest}
             pageContent={
               page === "tools" ? <ToolsPage /> : page !== "home" && page !== "history" ? <CareerWorkspace page={page} /> : null
             }
+            onOpenRole={(id, target) => openSearchRole(id, target)}
             onSelectRole={(id) => {
               setEditing(false);
               setFocusJobId(id);
@@ -729,14 +771,13 @@ export function Home({
                 setImportOpen(true);
                 return;
               }
-              setFocusJobId(null);
-              goPage("history");
-              setAddRequest({ kind: action, nonce: Date.now() });
+              startAdd(action);
             }}
           />
         )}
         <HomeProforna
-          place={chatDocked ? "docked" : assistant.chat === "floating" ? "floating" : "closed"}
+          // Hidden, not closed, during the tour: it would cover the Schedule card. Its conversation and place come back after.
+          place={chatDocked ? "docked" : assistant.chat === "floating" && !touring ? "floating" : "closed"}
           float={assistant.float}
           size={assistant.size}
           overRail={chatOverRail}
@@ -744,7 +785,6 @@ export function Home({
           onResize={resizeChat}
           onAssist={assist}
           onMove={moveChat}
-          historyLabel={page === "history" && focusJobId ? "History" : "Updates"}
           roles={chatRoles}
           focusRoleId={focusJobId}
           careerRevision={careerRevision}
@@ -812,6 +852,7 @@ export function Home({
         }}
       />
       <WelcomeTour
+        onTourShown={setTouring}
         firstName={profile.firstName}
         marks={profile}
         career={career}
@@ -820,6 +861,10 @@ export function Home({
         onBeforeTour={() => {
           setSearchOpen(false);
           setSettingsOpen(false);
+          // Open, the activity panel slides over Home's right column and would cover the Schedule card.
+          assist("closePanel");
+          // A closed, folded or covered panel would drop its stop; it shows for the tour without changing the kept layout.
+          revealHomePanels(TOUR_PANELS);
           if (page !== "home") goPage("home");
         }}
         onSaved={(saved) => onProfileSaved({ ...profile, ...saved })}
@@ -1377,4 +1422,10 @@ function PreviewIdentity({ onRequestPlace }: { onRequestPlace: () => void }) {
 function httpUrl(value: string): string | null {
   const url = value.trim();
   return /^https?:\/\//i.test(url) ? url : null;
+}
+
+/** Whether a key press lands in somewhere text is typed, where a shortcut letter is a letter. */
+function typingIn(target: EventTarget | null): boolean {
+  if (!(target instanceof HTMLElement)) return false;
+  return target.isContentEditable || Boolean(target.closest("input, textarea, select"));
 }

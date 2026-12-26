@@ -41,6 +41,9 @@ describe("a role's edits", () => {
     const list = await edits();
     expect(list.map((edit) => edit.summary)).toEqual(["Added a note: Moved to nights", "Changed the title to Lead technician"]);
     expect(list.every((edit) => edit.canUndo)).toBe(true);
+    // A change to a plain field says what it was and what it is now; a list reads from the summary.
+    expect((list[1] as Edit & { changes: unknown }).changes).toEqual([{ label: "Title", was: "Technician", now: "Lead technician" }]);
+    expect((list[0] as Edit & { changes: unknown }).changes).toEqual([]);
   });
 
   it("undoes a change to the role, and the undo can be undone", async () => {

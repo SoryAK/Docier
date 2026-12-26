@@ -1,3 +1,5 @@
+import { clock } from "@core/clock";
+import { useTimeFormat } from "./time-format";
 import type { ReactNode } from "react";
 import type { RoleSettingsPanel } from "./RoleSettings";
 
@@ -129,13 +131,12 @@ export function ShiftDay({ start, end }: { start: string; end: string }) {
 }
 
 export function ShiftScale() {
+  const timeFormat = useTimeFormat();
   return (
     <span className="role-group-scale" aria-hidden="true">
-      <span>12 AM</span>
-      <span>6 AM</span>
-      <span>12 PM</span>
-      <span>6 PM</span>
-      <span>12 AM</span>
+      {["00:00", "06:00", "12:00", "18:00", "00:00"].map((time, index) => (
+        <span key={index}>{clock(time, timeFormat)}</span>
+      ))}
     </span>
   );
 }

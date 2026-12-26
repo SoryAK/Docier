@@ -1,0 +1,220 @@
+/* Career History with no role open: Home's two columns, an Overview card and the map. */
+
+.ch-overview {
+  display: grid;
+  /* One column as wide as the card; a long row wraps or truncates instead of widening it. */
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.5rem;
+}
+.ch-overview > * {
+  min-width: 0;
+}
+
+.ch-overview-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.75rem;
+}
+.ch-overview-head .home-ws-title {
+  margin-right: auto;
+}
+
+.ch-caption {
+  margin: 0;
+  color: #6b6b72;
+  font-size: 0.8125rem;
+  line-height: 1.6;
+}
+
+.ch-count {
+  padding: 0 0.15rem;
+  border: 0;
+  border-bottom: 1px dashed #2d5e91;
+  background: none;
+  color: #2d5e91;
+  font: inherit;
+  cursor: pointer;
+}
+.ch-count[aria-pressed="true"] {
+  border-bottom-style: solid;
+  border-radius: 3px 3px 0 0;
+  background: rgb(45 94 145 / 0.1);
+  color: #0d345e;
+  font-weight: 600;
+}
+
+.ch-link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: #2d5e91;
+  font: inherit;
+  font-size: 0.8125rem;
+  cursor: pointer;
+}
+.ch-link:hover,
+.ch-link:focus-visible {
+  text-decoration: underline;
+}
+/* Waiting on something it needs, like the page settings. */
+.ch-link:disabled {
+  color: #6b6b72;
+  text-decoration: none;
+  cursor: default;
+}
+.ch-show-all {
+  margin-left: 0.5rem;
+}
+
+.ch-problem {
+  margin: 0;
+  color: #b4532a;
+  font-size: 0.8125rem;
+}
+
+/* The timeline sits inside the Overview card, so it drops its own card. */
+.ch-overview .home-ws-timeline {
+  padding: 0;
+  border: 0;
+  box-shadow: none;
+  background: none;
+}
+/* Overview names it already: no second title, header line or padding of its own. */
+.ch-overview .home-ws-timeline > .home-panel-head > .home-ws-title {
+  display: none;
+}
+.ch-overview .home-ws-timeline > .home-panel-head {
+  min-height: 0;
+  padding: 0 0 0.5rem;
+  border-bottom: 0;
+}
+.ch-overview .home-ws-timeline > .home-panel-body {
+  padding: 0;
+}
+
+.ch-rows,
+.ch-roles,
+.ch-finish-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ch-row {
+  padding: 0.6rem 0;
+  border-top: 1px solid #e4e4e7;
+}
+.ch-row:first-child {
+  border-top: 0;
+}
+.ch-row.is-off-page .ch-row-title {
+  color: #6b6b72;
+}
+
+.ch-row-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.25rem 0.6rem;
+  margin-bottom: 0.3rem;
+}
+.ch-row-title {
+  margin: 0;
+  color: #171717;
+  font-size: 0.875rem;
+  font-weight: 650;
+}
+.ch-row-meta {
+  color: #6b6b72;
+  font-size: 0.75rem;
+}
+.ch-row-actions {
+  display: inline-flex;
+  gap: 0.75rem;
+  margin-left: auto;
+}
+
+.ch-role {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.15rem 0;
+}
+.ch-role.is-dimmed {
+  opacity: 0.35;
+}
+.ch-role-open {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  align-items: baseline;
+  gap: 0.5rem;
+  padding: 0.2rem 0.35rem;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.ch-role-open:hover,
+.ch-role-open:focus-visible {
+  background: #f5f3f0;
+}
+.ch-role-title {
+  color: #171717;
+  font-size: 0.8125rem;
+  font-weight: 550;
+}
+.ch-role-meta {
+  overflow: hidden;
+  color: #6b6b72;
+  font-size: 0.75rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ch-move,
+.ch-rename input {
+  padding: 0.15rem 0.35rem;
+  border: 1px solid #e4e4e7;
+  border-radius: 6px;
+  background: #fff;
+  color: #171717;
+  font: inherit;
+  font-size: 0.75rem;
+}
+.ch-rename {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+/* One quiet line under the Overview. */
+.ch-finish {
+  padding: 0 0.25rem;
+}
+.ch-finish-line {
+  display: flex;
+  gap: 0.6rem;
+  margin: 0;
+  color: #6b6b72;
+  font-size: 0.8125rem;
+}
+.ch-finish-list {
+  display: grid;
+  gap: 0.25rem;
+  margin-top: 0.4rem;
+}
+
+.ch-map-open {
+  font-size: 0.75rem;
+}
+.ch-map-frame {
+  position: relative;
+  height: 160px;
+  margin-top: 0.5rem;
+  overflow: hidden;
+  border-radius: 8px;
+}

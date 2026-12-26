@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { readMonthInput } from "./month-input";
+import { endBeforeStart, readMonthInput } from "./month-input";
 
 describe("reading a month someone typed", () => {
   it("keeps the stored form", () => {
@@ -30,5 +30,16 @@ describe("reading a month someone typed", () => {
     expect(readMonthInput("last spring")).toBeNull();
     expect(readMonthInput("13/2019")).toBeNull();
     expect(readMonthInput("2019-00")).toBeNull();
+  });
+});
+
+describe("an end before its start", () => {
+  it("compares the year and month", () => {
+    expect(endBeforeStart("2019-03", "2019-02")).toBe(true);
+    expect(endBeforeStart("2019-03-15", "2019-03")).toBe(false);
+    expect(endBeforeStart("2019-03", "2020")).toBe(false);
+    expect(endBeforeStart("2019", "2018")).toBe(true);
+    expect(endBeforeStart("", "2018-01")).toBe(false);
+    expect(endBeforeStart("2019-03", "2019")).toBe(false);
   });
 });

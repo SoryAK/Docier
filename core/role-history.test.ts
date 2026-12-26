@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { roleHistory } from "./role-history";
+import { roleHistory, roleHistoryEntry } from "./role-history";
 import type { WorkMapMoment, WorkMapRole } from "./work-map";
 
 const moment = (id: string, date: string, title: string): WorkMapMoment => ({ id, date, title, detail: "", isPublic: true });
@@ -151,5 +151,42 @@ describe("roleHistory", () => {
   it("accepts a year alone as a date", () => {
     const years = roleHistory(role({ startDate: "2019", achievements: [], isCurrent: false, endDate: "" }), { now: NOW });
     expect(years).toEqual([{ year: "2019", label: "Started", items: [expect.objectContaining({ kind: "start", month: "" })] }]);
+  });
+  it("shows changes under All, in the year they were made, newest first", () => {
+    const edits = [
+      { id: "e2", at: "2026-11-20T15:00:00.000Z", area: "role" as const, summary: "Changed the title to Lead", canUndo: true, blocked: null },
+      { id: "e1", at: "2025-03-02T09:00:00.000Z", area: "details" as const, summary: "Changed pay", canUndo: false, blocked: "changed-since" as const },
+    ];
+    const years = roleHistory(role({ edits }), { now: NOW });
+    const changes = years.flatMap((year) => year.items.filter((item) => item.kind === "edit").map((item) => [year.year, item.text]));
+    expect(changes).toEqual([["2026", "Changed the title to Lead"], ["2025", "Changed pay"]]);
+    expect(years[0]!.label).toBe("So far");
+    expect(roleHistory(role({ edits }), { filter: "note", now: NOW })).toEqual([]);
+    expect(roleHistory(role({ edits }), { filter: "edit", now: NOW }).flatMap((year) => year.items).map((item) => item.id)).toEqual(["e2", "e1"]);
+  });
+
+  it("leaves a change that only added a note out of All, where the note itself shows", () => {
+    const edits = [{ id: "e3", at: "2026-11-20T15:00:00.000Z", area: "details" as const, summary: "Added a note: Nights", canUndo: true, blocked: null, keys: ["notes"] }];
+    const notes = [moment("n1", "2026-11-20", "Nights")];
+    const all = roleHistory(role({ edits, notes }), { now: NOW }).flatMap((year) => year.items.map((item) => item.id));
+    expect(all).toContain("n1");
+    expect(all).not.toContain("e3");
+    expect(roleHistory(role({ edits, notes }), { filter: "edit", now: NOW }).flatMap((year) => year.items.map((item) => item.id))).toEqual(["e3"]);
+  });
+});
+
+describe("roleHistoryEntry", () => {
+  it("finds an entry the years show", () => {
+    const item = roleHistoryEntry(role({ milestones: [moment("m1", "2025-03", "Night lead")] }), "m1");
+    expect(item).toMatchObject({ id: "m1", kind: "milestone", text: "Night lead", date: "2025-03", month: "Mar" });
+  });
+
+  it("finds a milestone, event, or note with no date, which the years leave out", () => {
+    const undated = role({ milestones: [moment("m0", "", "Trained hires")], events: [moment("e0", "", "Fire drill")], notes: [moment("n0", "soon", "Ask about days")] });
+    expect(roleHistory(undated).flatMap((year) => year.items).some((item) => item.id === "m0")).toBe(false);
+    expect(roleHistoryEntry(undated, "m0")).toMatchObject({ id: "m0", kind: "milestone", text: "Trained hires", date: "", month: "" });
+    expect(roleHistoryEntry(undated, "e0")).toMatchObject({ kind: "event", text: "Fire drill", date: "" });
+    expect(roleHistoryEntry(undated, "n0")).toMatchObject({ kind: "note", text: "Ask about days", date: "" });
+    expect(roleHistoryEntry(undated, "missing")).toBeNull();
   });
 });

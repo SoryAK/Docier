@@ -1,23 +1,21 @@
 /**
  * The assistant panel and its chat.
  *
- * The assistant panel is the card at the right of the home screen. It switches
- * between History (Recent on the story) and Chat. Chat can also pop out into a
- * floating window that stays open whatever the page or the panel does, or be
- * closed; closing never loses the conversation.
+ * The assistant panel is the card at the right of the home screen, and it holds
+ * Chat alone: it is open exactly while chat is docked in it. (History and
+ * Activity are cards on the pages.) Chat can also pop out into a floating window
+ * that stays open whatever the page does, or be closed; closing never loses the
+ * conversation.
  */
 
 export type ChatPlace = "closed" | "docked" | "floating";
-export type PanelTab = "history" | "chat";
 
 export type AssistantState = {
   /** Where chat is: closed, docked in the assistant panel, or popped out. */
   chat: ChatPlace;
   /** How chat was last open, so reopening it brings it back the same way. */
   last: "docked" | "floating";
-  /** What the assistant panel shows. Chat only shows there while it's docked. */
-  tab: PanelTab;
-  /** Whether the assistant panel is showing at all. */
+  /** Whether the assistant panel is showing: true exactly while chat is docked. */
   open: boolean;
   /** Where the popped-out chat sits; null puts it at the bottom right. */
   float: { x: number; y: number } | null;
@@ -32,7 +30,6 @@ export type AssistantAction =
   | "closeChat"
   | "popOut"
   | "dock"
-  | "showHistory"
   | "closePanel"
   | "togglePanel"
   | "minimize"
@@ -41,7 +38,6 @@ export type AssistantAction =
 export const INITIAL_ASSISTANT: AssistantState = {
   chat: "closed",
   last: "docked",
-  tab: "history",
   // Closed until the person opens it, so a first Home isn't crowded.
   open: false,
   float: null,
@@ -56,7 +52,7 @@ export function chatShowing(state: AssistantState): boolean {
 
 /** Chat is what the assistant panel shows right now. */
 export function chatInPanel(state: AssistantState): boolean {
-  return state.chat === "docked" && state.open && state.tab === "chat";
+  return state.chat === "docked" && state.open;
 }
 
 export function assistantReducer(state: AssistantState, action: AssistantAction): AssistantState {
@@ -65,29 +61,26 @@ export function assistantReducer(state: AssistantState, action: AssistantAction)
 }
 
 function step(state: AssistantState, action: AssistantAction): AssistantState {
+  const docked = { ...state, chat: "docked" as const, last: "docked" as const, open: true, minimized: false };
   switch (action) {
     case "openChat":
-      return state.last === "floating" || state.chat === "floating"
-        ? { ...state, chat: "floating", minimized: false }
-        : { ...state, chat: "docked", open: true, tab: "chat" };
+      return state.last === "floating" || state.chat === "floating" ? { ...state, chat: "floating", minimized: false } : docked;
     case "closeChat":
       if (state.chat === "floating") return { ...state, chat: "closed", last: "floating", minimized: false };
-      if (state.chat === "docked") return { ...state, chat: "closed", last: "docked", tab: "history" };
+      if (state.chat === "docked") return { ...state, chat: "closed", last: "docked", open: false };
       return state;
     case "popOut":
-      return { ...state, chat: "floating", last: "floating", tab: "history", minimized: false };
+      return { ...state, chat: "floating", last: "floating", open: false, minimized: false };
     case "dock":
-      return { ...state, chat: "docked", last: "docked", open: true, tab: "chat", minimized: false };
+      return docked;
     case "minimize":
       return state.chat === "floating" ? { ...state, minimized: true } : state;
     case "restore":
       return { ...state, minimized: false };
-    case "showHistory":
-      return { ...state, tab: "history" };
     case "closePanel":
-      return { ...state, open: false };
+      return state.chat === "docked" ? { ...state, chat: "closed", last: "docked", open: false } : { ...state, open: false };
     case "togglePanel":
-      return { ...state, open: !state.open };
+      return state.open ? step(state, "closePanel") : docked;
   }
 }
 
@@ -97,17 +90,18 @@ function step(state: AssistantState, action: AssistantAction): AssistantState {
  */
 export function readAssistantState(raw: unknown, legacyChatOpen = false): AssistantState {
   if (!raw || typeof raw !== "object") {
-    return legacyChatOpen ? { ...INITIAL_ASSISTANT, chat: "docked", tab: "chat", open: true } : INITIAL_ASSISTANT;
+    return legacyChatOpen ? { ...INITIAL_ASSISTANT, chat: "docked", open: true } : INITIAL_ASSISTANT;
   }
   const value = raw as Record<string, unknown>;
-  const chat: ChatPlace = value.chat === "docked" || value.chat === "floating" ? value.chat : "closed";
-  const last = value.last === "floating" ? "floating" : "docked";
-  const tab: PanelTab = value.tab === "chat" && chat === "docked" ? "chat" : "history";
-  const open = value.open === true;
+  const saved: ChatPlace = value.chat === "docked" || value.chat === "floating" ? value.chat : "closed";
+  // The panel holds chat alone, so docked chat in a closed panel reads as closed chat.
+  const open = saved === "docked" && value.open === true;
+  const chat: ChatPlace = saved === "docked" && !open ? "closed" : saved;
+  const last = saved === "closed" ? (value.last === "floating" ? "floating" : "docked") : saved;
   const float = readPoint(value.float);
   const size = readSize(value.size);
   const minimized = chat === "floating" && value.minimized === true;
-  return { chat, last, tab, open, float, size, minimized };
+  return { chat, last, open, float, size, minimized };
 }
 
 function readPoint(value: unknown): { x: number; y: number } | null {

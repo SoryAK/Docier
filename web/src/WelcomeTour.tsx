@@ -57,7 +57,7 @@ export type FirstRunMarks = {
 type Rect = { top: number; left: number; width: number; height: number };
 
 const HOLE_PAD = 6;
-const ANCHORS: TourAnchor[] = ["overview", "history-nav", "map", "share", "start", "network", "menu"];
+const ANCHORS: TourAnchor[] = ["overview", "schedule", "history-nav", "share", "start", "network", "menu"];
 
 const CARD_WIDTH = 320;
 /** The narrowest a tour card gets, fitted to a menu item. */
@@ -75,6 +75,7 @@ export function WelcomeTour({
   ready,
   tourRequest,
   onBeforeTour,
+  onTourShown,
   onSaved,
   onAddJob,
   onGo,
@@ -89,6 +90,8 @@ export function WelcomeTour({
   tourRequest: number;
   /** Gets Home on screen before the tour looks for its anchors. */
   onBeforeTour: () => void;
+  /** True while the tour's steps are on screen, so Home can keep floating things out of their way. */
+  onTourShown?: (shown: boolean) => void;
   onSaved: (profile: FirstRunMarks & Record<string, unknown>) => void;
   onAddJob: () => void;
   /** Leaves the card for where something is filled in. */
@@ -100,6 +103,8 @@ export function WelcomeTour({
   // Home passes new functions each render; keep the latest without restarting anything.
   const beforeTour = useRef(onBeforeTour);
   beforeTour.current = onBeforeTour;
+  const tourShown = useRef(onTourShown);
+  tourShown.current = onTourShown;
   const saved = useRef(onSaved);
   saved.current = onSaved;
   const [phase, setPhase] = useState<"welcome" | "tour" | null>(() => {
@@ -109,6 +114,10 @@ export function WelcomeTour({
       ? "welcome"
       : null;
   });
+  const showingTour = phase === "tour" && ready;
+  useEffect(() => {
+    tourShown.current?.(showingTour);
+  }, [showingTour]);
 
   useEffect(() => {
     // A preview lasts until it ends, even if going to Home changes the address on the way.

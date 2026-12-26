@@ -119,6 +119,8 @@ import {
   sendCommandTurn,
   updateCommandSession,
 } from "./command-session";
+import { addShifts, changeShift, listShifts, removeShift } from "./role-shifts";
+import { addEvent, changeEvent, listEvents, removeEvent } from "./schedule-events";
 import { ensureOccupant, readProfile, type ProfileRow } from "./occupant";
 import {
   ModelConnectionError,
@@ -131,6 +133,13 @@ import type { WorkMapPlace } from "../core/work-map";
 import { lookupGooglePlaces, reverseGooglePlace } from "./google-geocode";
 import { placeRoles } from "./role-places";
 import { MapSettingsError, readMapSettings, saveMapSettings } from "./map-settings";
+import {
+  HomeStepSetAsideError,
+  readStepSetAsides,
+  removeStepSetAside,
+  saveStepSetAside,
+} from "./home-step-set-asides";
+import { HomeSettingsError, readHomeSettings, saveHomeSettings } from "./home-settings";
 import { VaultKeyError } from "./vault-key";
 import { prepareProfile } from "../core/profile";
 import {
@@ -208,6 +217,7 @@ import {
   createOffer,
   createOpportunity,
   createPlan,
+  createTask,
   cancelExternalAction,
   removeInterview,
   removeOffer,
@@ -216,6 +226,8 @@ import {
   updateOpportunity,
   removePlan,
   updatePlan,
+  updateTask,
+  removeTask,
   promoteOpportunityToNetwork,
   proposeExternalAction,
   readCareerManagement,
@@ -337,6 +349,9 @@ import {
   saveWorkMapSettings,
   updateWorkMapLocation,
   updateWorkMapRole,
+  renameCareerGroup,
+  renameOrganization,
+  confirmRoleCurrent,
   updateRoleAchievement,
   addLinkedEvidence,
   lookupLinkedPage,
@@ -935,6 +950,52 @@ export function createApp(db: DatabaseSync, options: AppOptions = {}): Hono {
     }
   });
 
+  app.get("/api/home-settings", (c) => {
+    const occupant = ensureOccupant(db);
+    return c.json({ settings: readHomeSettings(db, occupant.id) });
+  });
+
+  app.put("/api/home-settings", async (c) => {
+    const occupant = ensureOccupant(db);
+    const body = (await c.req.json()) as Record<string, unknown>;
+    try {
+      const settings = saveHomeSettings(db, occupant.id, body);
+      return c.json({ settings });
+    } catch (err) {
+      if (err instanceof HomeSettingsError) {
+        const messages: Record<string, string> = {
+          "rest-minimum-invalid": "Choose whole hours from 0 to 24.",
+          "time-format-invalid": "Choose 24-hour or 12-hour.",
+        };
+        return c.json({ error: messages[err.code] ?? "Could not save." }, 400);
+      }
+      throw err;
+    }
+  });
+
+  app.get("/api/home-step-set-asides", (c) => {
+    const occupant = ensureOccupant(db);
+    return c.json({ setAsides: readStepSetAsides(db, occupant.id) });
+  });
+
+  app.put("/api/home-step-set-asides/:kind", async (c) => {
+    const occupant = ensureOccupant(db);
+    const body = (await c.req.json().catch(() => ({}))) as Record<string, unknown>;
+    try {
+      const setAside = saveStepSetAside(db, occupant.id, c.req.param("kind"), body.until);
+      return c.json({ setAside });
+    } catch (err) {
+      if (err instanceof HomeStepSetAsideError) return c.json({ error: "Choose a step and a date." }, 400);
+      throw err;
+    }
+  });
+
+  app.delete("/api/home-step-set-asides/:kind", (c) => {
+    const occupant = ensureOccupant(db);
+    removeStepSetAside(db, occupant.id, c.req.param("kind"));
+    return c.json({ ok: true });
+  });
+
   app.post("/api/resumes", async (c) => {
     const occupant = ensureOccupant(db);
     const form = await c.req.formData();
@@ -1391,8 +1452,39 @@ export function createApp(db: DatabaseSync, options: AppOptions = {}): Hono {
   app.delete("/api/work-map/roles/:id", (c) => {
     const occupant = ensureOccupant(db);
     try {
-      removeWorkMapRole(db, occupant.id, c.req.param("id"), uploadsDir);
+      removeWorkMapRole(db, occupant.id, c.req.param("id"), uploadsDir, { removeEvents: c.req.query("events") === "remove" });
       return c.json({ ok: true });
+    } catch (error) {
+      if (error instanceof WorkMapStoreError) {
+        return c.json({ error: error.code }, error.code === "role-missing" ? 404 : 400);
+      }
+      throw error;
+    }
+  });
+
+  app.put("/api/work-map/roles/:id/current-confirmed", async (c) => {
+    const occupant = ensureOccupant(db);
+    try {
+      const body = (await c.req.json().catch(() => ({}))) as { date?: unknown };
+      const role = confirmRoleCurrent(
+        db,
+        occupant.id,
+        c.req.param("id"),
+        typeof body.date === "string" ? body.date : "",
+      );
+      return c.json({ role });
+    } catch (error) {
+      if (error instanceof WorkMapStoreError) {
+        return c.json({ error: error.code }, error.code === "role-missing" ? 404 : 400);
+      }
+      throw error;
+    }
+  });
+
+  app.delete("/api/work-map/roles/:id/current-confirmed", (c) => {
+    const occupant = ensureOccupant(db);
+    try {
+      return c.json({ role: confirmRoleCurrent(db, occupant.id, c.req.param("id"), null) });
     } catch (error) {
       if (error instanceof WorkMapStoreError) {
         return c.json({ error: error.code }, error.code === "role-missing" ? 404 : 400);
@@ -1418,6 +1510,24 @@ export function createApp(db: DatabaseSync, options: AppOptions = {}): Hono {
       throw error;
     }
   });
+
+  for (const [path, rename] of [
+    ["/api/work-map/groups/rename", renameCareerGroup],
+    ["/api/work-map/organizations/rename", renameOrganization],
+  ] as const) {
+    app.post(path, async (c) => {
+      const occupant = ensureOccupant(db);
+      const body = (await c.req.json().catch(() => ({}))) as Record<string, unknown>;
+      try {
+        return c.json({ roles: await rename(db, occupant.id, body.from, body.to) });
+      } catch (error) {
+        if (error instanceof WorkMapStoreError) {
+          return c.json({ error: error.code }, error.code === "not-found" ? 404 : 400);
+        }
+        throw error;
+      }
+    });
+  }
 
   app.put("/api/work-map/canvas", async (c) => {
     const occupant = ensureOccupant(db);
@@ -2961,7 +3071,7 @@ export function createApp(db: DatabaseSync, options: AppOptions = {}): Hono {
     }
   });
 
-  const notFound = new Set(["not-found", "evidence-missing", "change-set-missing", "action-missing"]);
+  const notFound = new Set(["not-found", "role-not-current", "evidence-missing", "change-set-missing", "action-missing", "event-job-missing"]);
   const careerError = (c: Context, error: unknown) => {
     if (error instanceof CareerManagementStoreError || error instanceof CareerMemoryStoreError) {
       const status = notFound.has(error.code) ? 404 : error.code === "evidence-cited" ? 409 : 400;
@@ -3093,6 +3203,131 @@ export function createApp(db: DatabaseSync, options: AppOptions = {}): Hono {
         return c.json({ error: error.code }, 404);
       }
       throw error;
+    }
+  });
+
+  app.post("/api/plans/:id/tasks", async (c) => {
+    const occupant = ensureOccupant(db);
+    try {
+      const task = createTask(
+        db,
+        occupant.id,
+        c.req.param("id"),
+        (await c.req.json()) as Record<string, unknown>,
+      );
+      return c.json({ task }, 201);
+    } catch (error) {
+      return careerError(c, error);
+    }
+  });
+
+  app.put("/api/tasks/:id", async (c) => {
+    const occupant = ensureOccupant(db);
+    try {
+      const task = updateTask(
+        db,
+        occupant.id,
+        c.req.param("id"),
+        (await c.req.json()) as Record<string, unknown>,
+      );
+      return c.json({ task });
+    } catch (error) {
+      return careerError(c, error);
+    }
+  });
+
+  app.delete("/api/tasks/:id", (c) => {
+    const occupant = ensureOccupant(db);
+    try {
+      removeTask(db, occupant.id, c.req.param("id"));
+      return c.json({ ok: true });
+    } catch (error) {
+      return careerError(c, error);
+    }
+  });
+
+  app.get("/api/shifts", (c) => {
+    const occupant = ensureOccupant(db);
+    return c.json(listShifts(db, occupant.id));
+  });
+
+  app.post("/api/roles/:id/shifts", async (c) => {
+    const occupant = ensureOccupant(db);
+    try {
+      const shifts = addShifts(
+        db,
+        occupant.id,
+        c.req.param("id"),
+        (await c.req.json()) as Record<string, unknown>,
+      );
+      return c.json({ shifts }, 201);
+    } catch (error) {
+      return careerError(c, error);
+    }
+  });
+
+  app.put("/api/shifts/:id", async (c) => {
+    const occupant = ensureOccupant(db);
+    try {
+      const shift = changeShift(
+        db,
+        occupant.id,
+        c.req.param("id"),
+        (await c.req.json()) as Record<string, unknown>,
+      );
+      return c.json({ shift });
+    } catch (error) {
+      return careerError(c, error);
+    }
+  });
+
+  app.delete("/api/shifts/:id", (c) => {
+    const occupant = ensureOccupant(db);
+    try {
+      const removed = removeShift(
+        db,
+        occupant.id,
+        c.req.param("id"),
+        c.req.query("scope") === "following" ? "following" : "one",
+      );
+      return c.json({ ok: true, removed });
+    } catch (error) {
+      return careerError(c, error);
+    }
+  });
+
+  app.get("/api/schedule-events", (c) => {
+    const occupant = ensureOccupant(db);
+    return c.json({ events: listEvents(db, occupant.id) });
+  });
+
+  app.post("/api/schedule-events", async (c) => {
+    const occupant = ensureOccupant(db);
+    try {
+      const event = addEvent(db, occupant.id, (await c.req.json()) as Record<string, unknown>);
+      return c.json({ event }, 201);
+    } catch (error) {
+      return careerError(c, error);
+    }
+  });
+
+  app.put("/api/schedule-events/:id", async (c) => {
+    const occupant = ensureOccupant(db);
+    try {
+      const event = changeEvent(db, occupant.id, c.req.param("id"), (await c.req.json()) as Record<string, unknown>);
+      return c.json({ event });
+    } catch (error) {
+      return careerError(c, error);
+    }
+  });
+
+  app.delete("/api/schedule-events/:id", (c) => {
+    const occupant = ensureOccupant(db);
+    try {
+      removeEvent(db, occupant.id, c.req.param("id"));
+      return c.json({ ok: true });
+    } catch (error) {
+      return careerError(c, error);
     }
   });
 

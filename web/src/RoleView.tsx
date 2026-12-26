@@ -7,6 +7,9 @@ import {
 } from "@core/career-history";
 import { roleGlance, type GlanceKind } from "@core/role-glance";
 import { roleLinkList } from "@core/role-links";
+import { setupGroupsShown } from "@core/role-work-setup";
+import { roleHasMapPlace } from "@core/home-workspace";
+import type { MapSettings } from "@core/map-settings";
 import { roleCoverPhoto, type WorkMapRole } from "@core/work-map";
 import { ArrowLeft, Banknote, BriefcaseBusiness, CalendarDays, ChevronRight, Clock, ImagePlus, Images, Lock, MapPin, Pencil, Plus, Star, Trash2, UserRound, X, type LucideIcon } from "lucide-react";
 import { AchievementDate } from "./AchievementDate";
@@ -16,13 +19,18 @@ import { RoleDocuments } from "./RoleDocuments";
 import { RolePeople } from "./RolePeople";
 import { RoleSettings, type RoleSettingsPanel } from "./RoleSettings";
 import { RoleEvents } from "./RoleEvents";
+import { RoleHistoryCard, type HistoryTarget } from "./RoleHistoryCard";
 import { RoleReflectionSection } from "./RoleMoreSections";
 import { RolePaySection } from "./RolePaySection";
 import { RolePlaces } from "./RolePlaces";
 import { RoleWorkSetup } from "./RoleWorkSetup";
 import { BrandLogo } from "./BrandLogo";
+import { CareerMap } from "./CareerMap";
 import { SocialMark } from "./SocialMark";
 import "./role-view.css";
+
+// How many achievements the card lists before "See all".
+const SHORT_ACHIEVEMENTS = 4;
 
 type RoleTab = "overview" | "achievements" | "setup" | "pay" | "colleagues" | "documents";
 
@@ -35,12 +43,13 @@ const GLANCE_ICON: Record<GlanceKind, LucideIcon> = {
 
 /** A thing picked in the role's History, to show in the role. */
 /** What to show on a role: an achievement, a person, the start, or a tab (`id` is the tab). */
-export type RoleFocusRequest = { kind: "achievement" | "person" | "overview" | "tab"; id: string; nonce: number };
+export type RoleFocusRequest = { kind: "achievement" | "person" | "overview" | "tab" | "settings" | "history"; id: string; nonce: number };
 
 /**
  * One role, opened from Career History: its photo as a banner (or a cream band),
- * its name below, a line of what it was like at a glance, and its tabs: two for
- * a school, six for a job. The role's History sits beside it.
+ * its name below, a line of what it was like at a glance, and its parts as cards
+ * in two columns: its story on the left, its map, people and papers on the right.
+ * The role's History sits beside it.
  */
 export function RoleView({
   role,
@@ -48,6 +57,8 @@ export function RoleView({
   onSaved,
   focusRequest = null,
   onClose,
+  mapSettings = null,
+  refreshKey,
 }: {
   role: WorkMapRole;
   roles: WorkMapRole[];
@@ -55,9 +66,17 @@ export function RoleView({
   focusRequest?: RoleFocusRequest | null;
   /** Back to the Career History list; shown where the list is hidden to make room. */
   onClose?: () => void;
+  /** The map's look, for the role's map card. */
+  mapSettings?: MapSettings | null;
+  /** Changes when Home is refreshed (the window comes back) or its schedule is saved. */
+  refreshKey?: unknown;
 }) {
-  const [tab, setTab] = useState<RoleTab>("overview");
+  // Setup and Pay start folded to one line each; the card a request asked for gets the keyboard.
+  const [unfolded, setUnfolded] = useState<Array<"setup" | "pay">>([]);
+  const [focusCard, setFocusCard] = useState<{ id: RoleTab; nonce: number } | null>(null);
   const [settings, setSettings] = useState<RoleSettingsPanel | null>(null);
+  // Saves from the role's settings, its shifts among them, so History reads the shifts again.
+  const [settingsSaves, setSettingsSaves] = useState(0);
   const galleryRef = useRef<HTMLDialogElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const [photoBusy, setPhotoBusy] = useState(false);
@@ -102,49 +121,78 @@ export function RoleView({
     }
   }
 
+  // A different role starts with nothing left open. This runs before the focus
+  // request below, so a request made with the role still lands.
+  useEffect(() => {
+    setUnfolded([]);
+    setSettings(null);
+    setOpenAchievement(null);
+    achievementsRef.current?.close();
+  }, [role.id]);
+
+  const [openAchievement, setOpenAchievement] = useState<string | null>(null);
+  // The card keeps to a few short rows; the whole list and each achievement open in a window.
+  const achievementsRef = useRef<HTMLDialogElement>(null);
+  function openAchievementWindow(id: string | null) {
+    setOpenAchievement(id);
+    const dialog = achievementsRef.current;
+    if (dialog && !dialog.open) dialog.showModal();
+  }
+  const [peopleRequest, setPeopleRequest] = useState<{ linkId: string; nonce: number } | null>(null);
+  const [historyRequest, setHistoryRequest] = useState<{ id: string; nonce: number } | null>(null);
+  // An entry in History asks to be shown in the job.
+  function showFromHistory(target: HistoryTarget) {
+    if (target.kind === "achievement") {
+      openTab("achievements");
+      openAchievementWindow(target.id);
+    } else if (target.kind === "person") {
+      openTab("colleagues");
+      setPeopleRequest({ linkId: target.id, nonce: Date.now() });
+    } else if (target.kind === "shifts") setSettings("shifts");
+    else openTab("overview");
+  }
   // Something picked in History: show it here. An achievement opens on its own;
   // a person opens the list of people worked with.
-  const [openAchievement, setOpenAchievement] = useState<string | null>(null);
-  const [peopleRequest, setPeopleRequest] = useState<{ linkId: string; nonce: number } | null>(null);
   useEffect(() => {
     if (!focusRequest) return;
     setSettings(null);
     if (focusRequest.kind === "overview") {
-      setTab("overview");
+      openTab("overview");
       return;
     }
     if (focusRequest.kind === "tab") {
-      setTab(focusRequest.id as RoleTab);
-      setOpenAchievement(null);
+      openTab(focusRequest.id as RoleTab);
+      return;
+    }
+    if (focusRequest.kind === "settings") {
+      setSettings(focusRequest.id as RoleSettingsPanel);
+      return;
+    }
+    if (focusRequest.kind === "history") {
+      setHistoryRequest({ id: focusRequest.id, nonce: focusRequest.nonce });
       return;
     }
     if (focusRequest.kind === "person") {
-      setTab("colleagues");
+      openTab("colleagues");
       setPeopleRequest({ linkId: focusRequest.id, nonce: focusRequest.nonce });
       return;
     }
-    setTab("achievements");
-    setOpenAchievement(focusRequest.id);
+    openTab("achievements");
+    openAchievementWindow(focusRequest.id);
+    // openTab is the same every render for what it does; only a new request should run this.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [focusRequest]);
 
-  // On a narrow screen the tabs scroll: keep the open one in view.
-  const tabsRef = useRef<HTMLDivElement>(null);
+  // A part asked for (a glance item, a search hit, History): bring its card into view and to the keyboard.
   useEffect(() => {
-    const active = tabsRef.current?.querySelector<HTMLElement>('[aria-selected="true"]');
-    const row = tabsRef.current;
-    if (!active || !row) return;
-    const left = active.offsetLeft - row.offsetLeft;
-    if (left < row.scrollLeft || left + active.offsetWidth > row.scrollLeft + row.clientWidth - 28) {
-      row.scrollTo({ left: Math.max(0, left - 16), behavior: "smooth" });
-    }
-  }, [tab]);
-
-  // A different role starts on its overview, with nothing left open.
-  useEffect(() => {
-    setTab("overview");
-    setSettings(null);
-    setOpenAchievement(null);
-  }, [role.id]);
+    if (!focusCard) return;
+    const card = document.getElementById(cardId(focusCard.id));
+    if (!card) return;
+    card.scrollIntoView?.({ block: "start", behavior: "smooth" });
+    card.focus({ preventScroll: true });
+    // cardId depends only on the role, which a new request already reflects.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [focusCard]);
 
   const name = role.organization.trim() || role.title.trim() || "Untitled";
   const subtitle = role.organization.trim() ? role.title.trim() : "";
@@ -159,25 +207,22 @@ export function RoleView({
   const links = roleLinkList(details);
   const isJob = role.kind !== "school";
   const glance = isJob ? roleGlance(details) : [];
-  const tabs: Array<{ id: RoleTab; label: string; count?: number; locked?: boolean }> = [
-    { id: "overview", label: "Overview" },
-    { id: "achievements", label: "Achievements", count: role.achievements.length },
-    ...(isJob
-      ? ([
-          { id: "setup", label: "Setup" },
-          { id: "pay", label: "Pay & benefits", locked: true },
-        ] as const)
-      : []),
-    { id: "colleagues", label: "Colleagues", count: role.people?.length ?? 0 },
-    { id: "documents", label: "Documents", count: role.documents?.length ?? 0 },
-  ];
-  // One panel shows at a time; each tab names it, and it names the tab showing it.
-  const panelId = `${role.id}-panel`;
-  const tabId = (id: RoleTab) => `${role.id}-tab-${id}`;
+  // A school keeps Setup only for what it holds there (skills, equipment, or job-only data kept from before); Pay is for jobs.
+  const holdsSetup =
+    details.skills.length > 0 ||
+    details.skillsGained.length > 0 ||
+    details.techStack.length > 0 ||
+    details.equipmentItems.length > 0 ||
+    details.equipment.length > 0 ||
+    setupGroupsShown(role.kind, details).length > 0;
+  const foldParts: Array<"setup" | "pay"> = isJob ? ["setup", "pay"] : holdsSetup ? ["setup"] : [];
+  // Each part is a card; a request for a part (once a tab) lands on its card.
+  const cardId = (id: RoleTab) => `${role.id}-card-${id}`;
 
   function openTab(next: RoleTab) {
-    setTab(next);
-    setOpenAchievement(null);
+    if (next === "setup" || next === "pay") setUnfolded((list) => (list.includes(next) ? list : [...list, next]));
+    if (next !== "achievements") setOpenAchievement(null);
+    setFocusCard({ id: next, nonce: Math.random() });
   }
 
   return (
@@ -188,280 +233,283 @@ export function RoleView({
           Career history
         </button>
       ) : null}
-      <header className={cover ? "role-view-banner" : "role-view-banner is-cream"}>
-        {cover ? <img className="role-view-cover" src={cover.url} alt="" /> : null}
-        <div className="role-view-heading">
-          <div className="role-view-actions">
-            {photos.length > 0 ? (
-              <button type="button" className="role-view-glass" onClick={() => galleryRef.current?.showModal()}>
-                <Images size={15} aria-hidden="true" />
-                {photos.length === 1 ? "1 photo" : `${photos.length} photos`}
-              </button>
-            ) : (
-              <button type="button" className="role-view-glass" disabled={photoBusy} onClick={() => fileRef.current?.click()}>
-                <ImagePlus size={15} aria-hidden="true" />
-                {photoBusy ? "Adding…" : "Add photos"}
-              </button>
-            )}
-            <button type="button" className="role-view-glass" onClick={() => setSettings("basics")}>
-              <Pencil size={14} aria-hidden="true" />
-              Edit
-            </button>
-          </div>
-        </div>
-      </header>
 
-      <div className="role-view-names">
-        <div className="role-view-name-row">
-          <h1>{name}</h1>
-          {isJob && details.workplaceRating ? (
-            <button
-              type="button"
-              className="role-view-rating"
-              title="Your overall rating, in Looking back"
-              aria-label={`Rated ${details.workplaceRating} out of 5 overall`}
-              onClick={() => openTab("overview")}
-            >
-              <Star size={15} aria-hidden="true" />
-              {details.workplaceRating}/5
-            </button>
-          ) : null}
-          {links.length > 0 ? (
-            <nav className="role-view-links" aria-label="Company links">
-              {links.map((link) =>
-                link.kind === "website" ? (
-                  // The website by a globe alone, like the networks; its address shows on hover and is read aloud.
-                  <a key={link.kind} className="is-logo is-site" href={link.url} target="_blank" rel="noreferrer" title={link.label} aria-label={`Website: ${link.label}`}>
-                    <SocialMark kind="site" />
-                  </a>
-                ) : (
-                  // A network's logo says what it is; its name shows on hover and is read aloud.
-                  <a key={link.kind} className="is-logo" href={link.url} target="_blank" rel="noreferrer" title={link.label} aria-label={link.label}>
-                    <BrandLogo kind={link.kind} />
-                  </a>
-                ),
-              )}
-            </nav>
-          ) : null}
-        </div>
-        <div className="role-view-title-row">
-          {subtitle ? <p>{subtitle}</p> : null}
-          {subtitle && (place || period) ? <span className="role-view-divider" aria-hidden="true" /> : null}
-          <p className="role-view-span">
-            {[place, period].filter(Boolean).join(" · ")}
-            {tenure ? <span className="role-view-tenure">({tenure})</span> : null}
-          </p>
-        </div>
-      </div>
-
-      {glance.length > 0 ? (
-        <ul className="role-view-glance" aria-label={`${name} at a glance`}>
-          {glance.map((item) => {
-            const Icon = GLANCE_ICON[item.kind];
-            return (
-              <li key={item.kind}>
-                <button type="button" onClick={() => openTab(item.tab)}>
-                  <Icon size={15} aria-hidden="true" />
-                  <span>{item.text}</span>
-                </button>
-              </li>
-            );
-          })}
-        </ul>
+      {settings ? (
+        <RoleSettings
+          role={role}
+          panel={settings}
+          onClose={() => setSettings(null)}
+          onSaved={() => {
+            setSettingsSaves((count) => count + 1);
+            onSaved();
+          }}
+        />
       ) : null}
 
-      {settings ? <RoleSettings role={role} panel={settings} onClose={() => setSettings(null)} onSaved={onSaved} /> : null}
-      {(
-        <>
-          <div
-            ref={tabsRef}
-            className="role-view-tabs"
-            role="tablist"
-            aria-label={`${name} sections`}
-            onKeyDown={(event) => {
-              // Arrow keys, Home, and End move between tabs, as tabs do.
-              const at = tabs.findIndex((item) => item.id === tab);
-              const to =
-                event.key === "ArrowRight" ? (at + 1) % tabs.length
-                : event.key === "ArrowLeft" ? (at - 1 + tabs.length) % tabs.length
-                : event.key === "Home" ? 0
-                : event.key === "End" ? tabs.length - 1
-                : -1;
-              if (to < 0) return;
-              event.preventDefault();
-              openTab(tabs[to]!.id);
-              tabsRef.current?.querySelectorAll<HTMLElement>("[role=tab]")[to]?.focus();
-            }}
-          >
-            {tabs.map((item) => (
-              <button
-                key={item.id}
-                id={tabId(item.id)}
-                type="button"
-                role="tab"
-                aria-selected={tab === item.id}
-                aria-controls={panelId}
-                tabIndex={tab === item.id ? 0 : -1}
-                onClick={() => openTab(item.id)}
-              >
-                {item.label}
-                {item.locked ? <Lock size={12} aria-label="Only you see this" className="role-view-tab-lock" /> : null}
-                {item.count ? <span>{item.count}</span> : null}
-              </button>
-            ))}
+      {/* The role's parts as cards, all in view at once: its banner and story on the left, and beside them from the top its map and people. */}
+      <div className="role-ws">
+        <div className="role-ws-main">
+          <div className="role-ws-card role-ws-head">
+            <header className={cover ? "role-view-banner" : "role-view-banner is-cream"}>
+              {cover ? <img className="role-view-cover" src={cover.url} alt="" /> : null}
+              <div className="role-view-heading">
+                <div className="role-view-actions">
+                  {photos.length > 0 ? (
+                    <button type="button" className="role-view-glass" onClick={() => galleryRef.current?.showModal()}>
+                      <Images size={15} aria-hidden="true" />
+                      {photos.length === 1 ? "1 photo" : `${photos.length} photos`}
+                    </button>
+                  ) : (
+                    <button type="button" className="role-view-glass" disabled={photoBusy} onClick={() => fileRef.current?.click()}>
+                      <ImagePlus size={15} aria-hidden="true" />
+                      {photoBusy ? "Adding…" : "Add photos"}
+                    </button>
+                  )}
+                  <button type="button" className="role-view-glass" onClick={() => setSettings("basics")}>
+                    <Pencil size={14} aria-hidden="true" />
+                    Edit
+                  </button>
+                </div>
+              </div>
+            </header>
+      
+            <div className="role-view-names">
+              <div className="role-view-name-row">
+                <h1>{name}</h1>
+                {isJob && details.workplaceRating ? (
+                  <button
+                    type="button"
+                    className="role-view-rating"
+                    title="Your overall rating, in Looking back"
+                    aria-label={`Rated ${details.workplaceRating} out of 5 overall`}
+                    onClick={() => openTab("overview")}
+                  >
+                    <Star size={15} aria-hidden="true" />
+                    {details.workplaceRating}/5
+                  </button>
+                ) : null}
+                {links.length > 0 ? (
+                  <nav className="role-view-links" aria-label="Company links">
+                    {links.map((link) =>
+                      link.kind === "website" ? (
+                        // The website by a globe alone, like the networks; its address shows on hover and is read aloud.
+                        <a key={link.kind} className="is-logo is-site" href={link.url} target="_blank" rel="noreferrer" title={link.label} aria-label={`Website: ${link.label}`}>
+                          <SocialMark kind="site" />
+                        </a>
+                      ) : (
+                        // A network's logo says what it is; its name shows on hover and is read aloud.
+                        <a key={link.kind} className="is-logo" href={link.url} target="_blank" rel="noreferrer" title={link.label} aria-label={link.label}>
+                          <BrandLogo kind={link.kind} />
+                        </a>
+                      ),
+                    )}
+                  </nav>
+                ) : null}
+              </div>
+              <div className="role-view-title-row">
+                {subtitle ? <p>{subtitle}</p> : null}
+                {subtitle && (place || period) ? <span className="role-view-divider" aria-hidden="true" /> : null}
+                <p className="role-view-span">
+                  {[place, period].filter(Boolean).join(" · ")}
+                  {tenure ? <span className="role-view-tenure">({tenure})</span> : null}
+                </p>
+              </div>
+            </div>
+      
+            {glance.length > 0 ? (
+              <ul className="role-view-glance" aria-label={`${name} at a glance`}>
+                {glance.map((item) => {
+                  const Icon = GLANCE_ICON[item.kind];
+                  return (
+                    <li key={item.kind}>
+                      <button type="button" onClick={() => openTab(item.tab)}>
+                        <Icon size={15} aria-hidden="true" />
+                        <span>{item.text}</span>
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            ) : null}
           </div>
 
-          {tab === "overview" ? (
-            <div className="role-view-pane is-overview" role="tabpanel" id={panelId} aria-labelledby={tabId(tab)}>
-              <section className="role-view-section role-view-about" aria-labelledby={`${role.id}-about`}>
-                <div className="role-view-section-head">
-                  <h2 id={`${role.id}-about`}>Description</h2>
-                  {summary || description ? (
-                    <button type="button" className="role-edit" onClick={() => setSettings("about")}>
-                      Edit
-                    </button>
-                  ) : null}
-                </div>
-                {summary || description ? (
-                  <div className="role-view-story">
-                    {summary ? <p className="role-view-lead">{summary}</p> : null}
-                    {description && description !== summary ? <p>{description}</p> : null}
-                  </div>
-                ) : (
-                  <button type="button" className="role-group-add" onClick={() => setSettings("about")}>
-                    + Add a few lines about what this {role.kind === "school" ? "was" : "job was"}
-                  </button>
-                )}
-              </section>
-
-              {isJob ? <RoleReflectionSection role={role} onEdit={setSettings} /> : null}
-
-              <section className="role-view-section role-view-photos" aria-labelledby={`${role.id}-photos`}>
-                <div className="role-view-section-head">
-                  <h2 id={`${role.id}-photos`}>Photos &amp; events</h2>
-                  {photos.length > 0 ? (
-                    <button type="button" className="role-view-text" onClick={() => galleryRef.current?.showModal()}>
-                      See all
-                    </button>
-                  ) : null}
-                </div>
-                {photos.length > 0 ? (
-                  <>
-                    <div className="role-view-strip">
-                      {photos.slice(0, 6).map((photo) => (
-                        <button key={photo.id} type="button" onClick={() => galleryRef.current?.showModal()} aria-label={photo.caption || photo.title || "Photo"}>
-                          <img src={photo.url} alt="" />
+          <section className="role-ws-card" id={cardId("achievements")} tabIndex={-1} aria-labelledby={`${role.id}-achievements`}>
+            <div className="role-view-section-head">
+              <h2 id={`${role.id}-achievements`}>Achievements</h2>
+              {role.achievements.length > 0 ? <span className="role-ws-count">{role.achievements.length}</span> : null}
+            </div>
+            {role.achievements.length > 0 ? (
+              <ol className="achievement-rows is-short">
+                {role.achievements.slice(0, SHORT_ACHIEVEMENTS).map((achievement, index) => {
+                  const id = role.achievementIds?.[index];
+                  const label = role.achievementTitles?.[index] || achievement;
+                  return (
+                    <li key={id ?? index} className="achievement-row is-short" data-achievement-id={id}>
+                      {id ? (
+                        <button type="button" className="achievement-row-open" title={achievement} onClick={() => openAchievementWindow(id)}>
+                          <span className="achievement-row-text">{label}</span>
+                          <ChevronRight size={15} aria-hidden="true" className="achievement-row-chevron" />
                         </button>
-                      ))}
-                    </div>
-                    <button type="button" className="role-view-text role-inline-add" disabled={photoBusy} onClick={() => fileRef.current?.click()}>
-                      <Plus size={14} aria-hidden="true" /> {photoBusy ? "Adding…" : "Add photos"}
-                    </button>
-                  </>
-                ) : (
-                  <button type="button" className="role-group-add" disabled={photoBusy} onClick={() => fileRef.current?.click()}>
-                    {photoBusy ? "Adding…" : `+ Add photos from ${name}`}
-                  </button>
-                )}
-                {photoMessage ? <p className="role-view-error" role="alert">{photoMessage}</p> : null}
-                <RoleEvents role={role} onSaved={onSaved} />
-              </section>
-
-              <section className="role-view-section role-view-places" aria-labelledby={`${role.id}-places`}>
-                <div className="role-view-section-head">
-                  <h2 id={`${role.id}-places`}>Places</h2>
-                </div>
-                <RolePlaces role={role} mainPlace={place} onSaved={onSaved} />
-              </section>
-            </div>
-          ) : tab === "setup" ? (
-            <div className="role-view-pane" role="tabpanel" id={panelId} aria-labelledby={tabId(tab)}>
-              <RoleWorkSetup role={role} onEdit={setSettings} />
-            </div>
-          ) : tab === "pay" ? (
-            <div className="role-view-pane" role="tabpanel" id={panelId} aria-labelledby={tabId(tab)}>
-              <RolePaySection role={role} onEdit={setSettings} onSaved={onSaved} />
-            </div>
-          ) : tab === "documents" ? (
-            <div className="role-view-pane" role="tabpanel" id={panelId} aria-labelledby={tabId(tab)}>
-              <RoleDocuments role={role} onSaved={onSaved} />
-            </div>
-          ) : tab === "colleagues" ? (
-            <div className="role-view-pane" role="tabpanel" id={panelId} aria-labelledby={tabId(tab)}>
-              <RolePeople role={role} roles={roles} onSaved={onSaved} openRequest={peopleRequest} />
-            </div>
-          ) : (
-            <div className="role-view-pane" role="tabpanel" id={panelId} aria-labelledby={tabId(tab)}>
-              {openAchievement ? (
-                <AchievementDetail role={role} achievementId={openAchievement} onBack={() => setOpenAchievement(null)} onSaved={onSaved} />
-              ) : role.achievements.length > 0 ? (
-                <ol className="achievement-rows">
-                  {role.achievements.map((achievement, index) => {
-                    const id = role.achievementIds?.[index];
-                    const links = role.achievementLinks?.[index];
-                    const counts = [
-                      { icon: UserRound, n: links?.people.length ?? 0, label: "people" },
-                      { icon: CalendarDays, n: links?.moments.length ?? 0, label: "events and milestones" },
-                      { icon: MapPin, n: links?.places.length ?? 0, label: "places" },
-                    ].filter((item) => item.n > 0);
-                    return (
-                      <li key={id ?? index} className="achievement-row" data-achievement-id={id}>
-                        {id ? (
-                          <button type="button" className="achievement-row-open" onClick={() => setOpenAchievement(id)}>
-                            {role.achievementTitles?.[index] ? (
-                              <span className="achievement-row-titled">
-                                <b>{role.achievementTitles[index]}</b>
-                                <span className="achievement-row-text is-description" title={achievement}>
-                                  {achievement}
-                                </span>
-                              </span>
-                            ) : (
-                              <span className="achievement-row-text" title={achievement}>
-                                {achievement}
-                              </span>
-                            )}
-                            <ChevronRight size={16} aria-hidden="true" className="achievement-row-chevron" />
-                          </button>
-                        ) : (
-                          <span className="achievement-row-text">{achievement}</span>
-                        )}
-                        {id ? (
-                          <div className="achievement-row-meta">
-                            <AchievementDate role={role} achievementId={id} date={role.achievementDates?.[index] ?? ""} onSaved={onSaved} />
-                            <AchievementProof role={role} achievementId={id} statement={achievement} onSaved={onSaved} />
-                            {counts.map(({ icon: CountIcon, n, label }) => (
-                              <span key={label} className="achievement-row-count" title={`Linked to ${n} ${label}`}>
-                                <CountIcon size={12} aria-hidden="true" /> {n}
-                              </span>
-                            ))}
-                            {(links?.skills ?? []).slice(0, 3).map((skill) => (
-                              <span key={skill} className="achievement-row-skill">
-                                {skill}
-                              </span>
-                            ))}
-                            {(links?.skills.length ?? 0) > 3 ? (
-                              <span className="achievement-row-count">+{(links?.skills.length ?? 0) - 3}</span>
-                            ) : null}
-                          </div>
-                        ) : null}
-                      </li>
-                    );
-                  })}
-                </ol>
-              ) : (
-                <button type="button" className="role-group-add" onClick={() => setSettings("achievements")}>
-                  + Add an achievement: what are you proud of from {name}?
-                </button>
-              )}
-              {openAchievement || role.achievements.length === 0 ? null : (
+                      ) : (
+                        <span className="achievement-row-text" title={achievement}>{label}</span>
+                      )}
+                    </li>
+                  );
+                })}
+              </ol>
+            ) : (
+              <button type="button" className="role-group-add" onClick={() => setSettings("achievements")}>
+                + Add an achievement: what are you proud of from {name}?
+              </button>
+            )}
+            {role.achievements.length === 0 ? null : (
+              <div className="role-ws-card-foot">
                 <button type="button" className="role-view-text role-inline-add" onClick={() => setSettings("achievements")}>
                   <Plus size={14} aria-hidden="true" /> Add an achievement
                 </button>
+                {role.achievements.length > SHORT_ACHIEVEMENTS ? (
+                  <button type="button" className="role-view-text" onClick={() => openAchievementWindow(null)}>
+                    See all {role.achievements.length} achievements
+                  </button>
+                ) : null}
+              </div>
+            )}
+          </section>
+
+          <div className="role-ws-pair">
+            <section className="role-ws-card role-view-about" id={cardId("overview")} tabIndex={-1} aria-labelledby={`${role.id}-about`}>
+              <div className="role-view-section-head">
+                <h2 id={`${role.id}-about`}>Description</h2>
+                {summary || description ? (
+                  <button type="button" className="role-edit" onClick={() => setSettings("about")}>
+                    Edit
+                  </button>
+                ) : null}
+              </div>
+              {summary || description ? (
+                <div className="role-view-story">
+                  {summary ? <p className="role-view-lead">{summary}</p> : null}
+                  {description && description !== summary ? <p>{description}</p> : null}
+                </div>
+              ) : (
+                <button type="button" className="role-group-add" onClick={() => setSettings("about")}>
+                  + Add a few lines about what this {role.kind === "school" ? "was" : "job was"}
+                </button>
               )}
+              {isJob ? <RoleReflectionSection role={role} onEdit={setSettings} /> : null}
+            </section>
+
+            <section className="role-ws-card role-view-photos" aria-labelledby={`${role.id}-photos`}>
+              <div className="role-view-section-head">
+                <h2 id={`${role.id}-photos`}>Photos &amp; events</h2>
+                {photos.length > 0 ? (
+                  <button type="button" className="role-view-text" onClick={() => galleryRef.current?.showModal()}>
+                    See all
+                  </button>
+                ) : null}
+              </div>
+              {photos.length > 0 ? (
+                <>
+                  <div className="role-view-strip">
+                    {photos.slice(0, 6).map((photo) => (
+                      <button key={photo.id} type="button" onClick={() => galleryRef.current?.showModal()} aria-label={photo.caption || photo.title || "Photo"}>
+                        <img src={photo.url} alt="" />
+                      </button>
+                    ))}
+                  </div>
+                  <button type="button" className="role-view-text role-inline-add" disabled={photoBusy} onClick={() => fileRef.current?.click()}>
+                    <Plus size={14} aria-hidden="true" /> {photoBusy ? "Adding…" : "Add photos"}
+                  </button>
+                </>
+              ) : (
+                <button type="button" className="role-group-add" disabled={photoBusy} onClick={() => fileRef.current?.click()}>
+                  {photoBusy ? "Adding…" : `+ Add photos from ${name}`}
+                </button>
+              )}
+              {photoMessage ? <p className="role-view-error" role="alert">{photoMessage}</p> : null}
+              <RoleEvents role={role} onSaved={onSaved} />
+            </section>
+          </div>
+        </div>
+
+        <aside className="role-ws-side" aria-label={`More about ${name}`}>
+          <section className="role-ws-card role-ws-map" aria-labelledby={`${role.id}-map`}>
+            <div className="role-view-section-head">
+              <h2 id={`${role.id}-map`}>Map</h2>
             </div>
-          )}
-        </>
-      )}
+            <div className="role-ws-map-frame">
+              <CareerMap
+                emptyNote={roleHasMapPlace(role) ? null : { title: "No place yet.", detail: "Add a workplace under Places." }}
+                fitKey={`role-view:${role.id}:${roleHasMapPlace(role) ? "placed" : "unplaced"}`}
+                fitMode={roleHasMapPlace(role) ? "pin" : "hold"}
+                onSelect={() => {}}
+                roles={[role]}
+                selectedId={role.id}
+                settings={mapSettings}
+                viewKey="role-view"
+              />
+            </div>
+          </section>
+
+          <RoleHistoryCard
+            role={role}
+            onSaved={onSaved}
+            onSelect={showFromHistory}
+            openRequest={historyRequest}
+            refreshKey={`${String(refreshKey ?? "")}:${settingsSaves}`}
+          />
+
+          <section className="role-ws-card" id={cardId("colleagues")} tabIndex={-1} aria-labelledby={`${role.id}-colleagues`}>
+            <div className="role-view-section-head">
+              <h2 id={`${role.id}-colleagues`}>Colleagues</h2>
+              {role.people?.length ? <span className="role-ws-count">{role.people.length}</span> : null}
+            </div>
+            <RolePeople role={role} roles={roles} onSaved={onSaved} openRequest={peopleRequest} />
+          </section>
+
+          <section className="role-ws-card" id={cardId("documents")} tabIndex={-1} aria-labelledby={`${role.id}-documents`}>
+            <div className="role-view-section-head">
+              <h2 id={`${role.id}-documents`}>Documents</h2>
+              {role.documents?.length ? <span className="role-ws-count">{role.documents.length}</span> : null}
+            </div>
+            <RoleDocuments role={role} onSaved={onSaved} />
+          </section>
+
+          <section className="role-ws-card role-view-places" aria-labelledby={`${role.id}-places`}>
+            <div className="role-view-section-head">
+              <h2 id={`${role.id}-places`}>Places</h2>
+            </div>
+            <RolePlaces role={role} mainPlace={place} onSaved={onSaved} />
+          </section>
+
+          {foldParts.map((part) => (
+            <section key={part} className="role-ws-card role-ws-fold" id={cardId(part)} tabIndex={-1} aria-labelledby={`${role.id}-${part}`}>
+              <div className="role-view-section-head">
+                <h2 id={`${role.id}-${part}`}>{part === "setup" ? "Setup" : "Pay & benefits"}</h2>
+                {part === "pay" ? <Lock size={12} aria-label="Only you see this" className="role-view-tab-lock" /> : null}
+                <button
+                  type="button"
+                  className="role-view-text role-ws-fold-toggle"
+                  aria-expanded={unfolded.includes(part)}
+                  aria-controls={`${cardId(part)}-body`}
+                  onClick={() => setUnfolded((list) => (list.includes(part) ? list.filter((item) => item !== part) : [...list, part]))}
+                >
+                  {unfolded.includes(part) ? "Close" : "Open"}
+                </button>
+              </div>
+              {unfolded.includes(part) ? (
+                <div className="role-ws-fold-body" id={`${cardId(part)}-body`}>
+                  {part === "setup" ? (
+                    <RoleWorkSetup role={role} onEdit={setSettings} />
+                  ) : (
+                    <RolePaySection role={role} onEdit={setSettings} onSaved={onSaved} />
+                  )}
+                </div>
+              ) : null}
+            </section>
+          ))}
+        </aside>
+      </div>
 
       <input
         ref={fileRef}
@@ -471,6 +519,93 @@ export function RoleView({
         hidden
         onChange={(event) => void addPhotos(event.target.files)}
       />
+      <dialog
+        ref={achievementsRef}
+        className="role-achievements-window"
+        aria-label={`${name} achievements`}
+        onClose={() => setOpenAchievement(null)}
+        onClick={(event) => {
+          if (event.target === event.currentTarget) event.currentTarget.close();
+        }}
+      >
+        <div className="role-view-gallery-head">
+          <b>{name} · Achievements</b>
+          <button type="button" className="role-view-round" aria-label="Close" onClick={() => achievementsRef.current?.close()}>
+            <X size={16} aria-hidden="true" />
+          </button>
+        </div>
+        <div className="role-achievements-window-body">
+          {openAchievement ? (
+            <AchievementDetail role={role} achievementId={openAchievement} onBack={() => setOpenAchievement(null)} onSaved={onSaved} />
+          ) : (
+            <>
+            <ol className="achievement-rows">
+              {role.achievements.map((achievement, index) => {
+                const id = role.achievementIds?.[index];
+                const links = role.achievementLinks?.[index];
+                const counts = [
+                  { icon: UserRound, n: links?.people.length ?? 0, label: "people" },
+                  { icon: CalendarDays, n: links?.moments.length ?? 0, label: "events and milestones" },
+                  { icon: MapPin, n: links?.places.length ?? 0, label: "places" },
+                ].filter((item) => item.n > 0);
+                return (
+                  <li key={id ?? index} className="achievement-row" data-achievement-id={id}>
+                    {id ? (
+                      <button type="button" className="achievement-row-open" onClick={() => openAchievementWindow(id)}>
+                        {role.achievementTitles?.[index] ? (
+                          <span className="achievement-row-titled">
+                            <b>{role.achievementTitles[index]}</b>
+                            <span className="achievement-row-text is-description" title={achievement}>
+                              {achievement}
+                            </span>
+                          </span>
+                        ) : (
+                          <span className="achievement-row-text" title={achievement}>
+                            {achievement}
+                          </span>
+                        )}
+                        <ChevronRight size={16} aria-hidden="true" className="achievement-row-chevron" />
+                      </button>
+                    ) : (
+                      <span className="achievement-row-text">{achievement}</span>
+                    )}
+                    {id ? (
+                      <div className="achievement-row-meta">
+                        <AchievementDate role={role} achievementId={id} date={role.achievementDates?.[index] ?? ""} onSaved={onSaved} />
+                        <AchievementProof role={role} achievementId={id} statement={achievement} onSaved={onSaved} />
+                        {counts.map(({ icon: CountIcon, n, label }) => (
+                          <span key={label} className="achievement-row-count" title={`Linked to ${n} ${label}`}>
+                            <CountIcon size={12} aria-hidden="true" /> {n}
+                          </span>
+                        ))}
+                        {(links?.skills ?? []).slice(0, 3).map((skill) => (
+                          <span key={skill} className="achievement-row-skill">
+                            {skill}
+                          </span>
+                        ))}
+                        {(links?.skills.length ?? 0) > 3 ? (
+                          <span className="achievement-row-count">+{(links?.skills.length ?? 0) - 3}</span>
+                        ) : null}
+                      </div>
+                    ) : null}
+                  </li>
+                );
+              })}
+            </ol>
+              <button
+                type="button"
+                className="role-view-text role-inline-add"
+                onClick={() => {
+                  achievementsRef.current?.close();
+                  setSettings("achievements");
+                }}
+              >
+                <Plus size={14} aria-hidden="true" /> Add an achievement
+              </button>
+            </>
+          )}
+        </div>
+      </dialog>
       <dialog
         ref={galleryRef}
         className="role-view-gallery"

@@ -230,98 +230,6 @@
   border-radius: 6px;
 }
 
-.home-story-mapfoot {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  margin-top: 0.45rem;
-  color: #5b5b61;
-  font-size: 0.8125rem;
-}
-
-.home-story-panel .home-story-mapfoot button {
-  display: inline-flex;
-  width: auto;
-  padding: 0.15rem 0.4rem;
-  border: 0;
-  border-radius: 6px;
-  background: transparent;
-  color: #171717;
-  font-size: 0.8125rem;
-  font-weight: 600;
-  cursor: pointer;
-}
-
-.home-story-panel .home-story-mapfoot button:hover,
-.home-story-panel .home-story-mapfoot button:focus-visible {
-  background: #ececee;
-}
-
-.home-story-gaps header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.75rem;
-}
-
-.home-story-gaps ul {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
-  gap: 0.4rem 0.75rem;
-  margin: 0.45rem 0 0.2rem;
-}
-
-.home-story-panel.home-story-gaps li + li {
-  border-top: 0;
-}
-
-.home-story-panel.home-story-gaps button span {
-  display: inline;
-}
-
-.home-story-panel.home-story-gaps button {
-  flex-direction: row;
-  align-items: center;
-  gap: 0.5rem;
-  padding: 0.45rem 0.55rem;
-  border: 1px solid #e4e4e7;
-  border-radius: 6px;
-  color: #171717;
-  font-size: 0.8125rem;
-}
-
-.home-story-panel.home-story-gaps button:hover,
-.home-story-panel.home-story-gaps button:focus-visible {
-  background: #f7f7f8;
-}
-
-.home-story-gaps-note {
-  margin: 0.35rem 0 0.2rem;
-  color: #5b5b61;
-  font-size: 0.8125rem;
-}
-
-.home-story-gaps-note:empty {
-  margin: 0;
-}
-
-.home-story-panel.home-story-gaps .home-story-gaps-all {
-  width: auto;
-  flex: none;
-  padding: 0.2rem 0.45rem;
-  border-color: transparent;
-  color: #5b5b61;
-}
-
-.home-story-panel.home-story-gaps li span {
-  color: #171717;
-}
-
-.home-story-panel.home-story-gaps li .home-story-gap-go {
-  margin-left: auto;
-  color: #5b5b61;
-}
-
 .home-story-recent {
   display: flex;
   flex-direction: column;
@@ -640,12 +548,13 @@
 .home-center-ghost-art {
   display: grid;
   height: 8rem;
-  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr) minmax(0, 2fr);
   gap: 0.75rem;
 }
 
 .home-center-ghost-timeline,
-.home-center-ghost-map {
+.home-center-ghost-map,
+.home-center-ghost-schedule {
   position: relative;
   border: 1px dashed #dcdce0;
   border-radius: 8px;
@@ -702,6 +611,25 @@
 
 .home-center-ghost-map i:nth-child(1) { top: 35%; left: 30%; }
 .home-center-ghost-map i:nth-child(2) { top: 55%; left: 62%; }
+
+.home-center-ghost-schedule {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+  padding: 1rem;
+}
+
+.home-center-ghost-schedule span {
+  display: block;
+  height: 0.6rem;
+  border-radius: 999px;
+  background: #ececef;
+}
+
+.home-center-ghost-schedule span:nth-child(2) {
+  width: 60%;
+  background: #9a7412;
+}
 
 .home-center-ghost figcaption {
   color: #6b6b70;
@@ -1129,7 +1057,7 @@
     margin-top: 0;
   }
 
-  .home-sheet:not(.is-right-open) .home-center.is-split .home-story-layout > :first-child {
+  .home-sheet:not(.is-right-open) .home-center.is-split .home-story-layout > :first-child:not(.home-workspace):not(.home-role) {
     padding: 0.2rem 0.85rem 1rem 1.05rem;
     border: 1px solid #e4e4e7;
     border-radius: 8px;
@@ -1194,6 +1122,8 @@
   .home-center .home-story-layout > .home-role,
   .home-sheet:not(.is-right-open) .home-center.is-split .home-story-layout > .home-role {
     padding: 0;
+    border: 0;
+    background: transparent;
   }
 
   /* The card still scrolls; its own bar is hidden so the banner can reach the card's
@@ -1316,33 +1246,43 @@
   text-align: center;
 }
 
-/* Home's title, the same as the other pages' titles. */
-.home-story-title {
-  grid-column: 1 / -1;
-  margin: 1rem 0 0.35rem;
-}
+/*
+ * Home's workspace with the activity panel open: the panel (History or Updates,
+ * with docked chat lying over it) slides over the workspace's right column
+ * instead of taking a column of its own, so the timeline keeps the width and the
+ * two columns it has with the panel closed. Career History and the story pages
+ * keep their column, and so does a Home too narrow for two columns.
+ * Source order matters: these rules tie on specificity with the split-screen
+ * rules above and must stay after them.
+ */
+@media (min-width: 801px) {
+  /* .home-center holds the layout. 945px: the workspace goes to one column at
+     924px (900px plus its 0.75rem padding each side), plus room for a classic
+     17px scrollbar. */
+  @container (min-width: 945px) {
+    .home-sheet:not(.is-panel-closed):not(.is-right-open) .home-story-layout:has(> .home-workspace) {
+      position: relative;
+      grid-template-columns: minmax(0, 1fr);
+      grid-template-rows: minmax(0, 1fr);
+    }
 
-.home-story-title h1 {
-  margin: 0;
-  color: #171717;
-  font-size: 1.375rem;
-  font-weight: 650;
-  letter-spacing: -0.01em;
-}
-
-.home-story-title p {
-  margin: 4px 0 0;
-  color: #5b5b61;
-  font-size: 0.875rem;
-}
-
-/* With room to spare, Home starts where My Network, My Docs and My Tools start. */
-@media (min-width: 1100px) {
-  .home-sheet:not(.is-right-open) .home-center.is-split .home-story-layout > .home-story:has(> .home-story-title) {
-    padding: 39px 41px 1.5rem;
+    .home-sheet:not(.is-panel-closed):not(.is-right-open) .home-story-layout:has(> .home-workspace) > .home-story-recent {
+      position: absolute;
+      top: 0;
+      right: 0;
+      bottom: 0;
+      z-index: 6;
+      box-sizing: border-box;
+      width: calc(var(--home-ws-side) + 1.5rem);
+      margin: 0;
+      background: #fff;
+      box-shadow: -8px 0 24px rgba(0, 0, 0, 0.08);
+    }
   }
 
-  .home-story-title {
-    margin-top: 0;
+  /* Chat lies over that panel and follows its box, so it casts the same shadow
+     (outside .home-center, so a container query can't reach it). */
+  .home-sheet.is-chat-docked:has(.home-story-layout > .home-workspace) > .home-proforna.is-over-rail {
+    box-shadow: -8px 0 24px rgba(0, 0, 0, 0.08);
   }
 }

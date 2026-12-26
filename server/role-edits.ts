@@ -3,6 +3,7 @@ import type { DatabaseSync } from "node:sqlite";
 import {
   describeDetailsChange,
   describeRoleFieldsChange,
+  editChanges,
   pick,
   undoBlock,
   type RoleEdit,
@@ -170,10 +171,27 @@ export function readRoleEdits(
   return rows.map((row) => {
     const edit = stored(row);
     const blocked = undoBlock(edit, edit.area === "role" ? current.fields : current.details);
-    return { id: edit.id, at: row.at, area: edit.area, summary: edit.summary, canUndo: blocked === null, blocked };
+    return {
+      id: edit.id,
+      at: row.at,
+      area: edit.area,
+      summary: edit.summary,
+      canUndo: blocked === null,
+      blocked,
+      changes: editChanges(edit.area, edit.keys, edit.before, edit.after),
+      keys: edit.keys,
+    };
   });
 }
 
 export function removeRoleEdits(db: DatabaseSync, occupantId: string, roleId: string) {
   db.prepare("DELETE FROM role_edits WHERE occupant_id = ? AND role_id = ?").run(occupantId, roleId);
+}
+
+/** Giving a role an end forgets that it was confirmed as current, so a later return to ongoing asks again. */
+export function clearConfirmationIfNotCurrent(db: DatabaseSync, occupantId: string, roleId: string) {
+  db.prepare(
+    `UPDATE work_history SET current_confirmed_at = NULL
+     WHERE id = ? AND occupant_id = ? AND (is_current = 0 OR TRIM(end_date) <> '')`,
+  ).run(roleId, occupantId);
 }

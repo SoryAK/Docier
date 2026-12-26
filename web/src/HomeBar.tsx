@@ -10,14 +10,17 @@ import { HOME_NAV_ID, Icon } from "./HomeNav";
 import { AssistantToggle } from "./AssistantPanel";
 import { chatShowing, type AssistantAction, type AssistantState } from "@core/assistant-panel";
 import { openExportBackup } from "./backup-age";
-import type { RequestsTab } from "./Requests";
-import { RequestsButton } from "./AccountMenu";
-import { ArrowLeft, ArrowRight, ChevronDown, Menu as MenuIcon, MessageSquareText, Share2 } from "lucide-react";
+import { useRequestsWaiting, type RequestsTab } from "./Requests";
+import { BarPillMenu } from "./BarPillMenu";
+import type { CareerHistorySectionKey } from "@core/career-history";
+import { ArrowLeft, ArrowRight, ChevronDown, Menu as MenuIcon, MessageSquareText, Plus, Share2 } from "lucide-react";
 import { AccessMenuSection, openAccess } from "./Access";
 import mark from "./branding/docier-mark.svg";
 import { readPreviewPlacement } from "./preview-placement";
 import { announceRelayChange, useRelayStatus } from "./relay-status";
 import { WindowControls, startWindowDrag } from "./WindowBar";
+import { DEFAULT_HOME_PANELS, HOME_PANELS, HOME_PANEL_NAMES, isChanged, showPanel } from "@core/home-panels";
+import { useHomePanels } from "./home-panels-store";
 
 export type HomeBioMode = "browse" | "preview" | "share";
 
@@ -32,6 +35,8 @@ export function HomeBar({
   onSearch,
   onAssist,
   onRequests,
+  onAdd,
+  addRequest = 0,
   assistant,
   bioMode,
   onBioMode,
@@ -59,6 +64,10 @@ export function HomeBar({
   onAssist?: (action: AssistantAction) => void;
   /** Opens the full Requests dialog on a tab, optionally on one request. */
   onRequests?: (tab: RequestsTab, id?: string) => void;
+  /** Starts adding a job, internship or school. */
+  onAdd?: (kind: CareerHistorySectionKey) => void;
+  /** Goes up by one each time something outside the bar asks to open the Add menu. */
+  addRequest?: number;
   assistant?: AssistantState;
   bioMode: HomeBioMode;
   onBioMode: (mode: HomeBioMode) => void;
@@ -96,6 +105,7 @@ export function HomeBar({
   const publicationBusyRef = useRef(false);
   const settingsGeneration = useRef(0);
   const menuRef = useRef(menu);
+  const [homePanels, changeHomePanels] = useHomePanels();
   publicationRef.current = publication;
   slugDraftRef.current = slugDraft;
   const relay = useRelayStatus(revision);
@@ -228,7 +238,10 @@ export function HomeBar({
       if (!insideBar && !insideSearch) setMenu(null);
     }
     function onKey(event: KeyboardEvent) {
-      if (event.key === "Escape") setMenu(null);
+      if (event.key !== "Escape") return;
+      // Taken here, so a panel filling Home stays filled.
+      event.preventDefault();
+      setMenu(null);
     }
     document.addEventListener("mousedown", onPointer);
     document.addEventListener("keydown", onKey);
@@ -439,6 +452,15 @@ export function HomeBar({
   }
 
   // The window menus, as a desktop program has them. Each runs something the bar can already do.
+  // Home's closed panels come back from View, and Reset puts every panel back as Home starts.
+  const panelItems: AppMenuItem[] = [
+    ...homePanels.closed
+      .slice()
+      .sort((a, b) => HOME_PANELS.indexOf(a) - HOME_PANELS.indexOf(b))
+      .map((id) => ({ label: `Show ${HOME_PANEL_NAMES[id]}`, run: () => changeHomePanels((state) => showPanel(state, id)) })),
+    ...(isChanged(homePanels) ? [{ label: "Reset Home's panels", run: () => changeHomePanels(() => DEFAULT_HOME_PANELS) }] : []),
+  ];
+
   const appMenuItems: AppMenu[] = [
     {
       id: "app:career",
@@ -471,6 +493,7 @@ export function HomeBar({
                 else onPreview(placement);
               },
             },
+        ...(panelItems.length > 0 ? ["separator" as const, ...panelItems] : []),
       ],
     },
     {
@@ -602,8 +625,9 @@ export function HomeBar({
             Exit preview
           </button>
         ) : null}
-        {/* Requests sit right beside the search box. */}
-        {onRequests ? <RequestsButton onRequests={(tab) => onRequests(tab)} /> : null}
+        {/* Add, then Requests, right beside the search box. Both open to the right. */}
+        {onAdd ? <AddMenu onAdd={onAdd} openRequest={addRequest} /> : null}
+        {onRequests ? <RequestsMenu onRequests={(tab) => onRequests(tab)} /> : null}
         {/* The Relay's menus open from the status bar's Relay box; this holds them above it. */}
         <div className={`home-sync is-${relayState ?? "unknown"} is-from-status`}>
           {menu === "relay" ? (
@@ -1046,5 +1070,47 @@ function AppMenus({
         </div>
       ))}
     </nav>
+  );
+}
+
+const ADD_KINDS: Array<{ kind: CareerHistorySectionKey; label: string }> = [
+  { kind: "job", label: "Job" },
+  { kind: "internship", label: "Internship" },
+  { kind: "school", label: "School" },
+];
+
+/** "+" in the bar; opens into "+ Add ▾" with the kinds of role. */
+function AddMenu({ onAdd, openRequest }: { onAdd: (kind: CareerHistorySectionKey) => void; openRequest: number }) {
+  return (
+    <BarPillMenu
+      name="Add"
+      mark={<Plus size={14} strokeWidth={2.2} aria-hidden="true" />}
+      label="Add"
+      tone="plain"
+      openRequest={openRequest}
+      items={ADD_KINDS.map((item) => ({ label: item.label, run: () => onAdd(item.kind) }))}
+    />
+  );
+}
+
+const REQUEST_TABS: Array<{ tab: RequestsTab; label: string }> = [
+  { tab: "new", label: "New request" },
+  { tab: "sent", label: "Sent" },
+  { tab: "received", label: "Received" },
+  { tab: "history", label: "History" },
+];
+
+/** "Rq" in the bar, with how many wait on you; opens into "Rq Requests ▾" with the window's tabs. */
+function RequestsMenu({ onRequests }: { onRequests: (tab: RequestsTab) => void }) {
+  const waiting = useRequestsWaiting();
+  return (
+    <BarPillMenu
+      name={waiting ? `Requests, ${waiting} waiting on you` : "Requests"}
+      mark="Rq"
+      label="Requests"
+      tone="navy"
+      badge={waiting}
+      items={REQUEST_TABS.map((item) => ({ label: item.label, run: () => onRequests(item.tab) }))}
+    />
   );
 }

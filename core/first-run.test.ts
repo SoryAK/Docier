@@ -50,7 +50,7 @@ describe("first run", () => {
 
   it("tours the whole of Home with a career, and ends on adding a job without one", () => {
     const full = tourSteps({ empty: false });
-    expect(full.map((step) => step.id)).toEqual(["overview", "history", "network", "share"]);
+    expect(full.map((step) => step.id)).toEqual(["overview", "schedule", "history", "network", "share"]);
     expect(full.some((step) => step.finish)).toBe(false);
     const short = tourSteps({ empty: true });
     expect(short.map((step) => step.id)).toEqual(["start", "history", "network"]);
@@ -65,6 +65,28 @@ describe("first run", () => {
     }
   });
 
+  it("describes the timeline first, then the schedule, in the exact copy", () => {
+    const full = tourSteps({ empty: false });
+    expect(full[0]).toEqual({
+      id: "overview",
+      anchors: ["overview"],
+      title: "Your career at a glance",
+      body: "A timeline of your groups, what to add next, and the role you pick.",
+    });
+    const schedule = full.find((step) => step.id === "schedule");
+    expect(schedule).toEqual({
+      id: "schedule",
+      anchors: ["schedule"],
+      title: "Your schedule",
+      body: "Shifts for the jobs you're in now, tasks and what's due. Add one from ＋ Add.",
+    });
+    expect(schedule).not.toHaveProperty("fallback");
+    // The step is left out when the Schedule card isn't on screen, rather than pointed at nothing.
+    expect(pickAnchors(schedule!, new Set<TourAnchor>())).toBeNull();
+    expect(pickAnchors(schedule!, new Set<TourAnchor>(["schedule"]))).toEqual(["schedule"]);
+    expect(tourSteps({ empty: true }).map((step) => step.id)).toEqual(["start", "history", "network"]);
+  });
+
   it("points a step at what is on screen, or falls back to the menu", () => {
     const network = tourSteps({ empty: false }).find((step) => step.id === "network")!;
     const history = tourSteps({ empty: false }).find((step) => step.id === "history")!;
@@ -72,8 +94,7 @@ describe("first run", () => {
     expect(pickAnchors(network, on("network", "menu"))).toEqual(["network"]);
     expect(pickAnchors(network, on("menu"))).toEqual(["menu"]);
     expect(pickAnchors(network, on())).toBeNull();
-    expect(pickAnchors(history, on("map", "menu"))).toEqual(["map"]);
-    expect(pickAnchors(history, on("history-nav", "map"))).toEqual(["history-nav", "map"]);
+    expect(pickAnchors(history, on("history-nav", "menu"))).toEqual(["history-nav"]);
     expect(pickAnchors(history, on("menu"))).toEqual(["menu"]);
   });
 

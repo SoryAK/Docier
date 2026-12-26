@@ -8,10 +8,10 @@
 export type TourAnchor =
   | "overview"
   | "history-nav"
-  | "map"
   | "share"
   | "start"
   | "network"
+  | "schedule"
   /** The menu button, for stops whose part of Home is in a hidden sidebar (phones). */
   | "menu";
 
@@ -40,11 +40,17 @@ const FULL_TOUR: TourStep[] = [
     id: "overview",
     anchors: ["overview"],
     title: "Your career at a glance",
-    body: "Jobs, roles, tenure, and places, what to add next, and a timeline of where you've been.",
+    body: "A timeline of your groups, what to add next, and the role you pick.",
+  },
+  {
+    id: "schedule",
+    anchors: ["schedule"],
+    title: "Your schedule",
+    body: "Shifts for the jobs you're in now, tasks and what's due. Add one from ＋ Add.",
   },
   {
     id: "history",
-    anchors: ["history-nav", "map"],
+    anchors: ["history-nav"],
     fallback: ["menu"],
     title: "Everything you've done",
     body: "Every job, school, and achievement lives in Career History. Open one to edit it or add evidence. The map shows where you've worked; pin a job's place to add it.",

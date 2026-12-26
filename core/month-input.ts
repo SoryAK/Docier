@@ -34,3 +34,11 @@ function month(year: number, monthNumber: number): string | null {
   if (monthNumber < 1 || monthNumber > 12) return null;
   return `${year}-${String(monthNumber).padStart(2, "0")}`;
 }
+
+/** True when the end month comes before the start month; only the year and month are compared. */
+export function endBeforeStart(start: string, end: string): boolean {
+  if (!start || !end) return false;
+  // A year alone counts as the whole year, so only the part both share is compared.
+  const length = Math.min(start.length, end.length, 7);
+  return end.slice(0, length) < start.slice(0, length);
+}

@@ -1,5 +1,6 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
+import { strFromU8, unzipSync } from "fflate";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { createApp } from "./app";
@@ -107,6 +108,20 @@ describe("schedule events", () => {
     await send("POST", "/api/schedule-events", training({ title: "Family visit" }));
     expect((await send("DELETE", `/api/work-map/roles/${roleId}?events=remove`)).status).toBe(200);
     expect((await list()).map((e) => e.title).sort()).toEqual(["Family visit", "Orientation"]);
+  });
+
+  it("a backup with an event is written in a format a release from before events refuses", async () => {
+    const uploads = mkdtempSync(join(tmpdir(), "docier-events-"));
+    try {
+      const source = install(uploads);
+      const formatOf = () =>
+        (JSON.parse(strFromU8(unzipSync(createPortableArchive(source.db, ensureOccupant(source.db).id, uploads))["manifest.json"]!)) as { formatVersion: number }).formatVersion;
+      expect(formatOf()).toBe(1);
+      await source.send("POST", "/api/schedule-events", training());
+      expect(formatOf()).toBe(3);
+    } finally {
+      rmSync(uploads, { recursive: true, force: true });
+    }
   });
 
   it("a backup keeps events", async () => {

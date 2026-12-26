@@ -300,40 +300,42 @@ export function hoursLabel(minutes: number): string {
   return rest === 0 ? `${h} h` : `${h} h ${rest} m`;
 }
 
-/** What the Schedule card shows: everything, only shifts, only events, or the job search and tasks. */
-export type ScheduleFilter = "all" | "shifts" | "events" | "rest";
+/** A kind the Schedule card's Filter can tick: shifts, events, or the job search and tasks. */
+export type ScheduleKindFilter = "shifts" | "events" | "rest";
 
-function bucketOf(kind: ScheduleKind): Exclude<ScheduleFilter, "all"> {
+/** What the Filter narrows to: the ticked kinds (none ticked is every kind) and a job ("" is every job). */
+export type ScheduleShow = { kinds: ScheduleKindFilter[]; job: string };
+
+function bucketOf(kind: ScheduleKind): ScheduleKindFilter {
   return kind === "shift" ? "shifts" : kind === "event" ? "events" : "rest";
 }
 
-export function filterSchedule(items: ScheduleItem[], filter: ScheduleFilter): ScheduleItem[] {
-  if (filter === "all") return items;
-  return items.filter((item) => bucketOf(item.kind) === filter);
+/** The job a shift or event belongs to; nothing else on the calendar has one. */
+function jobOf(item: ScheduleItem): string {
+  return item.kind === "shift" || item.kind === "event" ? item.parentId : "";
+}
+
+export function filterSchedule(items: ScheduleItem[], show: ScheduleShow): ScheduleItem[] {
+  return items.filter((item) => (show.kinds.length === 0 || show.kinds.includes(bucketOf(item.kind))) && (!show.job || jobOf(item) === show.job));
 }
 
 /**
- * The card's filter choices, one for each kind of thing on the calendar, or
- * none when only one kind is there. The job search and tasks read "Tasks" while
- * tasks are all you can schedule there, and "Job search" once interviews and
- * offers are back.
+ * The kinds the Filter offers: those on the calendar, in order. The job search
+ * and tasks read "Tasks" while tasks are all you can schedule there, and
+ * "Job search" once interviews and offers are back.
  */
-export function scheduleFilters(
-  items: ScheduleItem[],
-  canAddApplicationItems: boolean,
-): Array<{ value: ScheduleFilter; label: string }> {
+export function scheduleKinds(items: ScheduleItem[], canAddApplicationItems: boolean): Array<{ value: ScheduleKindFilter; label: string }> {
   const present = new Set(items.map((item) => bucketOf(item.kind)));
-  if (present.size < 2) return [];
-  const choices: Array<{ value: ScheduleFilter; label: string }> = [{ value: "all", label: "All" }];
+  const choices: Array<{ value: ScheduleKindFilter; label: string }> = [];
   if (present.has("shifts")) choices.push({ value: "shifts", label: "Shifts" });
   if (present.has("events")) choices.push({ value: "events", label: "Events" });
   if (present.has("rest")) choices.push({ value: "rest", label: canAddApplicationItems ? "Job search" : "Tasks" });
   return choices;
 }
 
-/** The filter on show: the saved one while it is still a choice, otherwise All, so nothing is hidden by a filter no longer offered. */
-export function shownFilter(saved: ScheduleFilter, choices: ReadonlyArray<{ value: ScheduleFilter }>): ScheduleFilter {
-  return choices.some((choice) => choice.value === saved) ? saved : "all";
+/** The jobs with a shift or event on the calendar, in the order they first come. */
+export function scheduleJobIds(items: ScheduleItem[]): string[] {
+  return [...new Set(items.map(jobOf).filter(Boolean))];
 }
 
 /** Another shift a shift overlaps, and the clock times they overlap. */

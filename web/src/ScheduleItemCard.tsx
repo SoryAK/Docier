@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { CalendarClock, Briefcase, NotebookText, Pencil, Repeat, Trash2, Wallet, X } from "lucide-react";
 import { clock, clockRange } from "@core/clock";
 import { endsOpenRepeat, hasLaterInSeries, type ScheduleFeed, type ScheduleItem, type ScheduleKind } from "@core/home-schedule";
@@ -65,7 +65,7 @@ export function ScheduleItemCard({
   onRemoved: () => void;
   /** A payday was changed: load Schedule again. */
   onPayChanged?: () => void;
-  /** When a removal starts and when it lands. */
+  /** When a removal starts and when it lands; and while a payday is being changed, so Home keeps its layout for the form. */
   onSaving?: (saving: boolean) => void;
   /** Off while Opportunities is left out of the app: interviews and offers are changed here instead. */
   applicationShown?: boolean;
@@ -73,6 +73,13 @@ export function ScheduleItemCard({
   const format = useTimeFormat();
   const [removing, setRemoving] = useState(false);
   const [changingPay, setChangingPay] = useState(false);
+  const reportSaving = useRef(onSaving);
+  reportSaving.current = onSaving;
+  useEffect(() => {
+    if (!changingPay) return;
+    reportSaving.current?.(true);
+    return () => reportSaving.current?.(false);
+  }, [changingPay]);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const fromApplication = (item.kind === "interview" || item.kind === "offer") && applicationShown;

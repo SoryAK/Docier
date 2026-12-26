@@ -1,12 +1,26 @@
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { CareerFile } from "@core/career-file";
+import { DEFAULT_HOME_LAYOUT } from "@core/home-panels";
+import { closePanel, fillGroup, groupOf, toggleFold, type WorkspaceLayout } from "@core/workspace-layout";
 import { Home } from "./Home";
 import { send } from "./test/career-page";
 import { stubBrowser, useRealApp } from "./test/app-fetch";
 import { fakeCanvas } from "./test/canvas";
-import { scheduleLoaded, editFromCard, addKind } from "./test/schedule-view";
+import { scheduleFirstLoaded, editFromCard, addKind } from "./test/schedule-view";
+
+/** Where Home keeps its layout. */
+const LAYOUT_KEY = "docier:workspace:home";
+type HomeLayout = WorkspaceLayout<"timeline" | "steps" | "schedule" | "activity">;
+const keptLayout = () => JSON.parse(window.localStorage.getItem(LAYOUT_KEY) ?? "null") as HomeLayout | null;
+/** Another window keeps a layout; this one hears of it through a storage event. */
+function otherWindow(layout: HomeLayout) {
+  act(() => {
+    window.localStorage.setItem(LAYOUT_KEY, JSON.stringify(layout));
+    window.dispatchEvent(new StorageEvent("storage", { key: LAYOUT_KEY }));
+  });
+}
 
 let server: ReturnType<typeof useRealApp>;
 let canvas: ReturnType<typeof fakeCanvas>;
@@ -94,6 +108,41 @@ describe("Home as a workspace", () => {
     }
   }, 15_000);
 
+  for (const [kept, what] of [
+    [closePanel(DEFAULT_HOME_LAYOUT, "schedule"), "with Schedule closed"],
+    [fillGroup(DEFAULT_HOME_LAYOUT, "g-activity"), "with Activity filling Home"],
+  ] as const) {
+    it(`shows the overview and Schedule during the tour ${what}, and the kept layout after`, async () => {
+      await twoJobs();
+      const raw = JSON.stringify(kept);
+      window.localStorage.setItem(LAYOUT_KEY, raw);
+      const real = HTMLElement.prototype.getBoundingClientRect;
+      const rect = vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+        return this.hasAttribute("data-tour") && !this.closest("[hidden]") ? new DOMRect(10, 10, 200, 100) : real.call(this);
+      });
+      try {
+        await showHome();
+        await screen.findByRole("region", { name: "Next steps" }).catch(() => screen.findByRole("region", { name: "Activity" }));
+        const user = userEvent.setup();
+        await user.click(screen.getByRole("button", { name: "Help menu" }));
+        await user.click(screen.getByRole("menuitem", { name: "Take the tour" }));
+        expect(await screen.findByText("Your career at a glance")).toBeTruthy();
+        await user.click(screen.getByRole("button", { name: "Next" }));
+        expect(await screen.findByText("Your schedule")).toBeTruthy();
+        await user.keyboard("{Escape}");
+        await waitFor(() => expect(screen.queryByText("Your schedule")).toBeNull());
+        await waitFor(() =>
+          kept.filled
+            ? expect(screen.queryByRole("region", { name: "Career timeline" })).toBeNull()
+            : expect(screen.queryByRole("region", { name: "Schedule" })).toBeNull(),
+        );
+        expect(window.localStorage.getItem(LAYOUT_KEY)).toBe(raw);
+      } finally {
+        rect.mockRestore();
+      }
+    }, 20_000);
+  }
+
   it("each next step says why", async () => {
     await twoJobs();
     await showHome();
@@ -175,7 +224,7 @@ describe("Home as a workspace", () => {
     await showHome();
     const user = userEvent.setup();
     const schedule = await screen.findByRole("region", { name: "Schedule" });
-    await scheduleLoaded(schedule);
+    await scheduleFirstLoaded(schedule);
     expect(within(screen.getByRole("region", { name: "Activity" })).queryByText(/Next shift/)).toBeNull();
     await addKind(user, schedule, "Shift");
     const dialog = await screen.findByRole("dialog");
@@ -235,6 +284,46 @@ describe("the top bar", () => {
     // It opens Career history, a large page; slow on a loaded machine.
   }, 15_000);
 
+  it("leaves the career page preview to add a school", async () => {
+    await twoJobs();
+    // Career history opened in its preview, as the Preview menu does.
+    window.location.hash = "#/history?preview=bio";
+    await showHome();
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("button", { name: "Add" }));
+    await user.click(screen.getByRole("menuitem", { name: "School" }));
+    expect(await screen.findByRole("dialog", { name: "New education" })).toBeTruthy();
+  }, 15_000);
+
+  it("keeps a saved folded sidebar when adding on a narrow window, where nothing is folded", async () => {
+    await twoJobs();
+    window.localStorage.setItem("proforna.navCollapsed", "1");
+    await showHome();
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("button", { name: "Add" }));
+    await user.click(screen.getByRole("menuitem", { name: "Job" }));
+    expect(await screen.findByRole("dialog", { name: "New job" })).toBeTruthy();
+    expect(window.localStorage.getItem("proforna.navCollapsed")).toBe("1");
+  }, 15_000);
+
+  it("opens a folded sidebar on a wide window to add a job", async () => {
+    await twoJobs();
+    window.localStorage.setItem("proforna.navCollapsed", "1");
+    // A wide window: the sidebar folds to a rail, and the add form lives in the sidebar.
+    const narrow = window.matchMedia;
+    window.matchMedia = ((query: string) => ({ ...narrow(query), matches: /min-width/.test(query) })) as typeof window.matchMedia;
+    try {
+      await showHome();
+      const user = userEvent.setup();
+      await user.click(await screen.findByRole("button", { name: "Add" }));
+      await user.click(screen.getByRole("menuitem", { name: "Job" }));
+      expect(await screen.findByRole("dialog", { name: "New job" })).toBeTruthy();
+      expect(window.localStorage.getItem("proforna.navCollapsed")).not.toBe("1");
+    } finally {
+      window.matchMedia = narrow;
+    }
+  }, 15_000);
+
   it("opens Requests on the tab picked", async () => {
     await twoJobs();
     await showHome();
@@ -247,22 +336,15 @@ describe("the top bar", () => {
   });
 
   it("shows how many requests wait", async () => {
-    // A received request needs the Relay to arrive; the count the app reports stands in for one.
-    const real = globalThis.fetch;
-    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
-      const response = await real(input, init);
-      if (String(input) !== "/api/requests" || (init?.method ?? "GET") !== "GET") return response;
-      const body = (await response.json()) as Record<string, unknown>;
-      return new Response(JSON.stringify({ ...body, waiting: 1 }), { headers: { "content-type": "application/json" } });
-    }) as typeof fetch;
-    try {
-      await twoJobs();
-      await showHome();
-      const button = await screen.findByRole("button", { name: "Requests, 1 waiting on you" });
-      expect(button.querySelector(".bar-pill-badge")?.textContent).toBe("1");
-    } finally {
-      globalThis.fetch = real;
-    }
+    await twoJobs();
+    // A page people ask to see, and one person asking through it, the way the public page sends it.
+    await send("PUT", "/api/work-map/settings", { slug: "avery", visibility: "access-controlled", sections: ["profile", "history"] });
+    expect((await send("POST", "/api/work-map/publish")).ok).toBe(true);
+    const asked = await send("POST", "/api/public/avery/requests", { name: "Ava Chen", email: "ava@giants.example", message: "May I see it?" });
+    expect(asked.ok).toBe(true);
+    await showHome();
+    const button = await screen.findByRole("button", { name: "Requests, 1 waiting on you" });
+    expect(button.querySelector(".bar-pill-badge")?.textContent).toBe("1");
   });
 
   it("puts Add before Requests", async () => {
@@ -310,6 +392,40 @@ describe("Import in the avatar row", () => {
     await user.keyboard("{Escape}");
     expect(screen.queryByRole("menu", { name: "Import" })).toBeNull();
     expect(document.activeElement).toBe(button);
+  });
+
+  it("closes the Import menu when Tab leaves it, and stays open moving within it", async () => {
+    await twoJobs();
+    await showHome();
+    const user = userEvent.setup();
+    const button = await screen.findByRole("button", { name: "Import" });
+    await user.click(button);
+    await waitFor(() => expect(document.activeElement?.getAttribute("role")).toBe("menuitem"));
+    const inside = button.parentElement!;
+    // Through its items and back onto its button, the menu stays open.
+    while (inside.contains(document.activeElement)) {
+      expect(screen.getByRole("menu", { name: "Import" })).toBeTruthy();
+      await user.tab();
+    }
+    await waitFor(() => expect(screen.queryByRole("menu", { name: "Import" })).toBeNull());
+    // Escape after leaving doesn't pull focus back to Import.
+    const away = document.activeElement;
+    await user.keyboard("{Escape}");
+    expect(document.activeElement).not.toBe(button);
+    expect(document.activeElement).toBe(away);
+  });
+
+  it("keeps the Import menu open when focus goes nowhere, as a click does in some browsers", async () => {
+    await twoJobs();
+    await showHome();
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("button", { name: "Import" }));
+    await waitFor(() => expect(document.activeElement?.getAttribute("role")).toBe("menuitem"));
+    // Pressing an item, the menu's heading, or leaving the window: focus moves to no element.
+    fireEvent.blur(document.activeElement!, { relatedTarget: null });
+    expect(screen.getByRole("menu", { name: "Import" })).toBeTruthy();
+    await user.click(screen.getByRole("menuitem", { name: "Restore a backup…" }));
+    expect(await screen.findByRole("dialog", { name: "Restore backup" })).toBeTruthy();
   });
 });
 
@@ -404,6 +520,36 @@ describe("Home's panels", () => {
     expect(await screen.findByText("All of Home's panels are closed. Bring them back from View.")).toBeTruthy();
   });
 
+  it("keeps Schedule and a half-typed task when another window folds it, and folds once the form is done", async () => {
+    await twoJobs();
+    await showHome();
+    const user = userEvent.setup();
+    const schedule = await screen.findByRole("region", { name: "Schedule" });
+    await scheduleFirstLoaded(schedule);
+    await addKind(user, schedule, "Task");
+    const dialog = await screen.findByRole("dialog");
+    await user.type(within(dialog).getByLabelText(/^Title/), "Call Mercy HR");
+    otherWindow(toggleFold(DEFAULT_HOME_LAYOUT, "g-schedule"));
+    expect((within(screen.getByRole("dialog")).getByLabelText(/^Title/) as HTMLInputElement).value).toBe("Call Mercy HR");
+    await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Cancel" }));
+    await waitFor(() => expect(within(screen.getByRole("region", { name: "Schedule" })).getByRole("button", { name: "Unfold Schedule" })).toBeTruthy());
+  });
+
+  it("keeps a Next steps dialog and what was typed when another window closes Next steps, and closes it once the dialog is done", async () => {
+    await twoJobs();
+    await showHome();
+    const user = userEvent.setup();
+    const steps = await screen.findByRole("region", { name: "Next steps" });
+    await user.click(within(steps).getByRole("button", { name: /^Write what you did for/ }));
+    const dialog = await screen.findByRole("dialog");
+    await user.type(within(dialog).getByLabelText(/^What you did/), "Ran the night shift");
+    otherWindow(closePanel(DEFAULT_HOME_LAYOUT, "steps"));
+    expect((within(screen.getByRole("dialog")).getByLabelText(/^What you did/) as HTMLTextAreaElement).value).toBe("Ran the night shift");
+    expect(screen.getByRole("region", { name: "Next steps" })).toBeTruthy();
+    await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Done for now" }));
+    await waitFor(() => expect(screen.queryByRole("region", { name: "Next steps" })).toBeNull());
+  });
+
   it("filling one panel hides the others until Restore", async () => {
     await twoJobs();
     await showHome();
@@ -415,6 +561,30 @@ describe("Home's panels", () => {
     expect(screen.queryByRole("region", { name: "Career timeline" })).toBeNull();
     await user.click(within(screen.getByRole("region", { name: "Activity" })).getByRole("button", { name: "Restore Activity" }));
     expect(await screen.findByRole("region", { name: "Schedule" })).toBeTruthy();
+  });
+
+  it("a Restore made after another window filled a different panel leaves that panel filled", async () => {
+    await twoJobs();
+    await showHome();
+    const user = userEvent.setup();
+    await user.click(within(await screen.findByRole("region", { name: "Schedule" })).getByRole("button", { name: "Fill the space with Schedule" }));
+    const restore = within(screen.getByRole("region", { name: "Schedule" })).getByRole("button", { name: "Restore Schedule" });
+    // Another window fills Activity; this one hasn't heard yet.
+    window.localStorage.setItem(LAYOUT_KEY, JSON.stringify(fillGroup(DEFAULT_HOME_LAYOUT, "g-activity")));
+    await user.click(restore);
+    expect(keptLayout()!.filled).toBe("g-activity");
+    expect(await screen.findByRole("region", { name: "Activity" })).toBeTruthy();
+    expect(screen.queryByRole("region", { name: "Schedule" })).toBeNull();
+  });
+
+  it("a Fold made after another window folded the same panel leaves it folded", async () => {
+    await twoJobs();
+    await showHome();
+    const user = userEvent.setup();
+    const fold = within(await screen.findByRole("region", { name: "Schedule" })).getByRole("button", { name: "Fold Schedule" });
+    window.localStorage.setItem(LAYOUT_KEY, JSON.stringify(toggleFold(DEFAULT_HOME_LAYOUT, "g-schedule")));
+    await user.click(fold);
+    expect(groupOf(keptLayout()!, "schedule")!.folded).toBe(true);
   });
 
   it("keeps what you typed in a panel when it fills and restores", async () => {
@@ -523,6 +693,30 @@ describe("View and Home's panels", () => {
     await user.click(screen.getByRole("button", { name: "View menu" }));
     await user.click(screen.getByRole("menuitem", { name: "Reset Home's panels" }));
     expect(within(screen.getByRole("region", { name: "Schedule" })).getByRole("button", { name: "Fold Schedule" }).getAttribute("aria-expanded")).toBe("true");
+  });
+
+  it("Escape closes a top-bar menu and leaves a filled panel filled", async () => {
+    await twoJobs();
+    await showHome();
+    const user = userEvent.setup();
+    await user.click(within(await screen.findByRole("region", { name: "Schedule" })).getByRole("button", { name: "Fill the space with Schedule" }));
+    await user.click(screen.getByRole("button", { name: "View menu" }));
+    await screen.findByRole("menu");
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
+    expect(within(screen.getByRole("region", { name: "Schedule" })).getByRole("button", { name: "Restore Schedule" })).toBeTruthy();
+  });
+
+  it("shows a closed panel while another fills Home", async () => {
+    await twoJobs();
+    await showHome();
+    const user = userEvent.setup();
+    await user.click(within(await screen.findByRole("region", { name: "Activity" })).getByRole("button", { name: "Close Activity" }));
+    await user.click(within(screen.getByRole("region", { name: "Schedule" })).getByRole("button", { name: "Fill the space with Schedule" }));
+    await user.click(screen.getByRole("button", { name: "View menu" }));
+    await user.click(screen.getByRole("menuitem", { name: "Show Activity" }));
+    expect(await screen.findByRole("region", { name: "Activity" })).toBeTruthy();
+    expect(within(screen.getByRole("region", { name: "Schedule" })).getByRole("button", { name: "Fill the space with Schedule" })).toBeTruthy();
   });
 });
 

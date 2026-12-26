@@ -118,6 +118,16 @@ describe("what a change replaced", () => {
     ).toEqual([{ label: "Summary", was: "", now: "Nights" }]);
   });
 
+  it("lists a number set from nothing or cleared back to nothing", () => {
+    expect(editChanges("details", ["workplaceRating"], { workplaceRating: null }, { workplaceRating: 4 })).toEqual([
+      { label: "Workplace rating", was: "", now: "4" },
+    ]);
+    expect(editChanges("details", ["workplaceRating"], { workplaceRating: 4 }, {})).toEqual([
+      { label: "Workplace rating", was: "4", now: "" },
+    ]);
+    expect(editChanges("details", ["notes", "compensation"], { notes: null, compensation: null }, { notes: [{ id: "n" }], compensation: { amount: 2 } })).toEqual([]);
+  });
+
   it("has nothing to list for a change that was only logged", () => {
     expect(editChanges("people", [], null, null)).toEqual([]);
   });

@@ -10,25 +10,35 @@ const SESSION_KEY = "docier:activity-seen-from";
 
 const listeners = new Set<() => void>();
 let cache: { raw: string | null; state: ActivityChoices } | null = null;
+/** This session's visit, kept here only when session storage refuses it, so it still holds across pages. */
+let sessionVisit: string | null = null;
 
-function stored(storage: Storage | undefined, key: string): string | null {
+function keepSessionVisit(value: string) {
+  save("sessionStorage", SESSION_KEY, value);
+  sessionVisit = stored("sessionStorage", SESSION_KEY) === value ? null : value;
+}
+
+type Place = "localStorage" | "sessionStorage";
+
+/** Reading window.localStorage itself can throw when the browser blocks storage, so it is read inside the try. */
+function stored(place: Place, key: string): string | null {
   try {
-    return storage?.getItem(key) ?? null;
+    return window[place]?.getItem(key) ?? null;
   } catch {
     return null;
   }
 }
 
-function save(storage: Storage | undefined, key: string, value: string) {
+function save(place: Place, key: string, value: string) {
   try {
-    storage?.setItem(key, value);
+    window[place]?.setItem(key, value);
   } catch {
     // Storage can be unavailable; the choice then lasts while the page is open.
   }
 }
 
 function snapshot(): ActivityChoices {
-  const raw = stored(window.localStorage, KEY);
+  const raw = stored("localStorage", KEY);
   if (cache && cache.raw === raw) return cache.state;
   let parsed: unknown = null;
   try {
@@ -58,8 +68,8 @@ export function useActivityChoices(): [ActivityChoices, (change: Partial<Activit
   const change = useCallback((patch: Partial<ActivityChoices>) => {
     const next = { ...snapshot(), ...patch };
     const raw = JSON.stringify(next);
-    save(window.localStorage, KEY, raw);
-    const kept = stored(window.localStorage, KEY);
+    save("localStorage", KEY, raw);
+    const kept = stored("localStorage", KEY);
     // When storage refuses, the choice still holds while the page is open.
     cache = kept === raw ? null : { raw: kept, state: next };
     for (const listener of listeners) listener();
@@ -74,17 +84,17 @@ export function useActivityChoices(): [ActivityChoices, (change: Partial<Activit
  */
 export function useLastVisit(now: Date): [string | null, () => void] {
   const [visit, setVisit] = useState<string | null>(() => {
-    const session = stored(window.sessionStorage, SESSION_KEY);
+    const session = sessionVisit ?? stored("sessionStorage", SESSION_KEY);
     if (session !== null) return session || null;
-    const last = stored(window.localStorage, VISIT_KEY);
-    save(window.sessionStorage, SESSION_KEY, last ?? "");
-    save(window.localStorage, VISIT_KEY, latest(now));
+    const last = stored("localStorage", VISIT_KEY);
+    keepSessionVisit(last ?? "");
+    save("localStorage", VISIT_KEY, latest(now));
     return last;
   });
   const markSeen = useCallback(() => {
     const at = latest(now);
-    save(window.sessionStorage, SESSION_KEY, at);
-    save(window.localStorage, VISIT_KEY, at);
+    keepSessionVisit(at);
+    save("localStorage", VISIT_KEY, at);
     setVisit(at);
   }, [now]);
   return [visit, markSeen];

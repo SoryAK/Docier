@@ -57,6 +57,12 @@
 .ch-link:focus-visible {
   text-decoration: underline;
 }
+/* Waiting on something it needs, like the page settings. */
+.ch-link:disabled {
+  color: #6b6b72;
+  text-decoration: none;
+  cursor: default;
+}
 .ch-show-all {
   margin-left: 0.5rem;
 }

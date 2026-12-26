@@ -1,6 +1,6 @@
-import { useCallback, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useSyncExternalStore } from "react";
 import { DEFAULT_HOME_LAYOUT, HOME_PANELS, fromPanelsState, type HomePanelId } from "@core/home-panels";
-import { readLayout, sameLayout, type WorkspaceLayout } from "@core/workspace-layout";
+import { readLayout, revealPanels, sameLayout, type WorkspaceLayout } from "@core/workspace-layout";
 
 /** Home's layout, kept on this computer: where each panel is, and which are folded, stacked or filling the space. */
 const KEY = "docier:workspace:home";
@@ -16,10 +16,17 @@ let cache: { raw: string | null; layout: HomeLayout } | null = null;
 // Each change keeps the layout before it, and the text it wrote, so Undo can tell a stale entry
 // (the layout changed somewhere else since) and drop the history instead of undoing into it.
 // Steps that share a `merge` key (arrow presses on one gap) make one entry while nothing else comes between.
-let history: Array<{ before: HomeLayout; after: string | null; merge?: string }> = [];
+// While held, an entry also keeps what this window showed before, so Undo takes that back too.
+let history: Array<{ before: HomeLayout; after: string | null; merge?: string; held?: HomeLayout }> = [];
 let note: LayoutNote | null = null;
 let noteCount = 0;
 const HISTORY = 40;
+/** How many parts of this window hold the layout, and the layout they hold; null when nothing holds it. */
+let holds = 0;
+let holding: HomeLayout | null = null;
+/** Panels shown for now whatever the layout says, such as the ones the tour points at; never kept. */
+let revealed: readonly HomePanelId[] | null = null;
+let shownCache: { base: HomeLayout; revealed: readonly HomePanelId[]; layout: HomeLayout } | null = null;
 
 function read(key: string): string | null {
   try {
@@ -64,13 +71,25 @@ function migrate() {
   }
 }
 
-function snapshot(): HomeLayout {
+/** The layout as last kept, by this window or another. */
+function latest(): HomeLayout {
   migrate();
   const raw = read(KEY);
   // The same text gives the same object, so React sees no change.
   if (cache && cache.raw === raw) return cache.layout;
   cache = { raw, layout: raw === null ? DEFAULT_HOME_LAYOUT : readLayout(parse(raw), HOME_PANELS, DEFAULT_HOME_LAYOUT) };
   return cache.layout;
+}
+
+/** The layout this window shows: while held, other windows' changes wait; the tour's panels show over it. */
+function snapshot(): HomeLayout {
+  const base = holding ?? latest();
+  if (!revealed) return base;
+  // The same layout gives the same object, so React sees no change.
+  if (shownCache?.base !== base || shownCache.revealed !== revealed) {
+    shownCache = { base, revealed, layout: revealPanels(base, revealed, DEFAULT_HOME_LAYOUT) };
+  }
+  return shownCache.layout;
 }
 
 function notify() {
@@ -87,14 +106,23 @@ function write(next: HomeLayout): string | null {
 
 /** Changes the layout. A change that changes nothing is not kept, and shows no note. Changes with the same `merge` key in a row undo as one. */
 function change(fn: (layout: HomeLayout) => HomeLayout, text?: string, merge?: string) {
-  const current = snapshot();
+  const current = latest();
   const next = fn(current);
-  if (next === current || sameLayout(next, current)) return;
+  // While held, this window's own change shows at once; other windows' changes still wait.
+  const held = holding ? fn(holding) : null;
+  const keptSame = next === current || sameLayout(next, current);
+  if (keptSame && (!holding || !held || sameLayout(held, holding))) {
+    // Nothing to keep, but another window may have changed the layout since this one last drew it: catch up.
+    notify();
+    return;
+  }
   const last = history[history.length - 1];
   const joins = merge !== undefined && last?.merge === merge && isLatest(last);
-  const after = write(next);
+  const before = holding;
+  if (holding && held) holding = held;
+  const after = keptSame ? (read(KEY) ?? (cache ? cache.raw : null)) : write(next);
   if (joins) history = [...history.slice(0, -1), { ...last, after }];
-  else history = [...history.slice(-(HISTORY - 1)), { before: current, after, merge }];
+  else history = [...history.slice(-(HISTORY - 1)), { before: current, after, merge, ...(before ? { held: before } : {}) }];
   note = text ? { id: ++noteCount, text } : null;
   notify();
 }
@@ -114,6 +142,7 @@ function undo(): boolean {
   }
   history = history.slice(0, -1);
   write(last.before);
+  if (holding) holding = last.held ?? last.before;
   note = null;
   notify();
   return true;
@@ -138,6 +167,31 @@ function subscribe(listener: () => void) {
 }
 
 const getNote = () => note;
+
+/** Shows these panels over the kept layout until called with null, without changing what is kept. */
+export function revealHomePanels(panels: readonly HomePanelId[] | null): void {
+  if (revealed === panels) return;
+  revealed = panels;
+  notify();
+}
+
+/**
+ * While `held`, layout changes from other windows wait, so a panel with unfinished work isn't folded, closed or
+ * moved under it; the latest one shows when the last hold lets go. Changes are still kept for the next visit.
+ */
+export function useLayoutHold(held: boolean): void {
+  useEffect(() => {
+    if (!held) return;
+    if (holds === 0) holding = latest();
+    holds += 1;
+    return () => {
+      holds -= 1;
+      if (holds > 0) return;
+      holding = null;
+      notify();
+    };
+  }, [held]);
+}
 
 /** Home's layout, shared by Home and the top bar's View menu. */
 export function useHomeLayout(): {

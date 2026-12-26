@@ -38,6 +38,17 @@ const DAYS: ActivityDayName[] = ["Now", "Today", "Yesterday", "This week", "Earl
 const pick = <T extends string>(list: readonly T[], value: unknown): T[] =>
   Array.isArray(value) ? list.filter((item) => value.includes(item)) : [];
 
+/**
+ * The folded days: an empty list stays empty (every day open), sound names are
+ * kept, and a list with no day in it falls back to the default.
+ */
+function readFolded(value: unknown): ActivityDayName[] {
+  if (!Array.isArray(value)) return DEFAULT_ACTIVITY_CHOICES.folded;
+  if (value.length === 0) return [];
+  const days = pick(DAYS, value);
+  return days.length > 0 ? days : DEFAULT_ACTIVITY_CHOICES.folded;
+}
+
 /** Stored choices, read field by field: whatever is not sound falls back to its default. */
 export function readActivityChoices(value: unknown): ActivityChoices {
   if (!value || typeof value !== "object") return DEFAULT_ACTIVITY_CHOICES;
@@ -52,7 +63,7 @@ export function readActivityChoices(value: unknown): ActivityChoices {
     kinds: pick(KINDS, raw.kinds),
     job: typeof raw.job === "string" ? raw.job : "",
     order: raw.order === "oldest" ? "oldest" : "newest",
-    folded: Array.isArray(raw.folded) ? pick(DAYS, raw.folded) : DEFAULT_ACTIVITY_CHOICES.folded,
+    folded: readFolded(raw.folded),
     height,
     open: typeof raw.open === "string" ? raw.open : "",
   };

@@ -77,6 +77,27 @@ describe("removing a job that has events on Schedule", () => {
     expect(await events()).toEqual([]);
   });
 
+  it("says when its events could not be checked, and asks again once they can", async () => {
+    const roleId = await jobWithEvents(1);
+    const realFetch = globalThis.fetch;
+    let failing = true;
+    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      if (failing && String(input).endsWith("/api/schedule-events") && (init?.method ?? "GET") === "GET") return new Response("{}", { status: 500 });
+      return realFetch(input, init);
+    }) as typeof fetch;
+    try {
+      const { user, confirm } = await askToRemove(roleId);
+      expect(await within(confirm).findByText(/Schedule couldn.t be checked for its events/)).toBeTruthy();
+      expect(within(confirm).queryByRole("checkbox")).toBeNull();
+      failing = false;
+      await user.click(within(confirm).getByRole("button", { name: "Check again" }));
+      const box = await within(confirm).findByRole("checkbox", { name: "Also remove its event from Schedule" });
+      expect((box as HTMLInputElement).checked).toBe(false);
+    } finally {
+      globalThis.fetch = realFetch;
+    }
+  });
+
   it("does not ask about events when the job has none", async () => {
     const roleId = await jobWithEvents(0);
     const { confirm } = await askToRemove(roleId);

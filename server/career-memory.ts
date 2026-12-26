@@ -239,11 +239,44 @@ export async function proposeCareerFact(
   return changeSet;
 }
 
+/**
+ * What a role's planned fact change was built from: the role, and its facts as
+ * read then. The write goes ahead only if both still stand when it lands.
+ */
+export type RoleFactFence = {
+  roleId: string;
+  facts: readonly CareerFactVersion[];
+};
+
+function roleFactsKey(facts: readonly Pick<CareerFactVersion, "id" | "status" | "subjectId">[], roleId: string) {
+  return facts
+    .filter((fact) => fact.subjectId === roleId)
+    .map((fact) => `${fact.id}:${fact.status}`)
+    .sort()
+    .join("\n");
+}
+
+/** True if the role is gone, or its facts changed since the plan read them. */
+function roleFenceBroken(db: DatabaseSync, occupantId: string, fence: RoleFactFence): boolean {
+  const role = db
+    .prepare("SELECT 1 FROM work_history WHERE id = ? AND occupant_id = ?")
+    .get(fence.roleId, occupantId);
+  if (!role) return true;
+  const now = db
+    .prepare(
+      `SELECT id, status, subject_id AS subjectId FROM career_facts
+       WHERE occupant_id = ? AND subject_id = ?`,
+    )
+    .all(occupantId, fence.roleId) as Array<Pick<CareerFactVersion, "id" | "status" | "subjectId">>;
+  return roleFactsKey(now, fence.roleId) !== roleFactsKey(fence.facts, fence.roleId);
+}
+
 export async function approveCareerFactChange(
   db: DatabaseSync,
   occupantId: string,
   changeSetId: string,
-): Promise<{ approval: Approval; facts: CareerFactVersion[] }> {
+  fence?: RoleFactFence,
+): Promise<{ approval: Approval; facts: CareerFactVersion[]; skipped?: true }> {
   const changeSet = readChangeSet(db, occupantId, changeSetId);
   if (!changeSet) throw new CareerMemoryStoreError("change-set-missing");
   const now = new Date().toISOString();
@@ -263,6 +296,15 @@ export async function approveCareerFactChange(
 
   db.exec("BEGIN");
   try {
+    // The plan was read before the awaits above; a role removed or changed since
+    // must not get its facts written back from that stale read.
+    if (fence && roleFenceBroken(db, occupantId, fence)) {
+      db.prepare(
+        "UPDATE change_sets SET status = 'withdrawn' WHERE id = ? AND status = 'proposed'",
+      ).run(changeSet.id);
+      db.exec("COMMIT");
+      return { approval, facts: [], skipped: true };
+    }
     db.prepare(
       `INSERT INTO approvals
         (id, change_set_id, change_hash, destination, approved_by, approved_at,
@@ -740,12 +782,17 @@ export function backfillCareerMemory(
   return { evidence: evidenceCount, facts: factCount };
 }
 
+/**
+ * Commits planned fact operations. With a fence, the write is skipped (and
+ * `skipped` set) if the role is gone or its facts changed since the plan.
+ */
 export async function commitOccupantFactOperations(
   db: DatabaseSync,
   occupantId: string,
   purpose: string,
   operations: ChangeSet["operations"],
-): Promise<CareerFactVersion[]> {
+  fence?: RoleFactFence,
+): Promise<CareerFactVersion[] & { skipped?: true }> {
   if (operations.length === 0) return [];
   const changeSet: ChangeSet = {
     id: randomUUID(),
@@ -770,8 +817,8 @@ export async function commitOccupantFactOperations(
     hash,
     changeSet.createdAt,
   );
-  const committed = await approveCareerFactChange(db, occupantId, changeSet.id);
-  return committed.facts;
+  const committed = await approveCareerFactChange(db, occupantId, changeSet.id, fence);
+  return committed.skipped ? Object.assign([], { skipped: true as const }) : committed.facts;
 }
 
 function readChangeSet(

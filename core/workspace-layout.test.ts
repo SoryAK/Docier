@@ -12,9 +12,12 @@ import {
   resizeBottom,
   resizeColumns,
   resizePanel,
+  restoreGroup,
+  revealPanels,
   sameLayout,
   selectTab,
   setFill,
+  setFold,
   shareColumn,
   showPanel,
   toggleFold,
@@ -137,6 +140,43 @@ describe("closing, showing, folding and filling", () => {
     expect(shape(showPanel(sideGone, "schedule", defaults(), ids())).columns).toEqual([["timeline", "steps", "schedule"]]);
     const open = defaults();
     expect(showPanel(open, "schedule", defaults(), ids())).toBe(open);
+  });
+
+  it("showing a closed panel while another fills the space brings the others back, so it is seen", () => {
+    const state = fillGroup(closePanel(defaults(), "activity"), "g-schedule");
+    const shown = showPanel(state, "activity", defaults(), ids());
+    expect(shown.filled).toBeNull();
+    expect(shape(shown).columns).toEqual([["timeline", "steps"], ["schedule", "activity"]]);
+  });
+
+  it("restoring a group that no longer fills the space leaves the newer choice", () => {
+    const activity = fillGroup(defaults(), "g-activity");
+    expect(restoreGroup(activity, "g-schedule")).toBe(activity);
+    expect(restoreGroup(activity, "g-activity").filled).toBeNull();
+  });
+
+  it("folds or unfolds as asked, whatever was kept", () => {
+    const folded = setFold(defaults(), "g-steps", true);
+    expect(groupOf(folded, "steps")!.folded).toBe(true);
+    expect(setFold(folded, "g-steps", true)).toBe(folded);
+    expect(groupOf(setFold(folded, "g-steps", false), "steps")!.folded).toBe(false);
+    const open = defaults();
+    expect(setFold(open, "g-steps", false)).toBe(open);
+    expect(setFold(open, "nowhere", true)).toBe(open);
+  });
+
+  it("reveals panels for showing: opened, unfolded, the tab on top, nothing filling; the same object when nothing hides them", () => {
+    const stack = place(defaults(), "schedule", { type: "tab", group: "g-activity" }, ids());
+    const kept = fillGroup(toggleFold(closePanel(selectTab(stack, "g-activity", "activity"), "timeline"), "g-activity"), "g-steps");
+    const before = JSON.stringify(kept);
+    const shown = revealPanels(kept, ["timeline", "schedule"], defaults());
+    expect(shown.filled).toBeNull();
+    expect(groupOf(shown, "timeline")).not.toBeNull();
+    expect(groupOf(shown, "schedule")!.folded).toBe(false);
+    expect(groupOf(shown, "schedule")!.active).toBe("schedule");
+    expect(JSON.stringify(kept)).toBe(before);
+    const open = toggleFold(defaults(), "g-activity");
+    expect(revealPanels(open, ["timeline", "schedule"], defaults())).toBe(open);
   });
 
   it("folds one group and picks a tab without touching the others", () => {

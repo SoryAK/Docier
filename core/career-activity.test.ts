@@ -74,6 +74,15 @@ describe("careerActivity", () => {
     expect(careerActivity([sharp], { kinds: ["edit", "note"], now: NOW }).flatMap((day) => day.items.map((item) => item.id))).toEqual(["e1", "n1"]);
   });
 
+  it("lists under Changes a change that only touched notes, milestones, events or achievements", () => {
+    const noted = role({ edits: [{ id: "e3", at: at(16), area: "details", summary: "Removed a note", canUndo: true, blocked: null, keys: ["notes"] }] });
+    expect(careerActivity([noted], { kinds: ["edit"], now: NOW }).flatMap((day) => day.items.map((item) => item.id))).toEqual(["e3"]);
+    // Picked with notes it still shows, since Changes was asked for.
+    expect(careerActivity([noted], { kinds: ["edit", "note"], now: NOW }).flatMap((day) => day.items.map((item) => item.id))).toContain("e3");
+    // Recent still leaves it out: the note itself is already there.
+    expect(careerActivity([noted], { now: NOW }).flatMap((day) => day.items.map((item) => item.id))).not.toContain("e3");
+  });
+
   it("narrows to one job, and searches the text and the job's name", () => {
     expect(careerActivity([sharp, waters], { roleId: "r2", now: NOW }).flatMap((day) => day.items.map((item) => item.id))).toEqual(["e2"]);
     expect(careerActivity([sharp, waters], { query: "waters", now: NOW }).flatMap((day) => day.items.map((item) => item.id))).toEqual(["e2"]);

@@ -1,7 +1,7 @@
 import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useEffect, useState } from "react";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { WorkMapRole } from "@core/work-map";
 import { RolePeople } from "./RolePeople";
 import { stubBrowser, useRealApp } from "./test/app-fetch";
@@ -47,5 +47,36 @@ describe("a role's Colleagues", () => {
     await user.type(await screen.findByLabelText("Add someone by name"), "Sam");
     const matches = await screen.findByRole("list");
     await waitFor(() => expect(within(matches).getByRole("button", { name: /^Sam Rivera/ })).toBeTruthy());
+  });
+
+  it("reads answers to requests again when it moves to another role that is waiting on one", async () => {
+    await server.addRole("Giants Direct");
+    await server.addRole("Penn Medicine");
+    const roles = ((await (await fetch("/api/work-map")).json()) as { roles: WorkMapRole[] }).roles;
+    const [first, second] = roles;
+    const waiting: WorkMapRole = {
+      ...second,
+      people: [
+        {
+          linkId: "link-1",
+          contactId: "contact-1",
+          name: "Sam Rivera",
+          role: "",
+          organization: "",
+          email: "sam@example.com",
+          photoUrl: null,
+          note: "",
+          since: "",
+          confirmation: { requestId: "request-1", status: "sent", note: "", answeredAt: null, answeredFrom: null, direction: "sent" },
+        },
+      ],
+    };
+    const onSaved = vi.fn();
+    const { rerender } = render(<RolePeople role={{ ...first, people: [] }} roles={roles} onSaved={onSaved} />);
+    await waitFor(() => expect(server.requests.some((r) => r.path === "/api/career-management")).toBe(true));
+    expect(server.requests.some((r) => r.path === "/api/requests")).toBe(false);
+    rerender(<RolePeople role={waiting} roles={roles} onSaved={onSaved} />);
+    await waitFor(() => expect(server.requests.some((r) => r.path === "/api/requests")).toBe(true));
+    await waitFor(() => expect(onSaved).toHaveBeenCalledTimes(1));
   });
 });

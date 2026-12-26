@@ -2,6 +2,10 @@
 
 ## Issue
 
+<!-- Search open issues first: gh issue list --state open --search "<words>".
+Closes #N when this finishes an issue, Part of #N when it moves one forward.
+"No issue" only after searching; say what you searched for. -->
+
 Closes #
 
 ## Review

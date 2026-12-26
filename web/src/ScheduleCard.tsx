@@ -12,6 +12,7 @@ import {
   itemsOn,
   localDay,
   scheduleFilters,
+  shownFilter,
   scheduleItems,
   shiftClashes,
   weekHours,
@@ -302,8 +303,8 @@ export function ScheduleCard({
   const [filter, setFilter] = useState<ScheduleFilter>(readFilter);
   const allItems = useMemo(() => (feed ? scheduleItems(feed) : []), [feed]);
   const filters = useMemo(() => scheduleFilters(allItems, canAddApplicationItems), [allItems, canAddApplicationItems]);
-  // With nothing to tell apart, a saved filter doesn't hide anything.
-  const shown = filters.length > 0 ? filter : "all";
+  // A saved filter that is no longer a choice (or nothing to tell apart) hides nothing.
+  const shown = shownFilter(filter, filters);
   const items = useMemo(() => filterSchedule(allItems, shown), [allItems, shown]);
   const clashes = useMemo(() => shiftClashes(allItems), [allItems]);
   useEffect(() => {

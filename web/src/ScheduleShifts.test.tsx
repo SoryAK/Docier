@@ -496,6 +496,16 @@ describe("Filtering the Schedule card", () => {
     expect(within(region).queryByText("Night")).toBeNull();
   });
 
+  it("shows All when the saved filter is no longer one of the choices", async () => {
+    window.localStorage.setItem(KEY, "events");
+    await shiftsAndTasks();
+    const region = await showCard();
+    await within(region).findByText("Send thank-you notes");
+    expect(within(region).queryByRole("radio", { name: "Events" })).toBeNull();
+    expect(within(region).getByRole("radio", { name: "All" }).getAttribute("aria-checked")).toBe("true");
+    expect(within(region).getAllByText("Night").length).toBeGreaterThan(0);
+  });
+
   it("keeps the filter the next time Home opens", async () => {
     await shiftsAndTasks();
     const region = await showCard();

@@ -331,6 +331,11 @@ export function scheduleFilters(
   return choices;
 }
 
+/** The filter on show: the saved one while it is still a choice, otherwise All, so nothing is hidden by a filter no longer offered. */
+export function shownFilter(saved: ScheduleFilter, choices: ReadonlyArray<{ value: ScheduleFilter }>): ScheduleFilter {
+  return choices.some((choice) => choice.value === saved) ? saved : "all";
+}
+
 /** Another shift a shift overlaps, and the clock times they overlap. */
 export type ShiftClash = { with: ScheduleItem; from: string; to: string };
 

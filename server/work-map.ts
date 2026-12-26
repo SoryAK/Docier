@@ -5,7 +5,7 @@ import { careerPageTools, publishesProfilePhoto } from "../core/career-page";
 import { isIsoDate } from "../core/home-next-steps";
 import { prepareRoleLinks, type RoleLinkKind } from "../core/role-links";
 import { prepareRoleGlance } from "../core/role-glance";
-import { careerGroupKey, planGroupRename, prepareCareerGroup, renamedHiddenGroups } from "../core/career-groups";
+import { careerGroupKey, planGroupRename, prepareCareerGroup, renamedHiddenGroups, renameReliesOnHiddenGroup } from "../core/career-groups";
 import { planOrganizationRename } from "../core/organization-rename";
 import {
   logRoleEvent,
@@ -203,18 +203,39 @@ export async function renameCareerGroup(db: DatabaseSync, occupantId: string, fr
   const roles = readWorkMap(db, occupantId).roles;
   const plan = planGroupRename(roles, text(from), typeof to === "string" ? to : "");
   if (!plan.ok) throw new WorkMapStoreError(plan.error);
-  const changes = plan.changes.map((change) => ({ id: change.id, value: change.careerGroup }));
+  let changes = plan.changes.map((change) => ({ id: change.id, value: change.careerGroup }));
   // A group kept off the published page stays off it under its new name. The page's
   // settings change first, against the revision read here, so a failure leaves the
-  // group as it was; and if the roles then fail to save, the old list goes back.
+  // group as it was; and if the roles then fail to save, the key it added comes off again.
   const settings = readWorkMapSettings(db, occupantId);
   const hidden = renamedHiddenGroups(settings.hiddenGroups ?? [], text(from), plan.changes[0]!.careerGroup);
   const revision = readWorkMapSettingsUpdatedAt(db, occupantId);
   if (hidden) await saveWorkMapSettings(db, occupantId, { ...settings, hiddenGroups: hidden, updatedAt: revision } as unknown as JsonObject);
   try {
-    commitRoleColumn(db, occupantId, "career_group", changes);
+    // Another rename may have saved while the settings waited: plan again on the roles as they
+    // are now, with nothing awaited before the roles save, so two groups never merge.
+    if (hidden) {
+      const fresh = planGroupRename(readWorkMap(db, occupantId).roles, text(from), typeof to === "string" ? to : "");
+      if (!fresh.ok) throw new WorkMapStoreError(fresh.error);
+      changes = fresh.changes.map((change) => ({ id: change.id, value: change.careerGroup }));
+    }
+    // When the new name is already hidden, these roles stay off the page only because of that
+    // key. Moving the settings' revision with the roles makes a failed rename that is still
+    // taking that key back find its revision stale, so it leaves the key in place.
+    const relies = !hidden && renameReliesOnHiddenGroup(settings.hiddenGroups ?? [], text(from), plan.changes[0]!.careerGroup);
+    commitRoleColumn(db, occupantId, "career_group", changes, relies ? () => bumpWorkMapSettingsRevision(db, occupantId) : undefined);
   } catch (error) {
-    if (hidden) await saveWorkMapSettings(db, occupantId, settings as unknown as JsonObject);
+    // Take back only the key this rename added, from the list as it is now, so a change
+    // saved meanwhile stays. If that can't save, the extra key only keeps more off the page.
+    if (hidden) {
+      const added = careerGroupKey(plan.changes[0]!.careerGroup);
+      const now = readWorkMapSettings(db, occupantId);
+      await saveWorkMapSettings(db, occupantId, {
+        ...now,
+        hiddenGroups: (now.hiddenGroups ?? []).filter((key) => key !== added),
+        updatedAt: readWorkMapSettingsUpdatedAt(db, occupantId),
+      } as unknown as JsonObject).catch(() => undefined);
+    }
     throw error;
   }
   await syncRolesFacts(db, occupantId, changes);
@@ -238,6 +259,7 @@ function commitRoleColumn(
   occupantId: string,
   column: "career_group" | "company",
   changes: Array<{ id: string; value: string }>,
+  alongside?: () => void,
 ) {
   db.exec("BEGIN");
   try {
@@ -246,6 +268,7 @@ function commitRoleColumn(
       db.prepare(`UPDATE work_history SET ${column} = ? WHERE id = ? AND occupant_id = ?`).run(change.value, change.id, occupantId);
       recordFieldsEdit(db, occupantId, change.id, before, readRoleFields(db, occupantId, change.id)!);
     }
+    alongside?.();
     db.exec("COMMIT");
   } catch (error) {
     db.exec("ROLLBACK");
@@ -253,9 +276,16 @@ function commitRoleColumn(
   }
 }
 
-/** Brings each changed role's facts in step, once its change is saved. */
+/**
+ * Brings each changed role's facts in step, once its change is saved. Returns the
+ * roles skipped because they were removed (or their facts changed) on the way.
+ */
 async function syncRolesFacts(db: DatabaseSync, occupantId: string, changes: Array<{ id: string }>) {
-  for (const change of changes) await syncRoleFacts(db, occupantId, change.id);
+  const skipped: string[] = [];
+  for (const change of changes) {
+    if (!(await syncRoleFacts(db, occupantId, change.id))) skipped.push(change.id);
+  }
+  return skipped;
 }
 
 /** Remembers (date) or forgets (null) that the occupant said the role is still current. */
@@ -283,15 +313,33 @@ export function confirmRoleCurrent(
   return readWorkMap(db, occupantId).roles.find((item) => item.id === roleId);
 }
 
-/** Records the role as it now stands as evidence, and brings its facts in step. */
-async function syncRoleFacts(db: DatabaseSync, occupantId: string, roleId: string) {
+/**
+ * Records the role as it now stands as evidence, and brings its facts in step.
+ * False if the role was removed first, or before its facts could be written.
+ * If another sync of the same role changed its facts first, the role is read
+ * and planned again (a few times), so the newer edit's facts still land.
+ */
+async function syncRoleFacts(db: DatabaseSync, occupantId: string, roleId: string): Promise<boolean> {
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    const result = await syncRoleFactsOnce(db, occupantId, roleId);
+    if (result !== "facts-changed") return result;
+  }
+  return false;
+}
+
+async function syncRoleFactsOnce(
+  db: DatabaseSync,
+  occupantId: string,
+  roleId: string,
+): Promise<boolean | "facts-changed"> {
   const updated = db
     .prepare(
       `SELECT id, kind, title, company, location, start_date, end_date,
               is_current, description, achievements_json, career_group
        FROM work_history WHERE id = ? AND occupant_id = ?`,
     )
-    .get(roleId, occupantId) as JsonObject;
+    .get(roleId, occupantId) as JsonObject | undefined;
+  if (!updated) return false;
   const role = mapRole(db, occupantId, updated);
   const evidence = saveEvidence(db, occupantId, {
     sourceType: "work-map",
@@ -311,7 +359,7 @@ async function syncRoleFacts(db: DatabaseSync, occupantId: string, roleId: strin
     },
   });
   const facts = readCareerMemory(db, occupantId).facts;
-  await commitOccupantFactOperations(
+  const written = await commitOccupantFactOperations(
     db,
     occupantId,
     `Sync Work Map role: ${role.title}`,
@@ -320,7 +368,15 @@ async function syncRoleFacts(db: DatabaseSync, occupantId: string, roleId: strin
       facts,
       evidenceId: evidence.id,
     }),
+    { roleId, facts },
   );
+  if (!written.skipped) return true;
+  // Skipped: a removed role stays without facts; a role still here lost only
+  // to a sync that changed its facts first, so it is tried again.
+  const stillThere = db
+    .prepare("SELECT 1 FROM work_history WHERE id = ? AND occupant_id = ?")
+    .get(roleId, occupantId);
+  return stillThere ? "facts-changed" : false;
 }
 
 /**
@@ -363,6 +419,8 @@ export async function undoRoleEdit(
       roleId,
       occupantId,
     );
+    // An undo that ends the role drops its still-current confirmation; one that leaves it current keeps it.
+    clearConfirmationIfNotCurrent(db, occupantId, roleId);
     recordFieldsEdit(db, occupantId, roleId, fields, next, { of: edit });
     await syncRoleFacts(db, occupantId, roleId);
   } else {
@@ -753,6 +811,9 @@ export function removeWorkMapRole(
     ).run(id, occupantId);
     db.prepare(
       `DELETE FROM role_shifts WHERE role_id = ? AND occupant_id = ?`,
+    ).run(id, occupantId);
+    db.prepare(
+      `DELETE FROM role_shift_repeats WHERE role_id = ? AND occupant_id = ?`,
     ).run(id, occupantId);
     // An event outlives its job unless the occupant chose to remove it too:
     // kept, it stays on Schedule without the job.
@@ -1357,6 +1418,13 @@ export function settingsRevision(stored: string | null, now = new Date().toISOSt
   if (stored !== now) return now;
   const bumped = new Date(Date.parse(now) + 1).toISOString();
   return bumped === now ? `${now}.1` : bumped;
+}
+
+/** Moves the publication settings' revision without changing them, so a save prepared before now is refused. */
+function bumpWorkMapSettingsRevision(db: DatabaseSync, occupantId: string) {
+  const stored = readWorkMapSettingsUpdatedAt(db, occupantId);
+  if (stored === null) return;
+  db.prepare("UPDATE work_map_publication_settings SET updated_at = ? WHERE occupant_id = ?").run(settingsRevision(stored), occupantId);
 }
 
 export function readWorkMapSettingsUpdatedAt(

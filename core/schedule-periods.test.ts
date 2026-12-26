@@ -1,6 +1,17 @@
 import { describe, expect, it } from "vitest";
 import type { ScheduleItem } from "./home-schedule";
-import { holdsToday, periodStart, stepPeriod, yearMonths } from "./schedule-periods";
+import { holdsToday, periodStart, readPeriodYear, stepPeriod, yearMonths } from "./schedule-periods";
+
+describe("readPeriodYear", () => {
+  it("reads a four-digit year Schedule can go to, and nothing else", () => {
+    expect(readPeriodYear("2031")).toBe(2031);
+    expect(readPeriodYear(" 1000 ")).toBe(1000);
+    expect(readPeriodYear("9999")).toBe(9999);
+    expect(readPeriodYear("0099")).toBeNull();
+    expect(readPeriodYear("999")).toBeNull();
+    expect(readPeriodYear("")).toBeNull();
+  });
+});
 
 function item(kind: ScheduleItem["kind"], day: string): ScheduleItem {
   return { kind, id: `${kind}-${day}`, parentId: "r", day, time: null, until: null, title: "x", detail: "", done: false, open: true };

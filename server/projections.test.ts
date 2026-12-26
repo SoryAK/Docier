@@ -675,5 +675,5 @@ describe("interactive projections HTTP seam", () => {
     } finally {
       db.close();
     }
-  });
+  }, 20_000); // Many requests through the whole app: slow CI runners took just over 5 seconds.
 });

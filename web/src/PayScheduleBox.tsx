@@ -43,10 +43,15 @@ export function paydayText(day: string): string {
   return asDate(day).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" });
 }
 
+/** "Dec 6 – Dec 19": the days a period ran. */
+export function periodDaysText(period: { start: string; end: string }): string {
+  const short = (day: string) => asDate(day).toLocaleDateString("en-US", { month: "short", day: "numeric" });
+  return `${short(period.start)} – ${short(period.end)}`;
+}
+
 /** "Dec 6 – Dec 19 · paid Thu, Dec 24". */
 export function periodText(period: PayPeriod): string {
-  const short = (day: string) => asDate(day).toLocaleDateString("en-US", { month: "short", day: "numeric" });
-  return `${short(period.start)} – ${short(period.end)} · paid ${paydayText(period.payday)}`;
+  return `${periodDaysText(period)} · paid ${paydayText(period.payday)}`;
 }
 
 /** The next periods whose payday is today or later. */

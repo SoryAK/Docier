@@ -122,7 +122,7 @@ const GROUPS: { label: string; panels: PanelConfig[] }[] = [
       {
         id: "home",
         label: "Home",
-        description: "Time format, and warnings on your Schedule card.",
+        description: "Time format, warnings on your Schedule card, and pay schedules.",
         icon: ClockIcon,
       },
       {
@@ -210,6 +210,11 @@ const SEARCHABLE_SETTINGS: SearchableSetting[] = [
     panel: "home",
     title: "Rest between shifts",
     description: "Warn when rest between shifts is short.",
+  },
+  {
+    panel: "home",
+    title: "Pay schedules",
+    description: "When each job is paid, for paydays on Schedule.",
   },
   {
     panel: "maps",

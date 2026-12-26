@@ -394,3 +394,25 @@ Deferred minors:
 - Focus drops to the page when the schedule box closes, Edit and Remove don't name the schedule, and field errors aren't tied to their field.
 - An every-90-days schedule previews fewer than three paydays.
 - The job page could say "Every 10 days" for an every-N-days schedule instead of nothing.
+
+## After building Tasks 6–7: the browser check and the review
+
+In building:
+- An opened payday shows its day, "Pays for Dec 6 – Dec 19", each job it pays and its schedule, with no estimate (the change of scope). It has no Edit or Delete: it says to change it in the job's pay settings or in Schedule's settings.
+- Ruling 9 is out of date: Schedule's Filter now counts every kind, so Pay is counted like the others.
+- Schedule's settings keep the pay schedules after the Save button, since each change to one is kept at once (found in the browser check). Settings search finds them.
+
+Fixed from the review, each with a test that failed first:
+- The shift form failed once any job used a pay schedule: it worked out paydays with no days to show them for. Every part of Schedule now reads the one feed with the window, and paydays without a window are skipped.
+- Coming up listed two years of paydays. It now lists each schedule's next payday only; the calendar still shows them all.
+- A job with only paydays, such as a past one, read "A job" in the Filter. Its pay now names it.
+- A past job with no end date got paydays two years ahead. It now gets none, since when it ended isn't known.
+
+Deferred minors:
+- A payday row says "Payday" twice: in the time column and in its title.
+- A job with only an organization reads "Payday · " and "used by , …".
+- A year-only end date ("2024") stops paydays at the start of that year.
+- If loading pay schedules fails on a later reload, paydays leave Schedule without a word.
+- Focus drops to the page when the Pay schedules settings box closes.
+- The opened payday's hint isn't a link to the pay settings.
+- The Filter's Pay count is every payday in the four-year window (104 for one two-weekly schedule).

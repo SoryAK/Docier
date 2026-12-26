@@ -1,6 +1,8 @@
-/** Schedule items for Home: events, shifts, interviews, offer decisions and dated tasks. */
+/** Schedule items for Home: events, shifts, paydays, interviews, offer decisions and dated tasks. */
+import { jobPaidIn, type PayJob } from "./pay-jobs";
+import { periodsBetween, type PaySchedule } from "./pay-schedule";
 
-export type ScheduleKind = "event" | "shift" | "interview" | "offer" | "task";
+export type ScheduleKind = "event" | "shift" | "pay" | "interview" | "offer" | "task";
 
 export type ScheduleFeed = {
   opportunities: Array<{ id: string; title: string; organization: string }>;
@@ -42,6 +44,8 @@ export type ScheduleFeed = {
     role_title: string | null;
     organization: string | null;
   }>;
+  /** Pay schedules and every job's pay, and the days to show paydays for. */
+  pay?: { schedules: PaySchedule[]; jobs: PayJob[]; from: string; to: string };
 };
 
 /** Where a day falls in an event that runs across days. */
@@ -61,6 +65,9 @@ export type ScheduleItem = {
   open: boolean;
   /** Events only: an event is an item on each of its days, and this says which. */
   span?: ScheduleSpan;
+  /** Paydays only: the jobs it pays, and the days the period ran. */
+  jobs?: string[];
+  period?: { start: string; end: string };
 };
 
 export const INTERVIEW_KINDS: ReadonlyArray<{ value: string; label: string }> = [
@@ -70,10 +77,11 @@ export const INTERVIEW_KINDS: ReadonlyArray<{ value: string; label: string }> = 
   { value: "final", label: "Final" },
 ];
 
-const KIND_ORDER: ScheduleKind[] = ["event", "shift", "interview", "offer", "task"];
+const KIND_ORDER: ScheduleKind[] = ["event", "shift", "pay", "interview", "offer", "task"];
 const DECIDED_STAGES = new Set(["accepted", "declined", "withdrawn", "rejected"]);
 
 const pad = (n: number) => String(n).padStart(2, "0");
+const DAY = /^\d{4}-\d{2}-\d{2}$/;
 
 export function localDay(date: Date): string {
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
@@ -235,7 +243,42 @@ export function scheduleItems(feed: ScheduleFeed): ScheduleItem[] {
     }
   }
 
+  // One payday per schedule and day, naming the jobs it pays then; none without real days to show them for.
+  const window = feed.pay && DAY.test(feed.pay.from) && DAY.test(feed.pay.to) ? feed.pay : null;
+  for (const schedule of window?.schedules ?? []) {
+    const jobs = window!.jobs.filter((job) => job.pay.payScheduleId === schedule.id);
+    if (jobs.length === 0) continue;
+    for (const period of periodsBetween(schedule, window!.from, window!.to)) {
+      const paid = jobs.filter((job) => jobPaidIn(job, period));
+      if (paid.length === 0) continue;
+      items.push({
+        kind: "pay",
+        id: `pay:${schedule.id}:${period.payday}`,
+        parentId: "",
+        day: period.payday,
+        time: null,
+        until: null,
+        title: paid.length === 1 ? `Payday · ${paid[0]!.title}` : `Payday · ${paid.length} jobs`,
+        detail: schedule.name,
+        done: false,
+        open: false,
+        jobs: paid.map((job) => job.id),
+        period: { start: period.start, end: period.end },
+      });
+    }
+  }
+
   return items.sort(byOrder);
+}
+
+/** Paydays on Schedule run two years back and two years ahead of today. */
+export function paydayWindow(today: string): { from: string; to: string } {
+  const [y, m, d] = today.split("-").map(Number) as [number, number, number];
+  const shift = (years: number) => {
+    const last = new Date(Date.UTC(y + years, m, 0)).getUTCDate();
+    return `${y + years}-${pad(m)}-${pad(Math.min(d, last))}`;
+  };
+  return { from: shift(-2), to: shift(2) };
 }
 
 export function comingUp(
@@ -246,8 +289,15 @@ export function comingUp(
     .filter((i) => i.day < today && ((i.kind === "task" && !i.done) || (i.kind === "offer" && i.open)))
     .sort(byOrder);
   const days: Array<{ day: string; items: ScheduleItem[] }> = [];
+  // Paydays run two years ahead; Coming up lists only each schedule's next one.
+  const paySeen = new Set<string>();
   for (const item of [...items].sort(byOrder)) {
     if (item.day < today) continue;
+    if (item.kind === "pay") {
+      const schedule = item.id.slice(0, item.id.lastIndexOf(":"));
+      if (paySeen.has(schedule)) continue;
+      paySeen.add(schedule);
+    }
     // A range is listed once: on its first day, or on today while it runs.
     if (item.span && item.span.index > 0 && item.day !== today) continue;
     if (item.kind === "task" && item.done) continue;
@@ -300,23 +350,24 @@ export function hoursLabel(minutes: number): string {
   return rest === 0 ? `${h} h` : `${h} h ${rest} m`;
 }
 
-/** A kind the Schedule card's Filter can tick: shifts, events, or the job search and tasks. */
-export type ScheduleKindFilter = "shifts" | "events" | "rest";
+/** A kind the Schedule card's Filter can tick: shifts, events, paydays, or the job search and tasks. */
+export type ScheduleKindFilter = "shifts" | "events" | "pay" | "rest";
 
 /** What the Filter narrows to: the ticked kinds (none ticked is every kind) and a job ("" is every job). */
 export type ScheduleShow = { kinds: ScheduleKindFilter[]; job: string };
 
 function bucketOf(kind: ScheduleKind): ScheduleKindFilter {
-  return kind === "shift" ? "shifts" : kind === "event" ? "events" : "rest";
+  return kind === "shift" ? "shifts" : kind === "event" ? "events" : kind === "pay" ? "pay" : "rest";
 }
 
-/** The job a shift or event belongs to; nothing else on the calendar has one. */
-function jobOf(item: ScheduleItem): string {
-  return item.kind === "shift" || item.kind === "event" ? item.parentId : "";
+/** The jobs an item belongs to: a shift's or event's one job, or the jobs a payday pays. Nothing else has any. */
+export function jobsOf(item: ScheduleItem): string[] {
+  if (item.kind === "pay") return item.jobs ?? [];
+  return (item.kind === "shift" || item.kind === "event") && item.parentId ? [item.parentId] : [];
 }
 
 export function filterSchedule(items: ScheduleItem[], show: ScheduleShow): ScheduleItem[] {
-  return items.filter((item) => (show.kinds.length === 0 || show.kinds.includes(bucketOf(item.kind))) && (!show.job || jobOf(item) === show.job));
+  return items.filter((item) => (show.kinds.length === 0 || show.kinds.includes(bucketOf(item.kind))) && (!show.job || jobsOf(item).includes(show.job)));
 }
 
 /**
@@ -329,13 +380,14 @@ export function scheduleKinds(items: ScheduleItem[], canAddApplicationItems: boo
   const choices: Array<{ value: ScheduleKindFilter; label: string }> = [];
   if (present.has("shifts")) choices.push({ value: "shifts", label: "Shifts" });
   if (present.has("events")) choices.push({ value: "events", label: "Events" });
+  if (present.has("pay")) choices.push({ value: "pay", label: "Pay" });
   if (present.has("rest")) choices.push({ value: "rest", label: canAddApplicationItems ? "Job search" : "Tasks" });
   return choices;
 }
 
-/** The jobs with a shift or event on the calendar, in the order they first come. */
+/** The jobs with a shift, event or payday on the calendar, in the order they first come. */
 export function scheduleJobIds(items: ScheduleItem[]): string[] {
-  return [...new Set(items.map(jobOf).filter(Boolean))];
+  return [...new Set(items.flatMap(jobsOf))];
 }
 
 /** Another shift a shift overlaps, and the clock times they overlap. */

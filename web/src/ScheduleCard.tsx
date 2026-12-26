@@ -238,6 +238,9 @@ export function ScheduleCard({
   // A new item's title and day, kept while you switch between Event, Shift and Task.
   const [draft, setDraft] = useState<{ title: string; day: string | undefined }>({ title: "", day: undefined });
   const [reading, setReading] = useState<{ item: ScheduleItem; anchor: HTMLElement } | null>(null);
+  // The card open now, so a removal that finishes later can tell whether its own card is still the one open.
+  const readingNow = useRef(reading);
+  readingNow.current = reading;
   // What Edit was pressed on: Cancel goes back to reading it.
   const [editedFrom, setEditedFrom] = useState<{ item: ScheduleItem; anchor: HTMLElement } | null>(null);
   const [picking, setPicking] = useState<HTMLElement | null>(null);
@@ -835,8 +838,11 @@ export function ScheduleCard({
               applicationShown={canAddApplicationItems}
               onSaving={onSaving}
               onRemoved={() => {
-                refocus(reading.anchor);
-                setReading(null);
+                // Only this card closes: one opened since its removal started stays open.
+                if (readingNow.current === reading) {
+                  refocus(reading.anchor);
+                  setReading(null);
+                }
                 void reload();
                 if (reading.item.kind === "shift") onShiftsChanged?.();
               }}

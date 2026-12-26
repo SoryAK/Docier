@@ -432,6 +432,40 @@ describe("ScheduleCard on Home", () => {
       globalThis.fetch = realFetch;
     }
   }, 20_000);
+  it("a removal that lands after its card was closed leaves the card opened since", async () => {
+    await send("POST", "/api/schedule-events", { title: "Training", first: "2026-12-15", last: "2026-12-15", allDay: true });
+    await send("POST", "/api/schedule-events", { title: "Visit", first: "2026-12-16", last: "2026-12-16", allDay: true });
+    const realFetch = globalThis.fetch;
+    let release!: () => void;
+    const held = new Promise<void>((done) => (release = done));
+    let removed!: () => void;
+    const answered = new Promise<void>((done) => (removed = done));
+    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      const response = await realFetch(input, init);
+      if (init?.method === "DELETE") {
+        await held;
+        setTimeout(removed, 0);
+      }
+      return response;
+    }) as typeof fetch;
+    try {
+      render(<Foldable />);
+      const user = userEvent.setup();
+      await user.click(await screen.findByRole("button", { name: /^Training, / }));
+      await user.click(await screen.findByRole("button", { name: "Delete" }));
+      await user.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Remove" }));
+      await user.keyboard("{Escape}");
+      await waitFor(() => expect(screen.queryByRole("dialog", { name: "Training" })).toBeNull());
+      await user.click(await screen.findByRole("button", { name: /^Visit, / }));
+      expect(await screen.findByRole("dialog", { name: "Visit" })).toBeTruthy();
+      release();
+      await answered;
+      await new Promise((resolve) => setTimeout(resolve, 300));
+      expect(screen.getByRole("dialog", { name: "Visit" })).toBeTruthy();
+    } finally {
+      globalThis.fetch = realFetch;
+    }
+  }, 20_000);
   it("says it is busy once a named shift is picked, without any typing", async () => {
     const added = await send("POST", "/api/work-map/roles", { kind: "job", title: "Nurse", organization: "Penn Medicine", startDate: "2022-03-01", isCurrent: true });
     const role = ((await added.json()) as { role: { id: string } }).role.id;

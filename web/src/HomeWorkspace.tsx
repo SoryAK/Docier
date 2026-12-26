@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
   homeNextSteps,
   setAsideSteps,
@@ -9,19 +9,40 @@ import {
 import type { RoleSearchTarget } from "@core/role-search";
 import type { WorkMapRole } from "@core/work-map";
 import { isHiddenArea } from "@core/release-areas";
-import { HOME_PANELS, closePanel, fillPanel, restorePanel, setFold, type HomePanelId } from "@core/home-panels";
+import { HOME_PANELS, HOME_PANEL_NAMES, type HomePanelId } from "@core/home-panels";
+import {
+  closePanel,
+  closedPanels,
+  fillGroup,
+  moveTargets,
+  place,
+  restoreGroup,
+  selectTab,
+  setFold,
+  type DropTarget,
+  type PanelGroup,
+} from "@core/workspace-layout";
 import type { PanelControls } from "./HomePanel";
-import { useHomePanels, useLayoutHold } from "./home-panels-store";
+import { newGroupId, useHomeLayout, useLayoutHold } from "./home-panels-store";
 import { ActivityCard } from "./ActivityCard";
 import { ScheduleCard } from "./ScheduleCard";
 import { WorkspaceSteps } from "./WorkspaceSteps";
 import { WorkspaceTimeline } from "./WorkspaceTimeline";
+import { DropZone } from "./WorkspaceDrop";
 import "./home-workspace.css";
 
 /** The local calendar date as YYYY-MM-DD. */
 function localIsoDate(date: Date): string {
   const pad = (n: number) => String(n).padStart(2, "0");
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+}
+
+/** The zone's key for where a dragged panel lands. */
+function zoneOf(target: DropTarget): string {
+  if (target.type === "tab") return `tab:${target.group}`;
+  if (target.type === "split") return `${target.where}:${target.group}`;
+  if (target.type === "column") return `col:${target.index}`;
+  return "bottom";
 }
 
 /** Home with roles in it: the role you're in, your timeline by group, what to add next, and the role you pick. */
@@ -64,32 +85,102 @@ export function HomeWorkspace({
   const steps = useMemo(() => homeNextSteps(roles, unknownPlaces, setAsides ?? [], today), [roles, unknownPlaces, setAsides, today]);
   const asideSteps = useMemo(() => setAsideSteps(roles, unknownPlaces, setAsides ?? [], today), [roles, unknownPlaces, setAsides, today]);
 
-  const [panels, changePanels] = useHomePanels();
+  const { layout, change, undo, note, dismissNote } = useHomeLayout();
   // A walk through the steps, or a step dialog left open, keeps Next steps while its list empties.
   const [stepsHeld, setStepsHeld] = useState(false);
-  // While Schedule has a form with input or a save on its way, another window's layout waits, so it can't fold or close that work away.
+  // While Schedule has a form with input or a save on its way, another window's layout waits, so it can't fold, close or move that work away.
   const [scheduleBusy, setScheduleBusy] = useState(false);
-  // A step dialog in Next steps holds it the same way, so its input isn't lost to a close from another window.
+  // A step dialog in Next steps holds it the same way, so its input isn't lost to a change from another window.
   const [stepsDialogOpen, setStepsDialogOpen] = useState(false);
   useLayoutHold(scheduleBusy || stepsDialogOpen);
+
+  // The note after a change shows for four seconds.
+  useEffect(() => {
+    if (!note) return;
+    const timer = window.setTimeout(dismissNote, 4000);
+    return () => window.clearTimeout(timer);
+  }, [note, dismissNote]);
+
+  // Ctrl+Z (⌘Z on a Mac) takes back the last change to the layout. A field keeps it for its own text.
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key.toLowerCase() !== "z" || !(event.ctrlKey || event.metaKey) || event.shiftKey || event.altKey || event.defaultPrevented) return;
+      const target = event.target;
+      if (target instanceof HTMLElement && (target.matches("input, textarea, select") || target.isContentEditable)) return;
+      if (undo()) event.preventDefault();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [undo]);
   // Next steps has nothing to show until its set-asides load, and none once nothing is missing.
   const hasSteps = stepsHeld || (setAsides !== null && (steps.length > 0 || asideSteps.length > 0));
-  const shows = (id: HomePanelId) => !panels.closed.includes(id) && (id !== "steps" || hasSteps);
-  // A filled panel that can't show (closed, or Next steps with nothing in it) fills nothing.
-  const filled = panels.filled !== null && shows(panels.filled) ? panels.filled : null;
-  function controls(id: HomePanelId): PanelControls {
-    const folded = panels.folded.includes(id);
-    const isFilled = filled === id;
+  const shows = (id: HomePanelId) => id !== "steps" || hasSteps;
+  const showing = (grp: PanelGroup<HomePanelId>) => grp.tabs.filter(shows);
+  const groupsShown = [...layout.columns.flatMap((col) => col.groups), ...(layout.bottom ? [layout.bottom] : [])].filter((grp) => showing(grp).length > 0);
+  // A filled group that can't show (Next steps with nothing in it) fills nothing.
+  const filled = layout.filled !== null && groupsShown.some((grp) => grp.id === layout.filled) ? layout.filled : null;
+
+  // The panel being dragged; the drop zones show only while one is.
+  const [dragging, setDragging] = useState<HomePanelId | null>(null);
+  const [over, setOver] = useState<string | null>(null);
+  const dragTimer = useRef<number | undefined>(undefined);
+  function startDrag(panel: HomePanelId) {
+    // After the browser has taken its picture of the dragged title: changing the page during dragstart can cancel the drag.
+    window.clearTimeout(dragTimer.current);
+    dragTimer.current = window.setTimeout(() => setDragging(panel), 0);
+  }
+  function endDrag() {
+    window.clearTimeout(dragTimer.current);
+    setDragging(null);
+    setOver(null);
+  }
+  const targets = useMemo(() => (dragging ? moveTargets(layout, dragging, HOME_PANEL_NAMES) : []), [layout, dragging]);
+  function zone(target: DropTarget, className: string, label?: string): ReactNode {
+    const key = zoneOf(target);
+    const known = targets.find((item) => zoneOf(item.target) === key);
+    if (!dragging || (!known && target.type !== "column")) return null;
+    // A drop that would change nothing gets no zone.
+    if (target.type === "column" && place(layout, dragging, target, () => "probe") === layout) return null;
+    const panel = dragging;
+    return (
+      <DropZone
+        key={key}
+        zone={key}
+        label={known?.label ?? label ?? "New column here"}
+        className={className}
+        over={over === key}
+        onOver={setOver}
+        onDrop={() => {
+          endDrag();
+          change((current) => place(current, panel, target, newGroupId), `Moved ${HOME_PANEL_NAMES[panel]}`);
+        }}
+      />
+    );
+  }
+
+  function controls(grp: PanelGroup<HomePanelId>, id: HomePanelId): PanelControls {
+    const tabs = showing(grp);
+    const active = tabs.includes(grp.active) ? grp.active : tabs[0];
     return {
       id,
-      folded,
-      filled: isFilled,
-      // The others stay mounted while one fills, so what was typed or picked in them is still there after Restore.
-      hidden: filled !== null && filled !== id,
+      folded: grp.folded,
+      filled: filled === grp.id,
+      // The others stay mounted while one fills or another tab shows, so what was typed or picked in them is still there.
+      hidden: id !== active || (filled !== null && filled !== grp.id),
       // Each button does what it showed: fold or unfold, fill or restore, whatever another window kept since.
-      onFold: () => changePanels((state) => setFold(state, id, !folded)),
-      onFill: () => changePanels((state) => (isFilled ? restorePanel(state, id) : fillPanel(state, id))),
-      onClose: () => changePanels((state) => closePanel(state, id)),
+      onFold: () => change((current) => setFold(current, grp.id, !grp.folded)),
+      onFill: () => change((current) => (filled === grp.id ? restoreGroup(current, grp.id) : fillGroup(current, grp.id))),
+      onClose: () => change((current) => closePanel(current, id), `Closed ${HOME_PANEL_NAMES[id]}`),
+      tabs:
+        tabs.length > 1
+          ? tabs.map((tab) => ({ id: tab, title: HOME_PANEL_NAMES[tab], selected: tab === active, onSelect: () => change((current) => selectTab(current, grp.id, tab)) }))
+          : undefined,
+      moves: moveTargets(layout, id, HOME_PANEL_NAMES).map(({ target, label }) => ({
+        label,
+        run: () => change((current) => place(current, id, target, newGroupId), `Moved ${HOME_PANEL_NAMES[id]}`),
+      })),
+      onDragStart: startDrag,
+      onDragEnd: endDrag,
     };
   }
 
@@ -113,73 +204,115 @@ export function HomeWorkspace({
     return true;
   }
 
-  const timeline = shows("timeline") ? (
-    // Picking a job on the timeline opens its page, as on Career History.
-    <WorkspaceTimeline roles={roles} now={now} selectedId={null} onSelect={onSelectRole} panel={controls("timeline")} />
-  ) : null;
-  const nextSteps = shows("steps") ? (
-    <WorkspaceSteps
-      steps={setAsides === null ? [] : steps}
-      roles={roles}
-      onRolesChanged={onRolesChanged}
-      setAside={setAsides === null ? [] : asideSteps}
-      onSetAside={setAside}
-      onBringBack={bringBack}
-      onSelect={onSelectRole}
-      onPlaced={(unknown) => {
-        onUnknownPlaces(roles.filter((role) => unknown.includes(role.id)).map(unknownPlaceKey));
-        onPlaced(unknown);
-      }}
-      panel={controls("steps")}
-      onHeldChange={setStepsHeld}
-      onDialogChange={setStepsDialogOpen}
-    />
-  ) : null;
-  const schedule = shows("schedule") ? (
-    <ScheduleCard
-      today={now}
-      refreshKey={refreshKey}
-      canAddApplicationItems={!isHiddenArea("opportunities")}
-      onOpenOpportunities={() => {
-        window.location.hash = "#opportunities";
-      }}
-      onShiftsChanged={() => setShiftSaves((count) => count + 1)}
-      panel={controls("schedule")}
-      onBusyChange={setScheduleBusy}
-    />
-  ) : null;
-  const activity = shows("activity") ? (
-    <ActivityCard roles={roles} now={now} refreshKey={`${refreshKey ?? 0}:${shiftSaves}`} onOpen={onOpenRole} panel={controls("activity")} />
-  ) : null;
-  const main = timeline || nextSteps;
-  const side = schedule || activity;
-  const mainHidden = filled === "schedule" || filled === "activity";
-  const sideHidden = filled === "timeline" || filled === "steps";
+  function element(id: HomePanelId, panel: PanelControls): ReactNode {
+    if (id === "timeline") {
+      // Picking a job on the timeline opens its page, as on Career History.
+      return <WorkspaceTimeline roles={roles} now={now} selectedId={null} onSelect={onSelectRole} panel={panel} />;
+    }
+    if (id === "steps") {
+      return (
+        <WorkspaceSteps
+          steps={setAsides === null ? [] : steps}
+          roles={roles}
+          onRolesChanged={onRolesChanged}
+          setAside={setAsides === null ? [] : asideSteps}
+          onSetAside={setAside}
+          onBringBack={bringBack}
+          onSelect={onSelectRole}
+          onPlaced={(unknown) => {
+            onUnknownPlaces(roles.filter((role) => unknown.includes(role.id)).map(unknownPlaceKey));
+            onPlaced(unknown);
+          }}
+          panel={panel}
+          onHeldChange={setStepsHeld}
+          onDialogChange={setStepsDialogOpen}
+        />
+      );
+    }
+    if (id === "schedule") {
+      return (
+        <ScheduleCard
+          today={now}
+          refreshKey={refreshKey}
+          canAddApplicationItems={!isHiddenArea("opportunities")}
+          onOpenOpportunities={() => {
+            window.location.hash = "#opportunities";
+          }}
+          onShiftsChanged={() => setShiftSaves((count) => count + 1)}
+          panel={panel}
+          onBusyChange={setScheduleBusy}
+        />
+      );
+    }
+    return <ActivityCard roles={roles} now={now} refreshKey={`${refreshKey ?? 0}:${shiftSaves}`} onOpen={onOpenRole} panel={panel} />;
+  }
+
+  function group(grp: PanelGroup<HomePanelId>, inBottom = false): ReactNode {
+    const tabs = showing(grp);
+    if (tabs.length === 0) return null;
+    return (
+      <div className="home-ws-group" key={grp.id} data-group={grp.id} hidden={filled !== null && filled !== grp.id}>
+        {tabs.map((id) => (
+          <Fragment key={id}>{element(id, controls(grp, id))}</Fragment>
+        ))}
+        {zone({ type: "tab", group: grp.id }, "is-tab")}
+        {inBottom ? null : zone({ type: "split", group: grp.id, where: "before" }, "is-before")}
+        {inBottom ? null : zone({ type: "split", group: grp.id, where: "after" }, "is-after")}
+      </div>
+    );
+  }
+
+  const columns = layout.columns
+    .map((col, index) => ({ col, index, shown: col.groups.filter((grp) => showing(grp).length > 0) }))
+    .filter((item) => item.shown.length > 0 || dragging !== null);
+  // The main column takes the room the others leave; the others keep the side column's width, as Home always had.
+  const wideColumn = (columns.find((item) => item.col.id === "main") ?? columns[0])?.col.id;
+  const bottom = layout.bottom && showing(layout.bottom).length > 0 ? layout.bottom : null;
+  const allClosed = closedPanels(layout, HOME_PANELS).length === HOME_PANELS.length;
 
   return (
     <div className="home-workspace">
       {/* The page has no title row; its name is still there for screen readers. */}
       <h1 className="sr-only">Home</h1>
-      {main || side ? (
-        <div className={`home-ws-body${main && side && filled === null ? "" : " is-one-column"}${filled ? " is-filled" : ""}`}>
-          {main ? (
-            <div className="home-ws-main" hidden={mainHidden}>
-              {timeline}
-              {nextSteps}
+      {groupsShown.length > 0 || dragging ? (
+        <>
+          <div
+            className={`home-ws-cols${filled ? " is-filled" : ""}${columns.length > 1 && !filled ? "" : " is-one-column"}`}
+            hidden={filled !== null && bottom !== null && filled === bottom.id}
+          >
+            {columns.map(({ col, index, shown }) => (
+              <div
+                className={`home-ws-col${col.id === wideColumn ? " is-wide" : ""}`}
+                key={col.id}
+                hidden={filled !== null && !shown.some((grp) => grp.id === filled)}
+              >
+                {shown.map((grp) => group(grp))}
+                {index === 0 ? zone({ type: "column", index: 0 }, "is-col-start") : null}
+                {zone({ type: "column", index: index + 1 }, "is-col-end", index + 1 === layout.columns.length ? "New column on the right" : undefined)}
+              </div>
+            ))}
+          </div>
+          {bottom ? (
+            <div className={`home-ws-bottom${filled === bottom.id ? " is-filled" : ""}`} hidden={filled !== null && filled !== bottom.id}>
+              {group(bottom, true)}
             </div>
-          ) : null}
-          {side ? (
-            <div className="home-ws-side" hidden={sideHidden}>
-              {schedule}
-              {activity}
-            </div>
-          ) : null}
-        </div>
+          ) : (
+            zone({ type: "bottom" }, "is-bottom")
+          )}
+        </>
       ) : (
         <p className="home-ws-all-closed">
-          {panels.closed.length === HOME_PANELS.length ? "All of Home's panels are closed." : "Nothing to show here yet."} Bring them back from View.
+          {allClosed ? "All of Home's panels are closed." : "Nothing to show here yet."} Bring them back from View.
         </p>
       )}
+      {note ? (
+        <div className="home-ws-note" role="status">
+          <span>{note.text}</span>
+          <button type="button" className="home-ws-note-undo" onClick={() => undo()}>
+            Undo
+          </button>
+        </div>
+      ) : null}
     </div>
   );
 }

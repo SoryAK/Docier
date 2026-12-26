@@ -1,74 +1,147 @@
 import { useCallback, useEffect, useSyncExternalStore } from "react";
-import {
-  DEFAULT_HOME_PANELS,
-  isChanged,
-  readHomePanels,
-  revealPanels,
-  type HomePanelId,
-  type HomePanelsState,
-} from "@core/home-panels";
+import { DEFAULT_HOME_LAYOUT, HOME_PANELS, fromPanelsState, type HomePanelId } from "@core/home-panels";
+import { readLayout, revealPanels, sameLayout, type WorkspaceLayout } from "@core/workspace-layout";
 
-/** Which of Home's panels are folded, closed or filling the space, kept on this computer. */
-const KEY = "docier:home-panels";
+/** Home's layout, kept on this computer: where each panel is, and which are folded, stacked or filling the space. */
+const KEY = "docier:workspace:home";
+/** Before layouts, Home kept only which panels were folded, closed or filling the space. */
+const OLD_KEY = "docier:home-panels";
+
+export type HomeLayout = WorkspaceLayout<HomePanelId>;
+/** A note after a change, with Undo. `id` tells one note from the next with the same words. */
+export type LayoutNote = { id: number; text: string };
 
 const listeners = new Set<() => void>();
-let cache: { raw: string | null; state: HomePanelsState } | null = null;
+let cache: { raw: string | null; layout: HomeLayout } | null = null;
+// Each change keeps the layout before it, and the text it wrote, so Undo can tell a stale entry
+// (the layout changed somewhere else since) and drop the history instead of undoing into it.
+// While held, it also keeps what this window showed before, so Undo takes that back too.
+let history: Array<{ before: HomeLayout; after: string | null; held?: HomeLayout }> = [];
+let note: LayoutNote | null = null;
+let noteCount = 0;
+const HISTORY = 40;
 /** How many parts of this window hold the layout, and the layout they hold; null when nothing holds it. */
 let holds = 0;
-let holding: HomePanelsState | null = null;
+let holding: HomeLayout | null = null;
 /** Panels shown for now whatever the layout says, such as the ones the tour points at; never kept. */
 let revealed: readonly HomePanelId[] | null = null;
-let shownCache: { base: HomePanelsState; revealed: readonly HomePanelId[]; state: HomePanelsState } | null = null;
+let shownCache: { base: HomeLayout; revealed: readonly HomePanelId[]; layout: HomeLayout } | null = null;
 
-function stored(): string | null {
+function read(key: string): string | null {
   try {
-    return window.localStorage.getItem(KEY);
+    return window.localStorage.getItem(key);
   } catch {
     return null;
   }
 }
 
-/** The layout as last kept, by this window or another. */
-function latest(): HomePanelsState {
-  const raw = stored();
-  // The same text gives the same object, so React sees no change.
-  if (cache && cache.raw === raw) return cache.state;
-  let parsed: unknown = null;
+function parse(raw: string | null): unknown {
   try {
-    parsed = raw === null ? null : JSON.parse(raw);
+    return raw === null ? null : JSON.parse(raw);
   } catch {
-    parsed = null;
+    return null;
   }
-  cache = { raw, state: raw === null ? DEFAULT_HOME_PANELS : readHomePanels(parsed) };
-  return cache.state;
 }
 
-/** The layout this window shows: while held, other windows' changes wait. */
-function snapshot(): HomePanelsState {
+function textOf(layout: HomeLayout): string | null {
+  return sameLayout(layout, DEFAULT_HOME_LAYOUT) ? null : JSON.stringify(layout);
+}
+
+function store(raw: string | null): boolean {
+  try {
+    if (raw === null) window.localStorage.removeItem(KEY);
+    else window.localStorage.setItem(KEY, raw);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** Home's panels kept before layouts become a layout, once. */
+function migrate() {
+  const old = read(OLD_KEY);
+  if (old === null || read(KEY) !== null) return;
+  const layout = fromPanelsState(parse(old));
+  if (layout) store(textOf(layout));
+  try {
+    window.localStorage.removeItem(OLD_KEY);
+  } catch {
+    // Left for the next time storage can be written.
+  }
+}
+
+/** The layout as last kept, by this window or another. */
+function latest(): HomeLayout {
+  migrate();
+  const raw = read(KEY);
+  // The same text gives the same object, so React sees no change.
+  if (cache && cache.raw === raw) return cache.layout;
+  cache = { raw, layout: raw === null ? DEFAULT_HOME_LAYOUT : readLayout(parse(raw), HOME_PANELS, DEFAULT_HOME_LAYOUT) };
+  return cache.layout;
+}
+
+/** The layout this window shows: while held, other windows' changes wait; the tour's panels show over it. */
+function snapshot(): HomeLayout {
   const base = holding ?? latest();
   if (!revealed) return base;
   // The same layout gives the same object, so React sees no change.
-  if (shownCache?.base !== base || shownCache.revealed !== revealed) shownCache = { base, revealed, state: revealPanels(base, revealed) };
-  return shownCache.state;
+  if (shownCache?.base !== base || shownCache.revealed !== revealed) {
+    shownCache = { base, revealed, layout: revealPanels(base, revealed, DEFAULT_HOME_LAYOUT) };
+  }
+  return shownCache.layout;
 }
 
 function notify() {
   for (const listener of listeners) listener();
 }
 
-function write(change: (state: HomePanelsState) => HomePanelsState) {
-  const next = change(latest());
-  // This window's own change shows at once, even while the layout is held.
-  if (holding) holding = change(holding);
-  const raw = isChanged(next) ? JSON.stringify(next) : null;
-  try {
-    if (raw === null) window.localStorage.removeItem(KEY);
-    else window.localStorage.setItem(KEY, raw);
-    cache = null;
-  } catch {
-    // Storage can be unavailable; the panels then keep their state while Home is open.
-    cache = { raw: stored(), state: next };
+function write(next: HomeLayout): string | null {
+  const raw = textOf(next);
+  if (store(raw)) cache = null;
+  // Storage can be unavailable; the layout then lasts while Home is open.
+  else cache = { raw: read(KEY), layout: next };
+  return cache ? cache.raw : raw;
+}
+
+/** Changes the layout. A change that changes nothing is not kept, and shows no note. */
+function change(fn: (layout: HomeLayout) => HomeLayout, text?: string) {
+  const current = latest();
+  const next = fn(current);
+  // While held, this window's own change shows at once; other windows' changes still wait.
+  const held = holding ? fn(holding) : null;
+  const keptSame = next === current || sameLayout(next, current);
+  if (keptSame && (!holding || !held || sameLayout(held, holding))) {
+    // Nothing to keep, but another window may have changed the layout since this one last drew it: catch up.
+    notify();
+    return;
   }
+  const before = holding;
+  if (holding && held) holding = held;
+  const after = keptSame ? (read(KEY) ?? (cache ? cache.raw : null)) : write(next);
+  history = [...history.slice(-(HISTORY - 1)), { before: current, after, ...(before ? { held: before } : {}) }];
+  note = text ? { id: ++noteCount, text } : null;
+  notify();
+}
+
+function undo(): boolean {
+  const last = history[history.length - 1];
+  if (!last) return false;
+  // The layout changed somewhere else (another window, or Reset): what was kept no longer leads here.
+  if (last.after !== read(KEY) && !(cache && cache.raw === last.after)) {
+    history = [];
+    return false;
+  }
+  history = history.slice(0, -1);
+  write(last.before);
+  if (holding) holding = last.held ?? last.before;
+  note = null;
+  notify();
+  return true;
+}
+
+function dismiss() {
+  if (!note) return;
+  note = null;
   notify();
 }
 
@@ -84,23 +157,18 @@ function subscribe(listener: () => void) {
   };
 }
 
-/** Home's panel state, shared by Home and the top bar's View menu. */
-export function useHomePanels(): [HomePanelsState, (change: (state: HomePanelsState) => HomePanelsState) => void] {
-  const state = useSyncExternalStore(subscribe, snapshot, () => DEFAULT_HOME_PANELS);
-  const change = useCallback((fn: (state: HomePanelsState) => HomePanelsState) => write(fn), []);
-  return [state, change];
-}
+const getNote = () => note;
 
 /** Shows these panels over the kept layout until called with null, without changing what is kept. */
-export function revealHomePanels(ids: readonly HomePanelId[] | null): void {
-  if (revealed === ids) return;
-  revealed = ids;
+export function revealHomePanels(panels: readonly HomePanelId[] | null): void {
+  if (revealed === panels) return;
+  revealed = panels;
   notify();
 }
 
 /**
- * While `held`, layout changes from other windows wait, so a panel with unfinished work isn't folded or closed
- * under it; the latest one shows when the last hold lets go. Changes are still kept for the next visit.
+ * While `held`, layout changes from other windows wait, so a panel with unfinished work isn't folded, closed or
+ * moved under it; the latest one shows when the last hold lets go. Changes are still kept for the next visit.
  */
 export function useLayoutHold(held: boolean): void {
   useEffect(() => {
@@ -114,4 +182,25 @@ export function useLayoutHold(held: boolean): void {
       notify();
     };
   }, [held]);
+}
+
+/** Home's layout, shared by Home and the top bar's View menu. */
+export function useHomeLayout(): {
+  layout: HomeLayout;
+  change: (fn: (layout: HomeLayout) => HomeLayout, note?: string) => void;
+  undo: () => boolean;
+  note: LayoutNote | null;
+  dismissNote: () => void;
+} {
+  const layout = useSyncExternalStore(subscribe, snapshot, () => DEFAULT_HOME_LAYOUT);
+  const current = useSyncExternalStore(subscribe, getNote, () => null);
+  const changeLayout = useCallback((fn: (layout: HomeLayout) => HomeLayout, text?: string) => change(fn, text), []);
+  return { layout, change: changeLayout, undo, note: current, dismissNote: dismiss };
+}
+
+let groupCount = 0;
+/** A new group's or column's id, unique on this page. */
+export function newGroupId(): string {
+  groupCount += 1;
+  return `g-${Date.now().toString(36)}-${groupCount}`;
 }

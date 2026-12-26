@@ -1,17 +1,21 @@
 import { act, cleanup, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { closePanel, setFold, type HomePanelsState } from "@core/home-panels";
-import { useHomePanels, useLayoutHold } from "./home-panels-store";
+import { DEFAULT_HOME_LAYOUT, TOUR_PANELS } from "@core/home-panels";
+import { closePanel, fillGroup, groupOf, setFold, toggleFold } from "@core/workspace-layout";
+import { revealHomePanels, useHomeLayout, useLayoutHold, type HomeLayout } from "./home-panels-store";
 
-const KEY = "docier:home-panels";
+const KEY = "docier:workspace:home";
 
 function Layout() {
-  const [state, change] = useHomePanels();
+  const { layout, change, undo } = useHomeLayout();
   return (
     <>
-      <p data-testid="layout">{JSON.stringify(state)}</p>
-      <button type="button" onClick={() => change((s) => setFold(s, "timeline", true))}>
+      <p data-testid="layout">{JSON.stringify(layout)}</p>
+      <button type="button" onClick={() => change((current) => setFold(current, "g-timeline", true))}>
         Fold Timeline
+      </button>
+      <button type="button" onClick={() => undo()}>
+        Undo
       </button>
     </>
   );
@@ -33,68 +37,97 @@ function Tab({ holds }: { holds: boolean[] }) {
   );
 }
 
-function shown(): HomePanelsState {
-  return JSON.parse(screen.getByTestId("layout").textContent ?? "{}") as HomePanelsState;
+function shown(): HomeLayout {
+  return JSON.parse(screen.getByTestId("layout").textContent ?? "{}") as HomeLayout;
 }
 
-function kept(): HomePanelsState {
-  return JSON.parse(window.localStorage.getItem(KEY) ?? "null") as HomePanelsState;
+function kept(): HomeLayout | null {
+  return JSON.parse(window.localStorage.getItem(KEY) ?? "null") as HomeLayout | null;
 }
 
 /** Another window saves a layout; this one hears of it through a storage event. */
-function otherTab(state: HomePanelsState) {
+function otherTab(layout: HomeLayout) {
   act(() => {
-    window.localStorage.setItem(KEY, JSON.stringify(state));
+    window.localStorage.setItem(KEY, JSON.stringify(layout));
     window.dispatchEvent(new StorageEvent("storage", { key: KEY }));
   });
 }
 
-const closedSchedule: HomePanelsState = { folded: [], closed: ["schedule"], filled: null };
+const closedSchedule = closePanel(DEFAULT_HOME_LAYOUT, "schedule");
+const isClosed = (layout: HomeLayout, panel: "schedule" | "timeline") => groupOf(layout, panel) === null;
 
 beforeEach(() => window.localStorage.clear());
-afterEach(() => cleanup());
+afterEach(() => {
+  act(() => revealHomePanels(null));
+  cleanup();
+});
 
-describe("Home's panel layout across windows", () => {
+describe("Home's layout across windows", () => {
   it("takes another window's change at once when nothing holds it", () => {
     render(<Tab holds={[false]} />);
     otherTab(closedSchedule);
-    expect(shown().closed).toEqual(["schedule"]);
+    expect(isClosed(shown(), "schedule")).toBe(true);
   });
 
   it("keeps this window's layout while held, and takes the latest change when let go", () => {
     const { rerender } = render(<Tab holds={[true]} />);
-    otherTab({ folded: ["schedule"], closed: [], filled: null });
+    otherTab(toggleFold(DEFAULT_HOME_LAYOUT, "g-schedule"));
     otherTab(closedSchedule);
-    expect(shown()).toEqual({ folded: [], closed: [], filled: null });
+    expect(shown()).toEqual(DEFAULT_HOME_LAYOUT);
     // Still remembered for the next visit.
-    expect(kept().closed).toEqual(["schedule"]);
+    expect(isClosed(kept()!, "schedule")).toBe(true);
     rerender(<Tab holds={[false]} />);
-    expect(shown()).toEqual(closedSchedule);
+    expect(isClosed(shown(), "schedule")).toBe(true);
   });
 
   it("waits for the last hold to be let go", () => {
     const { rerender } = render(<Tab holds={[true, true]} />);
     otherTab(closedSchedule);
     rerender(<Tab holds={[false, true]} />);
-    expect(shown().closed).toEqual([]);
+    expect(isClosed(shown(), "schedule")).toBe(false);
     rerender(<Tab holds={[false, false]} />);
-    expect(shown().closed).toEqual(["schedule"]);
+    expect(isClosed(shown(), "schedule")).toBe(true);
   });
 
   it("lets go when the holder goes away", () => {
     const { rerender } = render(<Tab holds={[true]} />);
     otherTab(closedSchedule);
     rerender(<Tab holds={[]} />);
-    expect(shown().closed).toEqual(["schedule"]);
+    expect(isClosed(shown(), "schedule")).toBe(true);
   });
 
   it("applies this window's own change at once while held, and saves it with the other window's", () => {
     const { rerender } = render(<Tab holds={[true]} />);
     otherTab(closedSchedule);
     act(() => screen.getByRole("button", { name: "Fold Timeline" }).click());
-    expect(shown()).toEqual({ folded: ["timeline"], closed: [], filled: null });
-    expect(kept()).toEqual(setFold(closePanel({ folded: [], closed: [], filled: null }, "schedule"), "timeline", true));
+    expect(groupOf(shown(), "timeline")!.folded).toBe(true);
+    expect(isClosed(shown(), "schedule")).toBe(false);
+    expect(kept()).toEqual(setFold(closedSchedule, "g-timeline", true));
     rerender(<Tab holds={[false]} />);
-    expect(shown()).toEqual({ folded: ["timeline"], closed: ["schedule"], filled: null });
+    expect(groupOf(shown(), "timeline")!.folded).toBe(true);
+    expect(isClosed(shown(), "schedule")).toBe(true);
+  });
+
+  it("takes back this window's own change while held", () => {
+    render(<Tab holds={[true]} />);
+    act(() => screen.getByRole("button", { name: "Fold Timeline" }).click());
+    act(() => screen.getByRole("button", { name: "Undo" }).click());
+    expect(groupOf(shown(), "timeline")!.folded).toBe(false);
+    expect(kept()).toBeNull();
+  });
+});
+
+describe("panels shown for the tour", () => {
+  it("shows the tour's panels over the kept layout without changing what is kept", () => {
+    const hidden = fillGroup(toggleFold(closePanel(DEFAULT_HOME_LAYOUT, "timeline"), "g-schedule"), "g-activity");
+    window.localStorage.setItem(KEY, JSON.stringify(hidden));
+    render(<Tab holds={[]} />);
+    act(() => revealHomePanels(TOUR_PANELS));
+    expect(isClosed(shown(), "timeline")).toBe(false);
+    expect(groupOf(shown(), "schedule")!.folded).toBe(false);
+    expect(shown().filled).toBeNull();
+    expect(kept()).toEqual(hidden);
+    act(() => revealHomePanels(null));
+    expect(shown()).toEqual(hidden);
   });
 });

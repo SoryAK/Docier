@@ -867,3 +867,281 @@
 .home-ws-body.is-one-column {
   grid-template-columns: minmax(0, 1fr);
 }
+
+/* ---------- Home's layout: columns of panels, and a strip along the bottom ---------- */
+.home-ws-cols {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  min-width: 0;
+}
+
+.home-ws-col {
+  position: relative;
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+/* The main column takes the room; each other column keeps the side column's width. */
+.home-ws-cols:not(.is-one-column) > .home-ws-col:not(.is-wide) {
+  flex: 0 1 var(--home-ws-side);
+  min-width: 240px;
+}
+
+/* Before it grows, the main column claims the side width too; when the row runs short, every column gives some back. */
+.home-ws-cols:not(.is-one-column) > .home-ws-col.is-wide {
+  flex: 1 1 var(--home-ws-side);
+}
+
+.home-ws-group {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.home-ws-bottom {
+  position: relative;
+  margin-top: 8px;
+}
+
+.home-ws-cols [hidden],
+.home-ws-bottom[hidden],
+.home-ws-bottom [hidden] {
+  display: none;
+}
+
+.home-ws-cols.is-filled {
+  flex: 1;
+  align-items: stretch;
+  min-height: 0;
+}
+
+.home-ws-cols.is-filled > .home-ws-col,
+.home-ws-cols.is-filled .home-ws-group {
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+.home-ws-cols.is-filled .home-panel.is-filled,
+.home-ws-bottom .home-panel.is-filled {
+  flex: 1;
+  height: auto;
+  min-height: 0;
+}
+
+.home-ws-cols.is-filled .home-panel.is-filled > .home-panel-body {
+  flex: 1;
+  overflow: auto;
+}
+
+@container (max-width: 900px) {
+  .home-ws-cols {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .home-ws-cols:not(.is-one-column) > .home-ws-col:not(.is-wide) {
+    flex: 1 1 auto;
+  }
+}
+
+/* The grip moves a panel: drag it, or pick where from its menu. It sits in the header's left edge,
+   reaching into the gap beside the panel, so it takes no room from the toolbar. It shows on hover and keyboard focus. */
+.home-panel-head {
+  position: relative;
+}
+
+.home-panel-icon.home-panel-grip {
+  position: absolute;
+  top: 50%;
+  left: -8px;
+  width: 16px;
+  height: 24px;
+  padding: 0;
+  color: #9a9aa2;
+  cursor: grab;
+  opacity: 0;
+  transform: translateY(-50%);
+}
+
+.home-panel-head:hover .home-panel-grip,
+.home-panel-grip:focus-visible,
+.home-panel-grip[aria-expanded="true"] {
+  opacity: 1;
+}
+
+.home-panel-head .home-ws-title[draggable="true"] {
+  cursor: grab;
+}
+
+/* Stacked panels: a tab each, the shown one underlined. */
+.home-panel-tabs {
+  display: flex;
+  align-items: stretch;
+  gap: 2px;
+  min-width: 0;
+  align-self: stretch;
+  overflow: hidden;
+}
+
+.home-panel-tab {
+  padding: 0 6px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: none;
+  color: #6b6b72;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: grab;
+}
+
+.home-panel-tab[aria-selected="true"] {
+  border-bottom-color: #0d345e;
+  color: #0d345e;
+}
+
+.home-panel-tab:focus-visible,
+.home-panel-grip:focus-visible {
+  outline: 2px solid #0d345e;
+  outline-offset: -2px;
+}
+
+/* Where a dragged panel can land. Only the zone under the pointer shows, in gold. */
+.home-ws-drop {
+  position: absolute;
+  z-index: 30;
+  border-radius: 8px;
+}
+
+.home-ws-drop.is-tab {
+  top: 0;
+  right: 0;
+  left: 0;
+  height: 36px;
+}
+
+.home-ws-drop.is-before {
+  top: 36px;
+  right: 0;
+  left: 0;
+  height: calc(50% - 18px);
+}
+
+.home-ws-drop.is-after {
+  right: 0;
+  bottom: 0;
+  left: 0;
+  height: calc(50% - 18px);
+}
+
+.home-ws-drop.is-col-start,
+.home-ws-drop.is-col-end {
+  top: 0;
+  bottom: 0;
+  z-index: 31;
+  width: 20px;
+}
+
+.home-ws-drop.is-col-start {
+  left: -14px;
+}
+
+.home-ws-drop.is-col-end {
+  right: -14px;
+}
+
+/* At Home's own edges the zone stays inside, so a drag never makes the page scroll sideways. */
+.home-ws-col:first-child > .home-ws-drop.is-col-start {
+  left: 0;
+}
+
+.home-ws-col:last-child > .home-ws-drop.is-col-end {
+  right: 0;
+}
+
+.home-ws-drop.is-bottom {
+  /* Home scrolls; the strip stays in sight along its bottom edge while a panel is dragged. */
+  position: sticky;
+  bottom: 0;
+  flex: none;
+  height: 28px;
+  margin-top: 8px;
+  border: 1px dashed #e2d2b4;
+  background: #fffdf8;
+}
+
+.home-ws-drop.is-over {
+  border: 2px solid #cd9f5b;
+  background: rgb(205 159 91 / 14%);
+}
+
+.home-ws-drop-label {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  padding: 3px 8px;
+  border-radius: 6px;
+  background: #1f1f24;
+  color: #fff;
+  font-size: 11.5px;
+  white-space: nowrap;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+}
+
+/* After a change to the layout: what happened, and Undo. */
+.home-ws-note {
+  position: fixed;
+  bottom: 34px;
+  left: 50%;
+  z-index: 60;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 8px 6px 12px;
+  border-radius: 8px;
+  background: #1f1f24;
+  color: #fff;
+  font-size: 12px;
+  transform: translateX(-50%);
+}
+
+.home-ws-note-undo {
+  padding: 3px 8px;
+  border: 0;
+  border-radius: 6px;
+  background: rgb(255 255 255 / 14%);
+  color: #fff;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.home-ws-note-undo:focus-visible {
+  outline: 2px solid #cd9f5b;
+}
+
+/* A panel on the bottom strip that fills: the columns go, and the strip takes the space. */
+.home-ws-bottom.is-filled {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  margin-top: 0;
+}
+
+.home-ws-bottom.is-filled > .home-ws-group {
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+.home-ws-bottom.is-filled .home-panel.is-filled > .home-panel-body {
+  flex: 1;
+  overflow: auto;
+}

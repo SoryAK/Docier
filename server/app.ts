@@ -339,6 +339,7 @@ import {
   saveSharedCanvas,
   saveCanvasAction,
   saveWorkMapDetails,
+  saveShiftTypes,
   saveWorkSetup,
   saveGear,
   saveRoleGlance,
@@ -1641,6 +1642,26 @@ export function createApp(db: DatabaseSync, options: AppOptions = {}): Hono {
       );
       if (!saved.ok) return c.json({ error: saved.error }, 400);
       return c.json({ details: saved.details });
+    } catch (error) {
+      if (error instanceof WorkMapStoreError) {
+        return c.json({ error: error.code }, 404);
+      }
+      throw error;
+    }
+  });
+
+  // A job's shift types, from the shift form: only its named shifts change.
+  app.put("/api/work-map/roles/:id/shift-types", async (c) => {
+    const occupant = ensureOccupant(db);
+    try {
+      const saved = saveShiftTypes(
+        db,
+        occupant.id,
+        c.req.param("id"),
+        (await c.req.json().catch(() => ({}))) as Record<string, unknown>,
+      );
+      if (!saved.ok) return c.json({ error: saved.error }, 400);
+      return c.json({ shifts: saved.shifts });
     } catch (error) {
       if (error instanceof WorkMapStoreError) {
         return c.json({ error: error.code }, 404);

@@ -16,6 +16,7 @@
     "start": "tsx server/index.ts",
     "start:relay": "tsx relay/index.ts",
     "test": "vitest run",
+    "test:chain": "node scripts/test-chain.mjs",
     "typecheck": "tsc --noEmit",
     "astryx": "node node_modules/@astryxdesign/cli/clients/cli/bin/astryx.mjs"
   },

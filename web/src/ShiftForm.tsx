@@ -6,7 +6,7 @@ import { CheckboxInput } from "@astryxdesign/core/CheckboxInput";
 import { Selector } from "@astryxdesign/core/Selector";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { VStack } from "@astryxdesign/core/VStack";
-import { clashesFor, hasLaterInSeries, localDay, scheduleItems, type ScheduleFeed } from "@core/home-schedule";
+import { clashesFor, endsOpenRepeat, hasLaterInSeries, localDay, scheduleItems, type ScheduleFeed } from "@core/home-schedule";
 import { restAmount, restGapFor } from "@core/shift-week";
 import { isOvernight, openRepeatDays, prepareRepeat, shiftTimes } from "@core/role-shifts";
 import { attempt, FormDialog, FormError, RequestError, send, useSaveGuard } from "./ScheduleForms";
@@ -80,6 +80,8 @@ export function ShiftForm({
   isOpen,
   onClose,
   onSaved,
+  onSaving,
+  onPicked,
   restMinimumHours,
   onTypesSaved,
   kinds,
@@ -91,6 +93,10 @@ export function ShiftForm({
   isOpen: boolean;
   onClose: () => void;
   onSaved: () => void;
+  /** When a save or removal starts and when it lands. */
+  onSaving?: (saving: boolean) => void;
+  /** When a pick is made in one of its choosers, which fires no input event of its own. */
+  onPicked?: () => void;
   /** The rest minimum, or null until it has loaded: no rest warning until then. */
   restMinimumHours: number | null;
   /** After the form saves a job's shift types, so the next time it opens it knows them. */
@@ -145,7 +151,7 @@ export function ShiftForm({
   const [repeatUntil, setRepeatUntil] = useState("");
   const [message, setMessage] = useState<string | null>(null);
   const [removing, setRemoving] = useState(false);
-  const guard = useSaveGuard();
+  const guard = useSaveGuard(onSaving);
 
   const typesFor = (roleId: string): ShiftType[] => kept[roleId] ?? roles.find((item) => item.id === roleId)?.namedShifts ?? [];
   const namedShifts = typesFor(role);
@@ -195,6 +201,7 @@ export function ShiftForm({
   }
 
   function pickRole(next: string) {
+    onPicked?.();
     setRole(next);
     setKeep(true);
     setMode("pick");
@@ -206,6 +213,7 @@ export function ShiftForm({
   }
 
   function pickShift(next: string) {
+    onPicked?.();
     setNotice(null);
     setMessage(null);
     if (next === NEW_TYPE) {
@@ -387,13 +395,16 @@ export function ShiftForm({
     });
   }
 
-  const inSeries = found !== null && found.series_size > 1;
-  // "The later ones" only when there are some: the last shift of a repeat has none.
+  const inSeries = found !== null && (found.series_size > 1 || found.repeat_open === true);
+  // "The later ones" only when there are some: the last shift of a repeat has none,
+  // unless the repeat never ends, and choosing it ends the repeat.
   const hasLater = found !== null && hasLaterInSeries(feed.shifts ?? [], found.id);
+  // The only shift left of a repeat that never ends takes the repeat with it, so it says so.
+  const endsRepeat = found !== null && endsOpenRepeat(feed.shifts ?? [], found.id);
   const removeTitle = !found
     ? undefined
     : inSeries
-      ? `Remove ${found.name ? `the ${found.name} shift` : "the shift"} on ${shiftDayName(found.day)}?`
+      ? `Remove ${found.name ? `the ${found.name} shift` : "the shift"} on ${shiftDayName(found.day)}${endsRepeat ? " and end its weekly repeat" : ""}?`
       : "Remove this shift?";
   const repeat =
     found || repeats === "none" || !day
@@ -533,9 +544,15 @@ export function ShiftForm({
           </div>
           {found ? null : (
             <div className="sched-form-row is-three">
-              <Selector label="Repeat" value={repeats} onChange={(next) => setRepeats(next === "weekly" ? "weekly" : "none")} options={REPEAT_CHOICES} />
+              <Selector label="Repeat" value={repeats} onChange={(next) => {
+                onPicked?.();
+                setRepeats(next === "weekly" ? "weekly" : "none");
+              }} options={REPEAT_CHOICES} />
               {repeats === "weekly" ? (
-                <Selector label="Ends" value={ends} onChange={(next) => setEnds(next === "date" ? "date" : "never")} options={END_CHOICES} />
+                <Selector label="Ends" value={ends} onChange={(next) => {
+                  onPicked?.();
+                  setEnds(next === "date" ? "date" : "never");
+                }} options={END_CHOICES} />
               ) : null}
               {repeats === "weekly" && ends === "date" ? (
                 <div className="sched-field">

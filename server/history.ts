@@ -494,6 +494,8 @@ function reviseImportedSchool(
     roleId,
     occupantId,
   );
+  // A school given an end date is no longer confirmed as still current, as for a job.
+  clearConfirmationIfNotCurrent(db, occupantId, roleId);
   if (before) recordFieldsEdit(db, occupantId, roleId, before, readRoleFields(db, occupantId, roleId)!, { from: "resume" });
   if (school.site) reviseImportedSite(db, occupantId, roleId, school.site);
 }

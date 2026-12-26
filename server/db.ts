@@ -801,6 +801,23 @@ export function openDatabase(path: string): DatabaseSync {
       created_at TEXT NOT NULL
     )
   `);
+  // Payday changes: what happened on a payday or a run of them, for a job, or a schedule's payday moved.
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS payday_changes (
+      id TEXT PRIMARY KEY,
+      occupant_id TEXT NOT NULL REFERENCES occupants(id),
+      schedule_id TEXT NOT NULL,
+      job_id TEXT,
+      from_day TEXT NOT NULL,
+      through_day TEXT,
+      outcome TEXT NOT NULL,
+      paid_on TEXT,
+      amount REAL,
+      rate REAL,
+      note TEXT NOT NULL DEFAULT '',
+      created_at TEXT NOT NULL
+    )
+  `);
   // Events on Schedule: a day or a run of days, all day or with clock times, and maybe a job.
   // Removing the job keeps the event and clears role_id.
   db.exec(`

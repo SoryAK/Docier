@@ -346,8 +346,14 @@ export function ScheduleCard({
   useEffect(() => {
     setReading((current) => {
       if (!current) return current;
-      const fresh = allItems.find((item) => item.kind === current.item.kind && item.id === current.item.id && item.day === current.item.day);
-      return fresh ? (fresh === current.item ? current : { ...current, item: fresh }) : null;
+      // A payday keeps its id when it moves, so its card follows it to the new day's cell.
+      const pay = current.item.kind === "pay";
+      const fresh = allItems.find((item) => item.kind === current.item.kind && item.id === current.item.id && (pay || item.day === current.item.day));
+      if (!fresh) return null;
+      if (fresh === current.item) return current;
+      if (fresh.day === current.item.day) return { ...current, item: fresh };
+      const anchor = cells.current.get(fresh.day) ?? (current.anchor.isConnected ? current.anchor : null);
+      return anchor ? { item: fresh, anchor } : null;
     });
   }, [allItems]);
   // Until the minimum arrives there are no notes, so a wrong default never flashes.
@@ -913,6 +919,7 @@ export function ScheduleCard({
                 onOpenOpportunities();
               }}
               applicationShown={canAddApplicationItems}
+              onPayChanged={() => void reload()}
               onSaving={onSaving}
               onRemoved={() => {
                 // Only this card closes: one opened since its removal started stays open.

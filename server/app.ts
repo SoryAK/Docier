@@ -361,6 +361,7 @@ import {
   updateLinkedEvidence,
 } from "./work-map";
 import { addPaySchedule, changePaySchedule, listPaySchedules, removePaySchedule } from "./pay-schedules";
+import { addPaydayChange, changePaydayChange, listPaydayChanges, removePaydayChange } from "./payday-changes";
 import {
   fetchPublicFrameHeaders,
   fetchPublicPage,
@@ -1675,7 +1676,34 @@ export function createApp(db: DatabaseSync, options: AppOptions = {}): Hono {
   // Pay schedules, and every job's pay, for Schedule's paydays and a job's pay periods.
   app.get("/api/pay-schedules", (c) => {
     const occupant = ensureOccupant(db);
-    return c.json({ schedules: listPaySchedules(db, occupant.id), jobs: listPayJobs(db, occupant.id) });
+    return c.json({ schedules: listPaySchedules(db, occupant.id), jobs: listPayJobs(db, occupant.id), changes: listPaydayChanges(db, occupant.id) });
+  });
+
+  // A payday changed on its own, for a run of paydays, or from then on; or moved to another day.
+  app.get("/api/payday-changes", (c) => {
+    const occupant = ensureOccupant(db);
+    return c.json({ changes: listPaydayChanges(db, occupant.id) });
+  });
+
+  app.post("/api/payday-changes", async (c) => {
+    const occupant = ensureOccupant(db);
+    const saved = addPaydayChange(db, occupant.id, await c.req.json().catch(() => ({})));
+    if (!saved.ok) return c.json({ error: saved.error }, 400);
+    return c.json({ change: saved.change }, 201);
+  });
+
+  app.put("/api/payday-changes/:id", async (c) => {
+    const occupant = ensureOccupant(db);
+    const saved = changePaydayChange(db, occupant.id, c.req.param("id"), await c.req.json().catch(() => ({})));
+    if (!saved.ok) return c.json({ error: saved.error }, saved.error === "not-found" ? 404 : 400);
+    return c.json({ change: saved.change });
+  });
+
+  // Removing a change puts its paydays back as the schedule makes them.
+  app.delete("/api/payday-changes/:id", (c) => {
+    const occupant = ensureOccupant(db);
+    if (!removePaydayChange(db, occupant.id, c.req.param("id"))) return c.json({ error: "not-found" }, 404);
+    return c.json({ removed: true });
   });
 
   app.post("/api/pay-schedules", async (c) => {

@@ -901,6 +901,8 @@ export function removeWorkMapRole(
     db.prepare(
       `DELETE FROM role_shift_repeats WHERE role_id = ? AND occupant_id = ?`,
     ).run(id, occupantId);
+    // What happened on the job's paydays goes with it; a schedule's moved paydays stay.
+    db.prepare(`DELETE FROM payday_changes WHERE job_id = ? AND occupant_id = ?`).run(id, occupantId);
     // An event outlives its job unless the occupant chose to remove it too:
     // kept, it stays on Schedule without the job.
     db.prepare(

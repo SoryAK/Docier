@@ -3,9 +3,11 @@ import { clockRange } from "@core/clock";
 import { itemsForJob, paydayWindow, scheduleItems, type ScheduleFeed, type ScheduleItem } from "@core/home-schedule";
 import { jobFirstDay, jobPeriod } from "@core/pay-jobs";
 import { payScheduleSummary } from "@core/pay-schedule";
+import { changeFor, moveFor, paydayMark } from "@core/payday-changes";
 import { rangeText } from "@core/schedule-month";
 import type { WorkMapRole } from "@core/work-map";
 import { paydayText, periodDaysText, today } from "./PayScheduleBox";
+import { PaydayPanel } from "./PaydayChange";
 import { usePaySchedules } from "./pay-schedules-store";
 import type { RoleSettingsPanel } from "./RoleSettings";
 import { useTimeFormat } from "./time-format";
@@ -46,6 +48,8 @@ export function RolePayPeriods({ role, onEdit }: { role: WorkMapRole; onEdit: (p
   // "Show more" starts fresh each visit: it pages a list, it isn't a view the occupant picks.
   const [nextShown, setNextShown] = useState(PAGE);
   const [pastShown, setPastShown] = useState(PAGE);
+  // The payday opened to read or change, by its id; a payday opens in place, like Schedule's.
+  const [openPayday, setOpenPayday] = useState<string | null>(null);
   const day = today();
   // The job page loads again after its settings are saved; the schedules and jobs load again with it.
   const { reload } = store;
@@ -73,21 +77,53 @@ export function RolePayPeriods({ role, onEdit }: { role: WorkMapRole; onEdit: (p
       plans: [],
       shifts,
       events,
-      pay: { schedules: store.schedules, jobs: store.jobs, from: from < ahead.to ? from : ahead.from, to: ahead.to },
+      pay: { schedules: store.schedules, jobs: store.jobs, changes: store.changes, from: from < ahead.to ? from : ahead.from, to: ahead.to },
     };
     // A past job's page keeps its own shifts, which Schedule leaves out.
     return itemsForJob(scheduleItems(feed, { pastRoles: true }), role.id, day);
-  }, [shifts, events, store.schedules, store.jobs, job, role.id, day, shownStart]);
+  }, [shifts, events, store.schedules, store.jobs, store.changes, job, role.id, day, shownStart]);
 
   function row(item: ScheduleItem) {
     let what = item.title;
-    if (item.kind === "pay") what = item.period ? `Payday · pays for ${periodDaysText(item.period)}` : "Payday";
+    if (item.kind === "pay") return paydayRow(item);
     else if (item.kind === "shift" && item.time && item.until) what = `${item.title} · ${clockRange(item.time, item.until, format)}`;
     else if (item.kind === "event" && item.span && item.span.count > 1) what = `${item.title} · ${rangeText(item.span.first, item.span.last)}`;
     return (
       <li key={`${item.kind}-${item.id}-${item.day}`} className={`role-pay-periods-item is-${item.kind}`}>
         <span className="role-pay-periods-day">{rangeText(item.day, item.day)}</span>
         <span>{what}</span>
+      </li>
+    );
+  }
+
+  /** A payday: this job's mark on it, and opened, what changed and "Change this payday…". */
+  function paydayRow(item: ScheduleItem) {
+    const paying = store.schedules.find((s) => item.id.startsWith(`pay:${s.id}:`));
+    const payday = item.payday ?? item.day;
+    const change = paying ? changeFor(store.changes, paying.id, role.id, payday) : null;
+    const moved = paying ? moveFor(store.changes, paying.id, payday) : null;
+    const marks = [change ? paydayMark(change, job?.pay.currency || undefined) : "", moved ? "Moved" : ""].filter(Boolean);
+    const what = [item.period ? `Payday · pays for ${periodDaysText(item.period)}` : "Payday", ...marks].join(" · ");
+    const open = openPayday === item.id;
+    return (
+      <li key={`${item.kind}-${item.id}`} className={`role-pay-periods-item is-pay${open ? " is-open" : ""}`}>
+        <button type="button" className="role-pay-periods-open" aria-expanded={open} onClick={() => setOpenPayday(open ? null : item.id)}>
+          <span className="role-pay-periods-day">{rangeText(item.day, item.day)}</span>
+          <span className="role-pay-periods-what">{what}</span>
+        </button>
+        {open && paying && job ? (
+          <div className="role-pay-periods-change">
+            {moved ? <p className="role-pay-periods-moved">{`Moved from ${paydayText(payday)}.`}</p> : null}
+            <PaydayPanel
+              schedule={paying}
+              payday={payday}
+              jobs={[job]}
+              scheduleJobs={store.jobs.filter((other) => item.jobs?.includes(other.id))}
+              changes={store.changes}
+              onChanged={() => void reload()}
+            />
+          </div>
+        ) : null}
       </li>
     );
   }

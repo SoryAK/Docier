@@ -1,10 +1,11 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { CalendarClock, Briefcase, NotebookText, Pencil, Repeat, Trash2, Wallet, X } from "lucide-react";
 import { clock, clockRange } from "@core/clock";
 import { endsOpenRepeat, hasLaterInSeries, type ScheduleFeed, type ScheduleItem, type ScheduleKind } from "@core/home-schedule";
 import { payScheduleKindText } from "@core/pay-schedule";
 import { dayText, rangeText } from "@core/schedule-month";
 import { paydayText, periodDaysText } from "./PayScheduleBox";
+import { PaydayPanel } from "./PaydayChange";
 import { FloatingCard } from "./FloatingCard";
 import { FormError, RemoveConfirm, send } from "./ScheduleForms";
 import { useTimeFormat } from "./time-format";
@@ -51,6 +52,7 @@ export function ScheduleItemCard({
   onEdit,
   onOpenApplication,
   onRemoved,
+  onPayChanged,
   onSaving,
   applicationShown = true,
 }: {
@@ -61,19 +63,29 @@ export function ScheduleItemCard({
   onEdit: () => void;
   onOpenApplication: () => void;
   onRemoved: () => void;
-  /** When a removal starts and when it lands. */
+  /** A payday was changed: load Schedule again. */
+  onPayChanged?: () => void;
+  /** When a removal starts and when it lands; and while a payday is being changed, so Home keeps its layout for the form. */
   onSaving?: (saving: boolean) => void;
   /** Off while Opportunities is left out of the app: interviews and offers are changed here instead. */
   applicationShown?: boolean;
 }) {
   const format = useTimeFormat();
   const [removing, setRemoving] = useState(false);
+  const [changingPay, setChangingPay] = useState(false);
+  const reportSaving = useRef(onSaving);
+  reportSaving.current = onSaving;
+  useEffect(() => {
+    if (!changingPay) return;
+    reportSaving.current?.(true);
+    return () => reportSaving.current?.(false);
+  }, [changingPay]);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const fromApplication = (item.kind === "interview" || item.kind === "offer") && applicationShown;
   // An interview or offer changed here removes itself from its own form.
   const editOnly = (item.kind === "interview" || item.kind === "offer") && !applicationShown;
-  // A payday comes from its pay schedule: it is changed there, not here.
+  // A payday comes from its pay schedule; what happened on it is changed here, below.
   const payday = item.kind === "pay";
   const paySchedule = payday ? feed.pay?.schedules.find((s) => item.id.startsWith(`pay:${s.id}:`)) : undefined;
   const paidJobs = payday ? (feed.pay?.jobs ?? []).filter((j) => item.jobs?.includes(j.id)) : [];
@@ -126,7 +138,7 @@ export function ScheduleItemCard({
       : `Remove the ${KIND_NAMES[item.kind].toLowerCase()} "${item.title}"?`;
 
   return (
-    <FloatingCard anchor={anchor} label={item.title} className={`sched-read is-${item.kind}`} width={340} holdOpen={removing} onClose={onClose}>
+    <FloatingCard anchor={anchor} label={item.title} className={`sched-read is-${item.kind}`} width={340} holdOpen={removing || changingPay} onClose={onClose}>
       <div className="sched-read-tools">
         {fromApplication || payday ? null : (
           <>
@@ -176,7 +188,17 @@ export function ScheduleItemCard({
           <span>{`${paySchedule.name}, ${payScheduleKindText(paySchedule).toLowerCase()}`}</span>
         </p>
       ) : null}
-      {payday ? <p className="sched-read-hint">Change it in the job's pay settings, or in Schedule's settings.</p> : null}
+      {payday && item.payday && item.payday !== item.day ? <p className="sched-read-hint">{`Moved from ${paydayText(item.payday)}.`}</p> : null}
+      {payday && paySchedule ? (
+        <PaydayPanel
+          schedule={paySchedule}
+          payday={item.payday ?? item.day}
+          jobs={paidJobs}
+          changes={feed.pay?.changes ?? []}
+          onChanged={() => onPayChanged?.()}
+          onEditing={setChangingPay}
+        />
+      ) : null}
       {repeats ? (
         <p className="sched-read-line">
           <Repeat size={14} aria-hidden="true" />

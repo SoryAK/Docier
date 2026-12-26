@@ -696,7 +696,7 @@ export function listPayJobs(db: DatabaseSync, occupantId: string): PayJob[] {
   const rows = db
     .prepare(
       `SELECT id, title, company, start_date, end_date, is_current FROM work_history
-       WHERE occupant_id = ? AND kind = 'job' ORDER BY start_date DESC, created_at DESC`,
+       WHERE occupant_id = ? AND kind IN ('job', 'internship') ORDER BY start_date DESC, created_at DESC`,
     )
     .all(occupantId) as { id: string; title: string; company: string; start_date: string; end_date: string; is_current: number }[];
   return rows.map((row) => {
@@ -716,7 +716,7 @@ export function listPayJobs(db: DatabaseSync, occupantId: string): PayJob[] {
 
 /** Sets how often a schedule's jobs are paid after the schedule changed. Every N days has none, so its jobs show none. */
 export function followPaySchedule(db: DatabaseSync, occupantId: string, scheduleId: string, frequency: PayFrequency | ""): void {
-  const jobs = db.prepare("SELECT id FROM work_history WHERE occupant_id = ? AND kind = 'job'").all(occupantId) as { id: string }[];
+  const jobs = db.prepare("SELECT id FROM work_history WHERE occupant_id = ? AND kind IN ('job', 'internship')").all(occupantId) as { id: string }[];
   for (const job of jobs) {
     const current = readDetails(db, occupantId, job.id);
     if (current.compensation.payScheduleId !== scheduleId || current.compensation.frequency === frequency) continue;
@@ -727,7 +727,7 @@ export function followPaySchedule(db: DatabaseSync, occupantId: string, schedule
 /** Clears a removed pay schedule from its jobs, which keep `frequency` (when there is one). Returns their ids. */
 export function clearPaySchedule(db: DatabaseSync, occupantId: string, scheduleId: string, frequency: PayFrequency | ""): string[] {
   const cleared: string[] = [];
-  const jobs = db.prepare("SELECT id FROM work_history WHERE occupant_id = ? AND kind = 'job'").all(occupantId) as { id: string }[];
+  const jobs = db.prepare("SELECT id FROM work_history WHERE occupant_id = ? AND kind IN ('job', 'internship')").all(occupantId) as { id: string }[];
   for (const job of jobs) {
     const current = readDetails(db, occupantId, job.id);
     if (current.compensation.payScheduleId !== scheduleId) continue;

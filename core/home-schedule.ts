@@ -136,7 +136,8 @@ function byOrder(a: ScheduleItem, b: ScheduleItem): number {
   return a.title < b.title ? -1 : a.title > b.title ? 1 : 0;
 }
 
-export function scheduleItems(feed: ScheduleFeed): ScheduleItem[] {
+/** `pastRoles` keeps the shifts of jobs no longer held, for a job's own page; Schedule leaves them out. */
+export function scheduleItems(feed: ScheduleFeed, options: { pastRoles?: boolean } = {}): ScheduleItem[] {
   const opps = new Map(feed.opportunities.map((o) => [o.id, o]));
   const apps = new Map(feed.applications.map((a) => [a.id, a]));
   const oppOf = (applicationId: string) => {
@@ -203,7 +204,7 @@ export function scheduleItems(feed: ScheduleFeed): ScheduleItem[] {
   }
 
   for (const sh of feed.shifts ?? []) {
-    if (!sh.role_current) continue;
+    if (!sh.role_current && !options.pastRoles) continue;
     const when = readScheduleDate(sh.day);
     if (!when || when.time !== null) continue;
     items.push({
@@ -269,6 +270,16 @@ export function scheduleItems(feed: ScheduleFeed): ScheduleItem[] {
   }
 
   return items.sort(byOrder);
+}
+
+/**
+ * A job's own items, as its page lists them: what's coming (today on, soonest
+ * first) and what's past (latest first). An event over several days is listed
+ * once, on its first day.
+ */
+export function itemsForJob(items: ScheduleItem[], jobId: string, today: string): { next: ScheduleItem[]; past: ScheduleItem[] } {
+  const own = items.filter((item) => jobsOf(item).includes(jobId) && (!item.span || item.span.index === 0)).sort(byOrder);
+  return { next: own.filter((item) => item.day >= today), past: own.filter((item) => item.day < today).reverse() };
 }
 
 /** Paydays on Schedule run two years back and two years ahead of today. */

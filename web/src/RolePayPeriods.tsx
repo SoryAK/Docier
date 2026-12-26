@@ -1,0 +1,149 @@
+import { useEffect, useMemo, useRef, useState } from "react";
+import { clockRange } from "@core/clock";
+import { itemsForJob, paydayWindow, scheduleItems, type ScheduleFeed, type ScheduleItem } from "@core/home-schedule";
+import { jobFirstDay, jobPeriod } from "@core/pay-jobs";
+import { payScheduleSummary } from "@core/pay-schedule";
+import { rangeText } from "@core/schedule-month";
+import type { WorkMapRole } from "@core/work-map";
+import { paydayText, periodDaysText, today } from "./PayScheduleBox";
+import { usePaySchedules } from "./pay-schedules-store";
+import type { RoleSettingsPanel } from "./RoleSettings";
+import { useTimeFormat } from "./time-format";
+import { useShifts } from "./use-shifts";
+
+/** How many items each list shows, and adds with "Show more". */
+const PAGE = 10;
+
+type Events = NonNullable<ScheduleFeed["events"]>;
+
+function useEvents(refreshKey: unknown): Events {
+  const [events, setEvents] = useState<Events>([]);
+  useEffect(() => {
+    let live = true;
+    fetch("/api/schedule-events")
+      .then((response) => (response.ok ? (response.json() as Promise<{ events: Events }>) : null))
+      .then((body) => {
+        if (live && body) setEvents(body.events);
+      })
+      .catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, [refreshKey]);
+  return events;
+}
+
+/**
+ * A job's pay periods: its pay schedule, this period (or a past job's last one)
+ * and its payday, and the shifts, events and paydays linked to the job. No hours
+ * or estimated pay for now (see the design's "Simpler for now").
+ */
+export function RolePayPeriods({ role, onEdit }: { role: WorkMapRole; onEdit: (panel: RoleSettingsPanel) => void }) {
+  const store = usePaySchedules();
+  const shifts = useShifts(role);
+  const events = useEvents(role);
+  const format = useTimeFormat();
+  // "Show more" starts fresh each visit: it pages a list, it isn't a view the occupant picks.
+  const [nextShown, setNextShown] = useState(PAGE);
+  const [pastShown, setPastShown] = useState(PAGE);
+  const day = today();
+  // The job page loads again after its settings are saved; the schedules and jobs load again with it.
+  const { reload } = store;
+  const first = useRef(true);
+  useEffect(() => {
+    if (first.current) first.current = false;
+    else void reload();
+  }, [role, reload]);
+  const job = store.jobs.find((item) => item.id === role.id);
+  // The schedule comes from the same load as the list below, so the two always agree.
+  const schedule = store.schedules.find((item) => item.id === (job ? job.pay.payScheduleId : role.details.compensation.payScheduleId));
+
+  const shown = job && schedule ? jobPeriod(job, schedule, day) : null;
+  const shownStart = shown?.period.start;
+
+  const { next, past } = useMemo(() => {
+    const ahead = paydayWindow(day);
+    // From the job's first day; with none, far enough back to hold the period shown above.
+    const from = (job && jobFirstDay(job)) || (shownStart && shownStart < ahead.from ? shownStart : ahead.from);
+    const feed: ScheduleFeed = {
+      opportunities: [],
+      applications: [],
+      interviews: [],
+      offers: [],
+      plans: [],
+      shifts,
+      events,
+      pay: { schedules: store.schedules, jobs: store.jobs, from: from < ahead.to ? from : ahead.from, to: ahead.to },
+    };
+    // A past job's page keeps its own shifts, which Schedule leaves out.
+    return itemsForJob(scheduleItems(feed, { pastRoles: true }), role.id, day);
+  }, [shifts, events, store.schedules, store.jobs, job, role.id, day, shownStart]);
+
+  function row(item: ScheduleItem) {
+    let what = item.title;
+    if (item.kind === "pay") what = item.period ? `Payday · pays for ${periodDaysText(item.period)}` : "Payday";
+    else if (item.kind === "shift" && item.time && item.until) what = `${item.title} · ${clockRange(item.time, item.until, format)}`;
+    else if (item.kind === "event" && item.span && item.span.count > 1) what = `${item.title} · ${rangeText(item.span.first, item.span.last)}`;
+    return (
+      <li key={`${item.kind}-${item.id}-${item.day}`} className={`role-pay-periods-item is-${item.kind}`}>
+        <span className="role-pay-periods-day">{rangeText(item.day, item.day)}</span>
+        <span>{what}</span>
+      </li>
+    );
+  }
+
+  return (
+    <section className="role-view-section role-pay-periods" aria-label="Pay periods">
+      {!store.loaded ? null : schedule ? (
+        <div className="role-pay-periods-head">
+          <div>
+            <b>{schedule.name}</b>
+            <span>{payScheduleSummary(schedule)}</span>
+            {shown ? <span>{`${shown.label}: ${periodDaysText(shown.period)} · payday ${paydayText(shown.period.payday)}`}</span> : null}
+          </div>
+          <button type="button" className="role-view-text" aria-label="Change pay schedule" onClick={() => onEdit("pay")}>
+            Change
+          </button>
+        </div>
+      ) : (
+        <div className="role-pay-periods-head">
+          <div>
+            <b>No pay schedule yet.</b>
+            <span>Pick one in this job's pay settings.</span>
+          </div>
+          <button type="button" className="role-view-text" onClick={() => onEdit("pay")}>
+            Open pay settings
+          </button>
+        </div>
+      )}
+
+      {store.loaded && next.length === 0 && past.length === 0 ? <p className="role-pay-periods-empty">Nothing on the calendar for this job.</p> : null}
+      {next.length > 0 ? (
+        <>
+          <h3 className="role-pay-periods-title">Coming up</h3>
+          <ul aria-label="Coming up for this job" className="role-pay-periods-list">
+            {next.slice(0, nextShown).map(row)}
+          </ul>
+          {next.length > nextShown ? (
+            <button type="button" className="role-view-text" aria-label="Show more coming up" onClick={() => setNextShown((n) => n + PAGE)}>
+              Show more
+            </button>
+          ) : null}
+        </>
+      ) : null}
+      {past.length > 0 ? (
+        <>
+          <h3 className="role-pay-periods-title">Past</h3>
+          <ul aria-label="Past for this job" className="role-pay-periods-list">
+            {past.slice(0, pastShown).map(row)}
+          </ul>
+          {past.length > pastShown ? (
+            <button type="button" className="role-view-text" aria-label="Show more past" onClick={() => setPastShown((n) => n + PAGE)}>
+              Show more
+            </button>
+          ) : null}
+        </>
+      ) : null}
+    </section>
+  );
+}

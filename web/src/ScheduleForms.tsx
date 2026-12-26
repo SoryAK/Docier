@@ -491,7 +491,7 @@ export function TaskForm({
                 if (event.target.value) setKeptDue("");
               }}
             />
-            <small id="task-due-note">A task without a due date won't appear on the schedule.</small>
+            <small id="task-due-note">Without a due date, it's listed under No date.</small>
             {keptDue ? <KeptDate id="task-due-kept" value={keptDue} onClear={() => setKeptDue("")} /> : null}
           </div>
         </div>

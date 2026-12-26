@@ -649,7 +649,8 @@
   line-height: 1.2;
 }
 
-.home-center-start p {
+/* The start card's own words, not Schedule's notes when it shows below. */
+.home-center-start p:not(.home-center-start-schedule p) {
   margin-top: 0.5rem;
   margin-bottom: 0;
   color: #5b5b61;
@@ -1285,4 +1286,14 @@
   .home-sheet.is-chat-docked:has(.home-story-layout > .home-workspace) > .home-proforna.is-over-rail {
     box-shadow: -8px 0 24px rgba(0, 0, 0, 0.08);
   }
+}
+
+/* Schedule under the start card, while a task or event outlives every job. */
+.home-center-start-schedule {
+  margin-top: 1.5rem;
+  text-align: left;
+}
+
+.home-center-start-schedule:empty {
+  display: none;
 }

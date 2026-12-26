@@ -305,6 +305,33 @@ export function paydayWindow(today: string): { from: string; to: string } {
   return { from: shift(-2), to: shift(2) };
 }
 
+/**
+ * Tasks and open offer decisions with no date (or none that reads). The calendar
+ * can't place them, so Coming up lists them under "No date", where they open,
+ * change and remove like the rest. Their `day` is "".
+ */
+export function undatedItems(feed: ScheduleFeed): ScheduleItem[] {
+  const opps = new Map(feed.opportunities.map((o) => [o.id, o]));
+  const apps = new Map(feed.applications.map((a) => [a.id, a]));
+  const items: ScheduleItem[] = [];
+  for (const offer of feed.offers) {
+    if (readScheduleDate(offer.decision_due_at)) continue;
+    const app = apps.get(offer.application_id);
+    if (app && DECIDED_STAGES.has(app.stage)) continue;
+    const opp = app ? opps.get(app.opportunity_id) : undefined;
+    items.push({ kind: "offer", id: offer.id, parentId: offer.application_id, day: "", time: null, until: null, title: `Offer decision · ${opp?.organization ?? ""}`, detail: offer.summary, done: false, open: true });
+  }
+  for (const plan of feed.plans) {
+    if (plan.status === "completed") continue;
+    for (const t of plan.tasks) {
+      // A done one stays too, marked done, as a dated one stays on the calendar: it can be reopened or removed.
+      if (readScheduleDate(t.due_on)) continue;
+      items.push({ kind: "task", id: t.id, parentId: plan.id, day: "", time: null, until: null, title: t.title, detail: `Task · ${plan.title}`, done: t.status === "done", open: true });
+    }
+  }
+  return items;
+}
+
 export function comingUp(
   items: ScheduleItem[],
   today: string,

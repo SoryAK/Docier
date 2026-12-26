@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { AlertDialog } from "@astryxdesign/core/AlertDialog";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
@@ -130,8 +130,12 @@ const ADD_KINDS: Array<{ value: AddKind; label: string }> = [
 // Set by an arrow key: the next form's tabs take the keyboard when they appear.
 let kindTabsTakeFocus = false;
 
-/** While a save is under way the tabs are locked: the form being saved stays the one that is open. */
-export function KindTabs({ value, onChange, disabled = false }: { value: AddKind; onChange: (kind: AddKind) => void; disabled?: boolean }) {
+/** Whether the form around these tabs has a save under way. */
+const FormSaving = createContext(false);
+
+/** While the form's save is under way the tabs are locked: the form being saved stays the one that is open. */
+export function KindTabs({ value, onChange }: { value: AddKind; onChange: (kind: AddKind) => void }) {
+  const disabled = useContext(FormSaving);
   const tabs = useRef<Array<HTMLButtonElement | null>>([]);
   // Each kind's form is its own dialog: the one opened by an arrow key starts on its tab.
   const [takeFocus] = useState(() => {
@@ -155,7 +159,7 @@ export function KindTabs({ value, onChange, disabled = false }: { value: AddKind
           tabIndex={kind.value === value ? 0 : -1}
           data-autofocus={takeFocus && kind.value === value ? true : undefined}
           onClick={() => {
-            if (kind.value !== value) onChange(kind.value);
+            if (kind.value !== value && !disabled) onChange(kind.value);
           }}
           onKeyDown={(event) => {
             const by = event.key === "ArrowRight" ? 1 : event.key === "ArrowLeft" ? -1 : 0;
@@ -239,7 +243,7 @@ export function FormDialog({
             <LayoutContent label={label}>
               {/* Room at the edges, so the last field's outline isn't cut off where the form scrolls. */}
               <div className="sched-form-body">
-                {kinds}
+                <FormSaving.Provider value={saving}>{kinds}</FormSaving.Provider>
                 {children}
               </div>
             </LayoutContent>

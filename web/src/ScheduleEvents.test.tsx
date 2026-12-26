@@ -293,6 +293,26 @@ describe("the period and Coming up", () => {
     expect(within(region).getByRole("button", { name: "April 2031" })).toBeTruthy();
   });
 
+  it("only goes to a year Schedule can show: 0099 is not 1999", async () => {
+    const region = await showCard();
+    const user = userEvent.setup();
+    await user.click(within(region).getByRole("button", { name: "December 2026" }));
+    const picker = await screen.findByRole("dialog", { name: "Go to a month" });
+    const year = within(picker).getByLabelText("Year");
+    await user.clear(year);
+    await user.type(year, "0099");
+    expect(year.getAttribute("aria-invalid")).toBe("true");
+    expect((within(picker).getByRole("button", { name: "April" }) as HTMLButtonElement).disabled).toBe(true);
+    await user.clear(year);
+    await user.type(year, "1000");
+    await user.click(within(picker).getByRole("button", { name: "Previous year" }));
+    expect((year as HTMLInputElement).value).toBe("1000");
+    await user.clear(year);
+    await user.type(year, "9999");
+    await user.click(within(picker).getByRole("button", { name: "Next year" }));
+    expect((year as HTMLInputElement).value).toBe("9999");
+  });
+
   it("goes straight to a year in Year view", async () => {
     const region = await showCard();
     await chooseView(region, "Year");

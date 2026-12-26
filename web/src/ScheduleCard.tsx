@@ -384,7 +384,9 @@ export function ScheduleCard({
   }
 
   const adding = form && form.id === null && form.kind !== "interview" && form.kind !== "offer" ? form.kind : null;
-  const kindTabs = adding ? <KindTabs value={adding} onChange={(kind) => setForm((open) => (open ? { ...open, kind, id: null } : open))} /> : undefined;
+  const kindTabs = adding ? <KindTabs value={adding} disabled={saves > 0} onChange={(kind) => {
+          if (saves === 0) setForm((open) => (open ? { ...open, kind, id: null } : open));
+        }} /> : undefined;
 
   /** After a save or a delete the item's row may be gone: the keyboard goes back to it, or to the period. */
   function refocus(anchor: HTMLElement | undefined) {

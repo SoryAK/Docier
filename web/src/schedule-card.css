@@ -965,6 +965,11 @@
   outline-offset: 2px;
 }
 
+.sched-kind:disabled {
+  cursor: default;
+  opacity: 0.55;
+}
+
 .sched-days-note {
   margin-top: -6px;
   color: #5a6472;

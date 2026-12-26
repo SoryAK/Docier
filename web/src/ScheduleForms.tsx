@@ -130,7 +130,8 @@ const ADD_KINDS: Array<{ value: AddKind; label: string }> = [
 // Set by an arrow key: the next form's tabs take the keyboard when they appear.
 let kindTabsTakeFocus = false;
 
-export function KindTabs({ value, onChange }: { value: AddKind; onChange: (kind: AddKind) => void }) {
+/** While a save is under way the tabs are locked: the form being saved stays the one that is open. */
+export function KindTabs({ value, onChange, disabled = false }: { value: AddKind; onChange: (kind: AddKind) => void; disabled?: boolean }) {
   const tabs = useRef<Array<HTMLButtonElement | null>>([]);
   // Each kind's form is its own dialog: the one opened by an arrow key starts on its tab.
   const [takeFocus] = useState(() => {
@@ -150,6 +151,7 @@ export function KindTabs({ value, onChange }: { value: AddKind; onChange: (kind:
           role="tab"
           className="sched-kind"
           aria-selected={kind.value === value}
+          disabled={disabled && kind.value !== value}
           tabIndex={kind.value === value ? 0 : -1}
           data-autofocus={takeFocus && kind.value === value ? true : undefined}
           onClick={() => {
@@ -157,7 +159,7 @@ export function KindTabs({ value, onChange }: { value: AddKind; onChange: (kind:
           }}
           onKeyDown={(event) => {
             const by = event.key === "ArrowRight" ? 1 : event.key === "ArrowLeft" ? -1 : 0;
-            if (!by) return;
+            if (!by || disabled) return;
             event.preventDefault();
             const next = (index + by + ADD_KINDS.length) % ADD_KINDS.length;
             kindTabsTakeFocus = true;

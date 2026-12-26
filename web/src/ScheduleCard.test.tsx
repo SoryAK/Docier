@@ -363,6 +363,36 @@ describe("ScheduleCard on Home", () => {
       globalThis.fetch = realFetch;
     }
   }, 20_000);
+  it("keeps the Add form on its kind while its save is under way", async () => {
+    const realFetch = globalThis.fetch;
+    let release!: () => void;
+    const held = new Promise<void>((done) => (release = done));
+    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      const response = await realFetch(input, init);
+      if (init?.method === "POST" && /\/api\/schedule-events$/.test(String(input))) await held;
+      return response;
+    }) as typeof fetch;
+    try {
+      await seedPlan();
+      const region = await showCard();
+      const user = userEvent.setup();
+      await addKind(user, region, "Event");
+      const dialog = screen.getByRole("dialog", { name: "New event" });
+      await user.type(within(dialog).getByLabelText(/^Title/), "Training");
+      fireEvent.change(within(dialog).getByLabelText("From"), { target: { value: "2026-12-21" } });
+      fireEvent.change(within(dialog).getByLabelText("To"), { target: { value: "2026-12-22" } });
+      await user.click(within(dialog).getByRole("button", { name: "Save" }));
+      const task = screen.getByRole("tab", { name: "Task" }) as HTMLButtonElement;
+      await waitFor(() => expect(task.disabled).toBe(true));
+      fireEvent.click(task);
+      expect(screen.getByRole("dialog", { name: "New event" })).toBeTruthy();
+      release();
+      await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    } finally {
+      globalThis.fetch = realFetch;
+    }
+  }, 20_000);
+
   it("says it is busy once an event's job is picked, without any typing", async () => {
     await send("POST", "/api/work-map/roles", { kind: "job", title: "Nurse", organization: "Penn Medicine", startDate: "2022-03-01", isCurrent: true });
     const onBusyChange = vi.fn();

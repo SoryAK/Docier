@@ -5,14 +5,33 @@
  * returns the same layout, so a caller can tell nothing happened.
  */
 
-export type PanelGroup<P extends string> = { id: string; tabs: P[]; active: P; folded: boolean };
-export type LayoutColumn<P extends string> = { id: string; groups: PanelGroup<P>[] };
+export type PanelGroup<P extends string> = {
+  id: string;
+  tabs: P[];
+  active: P;
+  folded: boolean;
+  /** A height you dragged, in px: a column panel in Fit to content, or the bottom strip. */
+  size?: number;
+  /** In Fill the column, this panel's share of the column's height (1 when unset). */
+  grow?: number;
+};
+export type LayoutColumn<P extends string> = {
+  id: string;
+  groups: PanelGroup<P>[];
+  /** A width you dragged, in px. The wide column never has one. */
+  width?: number;
+};
 export type WorkspaceLayout<P extends string> = {
   columns: LayoutColumn<P>[];
   bottom: PanelGroup<P> | null;
   /** The group that fills the space, or null. */
   filled: string | null;
+  /** Panels share each column's height; unset means each fits its content. */
+  fill?: true;
 };
+
+/** The smallest and largest sizes a drag can give. */
+export const SIZES = { columnMin: 240, panelMin: 80, bottomMin: 80, bottomMax: 460 } as const;
 
 /** Where a moved panel goes. */
 export type DropTarget =
@@ -22,11 +41,13 @@ export type DropTarget =
   | { type: "bottom" };
 
 function copy<P extends string>(layout: WorkspaceLayout<P>): WorkspaceLayout<P> {
-  return {
-    columns: layout.columns.map((col) => ({ id: col.id, groups: col.groups.map((grp) => ({ ...grp, tabs: [...grp.tabs] })) })),
+  const next: WorkspaceLayout<P> = {
+    columns: layout.columns.map((col) => ({ ...col, groups: col.groups.map((grp) => ({ ...grp, tabs: [...grp.tabs] })) })),
     bottom: layout.bottom ? { ...layout.bottom, tabs: [...layout.bottom.tabs] } : null,
     filled: layout.filled,
   };
+  if (layout.fill) next.fill = true;
+  return next;
 }
 
 function groups<P extends string>(layout: WorkspaceLayout<P>): PanelGroup<P>[] {
@@ -243,6 +264,111 @@ export function moveTargets<P extends string>(
   return targets;
 }
 
+const MAX_SIZE = 4000;
+const MAX_GROW = 20;
+const isSize = (value: unknown): value is number => typeof value === "number" && Number.isFinite(value) && value > 0;
+const clamp = (value: number, low: number, high: number) => Math.round(Math.max(low, Math.min(high, value)));
+
+/**
+ * The gap between two columns moved by `dx`. The column beside it that isn't the wide one
+ * takes the change, measured from the widths both had when the drag began; both keep 240px.
+ */
+export function resizeColumns<P extends string>(
+  layout: WorkspaceLayout<P>,
+  leftId: string,
+  rightId: string,
+  wideId: string | undefined,
+  measured: { left: number; right: number },
+  dx: number,
+): WorkspaceLayout<P> {
+  const rightTakes = rightId !== wideId;
+  const id = rightTakes ? rightId : leftId;
+  const col = layout.columns.find((item) => item.id === id);
+  if (!col || !layout.columns.some((item) => item.id === (rightTakes ? leftId : rightId))) return layout;
+  const total = measured.left + measured.right;
+  const width = clamp(rightTakes ? measured.right - dx : measured.left + dx, SIZES.columnMin, Math.max(SIZES.columnMin, total - SIZES.columnMin));
+  if (col.width === width) return layout;
+  const next = copy(layout);
+  next.columns.find((item) => item.id === id)!.width = width;
+  return next;
+}
+
+/** A panel's height in Fit to content. */
+export function resizePanel<P extends string>(layout: WorkspaceLayout<P>, groupId: string, height: number): WorkspaceLayout<P> {
+  const grp = findGroup(layout, groupId);
+  if (!grp) return layout;
+  const size = clamp(height, SIZES.panelMin, MAX_SIZE);
+  if (grp.size === size) return layout;
+  const next = copy(layout);
+  findGroup(next, groupId)!.size = size;
+  return next;
+}
+
+/** In Fill the column: the gap between two panels moved by `dy`, from their heights when the drag began. Each keeps 80px. */
+export function shareColumn<P extends string>(
+  layout: WorkspaceLayout<P>,
+  aId: string,
+  bId: string,
+  measured: { a: number; b: number },
+  dy: number,
+): WorkspaceLayout<P> {
+  const a = findGroup(layout, aId);
+  const b = findGroup(layout, bId);
+  const total = measured.a + measured.b;
+  if (!a || !b || total <= 2 * SIZES.panelMin) return layout;
+  const share = (a.grow ?? 1) + (b.grow ?? 1);
+  const height = Math.max(SIZES.panelMin, Math.min(total - SIZES.panelMin, measured.a + dy));
+  const next = copy(layout);
+  findGroup(next, aId)!.grow = (height / total) * share;
+  findGroup(next, bId)!.grow = ((total - height) / total) * share;
+  return next;
+}
+
+/** The bottom strip's height, 80 to 460px. */
+export function resizeBottom<P extends string>(layout: WorkspaceLayout<P>, height: number): WorkspaceLayout<P> {
+  if (!layout.bottom) return layout;
+  const size = clamp(height, SIZES.bottomMin, SIZES.bottomMax);
+  if (layout.bottom.size === size) return layout;
+  const next = copy(layout);
+  next.bottom!.size = size;
+  return next;
+}
+
+/**
+ * Back to the size the page gives: a column's own width, or a panel fitting its content with an even share.
+ * `only` clears just the panel's height (`size`) or just its share (`grow`), so the one the page isn't using stays.
+ */
+export function clearSize<P extends string>(
+  layout: WorkspaceLayout<P>,
+  target: { column: string } | { group: string },
+  only?: "size" | "grow",
+): WorkspaceLayout<P> {
+  if ("column" in target) {
+    const col = layout.columns.find((item) => item.id === target.column);
+    if (!col || col.width === undefined) return layout;
+    const next = copy(layout);
+    delete next.columns.find((item) => item.id === target.column)!.width;
+    return next;
+  }
+  const grp = findGroup(layout, target.group);
+  const clears = { size: only !== "grow", grow: only !== "size" };
+  if (!grp || ((!clears.size || grp.size === undefined) && (!clears.grow || grp.grow === undefined))) return layout;
+  const next = copy(layout);
+  const found = findGroup(next, target.group)!;
+  if (clears.size) delete found.size;
+  if (clears.grow) delete found.grow;
+  return next;
+}
+
+/** Fill the column (true), or Fit to content (false). */
+export function setFill<P extends string>(layout: WorkspaceLayout<P>, fill: boolean): WorkspaceLayout<P> {
+  if ((layout.fill === true) === fill) return layout;
+  const next = copy(layout);
+  if (fill) next.fill = true;
+  else delete next.fill;
+  return next;
+}
+
 /** What was kept, made safe: unknown panels go, a panel named twice keeps its first place, and anything else falls back to the defaults. */
 export function readLayout<P extends string>(raw: unknown, all: readonly P[], defaults: WorkspaceLayout<P>): WorkspaceLayout<P> {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return copy(defaults);
@@ -260,27 +386,36 @@ export function readLayout<P extends string>(raw: unknown, all: readonly P[], de
     let id = typeof grp.id === "string" && grp.id ? grp.id : `group-${++n}`;
     while (ids.has(id)) id = `group-${++n}`;
     ids.add(id);
-    return { id, tabs, active: tabs.includes(grp.active as P) ? (grp.active as P) : tabs[0], folded: grp.folded === true };
+    const read: PanelGroup<P> = { id, tabs, active: tabs.includes(grp.active as P) ? (grp.active as P) : tabs[0], folded: grp.folded === true };
+    if (isSize(grp.size)) read.size = clamp(grp.size, SIZES.panelMin, MAX_SIZE);
+    if (typeof grp.grow === "number" && Number.isFinite(grp.grow) && grp.grow > 0) read.grow = Math.min(MAX_GROW, grp.grow);
+    return read;
   };
   const columns: LayoutColumn<P>[] = [];
   for (const value of body.columns) {
     if (!value || typeof value !== "object") continue;
     const col = value as Record<string, unknown>;
     const found = (Array.isArray(col.groups) ? col.groups : []).map(readGroup).filter((grp): grp is PanelGroup<P> => grp !== null);
-    columns.push({ id: typeof col.id === "string" && col.id ? col.id : `column-${columns.length + 1}`, groups: found });
+    const column: LayoutColumn<P> = { id: typeof col.id === "string" && col.id ? col.id : `column-${columns.length + 1}`, groups: found };
+    if (isSize(col.width) && col.width >= SIZES.columnMin) column.width = clamp(col.width, SIZES.columnMin, MAX_SIZE);
+    columns.push(column);
   }
   const layout: WorkspaceLayout<P> = { columns, bottom: readGroup(body.bottom), filled: typeof body.filled === "string" ? body.filled : null };
+  if (layout.bottom?.size !== undefined) layout.bottom.size = clamp(layout.bottom.size, SIZES.bottomMin, SIZES.bottomMax);
+  if (body.fill === true) layout.fill = true;
   return clean(layout);
 }
 
-/** Whether two layouts show the same: the same columns, groups, tabs, folds and fill. */
+/** Whether two layouts show the same: the same columns, groups, tabs, folds, fill and sizes. */
 export function sameLayout<P extends string>(a: WorkspaceLayout<P>, b: WorkspaceLayout<P>): boolean {
   if (a === b) return true;
+  const sized = (grp: PanelGroup<P>) => [grp.id, grp.tabs, grp.active, grp.folded, grp.size ?? null, grp.grow ?? null];
   const key = (layout: WorkspaceLayout<P>) =>
     JSON.stringify({
-      columns: layout.columns.map((col) => [col.id, col.groups.map((grp) => [grp.id, grp.tabs, grp.active, grp.folded])]),
-      bottom: layout.bottom ? [layout.bottom.id, layout.bottom.tabs, layout.bottom.active, layout.bottom.folded] : null,
+      columns: layout.columns.map((col) => [col.id, col.width ?? null, col.groups.map(sized)]),
+      bottom: layout.bottom ? sized(layout.bottom) : null,
       filled: layout.filled,
+      fill: layout.fill === true,
     });
   return key(a) === key(b);
 }

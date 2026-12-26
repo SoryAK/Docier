@@ -185,6 +185,7 @@ export function FormDialog({
   onClose,
   saving,
   canSave = true,
+  saveHeld = false,
   closeLabel = "Cancel",
   removeTitle,
   removeChoices,
@@ -202,6 +203,8 @@ export function FormDialog({
   onClose: () => void;
   saving: boolean;
   canSave?: boolean;
+  /** Save shows but waits, e.g. while a part of the form is saved on its own. */
+  saveHeld?: boolean;
   closeLabel?: string;
   /** Set when changing a stored record: the question Remove asks. */
   removeTitle?: string;
@@ -253,7 +256,7 @@ export function FormDialog({
               <HStack gap={2} vAlign="center">
                 {removeTitle !== undefined ? <Button label="Remove" variant="secondary" isDisabled={saving} onClick={() => onRemoving(true)} /> : null}
                 <Button label={closeLabel} variant="secondary" isDisabled={saving} onClick={onClose} />
-                {canSave ? <Button label="Save" variant="primary" isDisabled={saving} onClick={onSave} /> : null}
+                {canSave ? <Button label="Save" variant="primary" isDisabled={saving || saveHeld} onClick={onSave} /> : null}
               </HStack>
             </LayoutFooter>
           }

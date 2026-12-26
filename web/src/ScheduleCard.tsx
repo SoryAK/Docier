@@ -139,7 +139,6 @@ export function ScheduleCard({
   refreshKey = 0,
   canAddApplicationItems,
   onOpenOpportunities,
-  onSetUpShifts,
   onShiftsChanged,
   panel,
   onBusyChange,
@@ -149,8 +148,6 @@ export function ScheduleCard({
   refreshKey?: number;
   canAddApplicationItems: boolean;
   onOpenOpportunities: () => void;
-  /** Opens a role's named shifts in its settings, from the shift form. */
-  onSetUpShifts?: (roleId: string) => void;
   /** After a shift is added, changed or removed here, so other cards can show it. */
   onShiftsChanged?: () => void;
   /** On Home: fold, fill and close. */
@@ -773,6 +770,7 @@ export function ScheduleCard({
             feed={feed}
             roles={roles}
             restMinimumHours={restMinimum}
+            onTypesSaved={(roleId, types) => setRoles((all) => all.map((item) => (item.id === roleId ? { ...item, namedShifts: types } : item)))}
             editing={form?.kind === "shift" && form.id ? { shiftId: form.id } : null}
             isOpen={form?.kind === "shift"}
             onClose={closeForm}
@@ -782,7 +780,6 @@ export function ScheduleCard({
               savedForm();
               onShiftsChanged?.();
             }}
-            onSetUpShifts={onSetUpShifts}
             kinds={adding === "shift" ? kindTabs : undefined}
             seed={draft}
           />

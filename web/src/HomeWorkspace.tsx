@@ -143,7 +143,6 @@ export function HomeWorkspace({
       onOpenOpportunities={() => {
         window.location.hash = "#opportunities";
       }}
-      onSetUpShifts={(id) => onOpenRole(id, { settings: "shifts" })}
       onShiftsChanged={() => setShiftSaves((count) => count + 1)}
       panel={controls("schedule")}
       onBusyChange={setScheduleBusy}

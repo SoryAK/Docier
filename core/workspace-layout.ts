@@ -139,7 +139,10 @@ export function closePanel<P extends string>(layout: WorkspaceLayout<P>, panel: 
   return clean(next);
 }
 
-/** Brings a closed panel back at the end of the column the defaults give it, or of the last column. */
+/**
+ * Brings a closed panel back at the end of the column the defaults give it, or of the last column.
+ * If another group fills the space, the others come back too, so the panel brought back is seen.
+ */
 export function showPanel<P extends string>(layout: WorkspaceLayout<P>, panel: P, defaults: WorkspaceLayout<P>, makeId: () => string): WorkspaceLayout<P> {
   if (groupOf(layout, panel)) return layout;
   const next = copy(layout);
@@ -148,6 +151,7 @@ export function showPanel<P extends string>(layout: WorkspaceLayout<P>, panel: P
   const defaultGroup = home?.groups.find((grp) => grp.tabs.includes(panel));
   const id = defaultGroup && !findGroup(next, defaultGroup.id) ? defaultGroup.id : makeId();
   col.groups.push({ id, tabs: [panel], active: panel, folded: false });
+  next.filled = null;
   return next;
 }
 
@@ -156,6 +160,43 @@ export function toggleFold<P extends string>(layout: WorkspaceLayout<P>, groupId
   const next = copy(layout);
   const grp = findGroup(next, groupId)!;
   grp.folded = !grp.folded;
+  return next;
+}
+
+/** Folds or unfolds as the occupant asked, so a click made before another window changed the group still does what it showed. */
+export function setFold<P extends string>(layout: WorkspaceLayout<P>, groupId: string, folded: boolean): WorkspaceLayout<P> {
+  const grp = findGroup(layout, groupId);
+  if (!grp || grp.folded === folded) return layout;
+  const next = copy(layout);
+  findGroup(next, groupId)!.folded = folded;
+  return next;
+}
+
+/** Brings the others back only if this group still fills the space; a newer choice from another window is left alone. */
+export function restoreGroup<P extends string>(layout: WorkspaceLayout<P>, groupId: string): WorkspaceLayout<P> {
+  return layout.filled === groupId ? fillGroup(layout, null) : layout;
+}
+
+/**
+ * The layout with these panels on the page, unfolded, on top of their stacks and nothing filling the space;
+ * for showing only, never kept. A closed one shows where the defaults put it. The same layout when nothing hides them.
+ */
+export function revealPanels<P extends string>(layout: WorkspaceLayout<P>, panels: readonly P[], defaults: WorkspaceLayout<P>): WorkspaceLayout<P> {
+  const hidden =
+    layout.filled !== null ||
+    panels.some((panel) => {
+      const grp = groupOf(layout, panel);
+      return !grp || grp.folded || grp.active !== panel;
+    });
+  if (!hidden) return layout;
+  let next = copy(layout);
+  next.filled = null;
+  for (const panel of panels) {
+    if (!groupOf(next, panel)) next = showPanel(next, panel, defaults, () => `reveal-${panel}`);
+    const grp = groupOf(next, panel)!;
+    grp.folded = false;
+    grp.active = panel;
+  }
   return next;
 }
 

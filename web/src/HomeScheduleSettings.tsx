@@ -75,6 +75,7 @@ export function HomeScheduleSettings({ onSaved }: { onSaved?: () => void }) {
               label="Time format"
               size="sm"
               value={timeFormat}
+              isDisabled={!loaded}
               onChange={(value) => setTimeFormat(value === "12h" ? "12h" : "24h")}
             >
               <SegmentedControlItem value="24h" label="24-hour (19:00)" />

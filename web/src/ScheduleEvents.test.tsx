@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ScheduleCard } from "./ScheduleCard";
 import { send } from "./test/career-page";
 import { stubBrowser, useRealApp } from "./test/app-fetch";
-import { chooseView, scheduleLoaded } from "./test/schedule-view";
+import { chooseView, scheduleFirstLoaded } from "./test/schedule-view";
 
 let server: ReturnType<typeof useRealApp>;
 beforeEach(() => {
@@ -21,7 +21,7 @@ const TODAY = new Date(2026, 11, 14);
 async function showCard(onOpenOpportunities = () => {}) {
   render(<ScheduleCard today={TODAY} canAddApplicationItems={true} onOpenOpportunities={onOpenOpportunities} />);
   const region = await screen.findByRole("region", { name: "Schedule" });
-  await scheduleLoaded(region);
+  await scheduleFirstLoaded(region);
   return region;
 }
 
@@ -49,6 +49,25 @@ describe("adding to Schedule", () => {
     expect(within(tabs).getByRole("tab", { name: "Event" }).getAttribute("aria-selected")).toBe("true");
     await user.click(within(tabs).getByRole("tab", { name: "Task" }));
     expect(await screen.findByRole("dialog", { name: "New task" })).toBeTruthy();
+  });
+
+  it("says when a title or a note is too long, and saves nothing cut short", async () => {
+    const region = await showCard();
+    const user = userEvent.setup();
+    await user.click(within(region).getByRole("button", { name: "Add to schedule" }));
+    const dialog = await screen.findByRole("dialog", { name: "New event" });
+    const title = within(dialog).getByLabelText(/^Title/);
+    fireEvent.change(title, { target: { value: "T".repeat(201) } });
+    setValue(dialog, "From", "2026-12-21");
+    setValue(dialog, "To", "2026-12-21");
+    await user.click(within(dialog).getByRole("button", { name: "Save" }));
+    expect(await within(dialog).findByText("Keep the title to 200 characters.")).toBeTruthy();
+    expect(within(dialog).getByText("201 of 200 characters")).toBeTruthy();
+    fireEvent.change(title, { target: { value: "Training" } });
+    setValue(dialog, "Notes", "N".repeat(2001));
+    await user.click(within(dialog).getByRole("button", { name: "Save" }));
+    expect(await within(dialog).findByText("Keep the notes to 2,000 characters.")).toBeTruthy();
+    expect(await stored()).toEqual([]);
   });
 
   it("adds two weeks of training, and shows it once in Coming up", async () => {
@@ -113,6 +132,18 @@ describe("reading an item", () => {
     await user.type(within(form).getByLabelText(/^Title/), "Training week");
     await user.click(within(form).getByRole("button", { name: "Save" }));
     await waitFor(async () => expect(await stored()).toMatchObject([{ title: "Training week" }]));
+  });
+
+  it("says the event itself is gone when it was removed elsewhere while being changed", async () => {
+    const id = await addEvent({ title: "Visit", first: "2026-12-26", last: "2026-12-28" });
+    const region = await showCard();
+    const user = userEvent.setup();
+    await user.click(await within(region).findByRole("button", { name: /^Visit, Event/ }));
+    await user.click(within(await screen.findByRole("dialog", { name: "Visit" })).getByRole("button", { name: "Edit" }));
+    const form = await screen.findByRole("dialog", { name: "Edit event" });
+    await send("DELETE", `/api/schedule-events/${id}`);
+    await user.click(within(form).getByRole("button", { name: "Save" }));
+    expect(await within(form).findByText("That event is no longer on Schedule.")).toBeTruthy();
   });
 
   it("goes back to reading when Edit is cancelled", async () => {
@@ -260,6 +291,26 @@ describe("the period and Coming up", () => {
     await user.click(within(picker).getByRole("button", { name: "April" }));
     expect(screen.queryByRole("dialog", { name: "Go to a month" })).toBeNull();
     expect(within(region).getByRole("button", { name: "April 2031" })).toBeTruthy();
+  });
+
+  it("only goes to a year Schedule can show: 0099 is not 1999", async () => {
+    const region = await showCard();
+    const user = userEvent.setup();
+    await user.click(within(region).getByRole("button", { name: "December 2026" }));
+    const picker = await screen.findByRole("dialog", { name: "Go to a month" });
+    const year = within(picker).getByLabelText("Year");
+    await user.clear(year);
+    await user.type(year, "0099");
+    expect(year.getAttribute("aria-invalid")).toBe("true");
+    expect((within(picker).getByRole("button", { name: "April" }) as HTMLButtonElement).disabled).toBe(true);
+    await user.clear(year);
+    await user.type(year, "1000");
+    await user.click(within(picker).getByRole("button", { name: "Previous year" }));
+    expect((year as HTMLInputElement).value).toBe("1000");
+    await user.clear(year);
+    await user.type(year, "9999");
+    await user.click(within(picker).getByRole("button", { name: "Next year" }));
+    expect((year as HTMLInputElement).value).toBe("9999");
   });
 
   it("goes straight to a year in Year view", async () => {

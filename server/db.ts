@@ -763,8 +763,29 @@ export function openDatabase(path: string): DatabaseSync {
   db.exec(
     "CREATE INDEX IF NOT EXISTS role_shifts_by_series ON role_shifts(occupant_id, series_id)",
   );
-  // A repeat with no end date: the last day its weeks are filled to. Docier keeps it a year ahead.
+  // Where a repeat with no end date was first marked; no longer written (see role_shift_repeats).
   addColumnIfMissing(db, "role_shifts", "repeat_through", "TEXT");
+  // A repeat with no end date, kept apart from its weeks: the times, name, and note each
+  // new week gets, and the last day filled to. Changing, moving, or removing one week
+  // leaves it as it is; removing a week and the later ones ends it.
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS role_shift_repeats (
+      series_id TEXT PRIMARY KEY,
+      occupant_id TEXT NOT NULL REFERENCES occupants(id),
+      role_id TEXT NOT NULL,
+      start_time TEXT NOT NULL,
+      end_time TEXT NOT NULL,
+      name TEXT NOT NULL DEFAULT '',
+      note TEXT NOT NULL DEFAULT '',
+      through TEXT NOT NULL,
+      created_at TEXT NOT NULL
+    )
+  `);
+  carryOverShiftRepeats(db);
+  // The repeat day a week was made for. Moving the week to another day leaves it, so a
+  // moved week is never taken for the one its new day was made for.
+  addColumnIfMissing(db, "role_shifts", "slot_day", "TEXT");
+  markShiftSlotDays(db);
   // Pay schedules: when pay periods run and pay lands. Jobs link to one by id in their pay.
   db.exec(`
     CREATE TABLE IF NOT EXISTS pay_schedules (
@@ -976,6 +997,42 @@ function splitStoredProfileNames(db: DatabaseSync) {
     const parts = splitPersonName(row.fullName);
     update.run(parts.firstName, parts.lastName, row.occupantId);
   }
+}
+
+/**
+ * Repeats saved before they had their own table were marked on their weeks: carry each
+ * over once and clear the mark. Opening the database and restoring a backup both run it.
+ */
+export function carryOverShiftRepeats(db: DatabaseSync): void {
+  db.exec(`
+    INSERT OR IGNORE INTO role_shift_repeats
+      (series_id, occupant_id, role_id, start_time, end_time, name, note, through, created_at)
+    SELECT s.series_id, s.occupant_id, s.role_id, s.start_time, s.end_time, s.name, s.note, s.repeat_through, s.created_at
+      FROM role_shifts s
+     WHERE s.repeat_through IS NOT NULL AND s.series_id IS NOT NULL
+       AND s.day = (SELECT MIN(x.day) FROM role_shifts x WHERE x.occupant_id = s.occupant_id AND x.series_id = s.series_id)
+  `);
+  db.exec("UPDATE role_shifts SET repeat_through = NULL WHERE repeat_through IS NOT NULL");
+}
+
+/**
+ * Weeks saved before they said which repeat day they fill: a week of a repeat with no end
+ * date that still says what the repeat says, on the repeat's weekday, is taken as made for
+ * its own day. A changed week isn't marked, so it never stands in for another. Opening the
+ * database and restoring a backup both run it.
+ */
+export function markShiftSlotDays(db: DatabaseSync): void {
+  db.exec(`
+    UPDATE role_shifts SET slot_day = day
+     WHERE slot_day IS NULL AND series_id IS NOT NULL
+       AND EXISTS (
+         SELECT 1 FROM role_shift_repeats r
+          WHERE r.occupant_id = role_shifts.occupant_id AND r.series_id = role_shifts.series_id
+            AND r.role_id = role_shifts.role_id AND r.start_time = role_shifts.start_time
+            AND r.end_time = role_shifts.end_time AND r.name = role_shifts.name AND r.note = role_shifts.note
+            AND strftime('%w', r.through) = strftime('%w', role_shifts.day)
+       )
+  `);
 }
 
 function addColumnIfMissing(

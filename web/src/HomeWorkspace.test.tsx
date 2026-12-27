@@ -5,6 +5,7 @@ import type { CareerFile } from "@core/career-file";
 import { DEFAULT_HOME_LAYOUT } from "@core/home-panels";
 import { closePanel, fillGroup, groupOf, toggleFold, type WorkspaceLayout } from "@core/workspace-layout";
 import { Home } from "./Home";
+import { useLayoutHold } from "./home-panels-store";
 import { send } from "./test/career-page";
 import { stubBrowser, useRealApp } from "./test/app-fetch";
 import { fakeCanvas } from "./test/canvas";
@@ -1071,8 +1072,9 @@ describe("What a gap says it resizes", () => {
       await screen.findByRole("region", { name: "Schedule" });
       // A render that reads the page while drawing it sees nothing laid out yet; the gap must read it once it is.
       const gap = screen.getByRole("separator", { name: "Resize Schedule" });
-      gap.focus();
+      // Before focus, which reads the size again on its own.
       await waitFor(() => expect(gap.getAttribute("aria-valuenow")).toBe("420"));
+      gap.focus();
     } finally {
       rect.mockRestore();
     }
@@ -1105,8 +1107,8 @@ describe("Review fixes for resizing", () => {
       await showHome();
       await screen.findByRole("region", { name: "Schedule" });
       const gap = screen.getByRole("separator", { name: "Resize Timeline column" });
-      gap.focus();
       await waitFor(() => expect(gap.getAttribute("aria-valuenow")).toBe("700"));
+      gap.focus();
       await userEvent.setup().keyboard("{ArrowRight}");
       expect(stored().columns[1].width).toBe(684);
     } finally {
@@ -1135,5 +1137,87 @@ describe("Review fixes for resizing", () => {
     await user.click(screen.getByRole("button", { name: "View menu" }));
     await user.click(screen.getByRole("menuitem", { name: "Fill each column" }));
     expect(screen.getByRole("separator", { name: "Resize Schedule" }).classList.contains("is-share")).toBe(true);
+  });
+});
+
+/** Holds Home's layout as unfinished work does, so other windows' changes wait. */
+function Holder() {
+  useLayoutHold(true);
+  return null;
+}
+
+describe("Resizing while Home's layout is held", () => {
+  const grp = (id: string, panel: "timeline" | "steps" | "schedule" | "activity", extra: object = {}) => ({ id, tabs: [panel], active: panel, folded: false, ...extra });
+  const withBottom = (bottom: ReturnType<typeof grp>, side: ReturnType<typeof grp>): HomeLayout =>
+    ({ columns: [{ id: "main", groups: [grp("g-timeline", "timeline"), grp("g-steps", "steps")] }, { id: "side", groups: [side] }], bottom, filled: null }) as HomeLayout;
+
+  it("keeps another window's change when a drag ends", async () => {
+    await twoJobs();
+    await showHome();
+    render(<Holder />);
+    await screen.findByRole("region", { name: "Schedule" });
+    otherWindow(closePanel(DEFAULT_HOME_LAYOUT, "timeline"));
+    const gap = screen.getByRole("separator", { name: "Resize Schedule" });
+    fireEvent.pointerDown(gap, { pointerId: 1, clientX: 100, clientY: 300, button: 0 });
+    fireEvent.pointerMove(gap, { pointerId: 1, clientX: 100, clientY: 350 });
+    fireEvent.pointerUp(gap, { pointerId: 1, clientX: 100, clientY: 360 });
+    const kept = keptLayout()!;
+    expect(groupOf(kept, "timeline")).toBeNull();
+    expect(groupOf(kept, "schedule")!.size).toBeDefined();
+  });
+
+  it("leaves a bottom strip another window has filled with a different panel", async () => {
+    await twoJobs();
+    window.localStorage.setItem(LAYOUT_KEY, JSON.stringify(withBottom(grp("g-schedule", "schedule"), grp("g-activity", "activity"))));
+    await showHome();
+    render(<Holder />);
+    await screen.findByRole("region", { name: "Schedule" });
+    const theirs = withBottom(grp("g-activity", "activity", { size: 200 }), grp("g-schedule", "schedule"));
+    otherWindow(theirs);
+    const user = userEvent.setup();
+    screen.getByRole("separator", { name: "Resize the bottom strip" }).focus();
+    await user.keyboard("{ArrowUp}");
+    expect(keptLayout()).toEqual(theirs);
+    await user.keyboard("{Enter}");
+    expect(keptLayout()).toEqual(theirs);
+  });
+});
+
+describe("Fill's shares", () => {
+  it("fills the column with a panel whose share was kept beside one now closed", async () => {
+    await twoJobs();
+    window.localStorage.setItem(
+      LAYOUT_KEY,
+      JSON.stringify({
+        columns: [
+          { id: "main", groups: [{ id: "g-timeline", tabs: ["timeline"], active: "timeline" }, { id: "g-steps", tabs: ["steps"], active: "steps" }] },
+          { id: "side", groups: [{ id: "g-schedule", tabs: ["schedule"], active: "schedule", grow: 0.2667 }] },
+        ],
+        bottom: null,
+        filled: null,
+        fill: true,
+      }),
+    );
+    await showHome();
+    await screen.findByRole("region", { name: "Schedule" });
+    const group = document.querySelector<HTMLElement>('.home-ws-group[data-group="g-schedule"]')!;
+    expect(Number(group.style.getPropertyValue("--ws-grow"))).toBeCloseTo(1);
+  });
+});
+
+describe("Four columns", () => {
+  it("marks the row when each panel has its own column, so it stacks before the columns run out of room", async () => {
+    await twoJobs();
+    window.localStorage.setItem(
+      LAYOUT_KEY,
+      JSON.stringify({
+        columns: (["timeline", "steps", "schedule", "activity"] as const).map((panel, i) => ({ id: i === 0 ? "main" : `c-${panel}`, groups: [{ id: `g-${panel}`, tabs: [panel], active: panel }] })),
+        bottom: null,
+        filled: null,
+      }),
+    );
+    await showHome();
+    await screen.findByRole("region", { name: "Schedule" });
+    expect(document.querySelector(".home-ws-cols")!.classList.contains("is-four")).toBe(true);
   });
 });

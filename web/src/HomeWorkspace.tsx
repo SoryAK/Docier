@@ -16,6 +16,7 @@ import {
   closePanel,
   closedPanels,
   fillGroup,
+  fillShares,
   moveTargets,
   place,
   resizeBottom,
@@ -30,7 +31,7 @@ import {
   type PanelGroup,
 } from "@core/workspace-layout";
 import type { PanelControls } from "./HomePanel";
-import { newGroupId, useHomeLayout, useHomePanelsOnScreen, useLayoutHold, type HomeLayout } from "./home-panels-store";
+import { keptHomeLayout, newGroupId, useHomeLayout, useHomePanelsOnScreen, useLayoutHold, type HomeLayout } from "./home-panels-store";
 import { ActivityCard } from "./ActivityCard";
 import { ScheduleCard } from "./ScheduleCard";
 import { WorkspaceSteps } from "./WorkspaceSteps";
@@ -284,7 +285,8 @@ export function HomeWorkspace({
     if (tabs.length === 0) return null;
     // A dragged height holds in Fit to content and on the bottom strip; in Fill the column a share does.
     const height = !grp.folded && filled === null && grp.size !== undefined && (inBottom || !fill) ? grp.size : undefined;
-    const style = height !== undefined ? { height: `${height}px` } : !inBottom && fill && grp.grow !== undefined ? ({ "--ws-grow": grp.grow } as CSSProperties) : undefined;
+    const share = inBottom || !fill ? undefined : shares.get(grp.id);
+    const style = height !== undefined ? { height: `${height}px` } : share !== undefined ? ({ "--ws-grow": share } as CSSProperties) : undefined;
     return (
       <div className={`home-ws-group${height !== undefined ? " is-sized" : ""}`} key={grp.id} data-group={grp.id} hidden={filled !== null && filled !== grp.id} style={style}>
         {tabs.map((id) => (
@@ -299,7 +301,8 @@ export function HomeWorkspace({
   }
 
   // ---------- Resizing ----------
-  const resizing = useRef<((delta: number) => HomeLayout) | null>(null);
+  // Taken when a drag starts: what the gap measured then, to apply to whatever layout is kept when it ends.
+  const resizing = useRef<((on: HomeLayout, delta: number) => HomeLayout) | null>(null);
   // A change from elsewhere during a drag (Undo, another window, a panel closed) ends the drag: its preview would hide that change.
   useEffect(() => {
     resizing.current = null;
@@ -314,9 +317,14 @@ export function HomeWorkspace({
     min: number;
     max: number | (() => number);
     className?: string;
-    /** From the layout as it is, what a move of `delta` px makes of it. */
-    build: (from: HomeLayout) => (delta: number) => HomeLayout;
+    /**
+     * Measured from the layout as shown, what a move of `delta` px makes of a layout. It is applied to the layout as
+     * kept, which another window may have changed while this one was held, so the move changes only the size.
+     */
+    build: (from: HomeLayout) => (on: HomeLayout, delta: number) => HomeLayout;
     reset: (from: HomeLayout) => HomeLayout;
+    /** False when what the gap was drawn beside is no longer where it was in the layout as kept: it then does nothing. */
+    still?: () => boolean;
   }): ReactNode {
     return (
       <ResizeGap
@@ -330,19 +338,23 @@ export function HomeWorkspace({
         onStart={() => {
           resizing.current = spec.build(kept);
         }}
-        onDrag={(delta) => setPreview(resizing.current ? resizing.current(delta) : null)}
+        onDrag={(delta) => setPreview(resizing.current ? resizing.current(kept, delta) : null)}
         onDrop={(delta) => {
           const to = resizing.current;
           resizing.current = null;
           setPreview(null);
-          if (to) change(() => to(delta), "Resized");
+          if (to && (spec.still?.() ?? true)) change((current) => to(current, delta), "Resized");
         }}
         onCancel={() => {
           resizing.current = null;
           setPreview(null);
         }}
-        onStep={(delta) => change((current) => spec.build(current)(delta), "Resized", `gap:${spec.key}`)}
-        onReset={() => change((current) => spec.reset(current), "Resized")}
+        onStep={(delta) => {
+          if (spec.still?.() ?? true) change((current) => spec.build(current)(current, delta), "Resized", `gap:${spec.key}`);
+        }}
+        onReset={() => {
+          if (spec.still?.() ?? true) change((current) => spec.reset(current), "Resized");
+        }}
       />
     );
   }
@@ -354,6 +366,10 @@ export function HomeWorkspace({
   const wideColumn = (columns.find((item) => item.col.id === "main") ?? columns[0])?.col.id;
   // A hidden strip keeps its panels but shows nothing; a drop on the bottom zone shows it again.
   const bottom = layout.bottom && !layout.bottomHidden && showing(layout.bottom).length > 0 ? layout.bottom : null;
+  // In Fill the column, each open panel's share, scaled so the column's room is used even after a panel closes or folds.
+  const shares = new Map(columns.flatMap(({ shown }) => [...fillShares(shown)]));
+  // Four columns need more room than three before they stack.
+  const four = columns.filter((item) => item.shown.length > 0).length >= 4;
   const panelName = (grp: PanelGroup<HomePanelId>) => {
     const tabs = showing(grp);
     return HOME_PANEL_NAMES[tabs.includes(grp.active) ? grp.active : tabs[0]];
@@ -379,7 +395,7 @@ export function HomeWorkspace({
       className: "is-col",
       build: (from) => {
         const measured = { left: width(left.col.id, from), right: width(right.col.id, from) };
-        return (delta) => resizeColumns(from, left.col.id, right.col.id, wideColumn, measured, delta);
+        return (on, delta) => resizeColumns(on, left.col.id, right.col.id, wideColumn, measured, delta);
       },
       reset: (from) => clearSize(from, { column: takes.id }),
     });
@@ -402,7 +418,7 @@ export function HomeWorkspace({
         className: "is-panel",
         build: (from) => {
           const start = from.columns.flatMap((col) => col.groups).find((item) => item.id === grp.id)?.size ?? height(grp.id);
-          return (delta) => resizePanel(from, grp.id, start + delta);
+          return (on, delta) => resizePanel(on, grp.id, start + delta);
         },
         reset: (from) => clearSize(from, { group: grp.id }, "size"),
       });
@@ -418,7 +434,7 @@ export function HomeWorkspace({
       className: "is-panel is-share",
       build: (from) => {
         const measured = { a: height(grp.id), b: height(below.id) };
-        return (delta) => shareColumn(from, grp.id, below.id, measured, delta);
+        return (on, delta) => shareColumn(on, grp.id, below.id, measured, delta);
       },
       reset: (from) => clearSize(clearSize(from, { group: grp.id }, "grow"), { group: below.id }, "grow"),
     });
@@ -438,9 +454,11 @@ export function HomeWorkspace({
       // Up makes the strip taller.
       build: (from) => {
         const start = from.bottom?.size ?? height();
-        return (delta) => resizeBottom(from, start - delta);
+        return (on, delta) => resizeBottom(on, start - delta, bottom.id);
       },
-      reset: (from) => (from.bottom ? clearSize(from, { group: from.bottom.id }, "size") : from),
+      reset: (from) => (from.bottom?.id === bottom.id ? clearSize(from, { group: bottom.id }, "size") : from),
+      // Another window may have put a different panel on the strip while this one was held.
+      still: () => keptHomeLayout().bottom?.id === bottom.id,
     });
   }
   const allClosed = closedPanels(layout, HOME_PANELS).length === HOME_PANELS.length;
@@ -452,7 +470,7 @@ export function HomeWorkspace({
       {groupsShown.length > 0 || dragging ? (
         <>
           <div
-            className={`home-ws-cols${filled ? " is-filled" : ""}${fill && !filled ? " is-fill" : ""}${columns.length > 1 && !filled ? "" : " is-one-column"}`}
+            className={`home-ws-cols${filled ? " is-filled" : ""}${fill && !filled ? " is-fill" : ""}${columns.length > 1 && !filled ? "" : " is-one-column"}${four && !filled ? " is-four" : ""}`}
             hidden={filled !== null && bottom !== null && filled === bottom.id}
           >
             {columns.map(({ col, index, shown }, at) => (

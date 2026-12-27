@@ -1341,6 +1341,7 @@
   }
 
   .home-ws-cols.is-four > .home-ws-col:not(.is-wide),
+  .home-ws-cols.is-four > .home-ws-col.is-wide,
   .home-ws-cols.is-four > .home-ws-col.has-width {
     flex: 1 1 auto;
   }

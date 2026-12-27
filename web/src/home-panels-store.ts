@@ -68,9 +68,14 @@ function migrate() {
     // The old choices stay until the layout made from them is kept, so a full storage doesn't lose them.
     if (layout && !store(textOf(layout))) return;
   }
+  // The old choices go first: removing needs no space, so a storage too full for the mark still can't bring them back.
+  try {
+    window.localStorage.removeItem(OLD_KEY);
+  } catch {
+    return;
+  }
   try {
     window.localStorage.setItem(MOVED_KEY, "1");
-    window.localStorage.removeItem(OLD_KEY);
   } catch {
     // Left for the next time storage can be written.
   }
@@ -120,8 +125,11 @@ function change(fn: (layout: HomeLayout) => HomeLayout, text?: string) {
     // While held, this window's own change shows at once; other windows' changes still wait.
     // It runs again on the held layout with the same new ids, so a new group is the same group in both.
     replay = minted;
-    minted = null;
+    minted = [];
     held = holding ? fn(holding) : null;
+    // A group made here but not in the kept layout (another window already has it otherwise) would last only while
+    // held, and anything done to it would be lost: this window then shows the change when the hold lets go.
+    if (held && minted.length > 0) held = holding;
   } finally {
     minted = null;
     replay = null;
@@ -134,7 +142,10 @@ function change(fn: (layout: HomeLayout) => HomeLayout, text?: string) {
   }
   const before = holding;
   if (holding && held) holding = held;
-  const after = keptSame ? read(KEY) : write(next);
+  const stored = read(KEY);
+  // Another window (or Reset) changed the layout since this one's last change: its Undo steps no longer lead here.
+  if (history.length > 0 && history[history.length - 1].after !== stored) history = [];
+  const after = keptSame ? stored : write(next);
   history = [...history.slice(-(HISTORY - 1)), { before: current, after, ...(before ? { held: before } : {}) }];
   note = text ? { id: ++noteCount, text } : null;
   notify();

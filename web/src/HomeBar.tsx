@@ -160,7 +160,8 @@ export function HomeBar({
   }, [menu]);
 
   function moveInMenu(event: ReactKeyboardEvent<HTMLElement>) {
-    if (!["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) return;
+    // A menu that moves its own focus (the Layout menu) has handled the key already.
+    if (event.defaultPrevented || !["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) return;
     const target = event.target as HTMLElement;
     const list = target.closest<HTMLElement>('[role="menu"]');
     if (!list) return;

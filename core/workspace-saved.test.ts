@@ -80,3 +80,12 @@ describe("Saved layouts", () => {
     expect(layoutName(list, place(defaults(), "schedule", { type: "bottom" }, () => "n"), defaults())).toEqual({ kind: "custom" });
   });
 });
+
+describe("A new saved layout's id", () => {
+  it("is never one the list already has", () => {
+    const list: SavedLayout<P>[] = [{ id: "a", name: "Planning", layout: moved() }];
+    const made = ["a", "a", "b"];
+    const added = addSaved(list, "Week", moved(), () => made.shift()!);
+    expect(added.ok && added.list.map((item) => item.id)).toEqual(["a", "b"]);
+  });
+});

@@ -34,4 +34,9 @@ describe("Four columns", () => {
   it("stack below 984px, the least four 240px columns and their gaps need", () => {
     expect(css).toMatch(/@container \(max-width: 984px\)\s*\{[\s\S]*?\.home-ws-cols\.is-four\s*\{[^}]*flex-direction:\s*column/);
   });
+
+  it("let the main column fit its panels too once they stack, not keep the side width as a height", () => {
+    const blocks = blocksFor(".home-ws-cols.is-four > .home-ws-col.is-wide");
+    expect(blocks.some((block) => /flex:\s*1 1 auto/.test(block))).toBe(true);
+  });
 });

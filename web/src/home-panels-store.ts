@@ -19,13 +19,16 @@ let cache: { raw: string | null; layout: HomeLayout } | null = null;
 // (the layout changed somewhere else since) and drop the history instead of undoing into it.
 // Steps that share a `merge` key (arrow presses on one gap) make one entry while nothing else comes between.
 // While held, an entry also keeps what this window showed before, so Undo takes that back too.
-let history: Array<{ before: HomeLayout; after: string | null; merge?: string; held?: HomeLayout }> = [];
+// `hold` says which hold that was: a later hold shows what is kept, so Undo doesn't put an older view over it.
+let history: Array<{ before: HomeLayout; after: string | null; merge?: string; held?: HomeLayout; hold?: number }> = [];
 let note: LayoutNote | null = null;
 let noteCount = 0;
 const HISTORY = 40;
 /** How many parts of this window hold the layout, and the layout they hold; null when nothing holds it. */
 let holds = 0;
 let holding: HomeLayout | null = null;
+/** Counts holds, so a history entry can tell the hold it was made in from a later one. */
+let holdCount = 0;
 /** Panels shown for now whatever the layout says, such as the ones the tour points at; never kept. */
 let revealed: readonly HomePanelId[] | null = null;
 let shownCache: { base: HomeLayout; revealed: readonly HomePanelId[]; layout: HomeLayout } | null = null;
@@ -142,7 +145,9 @@ function change(fn: (layout: HomeLayout) => HomeLayout, text?: string, merge?: s
     return;
   }
   const last = history[history.length - 1];
-  const joins = merge !== undefined && last?.merge === merge && isLatest(last);
+  // Steps join only within the same hold, or with none: the entry keeps the view to put back for that hold alone.
+  const hold = holding ? holdCount : undefined;
+  const joins = merge !== undefined && last?.merge === merge && last.hold === hold && isLatest(last);
   const before = holding;
   if (holding && held) holding = held;
   const stored = read(KEY);
@@ -150,7 +155,7 @@ function change(fn: (layout: HomeLayout) => HomeLayout, text?: string, merge?: s
   if (last && !isLatest(last)) history = [];
   const after = keptSame ? stored : write(next);
   if (joins) history = [...history.slice(0, -1), { ...last, after }];
-  else history = [...history.slice(-(HISTORY - 1)), { before: current, after, merge, ...(before ? { held: before } : {}) }];
+  else history = [...history.slice(-(HISTORY - 1)), { before: current, after, merge, ...(before ? { held: before, hold } : {}) }];
   note = text ? { id: ++noteCount, text } : null;
   notify();
 }
@@ -173,7 +178,7 @@ function undo(): boolean {
   // The entry before now leads from what this Undo kept, which differs from what it wrote if storage failed then.
   const prev = history[history.length - 1];
   if (prev) history = [...history.slice(0, -1), { ...prev, after: kept }];
-  if (holding) holding = last.held ?? last.before;
+  if (holding) holding = last.held && last.hold === holdCount ? last.held : last.before;
   note = null;
   notify();
   return true;
@@ -227,7 +232,10 @@ export function keptHomeLayout(): HomeLayout {
 export function useLayoutHold(held: boolean): void {
   useEffect(() => {
     if (!held) return;
-    if (holds === 0) holding = latest();
+    if (holds === 0) {
+      holding = latest();
+      holdCount += 1;
+    }
     holds += 1;
     return () => {
       holds -= 1;

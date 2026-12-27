@@ -16,6 +16,7 @@ import {
   closePanel,
   closedPanels,
   fillGroup,
+  besideInColumn,
   fillShares,
   moveTargets,
   place,
@@ -436,7 +437,9 @@ export function HomeWorkspace({
         const measured = { a: height(grp.id), b: height(below.id) };
         return (on, delta) => shareColumn(on, grp.id, below.id, measured, delta);
       },
-      reset: (from) => clearSize(clearSize(from, { group: grp.id }, "grow"), { group: below.id }, "grow"),
+      reset: (from) => (besideInColumn(from, grp.id, below.id) ? clearSize(clearSize(from, { group: grp.id }, "grow"), { group: below.id }, "grow") : from),
+      // Another window may have put a panel between the two while this one was held.
+      still: () => besideInColumn(keptHomeLayout(), grp.id, below.id),
     });
   }
 

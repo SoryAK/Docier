@@ -5,6 +5,7 @@ import {
   closedPanels,
   fillGroup,
   fillShares,
+  besideInColumn,
   groupOf,
   moveTargets,
   openPanels,
@@ -449,5 +450,27 @@ describe("Review fixes for sizes, second round", () => {
     expect(two.get("a")! / two.get("b")!).toBeCloseTo(2);
     expect(two.get("a")! + two.get("b")! + two.get("c")!).toBeCloseTo(3);
     expect(fillShares([g("a", ["schedule"]), g("b", ["activity"])]).size).toBe(0);
+  });
+});
+
+describe("Shares between panels side by side", () => {
+  const between = (): WorkspaceLayout<P> => ({
+    columns: [
+      { id: "main", groups: [g("g-timeline", ["timeline"])] },
+      { id: "side", groups: [g("g-schedule", ["schedule"]), g("g-steps", ["steps"]), g("g-activity", ["activity"])] },
+    ],
+    bottom: null,
+    filled: null,
+  });
+
+  it("tells panels next to each other in a column from ones with another between", () => {
+    expect(besideInColumn(defaults(), "g-schedule", "g-activity")).toBe(true);
+    expect(besideInColumn(between(), "g-schedule", "g-activity")).toBe(false);
+    expect(besideInColumn(defaults(), "g-steps", "g-schedule")).toBe(false);
+  });
+
+  it("changes no share between panels that are no longer next to each other", () => {
+    const start = between();
+    expect(shareColumn(start, "g-schedule", "g-activity", { a: 300, b: 300 }, 40)).toBe(start);
   });
 });

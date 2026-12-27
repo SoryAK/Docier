@@ -1221,3 +1221,42 @@ describe("Four columns", () => {
     expect(document.querySelector(".home-ws-cols")!.classList.contains("is-four")).toBe(true);
   });
 });
+
+describe("Fill while Home's layout is held", () => {
+  const grp = (id: string, panel: "timeline" | "steps" | "schedule" | "activity") => ({ id, tabs: [panel], active: panel, folded: false });
+
+  it("leaves the shares of two panels another window has put a panel between", async () => {
+    await twoJobs();
+    window.localStorage.setItem(
+      LAYOUT_KEY,
+      JSON.stringify({ columns: [{ id: "main", groups: [grp("g-timeline", "timeline"), grp("g-steps", "steps")] }, { id: "side", groups: [grp("g-schedule", "schedule"), grp("g-activity", "activity")] }], bottom: null, filled: null, fill: true }),
+    );
+    await showHome();
+    render(<Holder />);
+    await screen.findByRole("region", { name: "Schedule" });
+    const theirs = {
+      columns: [
+        { id: "main", groups: [grp("g-timeline", "timeline")] },
+        { id: "side", groups: [{ ...grp("g-schedule", "schedule"), grow: 1.2 }, grp("g-steps", "steps"), { ...grp("g-activity", "activity"), grow: 0.8 }] },
+      ],
+      bottom: null,
+      filled: null,
+      fill: true,
+    } as HomeLayout;
+    otherWindow(theirs);
+    const real = HTMLElement.prototype.getBoundingClientRect;
+    const rect = vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+      return this.classList.contains("home-ws-group") ? new DOMRect(0, 0, 360, 300) : real.call(this);
+    });
+    try {
+      const user = userEvent.setup();
+      screen.getByRole("separator", { name: "Resize Schedule" }).focus();
+      await user.keyboard("{ArrowDown}");
+      expect(keptLayout()).toEqual(theirs);
+      await user.keyboard("{Enter}");
+      expect(keptLayout()).toEqual(theirs);
+    } finally {
+      rect.mockRestore();
+    }
+  });
+});

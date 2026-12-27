@@ -10,6 +10,7 @@ export function DropZone({
   className,
   over,
   onOver,
+  onLeave,
   onDrop,
 }: {
   /** Names the zone: "tab:<group>", "before:<group>", "after:<group>", "col:<index>" or "bottom". */
@@ -18,6 +19,8 @@ export function DropZone({
   className: string;
   over: boolean;
   onOver: (zone: string) => void;
+  /** The dragged panel left the zone, so the outline goes; moving onto what is inside it isn't leaving. */
+  onLeave: (zone: string) => void;
   onDrop: () => void;
 }) {
   const take = (event: DragEvent) => {
@@ -31,6 +34,11 @@ export function DropZone({
       data-drop={zone}
       onDragEnter={take}
       onDragOver={take}
+      onDragLeave={(event) => {
+        const to = event.relatedTarget;
+        if (to instanceof Node && event.currentTarget.contains(to)) return;
+        onLeave(zone);
+      }}
       onDrop={(event) => {
         event.preventDefault();
         onDrop();

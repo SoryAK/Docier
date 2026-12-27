@@ -1,13 +1,16 @@
 import { act, cleanup, render, screen } from "@testing-library/react";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { DEFAULT_HOME_LAYOUT, TOUR_PANELS } from "@core/home-panels";
-import { closePanel, fillGroup, groupOf, setFold, toggleFold } from "@core/workspace-layout";
-import { revealHomePanels, useHomeLayout, useLayoutHold, type HomeLayout } from "./home-panels-store";
+import { closePanel, fillGroup, groupOf, place, setFold, toggleFold } from "@core/workspace-layout";
+import { newGroupId, revealHomePanels, useHomeLayout, useLayoutHold, type HomeLayout } from "./home-panels-store";
 
 const KEY = "docier:workspace:home";
 
+let api: ReturnType<typeof useHomeLayout>;
+
 function Layout() {
-  const { layout, change, undo } = useHomeLayout();
+  api = useHomeLayout();
+  const { layout, change, undo } = api;
   return (
     <>
       <p data-testid="layout">{JSON.stringify(layout)}</p>
@@ -58,6 +61,7 @@ const isClosed = (layout: HomeLayout, panel: "schedule" | "timeline") => groupOf
 
 beforeEach(() => window.localStorage.clear());
 afterEach(() => {
+  vi.restoreAllMocks();
   act(() => revealHomePanels(null));
   cleanup();
 });
@@ -111,6 +115,58 @@ describe("Home's layout across windows", () => {
   it("takes back this window's own change while held", () => {
     render(<Tab holds={[true]} />);
     act(() => screen.getByRole("button", { name: "Fold Timeline" }).click());
+    act(() => screen.getByRole("button", { name: "Undo" }).click());
+    expect(groupOf(shown(), "timeline")!.folded).toBe(false);
+    expect(kept()).toBeNull();
+  });
+});
+
+describe("Home's layout kept", () => {
+  const OLD_KEY = "docier:home-panels";
+  const full = () => {
+    throw new DOMException("full", "QuotaExceededError");
+  };
+
+  it("keeps Reset at the defaults after an older window writes its old choices again", () => {
+    window.localStorage.setItem(OLD_KEY, JSON.stringify({ closed: ["timeline"] }));
+    render(<Tab holds={[]} />);
+    expect(isClosed(shown(), "timeline")).toBe(true);
+    window.localStorage.setItem(OLD_KEY, JSON.stringify({ closed: ["timeline"] }));
+    act(() => api.change(() => DEFAULT_HOME_LAYOUT));
+    expect(isClosed(shown(), "timeline")).toBe(false);
+    expect(kept()).toBeNull();
+  });
+
+  it("keeps the old choices when the new layout can't be written", () => {
+    window.localStorage.setItem(OLD_KEY, JSON.stringify({ closed: ["timeline"] }));
+    vi.spyOn(Storage.prototype, "setItem").mockImplementation(full);
+    render(<Tab holds={[]} />);
+    expect(window.localStorage.getItem(OLD_KEY)).not.toBeNull();
+  });
+
+  it("gives a panel moved while held the same new place in what is shown and what is kept", () => {
+    render(<Tab holds={[true]} />);
+    act(() => api.change((current) => place(current, "schedule", { type: "column", index: 0 }, newGroupId)));
+    expect(shown().columns[0]).toEqual(kept()!.columns[0]);
+  });
+
+  it("doesn't undo over another window's change while held", () => {
+    render(<Tab holds={[true]} />);
+    act(() => screen.getByRole("button", { name: "Fold Timeline" }).click());
+    act(() => api.change((current) => current));
+    otherTab(closedSchedule);
+    act(() => screen.getByRole("button", { name: "Undo" }).click());
+    expect(kept()).toEqual(closedSchedule);
+  });
+
+  it("undoes twice after two changes storage couldn't keep, once it can again", () => {
+    render(<Tab holds={[]} />);
+    const blocked = vi.spyOn(Storage.prototype, "setItem").mockImplementation(full);
+    act(() => screen.getByRole("button", { name: "Fold Timeline" }).click());
+    act(() => api.change((current) => closePanel(current, "schedule")));
+    blocked.mockRestore();
+    act(() => screen.getByRole("button", { name: "Undo" }).click());
+    expect(isClosed(shown(), "schedule")).toBe(false);
     act(() => screen.getByRole("button", { name: "Undo" }).click());
     expect(groupOf(shown(), "timeline")!.folded).toBe(false);
     expect(kept()).toBeNull();

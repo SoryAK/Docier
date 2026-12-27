@@ -160,6 +160,7 @@ export function HomeWorkspace({
         className={className}
         over={over === key}
         onOver={setOver}
+        onLeave={(left) => setOver((current) => (current === left ? null : current))}
         onDrop={() => {
           endDrag();
           change((current) => place(current, panel, target, newGroupId), `Moved ${HOME_PANEL_NAMES[panel]}`);

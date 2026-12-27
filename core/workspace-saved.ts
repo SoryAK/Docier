@@ -32,7 +32,10 @@ export function checkName<P extends string>(
 export function addSaved<P extends string>(list: SavedLayout<P>[], name: string, layout: WorkspaceLayout<P>, makeId: () => string): SavedResult<P> {
   const checked = checkName(list, name);
   if (!checked.ok) return checked;
-  return { ok: true, list: [...list, { id: makeId(), name: checked.name, layout: clone(layout) }] };
+  // Ids tell saved layouts apart, so a new one never repeats one the list has (another window may have made it).
+  let id = makeId();
+  for (let tries = 0; list.some((item) => item.id === id); tries += 1) id = tries < 20 ? makeId() : `${id}-${tries}`;
+  return { ok: true, list: [...list, { id, name: checked.name, layout: clone(layout) }] };
 }
 
 export function renameSaved<P extends string>(list: SavedLayout<P>[], id: string, name: string): SavedResult<P> {

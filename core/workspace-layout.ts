@@ -316,6 +316,14 @@ export function resizePanel<P extends string>(layout: WorkspaceLayout<P>, groupI
 }
 
 /** In Fill the column: the gap between two panels moved by `dy`, from their heights when the drag began. Each keeps 80px. */
+/** Whether group `bId` comes straight after `aId` in one column, as the two a Fill gap sits between. */
+export function besideInColumn<P extends string>(layout: WorkspaceLayout<P>, aId: string, bId: string): boolean {
+  return layout.columns.some((col) => {
+    const at = col.groups.findIndex((grp) => grp.id === aId);
+    return at !== -1 && col.groups[at + 1]?.id === bId;
+  });
+}
+
 export function shareColumn<P extends string>(
   layout: WorkspaceLayout<P>,
   aId: string,
@@ -326,7 +334,8 @@ export function shareColumn<P extends string>(
   const a = findGroup(layout, aId);
   const b = findGroup(layout, bId);
   const total = measured.a + measured.b;
-  if (!a || !b || total <= 2 * SIZES.panelMin) return layout;
+  // Another window may have put a panel between them since the gap was drawn: they then share nothing.
+  if (!a || !b || total <= 2 * SIZES.panelMin || !besideInColumn(layout, aId, bId)) return layout;
   const share = (a.grow ?? 1) + (b.grow ?? 1);
   const height = Math.max(SIZES.panelMin, Math.min(total - SIZES.panelMin, measured.a + dy));
   const next = copy(layout);

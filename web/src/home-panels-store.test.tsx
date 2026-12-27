@@ -223,3 +223,16 @@ describe("panels shown for the tour", () => {
     expect(shown()).toEqual(hidden);
   });
 });
+
+describe("Undo across holds", () => {
+  it("puts back what a hold showed only within that hold, so a later hold keeps what is kept", () => {
+    const { rerender } = render(<Tab holds={[true]} />);
+    otherTab(closedSchedule);
+    act(() => api.change((current) => setFold(current, "g-timeline", true), "Resized", "gap:k"));
+    rerender(<Tab holds={[false]} />);
+    act(() => api.change((current) => setFold(current, "g-steps", true), "Resized", "gap:k"));
+    rerender(<Tab holds={[true]} />);
+    act(() => screen.getByRole("button", { name: "Undo" }).click());
+    expect(isClosed(shown(), "schedule")).toBe(true);
+  });
+});

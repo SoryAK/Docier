@@ -6,6 +6,8 @@ import { readLayout, revealPanels, sameLayout, type WorkspaceLayout } from "@cor
 const KEY = "docier:workspace:home";
 /** Before layouts, Home kept only which panels were folded, closed or filling the space. */
 const OLD_KEY = "docier:home-panels";
+/** Set once the old choices have been brought over (or there were none), so an older window writing them again later can't bring them back. */
+const MOVED_KEY = "docier:workspace:home:moved";
 
 export type HomeLayout = WorkspaceLayout<HomePanelId>;
 /** A note after a change, with Undo. `id` tells one note from the next with the same words. */
@@ -59,11 +61,15 @@ function store(raw: string | null): boolean {
 
 /** Home's panels kept before layouts become a layout, once. */
 function migrate() {
+  if (read(MOVED_KEY) !== null) return;
   const old = read(OLD_KEY);
-  if (old === null || read(KEY) !== null) return;
-  const layout = fromPanelsState(parse(old));
-  if (layout) store(textOf(layout));
+  if (old !== null && read(KEY) === null) {
+    const layout = fromPanelsState(parse(old));
+    // The old choices stay until the layout made from them is kept, so a full storage doesn't lose them.
+    if (layout && !store(textOf(layout))) return;
+  }
   try {
+    window.localStorage.setItem(MOVED_KEY, "1");
     window.localStorage.removeItem(OLD_KEY);
   } catch {
     // Left for the next time storage can be written.
@@ -106,9 +112,20 @@ function write(next: HomeLayout): string | null {
 /** Changes the layout. A change that changes nothing is not kept, and shows no note. */
 function change(fn: (layout: HomeLayout) => HomeLayout, text?: string) {
   const current = latest();
-  const next = fn(current);
-  // While held, this window's own change shows at once; other windows' changes still wait.
-  const held = holding ? fn(holding) : null;
+  let next: HomeLayout;
+  let held: HomeLayout | null;
+  minted = [];
+  try {
+    next = fn(current);
+    // While held, this window's own change shows at once; other windows' changes still wait.
+    // It runs again on the held layout with the same new ids, so a new group is the same group in both.
+    replay = minted;
+    minted = null;
+    held = holding ? fn(holding) : null;
+  } finally {
+    minted = null;
+    replay = null;
+  }
   const keptSame = next === current || sameLayout(next, current);
   if (keptSame && (!holding || !held || sameLayout(held, holding))) {
     // Nothing to keep, but another window may have changed the layout since this one last drew it: catch up.
@@ -117,7 +134,7 @@ function change(fn: (layout: HomeLayout) => HomeLayout, text?: string) {
   }
   const before = holding;
   if (holding && held) holding = held;
-  const after = keptSame ? (read(KEY) ?? (cache ? cache.raw : null)) : write(next);
+  const after = keptSame ? read(KEY) : write(next);
   history = [...history.slice(-(HISTORY - 1)), { before: current, after, ...(before ? { held: before } : {}) }];
   note = text ? { id: ++noteCount, text } : null;
   notify();
@@ -127,12 +144,15 @@ function undo(): boolean {
   const last = history[history.length - 1];
   if (!last) return false;
   // The layout changed somewhere else (another window, or Reset): what was kept no longer leads here.
-  if (last.after !== read(KEY) && !(cache && cache.raw === last.after)) {
+  if (last.after !== read(KEY)) {
     history = [];
     return false;
   }
   history = history.slice(0, -1);
-  write(last.before);
+  const kept = write(last.before);
+  // The entry before now leads from what this Undo kept, which differs from what it wrote if storage failed then.
+  const prev = history[history.length - 1];
+  if (prev) history = [...history.slice(0, -1), { ...prev, after: kept }];
   if (holding) holding = last.held ?? last.before;
   note = null;
   notify();
@@ -199,8 +219,14 @@ export function useHomeLayout(): {
 }
 
 let groupCount = 0;
+/** The ids a change has made so far, and the ones its second run, on the held layout, takes again in order. */
+let minted: string[] | null = null;
+let replay: string[] | null = null;
 /** A new group's or column's id, unique on this page. */
 export function newGroupId(): string {
+  if (replay && replay.length > 0) return replay.shift()!;
   groupCount += 1;
-  return `g-${Date.now().toString(36)}-${groupCount}`;
+  const id = `g-${Date.now().toString(36)}-${groupCount}`;
+  minted?.push(id);
+  return id;
 }

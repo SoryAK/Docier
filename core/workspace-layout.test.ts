@@ -173,6 +173,18 @@ describe("closing, showing, folding and filling", () => {
     expect(revealPanels(open, ["timeline", "schedule"], defaults())).toBe(open);
   });
 
+  it("reveals two panels stacked together side by side, so each is seen", () => {
+    const stack = place(defaults(), "timeline", { type: "tab", group: "g-schedule" }, ids());
+    const shown = revealPanels(stack, ["timeline", "schedule"], defaults());
+    expect(groupOf(shown, "timeline")!.active).toBe("timeline");
+    expect(groupOf(shown, "schedule")!.active).toBe("schedule");
+    expect(groupOf(shown, "timeline")).not.toBe(groupOf(shown, "schedule"));
+    const onBottom = place(place(defaults(), "timeline", { type: "bottom" }, ids()), "schedule", { type: "bottom" }, ids());
+    const fromBottom = revealPanels(onBottom, ["timeline", "schedule"], defaults());
+    expect(groupOf(fromBottom, "timeline")!.active).toBe("timeline");
+    expect(groupOf(fromBottom, "schedule")!.active).toBe("schedule");
+  });
+
   it("folds one group and picks a tab without touching the others", () => {
     const folded = toggleFold(defaults(), "g-schedule");
     expect(groupOf(folded, "schedule")!.folded).toBe(true);
@@ -207,6 +219,14 @@ describe("moveTargets", () => {
     const labels = moveTargets(bottom, "timeline", NAMES).map((t) => t.label);
     expect(labels).toContain("Stack with Activity, Next steps");
     expect(labels).not.toContain("Bottom strip");
+  });
+  it("offers new columns to a bottom-strip panel when the one column holds one group", () => {
+    const one = place(closePanel(closePanel(defaults(), "steps"), "activity"), "schedule", { type: "bottom" }, ids());
+    expect(one.columns).toHaveLength(1);
+    expect(one.columns[0].groups).toHaveLength(1);
+    const labels = moveTargets(one, "schedule", NAMES).map((t) => t.label);
+    expect(labels).toContain("New column on the left");
+    expect(labels).toContain("New column on the right");
   });
 });
 

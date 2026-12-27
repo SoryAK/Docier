@@ -1,18 +1,26 @@
 import { describe, expect, it } from "vitest";
 import {
+  clearSize,
   closePanel,
   closedPanels,
   fillGroup,
+  fillShares,
+  besideInColumn,
   groupOf,
   moveTargets,
   openPanels,
   place,
   readLayout,
+  resizeBottom,
+  resizeColumns,
+  resizePanel,
   restoreGroup,
   revealPanels,
   sameLayout,
   selectTab,
+  setFill,
   setFold,
+  shareColumn,
   showPanel,
   toggleFold,
   type PanelGroup,
@@ -268,5 +276,164 @@ describe("a lone panel at its own column's edge", () => {
     expect(place(start, "activity", { type: "column", index: 1 }, ids())).toBe(start);
     expect(place(start, "activity", { type: "column", index: 2 }, ids())).toBe(start);
     expect(shape(place(start, "activity", { type: "column", index: 0 }, ids())).columns).toEqual([["activity"], ["timeline", "steps"]]);
+  });
+});
+
+describe("Sizes", () => {
+  it("widens the side column as its gap moves left, and keeps both columns at least 240px", () => {
+    const start = defaults();
+    const wider = resizeColumns(start, "main", "side", "main", { left: 600, right: 360 }, -40);
+    expect(wider.columns[1].width).toBe(400);
+    expect(wider.columns[0].width).toBeUndefined();
+    expect(start.columns[1].width).toBeUndefined();
+    expect(resizeColumns(start, "main", "side", "main", { left: 600, right: 360 }, 500).columns[1].width).toBe(240);
+    expect(resizeColumns(start, "main", "side", "main", { left: 600, right: 360 }, -900).columns[1].width).toBe(720);
+  });
+
+  it("gives the width to the left column when the right one is the wide one", () => {
+    const start = defaults();
+    const next = resizeColumns(start, "main", "side", "side", { left: 300, right: 600 }, 20);
+    expect(next.columns[0].width).toBe(320);
+    expect(next.columns[1].width).toBeUndefined();
+  });
+
+  it("sets a panel's height, never under 80px", () => {
+    const start = defaults();
+    expect(groupOf(resizePanel(start, "g-schedule", 312.4), "schedule")!.size).toBe(312);
+    expect(groupOf(resizePanel(start, "g-schedule", 10), "schedule")!.size).toBe(80);
+    expect(resizePanel(start, "nope", 300)).toBe(start);
+  });
+
+  it("moves share between two panels in Fill, each keeping 80px", () => {
+    const start = setFill(defaults(), true);
+    const next = shareColumn(start, "g-schedule", "g-activity", { a: 300, b: 300 }, 100);
+    const a = groupOf(next, "schedule")!.grow!;
+    const b = groupOf(next, "activity")!.grow!;
+    expect(a / (a + b)).toBeCloseTo(400 / 600);
+    const most = shareColumn(start, "g-schedule", "g-activity", { a: 300, b: 300 }, 1000);
+    const ma = groupOf(most, "schedule")!.grow!;
+    const mb = groupOf(most, "activity")!.grow!;
+    expect(ma / (ma + mb)).toBeCloseTo(520 / 600);
+  });
+
+  it("keeps the bottom strip between 80 and 460px", () => {
+    const start = place(defaults(), "activity", { type: "bottom" }, ids());
+    expect(resizeBottom(start, 50).bottom!.size).toBe(80);
+    expect(resizeBottom(start, 999).bottom!.size).toBe(460);
+    expect(resizeBottom(defaults(), 200).bottom).toBeNull();
+  });
+
+  it("clears a width, or a panel's height and share", () => {
+    const sized = resizePanel(resizeColumns(defaults(), "main", "side", "main", { left: 600, right: 360 }, -40), "g-schedule", 300);
+    expect(clearSize(sized, { column: "side" }).columns[1].width).toBeUndefined();
+    const cleared = clearSize(sized, { group: "g-schedule" });
+    expect(groupOf(cleared, "schedule")!.size).toBeUndefined();
+    expect(clearSize(defaults(), { group: "g-schedule" })).toEqual(defaults());
+  });
+
+  it("switches Fill on and off, and Fit is the default", () => {
+    const start = defaults();
+    expect(setFill(start, false)).toBe(start);
+    expect(setFill(start, true).fill).toBe(true);
+    expect(setFill(setFill(start, true), false).fill).toBeUndefined();
+  });
+
+  it("keeps sizes through other changes, and a moved panel starts with none", () => {
+    const sized = resizePanel(resizeColumns(defaults(), "main", "side", "main", { left: 600, right: 360 }, -40), "g-schedule", 300);
+    const folded = toggleFold(sized, "g-timeline");
+    expect(folded.columns[1].width).toBe(400);
+    expect(groupOf(folded, "schedule")!.size).toBe(300);
+    const moved = place(sized, "schedule", { type: "split", group: "g-timeline", where: "after" }, ids());
+    expect(groupOf(moved, "schedule")!.size).toBeUndefined();
+    const stacked = place(sized, "activity", { type: "tab", group: "g-schedule" }, ids());
+    expect(groupOf(stacked, "activity")!.size).toBe(300);
+    expect(setFill(sized, true).columns[1].width).toBe(400);
+  });
+
+  it("reads sizes it can trust and drops the rest", () => {
+    const raw = {
+      columns: [
+        { id: "main", width: 100, groups: [{ id: "a", tabs: ["timeline"], active: "timeline", size: "tall" }] },
+        { id: "side", width: 380, groups: [{ id: "b", tabs: ["schedule"], active: "schedule", size: 250, grow: 0 }, { id: "c", tabs: ["activity"], active: "activity", grow: 2 }] },
+      ],
+      bottom: { id: "d", tabs: ["steps"], active: "steps", size: 9000 },
+      filled: null,
+      fill: "yes",
+    };
+    const read = readLayout(raw, ALL, defaults());
+    expect(read.columns[0].width).toBeUndefined();
+    expect(read.columns[1].width).toBe(380);
+    expect(groupOf(read, "timeline")!.size).toBeUndefined();
+    expect(groupOf(read, "schedule")!.size).toBe(250);
+    expect(groupOf(read, "schedule")!.grow).toBeUndefined();
+    expect(groupOf(read, "activity")!.grow).toBe(2);
+    expect(read.bottom!.size).toBe(460);
+    expect(read.fill).toBeUndefined();
+    expect(readLayout({ ...raw, fill: true }, ALL, defaults()).fill).toBe(true);
+  });
+
+  it("tells layouts with different sizes apart", () => {
+    const start = defaults();
+    expect(sameLayout(start, resizePanel(start, "g-schedule", 300))).toBe(false);
+    expect(sameLayout(start, resizeColumns(start, "main", "side", "main", { left: 600, right: 360 }, -40))).toBe(false);
+    expect(sameLayout(start, setFill(start, true))).toBe(false);
+    expect(sameLayout(start, clearSize(resizePanel(start, "g-schedule", 300), { group: "g-schedule" }))).toBe(true);
+  });
+});
+
+describe("Review fixes for sizes", () => {
+  it("clears only the size the page is using: the height in Fit, the share in Fill", () => {
+    const both = shareColumn(setFill(resizePanel(defaults(), "g-schedule", 300), true), "g-schedule", "g-activity", { a: 300, b: 300 }, 50);
+    const noShare = clearSize(both, { group: "g-schedule" }, "grow");
+    expect(groupOf(noShare, "schedule")!.size).toBe(300);
+    expect(groupOf(noShare, "schedule")!.grow).toBeUndefined();
+    const noHeight = clearSize(both, { group: "g-schedule" }, "size");
+    expect(groupOf(noHeight, "schedule")!.size).toBeUndefined();
+    expect(groupOf(noHeight, "schedule")!.grow).toBeDefined();
+  });
+});
+
+describe("Review fixes for sizes, second round", () => {
+  it("keeps a dragged column at 4000px at most, as it is read back", () => {
+    const next = resizeColumns(defaults(), "main", "side", "main", { left: 2600, right: 2600 }, -3000);
+    expect(next.columns[1].width).toBe(4000);
+  });
+
+  it("resizes the bottom strip only while it still holds the group the gap belongs to", () => {
+    const start = place(defaults(), "activity", { type: "bottom" }, () => "g-bottom");
+    expect(resizeBottom(start, 200, "g-bottom").bottom!.size).toBe(200);
+    expect(resizeBottom(start, 200, "g-other")).toBe(start);
+  });
+
+  it("shares a column's room among its open panels in the same proportions, adding up to the whole", () => {
+    const shares = fillShares([g("a", ["schedule"], { grow: 0.2667 }), g("b", ["activity"], { folded: true, grow: 1.7333 })]);
+    expect(shares.get("a")).toBeCloseTo(1);
+    expect(shares.has("b")).toBe(false);
+    const two = fillShares([g("a", ["schedule"], { grow: 0.5 }), g("b", ["activity"], { grow: 0.25 }), g("c", ["steps"])]);
+    expect(two.get("a")! / two.get("b")!).toBeCloseTo(2);
+    expect(two.get("a")! + two.get("b")! + two.get("c")!).toBeCloseTo(3);
+    expect(fillShares([g("a", ["schedule"]), g("b", ["activity"])]).size).toBe(0);
+  });
+});
+
+describe("Shares between panels side by side", () => {
+  const between = (): WorkspaceLayout<P> => ({
+    columns: [
+      { id: "main", groups: [g("g-timeline", ["timeline"])] },
+      { id: "side", groups: [g("g-schedule", ["schedule"]), g("g-steps", ["steps"]), g("g-activity", ["activity"])] },
+    ],
+    bottom: null,
+    filled: null,
+  });
+
+  it("tells panels next to each other in a column from ones with another between", () => {
+    expect(besideInColumn(defaults(), "g-schedule", "g-activity")).toBe(true);
+    expect(besideInColumn(between(), "g-schedule", "g-activity")).toBe(false);
+    expect(besideInColumn(defaults(), "g-steps", "g-schedule")).toBe(false);
+  });
+
+  it("changes no share between panels that are no longer next to each other", () => {
+    const start = between();
+    expect(shareColumn(start, "g-schedule", "g-activity", { a: 300, b: 300 }, 40)).toBe(start);
   });
 });

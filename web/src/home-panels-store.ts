@@ -17,14 +17,18 @@ const listeners = new Set<() => void>();
 let cache: { raw: string | null; layout: HomeLayout } | null = null;
 // Each change keeps the layout before it, and the text it wrote, so Undo can tell a stale entry
 // (the layout changed somewhere else since) and drop the history instead of undoing into it.
-// While held, it also keeps what this window showed before, so Undo takes that back too.
-let history: Array<{ before: HomeLayout; after: string | null; held?: HomeLayout }> = [];
+// Steps that share a `merge` key (arrow presses on one gap) make one entry while nothing else comes between.
+// While held, an entry also keeps what this window showed before, so Undo takes that back too.
+// `hold` says which hold that was: a later hold shows what is kept, so Undo doesn't put an older view over it.
+let history: Array<{ before: HomeLayout; after: string | null; merge?: string; held?: HomeLayout; hold?: number }> = [];
 let note: LayoutNote | null = null;
 let noteCount = 0;
 const HISTORY = 40;
 /** How many parts of this window hold the layout, and the layout they hold; null when nothing holds it. */
 let holds = 0;
 let holding: HomeLayout | null = null;
+/** Counts holds, so a history entry can tell the hold it was made in from a later one. */
+let holdCount = 0;
 /** Panels shown for now whatever the layout says, such as the ones the tour points at; never kept. */
 let revealed: readonly HomePanelId[] | null = null;
 let shownCache: { base: HomeLayout; revealed: readonly HomePanelId[]; layout: HomeLayout } | null = null;
@@ -114,8 +118,8 @@ function write(next: HomeLayout): string | null {
   return cache ? cache.raw : raw;
 }
 
-/** Changes the layout. A change that changes nothing is not kept, and shows no note. */
-function change(fn: (layout: HomeLayout) => HomeLayout, text?: string) {
+/** Changes the layout. A change that changes nothing is not kept, and shows no note. Changes with the same `merge` key in a row undo as one. */
+function change(fn: (layout: HomeLayout) => HomeLayout, text?: string, merge?: string) {
   const current = latest();
   let next: HomeLayout;
   let held: HomeLayout | null;
@@ -140,22 +144,32 @@ function change(fn: (layout: HomeLayout) => HomeLayout, text?: string) {
     notify();
     return;
   }
+  const last = history[history.length - 1];
+  // Steps join only within the same hold, or with none: the entry keeps the view to put back for that hold alone.
+  const hold = holding ? holdCount : undefined;
+  const joins = merge !== undefined && last?.merge === merge && last.hold === hold && isLatest(last);
   const before = holding;
   if (holding && held) holding = held;
   const stored = read(KEY);
   // Another window (or Reset) changed the layout since this one's last change: its Undo steps no longer lead here.
-  if (history.length > 0 && history[history.length - 1].after !== stored) history = [];
+  if (last && !isLatest(last)) history = [];
   const after = keptSame ? stored : write(next);
-  history = [...history.slice(-(HISTORY - 1)), { before: current, after, ...(before ? { held: before } : {}) }];
+  if (joins) history = [...history.slice(0, -1), { ...last, after }];
+  else history = [...history.slice(-(HISTORY - 1)), { before: current, after, merge, ...(before ? { held: before, hold } : {}) }];
   note = text ? { id: ++noteCount, text } : null;
   notify();
+}
+
+/** Whether an entry's layout is still the one kept: nothing has changed it since. */
+function isLatest(entry: { after: string | null }): boolean {
+  return entry.after === read(KEY);
 }
 
 function undo(): boolean {
   const last = history[history.length - 1];
   if (!last) return false;
   // The layout changed somewhere else (another window, or Reset): what was kept no longer leads here.
-  if (last.after !== read(KEY)) {
+  if (!isLatest(last)) {
     history = [];
     return false;
   }
@@ -164,7 +178,7 @@ function undo(): boolean {
   // The entry before now leads from what this Undo kept, which differs from what it wrote if storage failed then.
   const prev = history[history.length - 1];
   if (prev) history = [...history.slice(0, -1), { ...prev, after: kept }];
-  if (holding) holding = last.held ?? last.before;
+  if (holding) holding = last.held && last.hold === holdCount ? last.held : last.before;
   note = null;
   notify();
   return true;
@@ -201,10 +215,21 @@ export function revealHomePanels(panels: readonly HomePanelId[] | null): void {
  * While `held`, layout changes from other windows wait, so a panel with unfinished work isn't folded, closed or
  * moved under it; the latest one shows when the last hold lets go. Changes are still kept for the next visit.
  */
+/**
+ * The layout as kept, by this window or another. While held, this window shows the layout it held instead, so
+ * a control can check what it acts on is still there.
+ */
+export function keptHomeLayout(): HomeLayout {
+  return latest();
+}
+
 export function useLayoutHold(held: boolean): void {
   useEffect(() => {
     if (!held) return;
-    if (holds === 0) holding = latest();
+    if (holds === 0) {
+      holding = latest();
+      holdCount += 1;
+    }
     holds += 1;
     return () => {
       holds -= 1;
@@ -218,14 +243,14 @@ export function useLayoutHold(held: boolean): void {
 /** Home's layout, shared by Home and the top bar's View menu. */
 export function useHomeLayout(): {
   layout: HomeLayout;
-  change: (fn: (layout: HomeLayout) => HomeLayout, note?: string) => void;
+  change: (fn: (layout: HomeLayout) => HomeLayout, note?: string, merge?: string) => void;
   undo: () => boolean;
   note: LayoutNote | null;
   dismissNote: () => void;
 } {
   const layout = useSyncExternalStore(subscribe, snapshot, () => DEFAULT_HOME_LAYOUT);
   const current = useSyncExternalStore(subscribe, getNote, () => null);
-  const changeLayout = useCallback((fn: (layout: HomeLayout) => HomeLayout, text?: string) => change(fn, text), []);
+  const changeLayout = useCallback((fn: (layout: HomeLayout) => HomeLayout, text?: string, merge?: string) => change(fn, text, merge), []);
   return { layout, change: changeLayout, undo, note: current, dismissNote: dismiss };
 }
 

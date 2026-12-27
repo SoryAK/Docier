@@ -216,6 +216,14 @@ export function revealHomePanels(panels: readonly HomePanelId[] | null): void {
  * While `held`, layout changes from other windows wait, so a panel with unfinished work isn't folded, closed or
  * moved under it; the latest one shows when the last hold lets go. Changes are still kept for the next visit.
  */
+/**
+ * The layout as kept, by this window or another. While held, this window shows the layout it held instead, so
+ * a control can check what it acts on is still there.
+ */
+export function keptHomeLayout(): HomeLayout {
+  return latest();
+}
+
 export function useLayoutHold(held: boolean): void {
   useEffect(() => {
     if (!held) return;

@@ -159,6 +159,42 @@ describe("Home's layout kept", () => {
     expect(kept()).toEqual(closedSchedule);
   });
 
+  it("keeps Reset at the defaults when the old choices were kept but the moved mark could not be", () => {
+    window.localStorage.setItem(OLD_KEY, JSON.stringify({ closed: ["timeline"] }));
+    const setItem = Storage.prototype.setItem;
+    vi.spyOn(Storage.prototype, "setItem").mockImplementation(function (this: Storage, key: string, value: string) {
+      if (key === "docier:workspace:home:moved") full();
+      setItem.call(this, key, value);
+    });
+    render(<Tab holds={[]} />);
+    expect(isClosed(shown(), "timeline")).toBe(true);
+    act(() => api.change(() => DEFAULT_HOME_LAYOUT));
+    expect(isClosed(shown(), "timeline")).toBe(false);
+    expect(kept()).toBeNull();
+  });
+
+  it("makes no group while held that isn't in what is kept", () => {
+    render(<Tab holds={[true]} />);
+    otherTab(place(DEFAULT_HOME_LAYOUT, "schedule", { type: "column", index: 0 }, () => "g-left"));
+    act(() => api.change((current) => place(current, "schedule", { type: "column", index: 0 }, newGroupId)));
+    const ids = (layout: HomeLayout) => JSON.stringify(layout).match(/"id":"[^"]+"/g) ?? [];
+    // What this window held before keeps its own groups; anything else must be a group that is kept.
+    const known = [...ids(kept()!), ...ids(DEFAULT_HOME_LAYOUT)];
+    expect(ids(shown()).filter((id) => !known.includes(id))).toEqual([]);
+  });
+
+  it("doesn't undo twice over another window's change", () => {
+    render(<Tab holds={[]} />);
+    act(() => screen.getByRole("button", { name: "Fold Timeline" }).click());
+    otherTab(closedSchedule);
+    act(() => api.change((current) => setFold(current, "g-activity", true)));
+    act(() => screen.getByRole("button", { name: "Undo" }).click());
+    expect(isClosed(shown(), "schedule")).toBe(true);
+    act(() => screen.getByRole("button", { name: "Undo" }).click());
+    expect(isClosed(shown(), "schedule")).toBe(true);
+    expect(isClosed(kept()!, "schedule")).toBe(true);
+  });
+
   it("undoes twice after two changes storage couldn't keep, once it can again", () => {
     render(<Tab holds={[]} />);
     const blocked = vi.spyOn(Storage.prototype, "setItem").mockImplementation(full);

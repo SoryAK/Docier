@@ -1,6 +1,6 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { CareerFile } from "@core/career-file";
 import { Home } from "./Home";
 import { send } from "./test/career-page";
@@ -257,5 +257,64 @@ describe("Where the layout controls sit", () => {
     const panel = buttons.findIndex((label) => /assistant panel$/.test(label ?? ""));
     expect(panel).toBeGreaterThan(1);
     expect(buttons.slice(panel - 2, panel)).toEqual(["Layout: Default", "Show the bottom strip"]);
+  });
+});
+
+describe("Review fixes for the Layout menu, second round", () => {
+  it("keeps a panel on a hidden strip on the page, so it comes back as it was", async () => {
+    await showHome();
+    const user = userEvent.setup();
+    await moveToBottom(user, "Activity");
+    const activity = await screen.findByRole("region", { name: "Activity" });
+    await user.click(screen.getByRole("button", { name: "Hide the bottom strip" }));
+    await waitFor(() => expect(screen.queryByRole("region", { name: "Activity" })).toBeNull());
+    await user.click(screen.getByRole("button", { name: "Show the bottom strip" }));
+    expect(await screen.findByRole("region", { name: "Activity" })).toBe(activity);
+  });
+
+  it("leaves Ctrl+J alone while a pop-up that isn't modal is open", async () => {
+    await showHome();
+    const user = userEvent.setup();
+    await moveToBottom(user, "Activity");
+    const popup = document.createElement("div");
+    popup.setAttribute("role", "dialog");
+    popup.innerHTML = "<button type='button'>Next year</button>";
+    document.body.append(popup);
+    try {
+      popup.querySelector("button")!.focus();
+      fireEvent.keyDown(document.activeElement!, { key: "j", ctrlKey: true });
+      expect(stored().bottomHidden).toBeUndefined();
+    } finally {
+      popup.remove();
+    }
+  });
+
+  it("moves through the layout rows with the arrow keys", async () => {
+    await showHome();
+    const user = userEvent.setup();
+    await moveToBottom(user, "Activity");
+    await saveAs(user, "Planning");
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Save this layout" })).toBeNull());
+    await openLayout(user);
+    (await screen.findByRole("menuitemradio", { name: "Default" })).focus();
+    await user.keyboard("{ArrowDown}");
+    expect(document.activeElement).toBe(screen.getByRole("menuitemradio", { name: "Planning" }));
+  });
+
+  it("says a save only lasts while Home is open when this browser couldn't keep it", async () => {
+    await showHome();
+    const user = userEvent.setup();
+    await moveToBottom(user, "Activity");
+    const setItem = Storage.prototype.setItem;
+    const spy = vi.spyOn(Storage.prototype, "setItem").mockImplementation(function (this: Storage, key: string, value: string) {
+      if (key === "docier:workspace:home:saved") throw new DOMException("full", "QuotaExceededError");
+      setItem.call(this, key, value);
+    });
+    try {
+      await saveAs(user, "Planning");
+      expect(await screen.findByText(/Planning.*only while Home is open/)).toBeTruthy();
+    } finally {
+      spy.mockRestore();
+    }
   });
 });

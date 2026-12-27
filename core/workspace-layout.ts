@@ -205,22 +205,32 @@ export function restoreGroup<P extends string>(layout: WorkspaceLayout<P>, group
 }
 
 /**
- * The layout with these panels on the page, unfolded, on top of their stacks and nothing filling the space;
+ * The layout with these panels on the page, unfolded, each on top of its own stack and nothing filling the space;
  * for showing only, never kept. A closed one shows where the defaults put it. The same layout when nothing hides them.
  */
 export function revealPanels<P extends string>(layout: WorkspaceLayout<P>, panels: readonly P[], defaults: WorkspaceLayout<P>): WorkspaceLayout<P> {
   const hidden =
     layout.filled !== null ||
-    panels.some((panel) => {
+    panels.some((panel, i) => {
       const grp = groupOf(layout, panel);
-      return !grp || grp.folded || grp.active !== panel;
+      // Two of them stacked together: only one tab of a stack is seen at a time.
+      return !grp || grp.folded || grp.active !== panel || panels.slice(0, i).some((other) => groupOf(layout, other) === grp);
     });
   if (!hidden) return layout;
   let next = copy(layout);
   next.filled = null;
+  const taken = new Set<string>();
   for (const panel of panels) {
-    if (!groupOf(next, panel)) next = showPanel(next, panel, defaults, () => `reveal-${panel}`);
-    const grp = groupOf(next, panel)!;
+    const id = () => `reveal-${panel}`;
+    if (!groupOf(next, panel)) next = showPanel(next, panel, defaults, id);
+    let grp = groupOf(next, panel)!;
+    if (taken.has(grp.id)) {
+      // Shown beside the stack instead of in it; the bottom strip holds one group, so from there it takes a column.
+      const target: DropTarget = grp === next.bottom ? { type: "column", index: next.columns.length } : { type: "split", group: grp.id, where: "after" };
+      next = place(next, panel, target, id);
+      grp = groupOf(next, panel)!;
+    }
+    taken.add(grp.id);
     grp.folded = false;
     grp.active = panel;
   }
@@ -261,7 +271,8 @@ export function moveTargets<P extends string>(
       targets.push({ target: { type: "split", group: grp.id, where: "after" }, label: `Below ${name}` });
     }
   }
-  const alone = from !== null && from.tabs.length === 1 && layout.columns.length === 1 && layout.columns[0].groups.length === 1;
+  // Only the one group of the only column has nowhere new to go: a new column beside it would hold the same.
+  const alone = from !== null && from.tabs.length === 1 && layout.columns.length === 1 && layout.columns[0].groups.length === 1 && layout.columns[0].groups[0] === from;
   if (!alone) {
     targets.push({ target: { type: "column", index: 0 }, label: "New column on the left" });
     targets.push({ target: { type: "column", index: layout.columns.length }, label: "New column on the right" });

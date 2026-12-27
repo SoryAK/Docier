@@ -1288,3 +1288,30 @@
     display: none;
   }
 }
+
+/* Four columns need 4 × 240px and three 8px gaps, 984px, so they stack below that, as fewer do below 900px. */
+@container (max-width: 984px) {
+  .home-ws-cols.is-four {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .home-ws-cols.is-four > .home-ws-col:not(.is-wide),
+  .home-ws-cols.is-four > .home-ws-col.has-width {
+    flex: 1 1 auto;
+  }
+
+  .home-ws-cols.is-four .home-ws-gap.is-col,
+  .home-ws-cols.is-four .home-ws-gap.is-share {
+    display: none;
+  }
+
+  .home-ws-cols.is-four.is-fill {
+    flex: none;
+  }
+
+  .home-ws-cols.is-four.is-fill > .home-ws-col > .home-ws-group {
+    flex: none;
+    min-height: 0;
+  }
+}

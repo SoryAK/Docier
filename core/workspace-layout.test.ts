@@ -4,6 +4,7 @@ import {
   closePanel,
   closedPanels,
   fillGroup,
+  fillShares,
   groupOf,
   moveTargets,
   openPanels,
@@ -388,5 +389,28 @@ describe("Review fixes for sizes", () => {
     const noHeight = clearSize(both, { group: "g-schedule" }, "size");
     expect(groupOf(noHeight, "schedule")!.size).toBeUndefined();
     expect(groupOf(noHeight, "schedule")!.grow).toBeDefined();
+  });
+});
+
+describe("Review fixes for sizes, second round", () => {
+  it("keeps a dragged column at 4000px at most, as it is read back", () => {
+    const next = resizeColumns(defaults(), "main", "side", "main", { left: 2600, right: 2600 }, -3000);
+    expect(next.columns[1].width).toBe(4000);
+  });
+
+  it("resizes the bottom strip only while it still holds the group the gap belongs to", () => {
+    const start = place(defaults(), "activity", { type: "bottom" }, () => "g-bottom");
+    expect(resizeBottom(start, 200, "g-bottom").bottom!.size).toBe(200);
+    expect(resizeBottom(start, 200, "g-other")).toBe(start);
+  });
+
+  it("shares a column's room among its open panels in the same proportions, adding up to the whole", () => {
+    const shares = fillShares([g("a", ["schedule"], { grow: 0.2667 }), g("b", ["activity"], { folded: true, grow: 1.7333 })]);
+    expect(shares.get("a")).toBeCloseTo(1);
+    expect(shares.has("b")).toBe(false);
+    const two = fillShares([g("a", ["schedule"], { grow: 0.5 }), g("b", ["activity"], { grow: 0.25 }), g("c", ["steps"])]);
+    expect(two.get("a")! / two.get("b")!).toBeCloseTo(2);
+    expect(two.get("a")! + two.get("b")! + two.get("c")!).toBeCloseTo(3);
+    expect(fillShares([g("a", ["schedule"]), g("b", ["activity"])]).size).toBe(0);
   });
 });

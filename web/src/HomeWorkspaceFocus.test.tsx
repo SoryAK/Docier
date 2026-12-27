@@ -15,6 +15,12 @@ function blocksFor(selector: string): string[] {
   return blocks;
 }
 
+describe("A filled bottom panel", () => {
+  it("takes the columns out of the page, not only what is in them", () => {
+    expect(blocksFor(".home-ws-cols[hidden]").some((block) => /display:\s*none/.test(block))).toBe(true);
+  });
+});
+
 describe("Next steps menu focus", () => {
   it("keeps a contrasting outline on a focused menu item, not only a faint background", () => {
     const blocks = blocksFor(".home-ws-step-menu button:focus-visible");

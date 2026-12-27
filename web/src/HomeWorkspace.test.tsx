@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, createEvent, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { CareerFile } from "@core/career-file";
@@ -790,6 +790,32 @@ describe("Moving Home's panels", () => {
     expect(document.querySelector("[data-drop]")).toBeNull();
   });
 
+  it("takes the gold outline away when the dragged panel leaves the place", async () => {
+    await twoJobs();
+    await showHome();
+    const schedule = await screen.findByRole("region", { name: "Schedule" });
+    fireEvent.dragStart(within(schedule).getByRole("heading", { name: "Schedule" }), { dataTransfer: { setData() {}, effectAllowed: "" } });
+    const zone = await waitFor(() => {
+      const found = document.querySelector('[data-drop="tab:g-activity"]');
+      if (!found) throw new Error("no drop zone yet");
+      return found;
+    });
+    fireEvent.dragOver(zone);
+    await waitFor(() => expect(zone.classList.contains("is-over")).toBe(true));
+    // The test DOM keeps no relatedTarget on a drag event, so it is set here.
+    const leave = (to: Element | null) => {
+      const event = createEvent.dragLeave(zone);
+      Object.defineProperty(event, "relatedTarget", { value: to });
+      fireEvent(zone, event);
+    };
+    // Moving onto the zone's own label is still over it.
+    leave(zone.querySelector(".home-ws-drop-label"));
+    expect(zone.classList.contains("is-over")).toBe(true);
+    leave(schedule);
+    await waitFor(() => expect(zone.classList.contains("is-over")).toBe(false));
+    expect(zone.textContent).toBe("");
+  });
+
   it("reads Home's panels kept before layouts", async () => {
     window.localStorage.setItem("docier:home-panels", JSON.stringify({ closed: ["timeline"], folded: ["schedule"] }));
     await twoJobs();
@@ -854,8 +880,10 @@ describe("Undoing a change to Home's layout", () => {
     const activity = await screen.findByRole("region", { name: "Activity" });
     await user.click(within(activity).getByRole("button", { name: "Search activity" }));
     const search = within(activity).getByRole("searchbox", { name: "Search activity" });
-    fireEvent.keyDown(search, { key: "z", ctrlKey: true });
-    expect(screen.getByRole("tablist")).toBeTruthy();
+    // Not prevented: the field's own Undo takes back its text.
+    expect(fireEvent.keyDown(search, { key: "z", ctrlKey: true })).toBe(true);
+    expect(within(screen.getByRole("tablist")).getByRole("tab", { name: "Activity" }).getAttribute("aria-selected")).toBe("true");
+    expect(within(screen.getByRole("region", { name: "Activity" })).getByRole("searchbox", { name: "Search activity" })).toBeTruthy();
   });
 
   it("undoes a fold without a note", async () => {

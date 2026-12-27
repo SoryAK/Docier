@@ -474,3 +474,14 @@ describe("Shares between panels side by side", () => {
     expect(shareColumn(start, "g-schedule", "g-activity", { a: 300, b: 300 }, 40)).toBe(start);
   });
 });
+
+describe("The tour and a hidden bottom strip", () => {
+  it("shows a hidden strip for a panel the tour points at, without changing what is kept", () => {
+    const hidden = toggleBottom(place(defaults(), "schedule", { type: "bottom" }, ids()));
+    const shown = revealPanels(hidden, ["timeline", "schedule"], defaults());
+    expect(shown.bottomHidden).toBeUndefined();
+    expect(hidden.bottomHidden).toBe(true);
+    const other = toggleBottom(place(defaults(), "activity", { type: "bottom" }, ids()));
+    expect(revealPanels(other, ["timeline", "schedule"], defaults())).toBe(other);
+  });
+});

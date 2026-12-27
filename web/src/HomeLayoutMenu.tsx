@@ -118,11 +118,11 @@ export function HomeLayoutMenu() {
       {naming ? (
         <NameDialog
           onClose={() => setNaming(false)}
-          onSave={(name) => {
-            const result = saved.save(name, layout);
+          onSave={async (name) => {
+            const result = await saved.save(name, layout);
             if (!result.ok) return errorText(result.error, name, saved.list);
             setNaming(false);
-            say(`Saved ${name.trim()}`);
+            say(result.stored === false ? `Saved ${name.trim()} ${UNKEPT}` : `Saved ${name.trim()}`);
             return null;
           }}
         />
@@ -132,11 +132,14 @@ export function HomeLayoutMenu() {
   );
 }
 
-/** Asks for a new layout's name. `onSave` returns why the name won't do, or null once saved. */
-function NameDialog({ onClose, onSave }: { onClose: () => void; onSave: (name: string) => string | null }) {
+/** Said after an edit this browser wouldn't keep: it lasts only while Home is open. */
+const UNKEPT = "only while Home is open: this browser couldn't keep it";
+
+/** Asks for a new layout's name. `onSave` gives why the name won't do, or null once saved. */
+function NameDialog({ onClose, onSave }: { onClose: () => void; onSave: (name: string) => Promise<string | null> }) {
   const [name, setName] = useState("");
   const [error, setError] = useState<string | null>(null);
-  const save = () => setError(onSave(name));
+  const save = async () => setError(await onSave(name));
   // The dialog puts focus on its title when it opens; the name is what there is to do, so it starts there.
   const field = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -193,9 +196,9 @@ function ManageDialog({ onClose }: { onClose: () => void }) {
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [removing, setRemoving] = useState<{ id: string; name: string } | null>(null);
 
-  function rename(id: string, was: string) {
+  async function rename(id: string, was: string) {
     const name = names[id] ?? was;
-    const result = saved.rename(id, name);
+    const result = await saved.rename(id, name);
     if (!result.ok) {
       setErrors((now) => ({ ...now, [id]: errorText(result.error, name, saved.list) }));
       return;
@@ -206,7 +209,7 @@ function ManageDialog({ onClose }: { onClose: () => void }) {
       delete next[id];
       return next;
     });
-    say(`Renamed ${was} to ${name.trim()}`);
+    say(result.stored === false ? `Renamed ${was} to ${name.trim()} ${UNKEPT}` : `Renamed ${was} to ${name.trim()}`);
   }
 
   return (
@@ -259,9 +262,9 @@ function ManageDialog({ onClose }: { onClose: () => void }) {
                         size="sm"
                         variant="ghost"
                         isDisabled={sameLayout(item.layout, layout)}
-                        onClick={() => {
-                          const result = saved.replace(item.id, layout);
-                          if (result.ok) say(`${item.name} now holds this layout`);
+                        onClick={async () => {
+                          const result = await saved.replace(item.id, layout);
+                          if (result.ok) say(result.stored === false ? `${item.name} holds this layout ${UNKEPT}` : `${item.name} now holds this layout`);
                         }}
                       />
                       <Button
@@ -296,8 +299,10 @@ function ManageDialog({ onClose }: { onClose: () => void }) {
         actionLabel="Remove"
         onAction={() => {
           if (removing) {
-            saved.remove(removing.id);
-            say(`Removed ${removing.name}`);
+            const { id, name } = removing;
+            void saved.remove(id).then((result) =>
+              say(result.ok && result.stored === false ? `Removed ${name} only while Home is open: this browser couldn't forget it, so it may come back` : `Removed ${name}`),
+            );
           }
           setRemoving(null);
         }}

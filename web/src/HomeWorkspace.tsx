@@ -126,8 +126,10 @@ export function HomeWorkspace({
       if ((key !== "z" && key !== "j") || !(event.ctrlKey || event.metaKey) || event.shiftKey || event.altKey || event.defaultPrevented) return;
       const target = event.target;
       if (target instanceof HTMLElement && (target.matches("input, textarea, select") || target.isContentEditable)) return;
-      // An open dialog or menu keeps the keys too: the layout behind it is not what the occupant is working on.
-      if (document.querySelector("dialog[open], [role='dialog'][aria-modal='true']")) return;
+      // An open dialog, pop-up or menu keeps the keys too: the layout behind it is not what the occupant is working on.
+      // A native dialog counts only while open (closed ones stay in the page); a pop-up such as "Go to a month" is not modal.
+      const open = document.querySelectorAll("dialog[open], [role='dialog']:not(dialog), [role='alertdialog']:not(dialog)");
+      if ([...open].some((el) => !el.closest("[hidden]"))) return;
       if (target instanceof Element && target.closest("[role='menu']")) return;
       if (key === "j") {
         event.preventDefault();
@@ -365,8 +367,9 @@ export function HomeWorkspace({
     .filter((item) => item.shown.length > 0 || dragging !== null);
   // The main column takes the room the others leave; the others keep the side column's width, as Home always had.
   const wideColumn = (columns.find((item) => item.col.id === "main") ?? columns[0])?.col.id;
-  // A hidden strip keeps its panels but shows nothing; a drop on the bottom zone shows it again.
-  const bottom = layout.bottom && !layout.bottomHidden && showing(layout.bottom).length > 0 ? layout.bottom : null;
+  // A hidden strip keeps its panels on the page, out of sight, so they come back as they were; a drop on the bottom zone shows it again.
+  const strip = layout.bottom && showing(layout.bottom).length > 0 ? layout.bottom : null;
+  const bottom = strip && !layout.bottomHidden ? strip : null;
   // In Fill the column, each open panel's share, scaled so the column's room is used even after a panel closes or folds.
   const shares = new Map(columns.flatMap(({ shown }) => [...fillShares(shown)]));
   // Four columns need more room than three before they stack.
@@ -491,14 +494,7 @@ export function HomeWorkspace({
               </div>
             ))}
           </div>
-          {bottom ? (
-            <div className={`home-ws-bottom${filled === bottom.id ? " is-filled" : ""}`} hidden={filled !== null && filled !== bottom.id}>
-              {group(bottom, true)}
-              {bottomGap()}
-            </div>
-          ) : (
-            zone({ type: "bottom" }, "is-bottom")
-          )}
+          {bottom ? null : zone({ type: "bottom" }, "is-bottom")}
         </>
       ) : (
         <p className="home-ws-all-closed">
@@ -507,6 +503,13 @@ export function HomeWorkspace({
             : `${allClosed ? "All of Home's panels are closed." : "Nothing to show here yet."} Bring them back from View.`}
         </p>
       )}
+      {/* After the columns either way, so hiding or showing it, or every column emptying, keeps its panels as they are. */}
+      {strip ? (
+        <div className={`home-ws-bottom${filled === strip.id ? " is-filled" : ""}`} key="bottom-strip" hidden={!bottom || (filled !== null && filled !== strip.id)}>
+          {group(strip, true)}
+          {bottom ? bottomGap() : null}
+        </div>
+      ) : null}
       {note ? (
         <div className="home-ws-note" role="status">
           <span>{note.text}</span>

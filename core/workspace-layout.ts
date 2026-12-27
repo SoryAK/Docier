@@ -214,6 +214,8 @@ export function revealPanels<P extends string>(layout: WorkspaceLayout<P>, panel
     panels.some((panel, i) => {
       const grp = groupOf(layout, panel);
       // Two of them stacked together: only one tab of a stack is seen at a time.
+      // A panel on a hidden bottom strip isn't on the page either.
+      if (grp && grp === layout.bottom && layout.bottomHidden) return true;
       return !grp || grp.folded || grp.active !== panel || panels.slice(0, i).some((other) => groupOf(layout, other) === grp);
     });
   if (!hidden) return layout;
@@ -231,6 +233,7 @@ export function revealPanels<P extends string>(layout: WorkspaceLayout<P>, panel
       grp = groupOf(next, panel)!;
     }
     taken.add(grp.id);
+    if (grp === next.bottom) delete next.bottomHidden;
     grp.folded = false;
     grp.active = panel;
   }

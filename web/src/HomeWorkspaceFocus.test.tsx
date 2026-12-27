@@ -29,3 +29,9 @@ describe("Next steps menu focus", () => {
     expect(blocks.some((block) => /outline:\s*2px solid #2d5e91/.test(block))).toBe(true);
   });
 });
+
+describe("Four columns", () => {
+  it("stack below 984px, the least four 240px columns and their gaps need", () => {
+    expect(css).toMatch(/@container \(max-width: 984px\)\s*\{[\s\S]*?\.home-ws-cols\.is-four\s*\{[^}]*flex-direction:\s*column/);
+  });
+});

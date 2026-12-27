@@ -1,21 +1,22 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { closePanel, fillPanel, toggleFold } from "@core/home-panels";
+import { closePanel, fillGroup, groupOf, toggleFold } from "@core/workspace-layout";
 import { HomePanel } from "./HomePanel";
-import { useHomePanels } from "./home-panels-store";
+import { useHomeLayout } from "./home-panels-store";
 
 function Harness({ onClose }: { onClose?: () => void }) {
-  const [state, change] = useHomePanels();
+  const { layout, change } = useHomeLayout();
+  const group = groupOf(layout, "schedule");
   return (
     <HomePanel
       title="Schedule"
       panel={{
         id: "schedule",
-        folded: state.folded.includes("schedule"),
-        filled: state.filled === "schedule",
-        onFold: () => change((s) => toggleFold(s, "schedule")),
-        onFill: () => change((s) => fillPanel(s, s.filled === "schedule" ? null : "schedule")),
+        folded: group?.folded ?? false,
+        filled: layout.filled === "g-schedule",
+        onFold: () => change((s) => toggleFold(s, "g-schedule")),
+        onFill: () => change((s) => fillGroup(s, s.filled === "g-schedule" ? null : "g-schedule")),
         onClose: () => {
           onClose?.();
           change((s) => closePanel(s, "schedule"));
@@ -38,7 +39,7 @@ describe("HomePanel", () => {
     await userEvent.setup().click(fold);
     expect(screen.queryByText("Body text")).toBeNull();
     expect(screen.getByRole("button", { name: "Unfold Schedule" }).getAttribute("aria-expanded")).toBe("false");
-    expect(JSON.parse(window.localStorage.getItem("docier:home-panels") ?? "{}").folded).toEqual(["schedule"]);
+    expect(window.localStorage.getItem("docier:workspace:home")).toContain("\"folded\":true");
     cleanup();
     render(<Harness />);
     expect(screen.queryByText("Body text")).toBeNull();
@@ -73,7 +74,7 @@ describe("HomePanel", () => {
   });
 
   it("starts unfolded when what was kept can't be read", () => {
-    window.localStorage.setItem("docier:home-panels", "{bad");
+    window.localStorage.setItem("docier:workspace:home", "{bad");
     render(<Harness />);
     expect(screen.getByText("Body text")).toBeTruthy();
   });

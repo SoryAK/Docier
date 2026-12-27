@@ -303,7 +303,7 @@ export function resizeColumns<P extends string>(
   const col = layout.columns.find((item) => item.id === id);
   if (!col || !layout.columns.some((item) => item.id === (rightTakes ? leftId : rightId))) return layout;
   const total = measured.left + measured.right;
-  const width = clamp(rightTakes ? measured.right - dx : measured.left + dx, SIZES.columnMin, Math.max(SIZES.columnMin, total - SIZES.columnMin));
+  const width = clamp(rightTakes ? measured.right - dx : measured.left + dx, SIZES.columnMin, Math.min(MAX_SIZE, Math.max(SIZES.columnMin, total - SIZES.columnMin)));
   if (col.width === width) return layout;
   const next = copy(layout);
   next.columns.find((item) => item.id === id)!.width = width;
@@ -341,9 +341,25 @@ export function shareColumn<P extends string>(
   return next;
 }
 
-/** The bottom strip's height, 80 to 460px. */
-export function resizeBottom<P extends string>(layout: WorkspaceLayout<P>, height: number): WorkspaceLayout<P> {
-  if (!layout.bottom) return layout;
+/**
+ * How a Filled column's room is shared among its panels: each open panel's kept share, scaled so they add up to one
+ * per open panel. A share kept beside a panel that has since closed or folded still fills the column. Folded panels
+ * take none. Empty when no panel has a kept share, so each takes an equal part.
+ */
+export function fillShares(groups: readonly Pick<PanelGroup<string>, "id" | "grow" | "folded">[]): Map<string, number> {
+  const open = groups.filter((grp) => !grp.folded);
+  if (!open.some((grp) => grp.grow !== undefined)) return new Map();
+  const total = open.reduce((sum, grp) => sum + (grp.grow ?? 1), 0);
+  const scale = total > 0 ? open.length / total : 1;
+  return new Map(open.map((grp) => [grp.id, (grp.grow ?? 1) * scale]));
+}
+
+/**
+ * The bottom strip's height, 80 to 460px. With `groupId`, only while the strip still holds that group:
+ * another window may have put a different one there.
+ */
+export function resizeBottom<P extends string>(layout: WorkspaceLayout<P>, height: number, groupId?: string): WorkspaceLayout<P> {
+  if (!layout.bottom || (groupId !== undefined && layout.bottom.id !== groupId)) return layout;
   const size = clamp(height, SIZES.bottomMin, SIZES.bottomMax);
   if (layout.bottom.size === size) return layout;
   const next = copy(layout);

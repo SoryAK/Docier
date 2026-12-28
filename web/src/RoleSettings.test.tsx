@@ -150,3 +150,38 @@ describe("Review fixes for pay in a role's settings", () => {
     expect(within(dialog).getByDisplayValue("2023-01")).toBeTruthy();
   });
 });
+
+describe("Third review fixes for pay in a role's settings", () => {
+  it("keeps a pay edit made while pay was saving", async () => {
+    const roleId = await server.addRole("Giants Direct");
+    await fetch(`/api/work-map/roles/${roleId}/pay`, { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ compensation: { amount: 20, payType: "hourly", period: "hourly" } }) });
+    // Hold the next pay save until the occupant has typed something else.
+    const real = globalThis.fetch;
+    let release = () => {};
+    globalThis.fetch = ((input: RequestInfo | URL, init?: RequestInit) => {
+      if (init?.method === "PUT" && String(input).endsWith("/pay")) return new Promise<Response>((resolve) => (release = () => resolve(real(input, init))));
+      return real(input, init);
+    }) as typeof fetch;
+    function Open() {
+      const [role, setRole] = useState<WorkMapRole | null>(null);
+      const load = () => void roleOf(roleId).then(setRole);
+      useEffect(load, []);
+      return role ? <RoleSettings role={role} panel="pay" onClose={() => {}} onSaved={load} /> : null;
+    }
+    const user = userEvent.setup();
+    render(<Open />);
+    const rate = within(await screen.findByRole("dialog")).getByLabelText("Rate");
+    await user.clear(rate);
+    await user.type(rate, "25");
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    await user.click(screen.getByRole("button", { name: /^Benefits/ }));
+    await user.type(screen.getByLabelText("Benefit notes"), "401k match");
+    globalThis.fetch = real;
+    release();
+    await waitFor(async () => expect((await roleOf(roleId)).details.compensation.amount).toBe(25));
+    await waitFor(() => expect((screen.getByLabelText("Benefit notes") as HTMLTextAreaElement).value).toBe("401k match"));
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(async () => expect((await roleOf(roleId)).details.benefitNotes).toBe("401k match"));
+    expect((await roleOf(roleId)).details.payHistory.map(({ amount }) => amount)).toContain(25);
+  });
+});

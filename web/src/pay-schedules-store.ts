@@ -47,6 +47,8 @@ export function usePaySchedules() {
   // Each load, and each change made here, takes a turn: only the newest may set the list, so an older answer never undoes a newer one.
   const turn = useRef(0);
   const live = useRef(true);
+  // Saves and removals in the order they started: an older one's answer never replaces a newer one's change.
+  const mutation = useRef(0);
 
   const reload = useCallback(async () => {
     const mine = ++turn.current;
@@ -68,12 +70,15 @@ export function usePaySchedules() {
 
   const save = useCallback(
     async (input: PayScheduleInput, id?: string): Promise<PayScheduleSaved> => {
+      const mine = ++mutation.current;
       const { ok, body } = id ? await send("PUT", `/api/pay-schedules/${encodeURIComponent(id)}`, input) : await send("POST", "/api/pay-schedules", input);
       if (!ok) return { ok: false, error: String(body.error ?? "failed") };
       const schedule = body.schedule as PaySchedule;
-      // Saved is saved: the list shows it now, even if reloading it then fails.
-      turn.current += 1;
-      setSchedules((list) => byName([...list.filter((item) => item.id !== schedule.id), schedule]));
+      // Saved is saved: the list shows it now, even if reloading it then fails, unless a newer change has started since.
+      if (mine === mutation.current) {
+        turn.current += 1;
+        setSchedules((list) => byName([...list.filter((item) => item.id !== schedule.id), schedule]));
+      }
       await reload();
       return { ok: true, schedule };
     },
@@ -82,12 +87,15 @@ export function usePaySchedules() {
 
   const remove = useCallback(
     async (id: string): Promise<boolean> => {
+      const mine = ++mutation.current;
       const { ok } = await send("DELETE", `/api/pay-schedules/${encodeURIComponent(id)}`);
       if (!ok) return false;
       // Removed is removed: it leaves the list, and its jobs' links, now, even if reloading then fails.
-      turn.current += 1;
-      setSchedules((list) => list.filter((item) => item.id !== id));
-      setJobs((list) => list.map((job) => (job.pay.payScheduleId === id ? { ...job, pay: { ...job.pay, payScheduleId: null } } : job)));
+      if (mine === mutation.current) {
+        turn.current += 1;
+        setSchedules((list) => list.filter((item) => item.id !== id));
+        setJobs((list) => list.map((job) => (job.pay.payScheduleId === id ? { ...job, pay: { ...job.pay, payScheduleId: null } } : job)));
+      }
       await reload();
       return true;
     },

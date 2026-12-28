@@ -295,8 +295,8 @@ export function RoleSettings({
   const [initialSummary, setInitialSummary] = useState(() => role.details.summary);
   const [summary, setSummary] = useState(initialSummary);
   const [busy, setBusy] = useState(false);
-  // A pay schedule being saved or removed on the spot: Save waits, so the job picks it up.
-  const [scheduleBusy, setScheduleBusy] = useState(false);
+  // How many pay schedules are being saved or removed on the spot: Save waits for all of them, so the job picks them up.
+  const [scheduleBusy, setScheduleBusy] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const config = panels.find((item) => item.id === panel) ?? panels[0]!;
   const school = draft.kind === "school";
@@ -495,7 +495,7 @@ export function RoleSettings({
           label={busy ? "Saving…" : "Save"}
           variant="primary"
           size="sm"
-          isDisabled={busy || scheduleBusy || (!roleChanged && !detailsChanged)}
+          isDisabled={busy || scheduleBusy > 0 || (!roleChanged && !detailsChanged)}
           onClick={() => void save()}
         />
       </HStack>
@@ -860,7 +860,7 @@ export function RoleSettings({
       {(PAY_PANELS as readonly string[]).includes(panel) ? (
         // Locked while saving: the server may log a rate change, and the saved pay replaces the draft.
         <fieldset className="role-settings-pay-lock" disabled={busy}>
-          <PayPanels jobId={role.id} onSchedulesChanged={onSaved} onScheduleBusy={setScheduleBusy} panel={panel as PayPanel} draft={pay} edit={(patch) => { if (!busy) setPay((current) => ({ ...current, ...patch })); }} />
+          <PayPanels jobId={role.id} onSchedulesChanged={onSaved} onScheduleBusy={(started) => setScheduleBusy((count) => Math.max(0, count + (started ? 1 : -1)))} panel={panel as PayPanel} draft={pay} edit={(patch) => { if (!busy) setPay((current) => ({ ...current, ...patch })); }} />
         </fieldset>
       ) : null}
       {footer}

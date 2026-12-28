@@ -240,3 +240,24 @@ describe("Second review fixes for changing the rate", () => {
     expect(payHistoryFits(applyRateChange(hourly(25, full), hourly(20, full), "now", "2026-12-21", "", nextId))).toBe(false);
   });
 });
+
+describe("Third review fixes for changing the rate", () => {
+  const hourly = (amount: number | null, payHistory: PayEvent[] = []): PayAndBenefits => ({
+    compensation: { ...EMPTY_PAY, payType: "hourly", period: "hourly", amount },
+    payHistory,
+    benefits: [],
+    benefitNotes: "",
+    timeOff: [],
+    paidTimeOff: "",
+  });
+  const nextId = () => "t";
+
+  it("changes the last rate logged that day, as a change for earlier paydays does", () => {
+    const logged: PayEvent[] = [
+      { id: "a", date: "2026-12", kind: "raise", amount: 21, note: "" },
+      { id: "b", date: "2026-12", kind: "adjustment", amount: 22, note: "" },
+    ];
+    const next = applyRateChange(hourly(25, logged), hourly(22, logged), "now", "2026-12-01", "", nextId);
+    expect(next.payHistory.map(({ id, amount }) => ({ id, amount }))).toEqual([{ id: "a", amount: 21 }, { id: "b", amount: 25 }]);
+  });
+});

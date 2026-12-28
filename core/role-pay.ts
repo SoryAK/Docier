@@ -378,7 +378,8 @@ export function applyRateChange(
   }
 
   keepStart(day);
-  const sameDay = history.find((event) => sets(event) && effectiveDay(event.date) === day);
+  // The last rate logged that day is the one in force, as "earlier" takes it too.
+  const sameDay = [...history].reverse().find((event) => sets(event) && effectiveDay(event.date) === day);
   if (sameDay) sameDay.amount = after;
   else history.push({ id: makeId(), date: day, kind: after > before ? "raise" : "cut", amount: after, note: "" });
   return done();

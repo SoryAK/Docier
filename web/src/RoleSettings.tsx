@@ -405,7 +405,14 @@ export function RoleSettings({
           onSaved();
           return;
         }
-        setInitialPay(pay);
+        // The server may log a rate change the draft doesn't have: take what it saved, so a retry sends it back.
+        const savedPay = (await response.json().catch(() => null)) as { details?: WorkMapRole["details"] } | null;
+        if (savedPay?.details) {
+          const next = payDraft({ ...role, details: savedPay.details });
+          // Pay is locked while it saves, so nothing typed since is lost here.
+          setInitialPay(next);
+          setPay(next);
+        } else setInitialPay(pay);
       }
       if (setupChanged) {
         const response = await fetch(`/api/work-map/roles/${encodeURIComponent(role.id)}/work-setup`, {
@@ -849,7 +856,10 @@ export function RoleSettings({
         <ReflectionPanels panel={panel as ReflectionPanel} draft={reflection} edit={(patch) => setReflection((current) => ({ ...current, ...patch }))} />
       ) : null}
       {(PAY_PANELS as readonly string[]).includes(panel) ? (
-        <PayPanels panel={panel as PayPanel} draft={pay} edit={(patch) => setPay((current) => ({ ...current, ...patch }))} />
+        // Locked while saving: the server may log a rate change, and the saved pay replaces the draft.
+        <fieldset className="role-settings-pay-lock" disabled={busy}>
+          <PayPanels panel={panel as PayPanel} draft={pay} edit={(patch) => { if (!busy) setPay((current) => ({ ...current, ...patch })); }} />
+        </fieldset>
       ) : null}
       {footer}
     </VStack>

@@ -786,6 +786,21 @@ export function openDatabase(path: string): DatabaseSync {
   // moved week is never taken for the one its new day was made for.
   addColumnIfMissing(db, "role_shifts", "slot_day", "TEXT");
   markShiftSlotDays(db);
+  // Pay schedules: when pay periods run and pay lands. Jobs link to one by id in their pay.
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS pay_schedules (
+      id TEXT PRIMARY KEY,
+      occupant_id TEXT NOT NULL REFERENCES occupants(id),
+      name TEXT NOT NULL,
+      kind TEXT NOT NULL,
+      period_start TEXT,
+      month_days TEXT NOT NULL DEFAULT '[]',
+      every_days INTEGER,
+      payday_after INTEGER NOT NULL DEFAULT 5,
+      weekend TEXT NOT NULL DEFAULT 'friday-before',
+      created_at TEXT NOT NULL
+    )
+  `);
   // Events on Schedule: a day or a run of days, all day or with clock times, and maybe a job.
   // Removing the job keeps the event and clears role_id.
   db.exec(`

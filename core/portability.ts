@@ -3,15 +3,31 @@
  * before them reads only format 1 and would restore such a repeat as one that has stopped, so it
  * refuses format 2 instead. Format 3 is a backup holding a Schedule event: a release from before
  * events would restore everything else, leave the events out and still say it was restored, so it
- * refuses format 3. A backup without either stays format 1, which every release reads.
+ * refuses format 3. Format 4 is a backup holding a pay schedule or a pay change dated by day: a release
+ * from before them would restore jobs linked to schedules it left out, and pay it can't save again, so
+ * it refuses format 4. A backup without any of these
+ * stays format 1, which every release reads.
  */
-export const PORTABLE_FORMAT_VERSION = 3;
+export const PORTABLE_FORMAT_VERSION = 4;
 
 /** Every backup format this release restores. */
-export const READABLE_PORTABLE_FORMATS: readonly number[] = [1, 2, 3];
+export const READABLE_PORTABLE_FORMATS: readonly number[] = [1, 2, 3, 4];
+
+/** Whether a role's stored details log a pay change by day; changes were logged by month before. */
+function hasDayDatedPay(row: unknown): boolean {
+  const json = row && typeof row === "object" ? (row as { details_json?: unknown }).details_json : undefined;
+  if (typeof json !== "string") return false;
+  try {
+    const history = (JSON.parse(json) as { payHistory?: unknown }).payHistory;
+    return Array.isArray(history) && history.some((event) => typeof event?.date === "string" && event.date.length === 10);
+  } catch {
+    return false;
+  }
+}
 
 /** The format a backup of these tables is written in: the oldest one that keeps it whole. */
 export function portableFormatFor(tables: Record<string, readonly unknown[] | undefined>): number {
+  if ((tables.pay_schedules?.length ?? 0) > 0 || (tables.work_history_details ?? []).some(hasDayDatedPay)) return 4;
   if ((tables.schedule_events?.length ?? 0) > 0) return 3;
   return (tables.role_shift_repeats?.length ?? 0) > 0 ? 2 : 1;
 }

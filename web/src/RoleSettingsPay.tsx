@@ -57,7 +57,8 @@ export const PAY_ERROR: Record<string, { panel: PayPanel; message: string }> = {
   "frequency-invalid": { panel: "pay", message: "Pick how often you were paid from the list." },
   "overtime-invalid": { panel: "pay", message: "Overtime runs from 1× to 5× the rate." },
   "differential-invalid": { panel: "pay", message: "Give every differential a name and an amount." },
-  "pay-event-date-invalid": { panel: "pay-history", message: "Give every change a month." },
+  "pay-event-date-invalid": { panel: "pay-history", message: "Give every change a date." },
+  "pay-history-full": { panel: "pay-history", message: "Pay history holds 100 changes. Remove an old one to log this rate." },
   "pay-event-kind-invalid": { panel: "pay-history", message: "Pick what kind of change each one was." },
   "pay-event-amount-invalid": { panel: "pay-history", message: "Amounts have to be numbers, 0 or more." },
   "time-off-year-invalid": { panel: "time-off", message: "Give every balance a year." },
@@ -275,9 +276,10 @@ export function PayPanels({ panel, draft, edit }: { panel: PayPanel; draft: PayD
                         onChange={(value) => typeof value === "string" && change({ kind: value as PayEventKind })}
                         options={PAY_EVENT_KINDS.map((kind) => ({ value: kind, label: PAY_EVENT_LABEL[kind] }))}
                       />
+                      {/* A change logged before changes were dated by day keeps its month. */}
                       <label className="role-settings-month-label">
-                        Month
-                        <input type="month" className="role-settings-month" value={item.date} onChange={(event) => change({ date: event.target.value })} />
+                        {item.date.length === 7 ? "Month" : "Date"}
+                        <input type={item.date.length === 7 ? "month" : "date"} className="role-settings-month" value={item.date} onChange={(event) => change({ date: event.target.value })} />
                       </label>
                       <NumberInput label={item.kind === "bonus" ? "Amount" : "New rate"} size="sm" width={120} hasClear min={0} value={item.amount} onChange={(value) => change({ amount: value })} />
                       <TextInput label="Note" size="sm" width={180} value={item.note} onChange={(value) => change({ note: value })} />
@@ -289,7 +291,7 @@ export function PayPanels({ panel, draft, edit }: { panel: PayPanel; draft: PayD
           </SettingsCard>
         ) : (
           <Text type="supporting" color="secondary">
-            Raises, bonuses, and other changes to your pay, by month.
+            Raises, bonuses, and other changes to your pay, by date.
           </Text>
         )}
         <HStack>

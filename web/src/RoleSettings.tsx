@@ -409,16 +409,9 @@ export function RoleSettings({
         const savedPay = (await response.json().catch(() => null)) as { details?: WorkMapRole["details"] } | null;
         if (savedPay?.details) {
           const next = payDraft({ ...role, details: savedPay.details });
-          const sent = pay;
+          // Pay is locked while it saves, so nothing typed since is lost here.
           setInitialPay(next);
-          // A field changed while the save was on its way keeps the newer edit; the rest take what was saved.
-          setPay((current) => {
-            const merged = { ...next } as Record<string, unknown>;
-            for (const key of Object.keys(current) as (keyof typeof current)[]) {
-              if (JSON.stringify(current[key]) !== JSON.stringify(sent[key])) merged[key] = current[key];
-            }
-            return merged as typeof next;
-          });
+          setPay(next);
         } else setInitialPay(pay);
       }
       if (setupChanged) {
@@ -863,7 +856,10 @@ export function RoleSettings({
         <ReflectionPanels panel={panel as ReflectionPanel} draft={reflection} edit={(patch) => setReflection((current) => ({ ...current, ...patch }))} />
       ) : null}
       {(PAY_PANELS as readonly string[]).includes(panel) ? (
-        <PayPanels jobId={role.id} onSchedulesChanged={onSaved} panel={panel as PayPanel} draft={pay} edit={(patch) => setPay((current) => ({ ...current, ...patch }))} />
+        // Locked while saving: the server may log a rate change, and the saved pay replaces the draft.
+        <fieldset className="role-settings-pay-lock" disabled={busy}>
+          <PayPanels jobId={role.id} onSchedulesChanged={onSaved} panel={panel as PayPanel} draft={pay} edit={(patch) => { if (!busy) setPay((current) => ({ ...current, ...patch })); }} />
+        </fieldset>
       ) : null}
       {footer}
     </VStack>

@@ -3441,3 +3441,11 @@ img.role-view-avatar {
   background: #fff;
   color: #a33;
 }
+
+/* Pay's fields are locked while a save is on its way; the fieldset itself adds no box. */
+.role-settings-pay-lock {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+}

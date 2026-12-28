@@ -3,15 +3,18 @@
  * before them reads only format 1 and would restore such a repeat as one that has stopped, so it
  * refuses format 2 instead. Format 3 is a backup holding a Schedule event: a release from before
  * events would restore everything else, leave the events out and still say it was restored, so it
- * refuses format 3. A backup without either stays format 1, which every release reads.
+ * refuses format 3. Format 4 is a backup holding a pay schedule: a release from before them would
+ * restore jobs linked to schedules it left out, so it refuses format 4. A backup without any of these
+ * stays format 1, which every release reads.
  */
-export const PORTABLE_FORMAT_VERSION = 3;
+export const PORTABLE_FORMAT_VERSION = 4;
 
 /** Every backup format this release restores. */
-export const READABLE_PORTABLE_FORMATS: readonly number[] = [1, 2, 3];
+export const READABLE_PORTABLE_FORMATS: readonly number[] = [1, 2, 3, 4];
 
 /** The format a backup of these tables is written in: the oldest one that keeps it whole. */
 export function portableFormatFor(tables: Record<string, readonly unknown[] | undefined>): number {
+  if ((tables.pay_schedules?.length ?? 0) > 0) return 4;
   if ((tables.schedule_events?.length ?? 0) > 0) return 3;
   return (tables.role_shift_repeats?.length ?? 0) > 0 ? 2 : 1;
 }

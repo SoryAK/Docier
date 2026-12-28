@@ -46,6 +46,7 @@ import { legacyFrequency, payScheduleKindText, type PaySchedule } from "@core/pa
 import type { WorkMapRole } from "@core/work-map";
 import { PayScheduleFields, RemovePayScheduleAsk, nextPaydayLine, today } from "./PayScheduleBox";
 import { usePaySchedules } from "./pay-schedules-store";
+import type { PayJob } from "@core/pay-jobs";
 import { SettingsCard, SettingsRow } from "./SettingsRows";
 
 const NEW_SCHEDULE = "__new__";
@@ -140,6 +141,13 @@ export function payBody(draft: PayDraft) {
 }
 
 /** The pay panels of a role's settings. Nothing here is ever published. */
+/** Every job's pay, with this one on the schedule picked here. */
+function withThisJob(jobs: PayJob[], jobId: string, payScheduleId: string | null | undefined): PayJob[] {
+  const here = (job: PayJob) => ({ ...job, pay: { ...job.pay, payScheduleId: payScheduleId ?? null } });
+  if (jobs.some((job) => job.id === jobId)) return jobs.map((job) => (job.id === jobId ? here(job) : job));
+  return [...jobs, here({ id: jobId, title: "This job", organization: "", current: true, startDate: "", endDate: "", pay: {} as PayJob["pay"], payHistory: [] })];
+}
+
 export function PayPanels({
   jobId,
   panel,
@@ -266,12 +274,14 @@ export function PayPanels({
                   }}
                   onCancel={() => setScheduleBox("none")}
                   onSaving={onScheduleBusy}
+                  onSavedAfterClose={() => onSchedulesChanged?.()}
                 />
               ) : scheduleBox === "remove" && chosen ? (
                 <RemovePayScheduleAsk
                   schedule={chosen}
-                  // This job counts by its pick here, saved or not.
-                  jobs={paySchedules.jobs.map((job) => (job.id === jobId ? { ...job, pay: { ...job.pay, payScheduleId: draft.payScheduleId } } : job))}
+                  // This job counts by its pick here, saved or not, even before the list of jobs has loaded.
+                  jobs={withThisJob(paySchedules.jobs, jobId, draft.payScheduleId)}
+                  usageKnown={paySchedules.loaded}
                   onKeep={() => setScheduleBox("none")}
                   onRemove={async () => {
                     onScheduleBusy?.(true);

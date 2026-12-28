@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { PayJob } from "@core/pay-jobs";
 import type { PaySchedule } from "@core/pay-schedule";
 import type { PaydayChange } from "@core/payday-changes";
@@ -33,16 +33,25 @@ export async function removePaydayChange(id: string): Promise<boolean> {
   return (await send("DELETE", `/api/payday-changes/${encodeURIComponent(id)}`)).ok;
 }
 
+/** Schedules in the order the server lists them: by name, ignoring case. */
+function byName(list: PaySchedule[]): PaySchedule[] {
+  return list.sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: "base" }));
+}
+
 /** The occupant's pay schedules, every job's pay and the payday changes, with add, change and remove. */
 export function usePaySchedules() {
   const [schedules, setSchedules] = useState<PaySchedule[]>([]);
   const [jobs, setJobs] = useState<PayJob[]>([]);
   const [changes, setChanges] = useState<PaydayChange[]>([]);
   const [loaded, setLoaded] = useState(false);
+  // Each load, and each change made here, takes a turn: only the newest may set the list, so an older answer never undoes a newer one.
+  const turn = useRef(0);
+  const live = useRef(true);
 
   const reload = useCallback(async () => {
+    const mine = ++turn.current;
     const { ok, body } = await send("GET", "/api/pay-schedules");
-    if (!ok) return;
+    if (!ok || !live.current || mine !== turn.current) return;
     setSchedules((body.schedules as PaySchedule[]) ?? []);
     setJobs((body.jobs as PayJob[]) ?? []);
     setChanges((body.changes as PaydayChange[]) ?? []);
@@ -50,25 +59,23 @@ export function usePaySchedules() {
   }, []);
 
   useEffect(() => {
-    let live = true;
-    void send("GET", "/api/pay-schedules").then(({ ok, body }) => {
-      if (!live || !ok) return;
-      setSchedules((body.schedules as PaySchedule[]) ?? []);
-      setJobs((body.jobs as PayJob[]) ?? []);
-      setChanges((body.changes as PaydayChange[]) ?? []);
-      setLoaded(true);
-    });
+    live.current = true;
+    void reload();
     return () => {
-      live = false;
+      live.current = false;
     };
-  }, []);
+  }, [reload]);
 
   const save = useCallback(
     async (input: PayScheduleInput, id?: string): Promise<PayScheduleSaved> => {
       const { ok, body } = id ? await send("PUT", `/api/pay-schedules/${encodeURIComponent(id)}`, input) : await send("POST", "/api/pay-schedules", input);
       if (!ok) return { ok: false, error: String(body.error ?? "failed") };
+      const schedule = body.schedule as PaySchedule;
+      // Saved is saved: the list shows it now, even if reloading it then fails.
+      turn.current += 1;
+      setSchedules((list) => byName([...list.filter((item) => item.id !== schedule.id), schedule]));
       await reload();
-      return { ok: true, schedule: body.schedule as PaySchedule };
+      return { ok: true, schedule };
     },
     [reload],
   );
@@ -76,8 +83,13 @@ export function usePaySchedules() {
   const remove = useCallback(
     async (id: string): Promise<boolean> => {
       const { ok } = await send("DELETE", `/api/pay-schedules/${encodeURIComponent(id)}`);
-      if (ok) await reload();
-      return ok;
+      if (!ok) return false;
+      // Removed is removed: it leaves the list, and its jobs' links, now, even if reloading then fails.
+      turn.current += 1;
+      setSchedules((list) => list.filter((item) => item.id !== id));
+      setJobs((list) => list.map((job) => (job.pay.payScheduleId === id ? { ...job, pay: { ...job.pay, payScheduleId: null } } : job)));
+      await reload();
+      return true;
     },
     [reload],
   );

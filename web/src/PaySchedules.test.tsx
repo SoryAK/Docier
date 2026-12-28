@@ -35,11 +35,14 @@ const setPay = (id: string, compensation: Record<string, unknown>) => fetch(`/ap
 const BIWEEKLY = { name: "Penn biweekly", kind: "biweekly", periodStart: "2026-12-06" };
 
 /** A job's settings at its Pay panel, reloading the job after each save as the job page does. */
-function Harness({ roleId, panel = "pay", onReload }: { roleId: string; panel?: "pay" | "pay-history"; onReload?: () => void }) {
+function Harness({ roleId, panel = "pay", onReload, onLoaded }: { roleId: string; panel?: "pay" | "pay-history"; onReload?: () => void; onLoaded?: (role: WorkMapRole) => void }) {
   const [role, setRole] = useState<WorkMapRole | null>(null);
   const load = () => {
     onReload?.();
-    void roleOf(roleId).then(setRole);
+    void roleOf(roleId).then((loaded) => {
+      setRole(loaded);
+      onLoaded?.(loaded);
+    });
   };
   useEffect(load, [roleId]);
   return role ? <RoleSettings role={role} panel={panel} onClose={() => {}} onSaved={load} /> : null;
@@ -47,7 +50,8 @@ function Harness({ roleId, panel = "pay", onReload }: { roleId: string; panel?: 
 
 async function openPay(roleId: string, panel?: "pay" | "pay-history") {
   render(<Harness roleId={roleId} panel={panel} />);
-  return within(await screen.findByRole("dialog"));
+  // The first dialog of a run can take a while to open when other test files run beside it.
+  return within(await screen.findByRole("dialog", {}, { timeout: 5000 }));
 }
 
 async function pick(dialog: ReturnType<typeof within>, label: string, option: string) {
@@ -179,13 +183,16 @@ describe("After the review", () => {
     const id = await addSchedule(BIWEEKLY);
     await setPay(nurse, { amount: 24.5, payType: "hourly", payScheduleId: id });
     const reloads = vi.fn();
-    render(<Harness roleId={nurse} onReload={reloads} />);
+    const loaded: WorkMapRole[] = [];
+    render(<Harness roleId={nurse} onReload={reloads} onLoaded={(role) => loaded.push(role)} />);
     const dialog = within(await screen.findByRole("dialog"));
     const user = userEvent.setup();
     await user.click(await dialog.findByRole("button", { name: "Remove" }));
     const before = reloads.mock.calls.length;
     await user.click(within(dialog.getByRole("group", { name: "Remove Penn biweekly?" })).getByRole("button", { name: "Remove schedule" }));
     await waitFor(() => expect(reloads.mock.calls.length).toBeGreaterThan(before));
+    // The job the page holds now has no schedule, not just one more load.
+    await waitFor(() => expect(loaded.at(-1)!.details.compensation.payScheduleId).toBeNull());
   });
 
   it("says so when a schedule can't be removed, and lets you try again", async () => {
@@ -256,5 +263,105 @@ describe("Dating a changed rate by day", () => {
     const day = (await dialog.findByLabelText("Day")) as HTMLInputElement;
     expect(day.type).toBe("date");
     expect(day.value).toBe("2024-03-01");
+  });
+});
+
+describe("Third review fixes for a job's pay schedule", () => {
+  /** Holds requests that match until released; a held one answers as the app did when it was sent. */
+  function hold(match: (method: string, path: string) => boolean) {
+    const real = globalThis.fetch;
+    const waiting: Array<() => void> = [];
+    globalThis.fetch = ((input: RequestInfo | URL, init?: RequestInit) => {
+      const method = init?.method ?? "GET";
+      if (!match(method, String(input))) return real(input, init);
+      const answer = real(input, init);
+      return new Promise<Response>((resolve) => waiting.push(() => resolve(answer)));
+    }) as typeof fetch;
+    return {
+      release() {
+        globalThis.fetch = real;
+        waiting.splice(0).forEach((go) => go());
+      },
+    };
+  }
+
+  async function newSchedule(dialog: ReturnType<typeof within>, name: string) {
+    const user = userEvent.setup();
+    await pick(dialog, "Pay schedule", "＋ New pay schedule…");
+    const box = within(dialog.getByRole("group", { name: "New pay schedule" }));
+    await user.type(box.getByRole("textbox", { name: "Name" }), name);
+    await pick(box as never, "How often", "Every two weeks");
+    fireEvent.change(box.getByLabelText("Period start"), { target: { value: "2026-12-06" } });
+    return box;
+  }
+
+  it("keeps a schedule added before the first list arrived", async () => {
+    const nurse = await addJob("Registered Nurse");
+    let first = true;
+    const held = hold((method, path) => {
+      const hit = first && method === "GET" && path.endsWith("/api/pay-schedules");
+      if (hit) first = false;
+      return hit;
+    });
+    const dialog = await openPay(nurse);
+    const box = await newSchedule(dialog, "Penn biweekly");
+    await userEvent.setup().click(box.getByRole("button", { name: "Save schedule" }));
+    await waitFor(() => expect(dialog.queryByRole("group", { name: "New pay schedule" })).toBeNull());
+    held.release();
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(dialog.getByRole("combobox", { name: "Pay schedule" }).textContent).toContain("Penn biweekly");
+  });
+
+  it("shows an added schedule, and drops a removed one, even when the list can't reload", async () => {
+    const nurse = await addJob("Registered Nurse");
+    const dialog = await openPay(nurse);
+    await dialog.findByRole("combobox", { name: "Pay schedule" });
+    server.failWhen((method, path) => method === "GET" && path.endsWith("/api/pay-schedules"));
+    const user = userEvent.setup();
+    const box = await newSchedule(dialog, "Penn biweekly");
+    await user.click(box.getByRole("button", { name: "Save schedule" }));
+    await waitFor(() => expect(dialog.getByRole("combobox", { name: "Pay schedule" }).textContent).toContain("Penn biweekly"));
+    await user.click(dialog.getByRole("button", { name: "Remove" }));
+    await user.click(within(dialog.getByRole("group", { name: "Remove Penn biweekly?" })).getByRole("button", { name: "Remove schedule" }));
+    await user.click(await dialog.findByRole("combobox", { name: "Pay schedule" }));
+    expect((await screen.findAllByRole("option")).map((option) => option.textContent)).toEqual(["None", "＋ New pay schedule…"]);
+  });
+
+  it("locks the schedule's fields and the job's Save while the schedule saves, then saves the job on it", async () => {
+    const nurse = await addJob("Registered Nurse");
+    await setPay(nurse, { amount: 24.5, payType: "hourly" });
+    const dialog = await openPay(nurse);
+    const user = userEvent.setup();
+    // A changed rate, so the job has something to save.
+    const rate = await dialog.findByLabelText("Rate");
+    await user.clear(rate);
+    await user.type(rate, "25");
+    await user.tab();
+    const saveJob = () => dialog.getByRole("button", { name: "Save" }).getAttribute("aria-disabled");
+    expect(saveJob()).not.toBe("true");
+    const box = await newSchedule(dialog, "Penn biweekly");
+    const held = hold((method, path) => method === "POST" && path.endsWith("/api/pay-schedules"));
+    await user.click(box.getByRole("button", { name: "Save schedule" }));
+    expect((box.getByRole("textbox", { name: "Name" }).closest("fieldset") as HTMLFieldSetElement).disabled).toBe(true);
+    expect(saveJob()).toBe("true");
+    held.release();
+    await waitFor(() => expect(dialog.queryByRole("group", { name: "New pay schedule" })).toBeNull());
+    expect(saveJob()).not.toBe("true");
+    await user.click(dialog.getByRole("button", { name: "Save" }));
+    await waitFor(async () => expect((await roleOf(nurse)).details.compensation).toMatchObject({ payScheduleId: expect.any(String), amount: 25 }));
+  });
+
+  it("leaves no frequency when a picked Every N days schedule is removed", async () => {
+    const nurse = await addJob("Registered Nurse");
+    await addSchedule({ name: "Every ten", kind: "every-n-days", periodStart: "2026-01-01", everyDays: 10 });
+    await setPay(nurse, { amount: 24.5, payType: "hourly", frequency: "monthly" });
+    const dialog = await openPay(nurse);
+    const user = userEvent.setup();
+    await pick(dialog, "Pay schedule", "Every ten");
+    await user.click(dialog.getByRole("button", { name: "Remove" }));
+    await user.click(within(dialog.getByRole("group", { name: "Remove Every ten?" })).getByRole("button", { name: "Remove schedule" }));
+    await waitFor(() => expect(dialog.getByRole("combobox", { name: "Pay schedule" }).textContent).toContain("None"));
+    await user.click(dialog.getByRole("button", { name: "Save" }));
+    await waitFor(async () => expect((await roleOf(nurse)).details.compensation).toMatchObject({ payScheduleId: null, frequency: "" }));
   });
 });

@@ -30,6 +30,10 @@ describe("portable archives", () => {
     expect(portableFormatFor({ schedule_events: [{ id: "e" }] })).toBe(3);
     expect(portableFormatFor({ schedule_events: [{ id: "e" }], role_shift_repeats: [{ series_id: "s" }] })).toBe(3);
     expect(PORTABLE_FORMAT_VERSION).toBe(4);
+    const details = (dates: string[]) => [{ details_json: JSON.stringify({ payHistory: dates.map((date) => ({ date })) }) }];
+    expect(portableFormatFor({ work_history_details: details(["2023-01", "2026-12"]) })).toBe(1);
+    expect(portableFormatFor({ work_history_details: details(["2023-01", "2026-12-21"]) })).toBe(4);
+    expect(portableFormatFor({ work_history_details: [{ details_json: "not json" }] })).toBe(1);
     expect(portableFormatFor({ pay_schedules: [{ id: "p" }], schedule_events: [{ id: "e" }] })).toBe(4);
   });
 

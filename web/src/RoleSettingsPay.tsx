@@ -65,6 +65,7 @@ export const PAY_ERROR: Record<string, { panel: PayPanel; message: string }> = {
   "differential-invalid": { panel: "pay", message: "Give every differential a name and an amount." },
   "pay-event-date-invalid": { panel: "pay-history", message: "Give every change a date." },
   "pay-schedule-not-found": { panel: "pay", message: "That pay schedule was removed. Pick another, or None." },
+  "pay-history-full": { panel: "pay-history", message: "Pay history holds 100 changes. Remove an old one to log this rate." },
   "pay-event-kind-invalid": { panel: "pay-history", message: "Pick what kind of change each one was." },
   "pay-event-amount-invalid": { panel: "pay-history", message: "Amounts have to be numbers, 0 or more." },
   "time-off-year-invalid": { panel: "time-off", message: "Give every balance a year." },

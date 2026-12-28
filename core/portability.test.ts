@@ -29,7 +29,8 @@ describe("portable archives", () => {
     expect(portableFormatFor({ schedule_events: [] })).toBe(1);
     expect(portableFormatFor({ schedule_events: [{ id: "e" }] })).toBe(3);
     expect(portableFormatFor({ schedule_events: [{ id: "e" }], role_shift_repeats: [{ series_id: "s" }] })).toBe(3);
-    expect(PORTABLE_FORMAT_VERSION).toBe(3);
+    expect(PORTABLE_FORMAT_VERSION).toBe(4);
+    expect(portableFormatFor({ pay_schedules: [{ id: "p" }], schedule_events: [{ id: "e" }] })).toBe(4);
   });
 
   it("writes the newer format only for a backup with a repeat that has no end date", () => {

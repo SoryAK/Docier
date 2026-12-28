@@ -146,6 +146,7 @@ export function PayPanels({
   draft,
   edit,
   onSchedulesChanged,
+  onScheduleBusy,
 }: {
   jobId: string;
   panel: PayPanel;
@@ -153,12 +154,14 @@ export function PayPanels({
   edit: (patch: Partial<PayDraft>) => void;
   /** A schedule was saved or removed on the spot: the job page reloads, whether or not settings are saved. */
   onSchedulesChanged?: () => void;
+  /** Told while a schedule is being saved or removed here, so the job's Save waits and picks it up. */
+  onScheduleBusy?: (busy: boolean) => void;
 }) {
   const paySchedules = usePaySchedules();
   const [scheduleBox, setScheduleBox] = useState<"none" | "new" | "edit" | "remove">("none");
   const chosen = paySchedules.schedules.find((item) => item.id === draft.payScheduleId);
-  /** How often the job is paid follows the schedule; every N days has no frequency, so the job keeps its own. */
-  const follow = (schedule: PaySchedule) => legacyFrequency(schedule.kind) || draft.frequency;
+  /** How often the job is paid follows the schedule; every N days has no frequency, so the job has none either. */
+  const follow = (schedule: PaySchedule) => legacyFrequency(schedule.kind);
   const privateNote = (
     <HStack gap={1} align="center">
       <Icon icon={LockClosedIcon} size="sm" color="secondary" />
@@ -262,6 +265,7 @@ export function PayPanels({
                     onSchedulesChanged?.();
                   }}
                   onCancel={() => setScheduleBox("none")}
+                  onSaving={onScheduleBusy}
                 />
               ) : scheduleBox === "remove" && chosen ? (
                 <RemovePayScheduleAsk
@@ -270,13 +274,18 @@ export function PayPanels({
                   jobs={paySchedules.jobs.map((job) => (job.id === jobId ? { ...job, pay: { ...job.pay, payScheduleId: draft.payScheduleId } } : job))}
                   onKeep={() => setScheduleBox("none")}
                   onRemove={async () => {
-                    const ok = await paySchedules.remove(chosen.id);
-                    if (ok) {
-                      setScheduleBox("none");
-                      edit({ payScheduleId: null, frequency: follow(chosen) });
-                      onSchedulesChanged?.();
+                    onScheduleBusy?.(true);
+                    try {
+                      const ok = await paySchedules.remove(chosen.id);
+                      if (ok) {
+                        setScheduleBox("none");
+                        edit({ payScheduleId: null, frequency: follow(chosen) });
+                        onSchedulesChanged?.();
+                      }
+                      return ok;
+                    } finally {
+                      onScheduleBusy?.(false);
                     }
-                    return ok;
                   }}
                 />
               ) : chosen ? (

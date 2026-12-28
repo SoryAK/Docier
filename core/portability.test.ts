@@ -34,6 +34,12 @@ describe("portable archives", () => {
     expect(portableFormatFor({ work_history_details: details(["2023-01", "2026-12"]) })).toBe(1);
     expect(portableFormatFor({ work_history_details: details(["2023-01", "2026-12-21"]) })).toBe(4);
     expect(portableFormatFor({ work_history_details: [{ details_json: "not json" }] })).toBe(1);
+    // A change removed since can still come back by undo, so its kept copy counts too.
+    const edit = (json: string | null) => [{ before_json: json, after_json: JSON.stringify({ payHistory: [] }) }];
+    expect(portableFormatFor({ role_edits: edit(JSON.stringify({ payHistory: [{ date: "2026-12-21" }] })) })).toBe(4);
+    expect(portableFormatFor({ role_edits: edit(JSON.stringify({ payHistory: [{ date: "2026-12" }] })) })).toBe(1);
+    expect(portableFormatFor({ role_edits: [{ before_json: null, after_json: JSON.stringify({ payHistory: [{ date: "2026-12-21" }] }) }] })).toBe(4);
+    expect(portableFormatFor({ role_edits: edit(null) })).toBe(1);
     expect(portableFormatFor({ pay_schedules: [{ id: "p" }], schedule_events: [{ id: "e" }] })).toBe(4);
   });
 

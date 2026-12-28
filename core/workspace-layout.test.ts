@@ -22,6 +22,7 @@ import {
   setFold,
   shareColumn,
   showPanel,
+  toggleBottom,
   toggleFold,
   type PanelGroup,
   type WorkspaceLayout,
@@ -393,6 +394,42 @@ describe("Review fixes for sizes", () => {
   });
 });
 
+describe("Hiding the bottom strip", () => {
+  const withBottom = () => place(defaults(), "activity", { type: "bottom" }, ids());
+
+  it("hides and shows the strip, keeping its panels, and does nothing with no strip", () => {
+    const start = withBottom();
+    const hidden = toggleBottom(start);
+    expect(hidden.bottomHidden).toBe(true);
+    expect(hidden.bottom!.tabs).toEqual(["activity"]);
+    expect(closedPanels(hidden, ALL)).toEqual([]);
+    expect(toggleBottom(hidden).bottomHidden).toBeUndefined();
+    expect(toggleBottom(defaults())).toEqual(defaults());
+  });
+
+  it("ends a fill on the strip when it hides", () => {
+    const start = fillGroup(withBottom(), withBottom().bottom!.id);
+    expect(toggleBottom(start).filled).toBeNull();
+  });
+
+  it("shows the strip when a panel is moved onto it", () => {
+    const hidden = toggleBottom(withBottom());
+    expect(place(hidden, "schedule", { type: "bottom" }, ids()).bottomHidden).toBeUndefined();
+  });
+
+  it("forgets the hidden strip once nothing is on it", () => {
+    const hidden = toggleBottom(withBottom());
+    expect(closePanel(hidden, "activity").bottomHidden).toBeUndefined();
+  });
+
+  it("reads it back, and tells hidden from shown", () => {
+    const hidden = toggleBottom(withBottom());
+    expect(readLayout(JSON.parse(JSON.stringify(hidden)), ALL, defaults()).bottomHidden).toBe(true);
+    expect(readLayout({ ...defaults(), bottomHidden: true }, ALL, defaults()).bottomHidden).toBeUndefined();
+    expect(sameLayout(hidden, withBottom())).toBe(false);
+  });
+});
+
 describe("Review fixes for sizes, second round", () => {
   it("keeps a dragged column at 4000px at most, as it is read back", () => {
     const next = resizeColumns(defaults(), "main", "side", "main", { left: 2600, right: 2600 }, -3000);
@@ -435,5 +472,16 @@ describe("Shares between panels side by side", () => {
   it("changes no share between panels that are no longer next to each other", () => {
     const start = between();
     expect(shareColumn(start, "g-schedule", "g-activity", { a: 300, b: 300 }, 40)).toBe(start);
+  });
+});
+
+describe("The tour and a hidden bottom strip", () => {
+  it("shows a hidden strip for a panel the tour points at, without changing what is kept", () => {
+    const hidden = toggleBottom(place(defaults(), "schedule", { type: "bottom" }, ids()));
+    const shown = revealPanels(hidden, ["timeline", "schedule"], defaults());
+    expect(shown.bottomHidden).toBeUndefined();
+    expect(hidden.bottomHidden).toBe(true);
+    const other = toggleBottom(place(defaults(), "activity", { type: "bottom" }, ids()));
+    expect(revealPanels(other, ["timeline", "schedule"], defaults())).toBe(other);
   });
 });

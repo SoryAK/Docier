@@ -1289,6 +1289,50 @@
   }
 }
 
+/* ---------- The bar's workspace controls on Home: the bottom strip toggle and the Layout menu ---------- */
+.home-bar-bottom[aria-pressed="true"] {
+  background: #eef2f7;
+  color: #0d345e;
+}
+
+.home-layout-btn[aria-expanded="true"] {
+  background: #eef2f7;
+  color: #0d345e;
+}
+
+.home-layouts-row {
+  display: grid;
+  gap: 6px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid #ececef;
+}
+
+.home-layouts-row:last-child {
+  border-bottom: 0;
+}
+
+.home-layouts-name {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.home-layouts-name > :first-child {
+  flex: 1;
+  min-width: 0;
+}
+
+.home-layouts-error {
+  margin: 0;
+  color: #b42318;
+  font-size: 12.5px;
+}
+
+.home-layouts-none {
+  margin: 0;
+  color: #6b6b72;
+}
+
 /* Four columns need 4 × 240px and three 8px gaps, 984px, so they stack below that, as fewer do below 900px. */
 @container (max-width: 984px) {
   .home-ws-cols.is-four {

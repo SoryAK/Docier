@@ -1,3 +1,5 @@
+import { useHomePanelsShown } from "./home-panels-store";
+import { HomeLayoutMenu } from "./HomeLayoutMenu";
 import { useEffect, useId, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import { publishCareerPage } from "./publish-page";
 import { photosLeftOutNote } from "@core/career-page";
@@ -38,6 +40,7 @@ export function HomeBar({
   onRequests,
   onAdd,
   addRequest = 0,
+  layoutControls = false,
   assistant,
   bioMode,
   onBioMode,
@@ -69,6 +72,8 @@ export function HomeBar({
   onAdd?: (kind: CareerHistorySectionKey) => void;
   /** Goes up by one each time something outside the bar asks to open the Add menu. */
   addRequest?: number;
+  /** Home's workspace controls: the bottom strip toggle and the Layout menu. */
+  layoutControls?: boolean;
   assistant?: AssistantState;
   bioMode: HomeBioMode;
   onBioMode: (mode: HomeBioMode) => void;
@@ -80,6 +85,7 @@ export function HomeBar({
   relayRequest?: number;
   revision?: number;
 }) {
+  const panelsShown = useHomePanelsShown();
   const [menu, setMenu] = useState<BarMenu | null>(null);
   const [publishing, setPublishing] = useState(false);
   const [publication, setPublication] = useState<PublicationDraft | null>(null);
@@ -154,7 +160,8 @@ export function HomeBar({
   }, [menu]);
 
   function moveInMenu(event: ReactKeyboardEvent<HTMLElement>) {
-    if (!["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) return;
+    // A menu that moves its own focus (the Layout menu) has handled the key already.
+    if (event.defaultPrevented || !["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) return;
     const target = event.target as HTMLElement;
     const list = target.closest<HTMLElement>('[role="menu"]');
     if (!list) return;
@@ -890,6 +897,8 @@ export function HomeBar({
             {publishNote || notice}
           </p>
         ) : null}
+        {/* Home's layout controls sit beside the right panel's button, as a row of layout buttons. */}
+        {layoutControls && panelsShown ? <HomeLayoutMenu /> : null}
         {onAssist && assistant ? (
           <AssistantToggle open={assistant.open} onAssist={onAssist} />
         ) : null}

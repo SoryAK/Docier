@@ -1,6 +1,7 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { strFromU8, unzipSync } from "fflate";
 import { describe, expect, it } from "vitest";
 import { createApp } from "./app";
 import { openDatabase } from "./db";
@@ -156,7 +157,7 @@ describe("Review fixes for pay schedules on the server", () => {
     const role = ((await send("GET", "/api/work-map")).body.roles as any[]).find((item) => item.id === nurse)!;
     const last = role.edits[0];
     expect((await send("POST", `/api/work-map/roles/${nurse}/edits/${last.id}/undo`)).status).toBe(200);
-    expect((await pay(nurse)).compensation.payScheduleId).toBe(id);
+    expect((await pay(nurse)).compensation.payScheduleId).toBeNull();
     const listed = (await send("GET", "/api/pay-schedules")).body;
     expect(listed.jobs[0].pay.payScheduleId).toBeNull();
     const saved = await send("PUT", `/api/work-map/roles/${nurse}/pay`, { compensation: { ...(await pay(nurse)).compensation } });
@@ -179,5 +180,41 @@ describe("A job's frequency follows its pay schedule", () => {
     expect((await pay(nurse)).compensation.frequency).toBe("");
     await send("PUT", `/api/work-map/roles/${nurse}/pay`, hourly(24.5, { payScheduleId: id, frequency: "monthly" }));
     expect((await pay(nurse)).compensation.frequency).toBe("");
+  });
+});
+
+describe("Second review fixes for pay schedules on the server", () => {
+  it("gives a job that started in a year alone no starting rate, so its pay saves again", async () => {
+    const { send, pay } = await setup();
+    const id = (await send("POST", "/api/work-map/roles", { kind: "job", title: "Courier", organization: "Bay Freight", startDate: "2023", isCurrent: true })).body.role.id as string;
+    await send("PUT", `/api/work-map/roles/${id}/pay`, hourly(20));
+    await send("PUT", `/api/work-map/roles/${id}/pay`, { ...hourly(25), rateDay: "2026-12-21" });
+    const details = await pay(id);
+    expect(details.payHistory.map(({ date, amount }: any) => ({ date, amount }))).toEqual([{ date: "2026-12-21", amount: 25 }]);
+    expect((await send("PUT", `/api/work-map/roles/${id}/pay`, { compensation: details.compensation, payHistory: details.payHistory })).status).toBe(200);
+  });
+
+  it("refuses a rate change that would pass the history's limit, keeping what was saved", async () => {
+    const { send, addJob, pay } = await setup();
+    const nurse = await addJob("Registered Nurse");
+    const full = Array.from({ length: 100 }, (_, i) => ({ date: `20${String(i).padStart(2, "0")}-01-01`, kind: "bonus", amount: 10, note: "" }));
+    await send("PUT", `/api/work-map/roles/${nurse}/pay`, { ...hourly(20), payHistory: full });
+    const before = await pay(nurse);
+    const refused = await send("PUT", `/api/work-map/roles/${nurse}/pay`, { ...hourly(25), payHistory: before.payHistory, rateDay: "2026-12-21" });
+    expect(refused).toEqual({ status: 400, body: { error: "pay-history-full" } });
+    expect(await pay(nurse)).toEqual(before);
+  });
+
+  it("writes a backup holding pay schedules in a format older releases refuse", async () => {
+    const { db, send } = await setup();
+    const uploads = mkdtempSync(join(tmpdir(), "docier-pay-format-"));
+    const format = () => (JSON.parse(strFromU8(unzipSync(createPortableArchive(db, ensureOccupant(db).id, uploads))["manifest.json"]!)) as { formatVersion: number }).formatVersion;
+    try {
+      expect(format()).toBe(1);
+      await send("POST", "/api/pay-schedules", BIWEEKLY);
+      expect(format()).toBe(4);
+    } finally {
+      rmSync(uploads, { recursive: true, force: true });
+    }
   });
 });

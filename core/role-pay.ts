@@ -88,6 +88,7 @@ export type PayError =
   | "overtime-invalid"
   | "differential-invalid"
   | "pay-event-date-invalid"
+  | "pay-history-full"
   | "pay-event-kind-invalid"
   | "pay-event-amount-invalid"
   | "time-off-year-invalid"
@@ -123,6 +124,19 @@ export function isDayDate(value: string): boolean {
   return new Date(Date.UTC(y, m - 1, d)).toISOString().slice(0, 10) === value;
 }
 const LIST_MAX = 100;
+
+/** The most changes a job's pay history keeps: a save reads no more than this. */
+export const PAY_HISTORY_MAX = LIST_MAX;
+
+/** Whether pay fits what the next save reads back: a longer history would lose its last changes. */
+export function payHistoryFits(value: { payHistory: readonly unknown[] }): boolean {
+  return value.payHistory.length <= PAY_HISTORY_MAX;
+}
+
+/** The day a change takes effect: a change logged by month alone takes effect on its first day. */
+function effectiveDay(date: string): string {
+  return MONTH.test(date) ? `${date}-01` : date;
+}
 
 function record(value: unknown): Record<string, unknown> {
   return value && typeof value === "object" && !Array.isArray(value) ? (value as Record<string, unknown>) : {};
@@ -336,9 +350,24 @@ export function applyRateChange(
   if (before == null || after == null || before === after) return next;
   const history = next.payHistory.map((event) => ({ ...event }));
   const sets = (event: PayEvent) => RATE_KINDS.includes(event.kind) && event.amount != null;
-  // The occupant logged this rate themselves in the same save: nothing more to log.
+  const done = () => {
+    history.sort((a, b) => effectiveDay(a.date).localeCompare(effectiveDay(b.date)));
+    return { ...next, payHistory: history };
+  };
+  // From a day on, earlier work keeps the old rate: with none logged before that day, it is kept as the starting rate.
+  const keepStart = (from: string) => {
+    if (startDay && startDay < from && !history.some((event) => sets(event) && effectiveDay(event.date) < from)) {
+      history.push({ id: makeId(), date: startDay, kind: "adjustment", amount: before, note: "Starting rate" });
+    }
+  };
+  // The occupant logged this rate themselves in the same save: only the starting rate may still be missing.
   const savedIds = new Set(saved.payHistory.map((event) => event.id));
-  if (history.some((event) => sets(event) && event.amount === after && !savedIds.has(event.id))) return next;
+  const added = history.find((event) => sets(event) && event.amount === after && !savedIds.has(event.id));
+  if (added) {
+    if (rateFrom === "earlier") return next;
+    keepStart(effectiveDay(added.date));
+    return done();
+  }
 
   if (rateFrom === "earlier") {
     const since = rateSince(history);
@@ -348,15 +377,9 @@ export function applyRateChange(
     return { ...next, payHistory: history };
   }
 
-  const sameDay = history.find((event) => sets(event) && event.date === day);
-  if (sameDay) {
-    sameDay.amount = after;
-    return { ...next, payHistory: history };
-  }
-  if (startDay && !history.some((event) => sets(event) && event.date < day) && startDay < day) {
-    history.push({ id: makeId(), date: startDay, kind: "adjustment", amount: before, note: "Starting rate" });
-  }
-  history.push({ id: makeId(), date: day, kind: after > before ? "raise" : "cut", amount: after, note: "" });
-  history.sort((a, b) => a.date.localeCompare(b.date));
-  return { ...next, payHistory: history };
+  keepStart(day);
+  const sameDay = history.find((event) => sets(event) && effectiveDay(event.date) === day);
+  if (sameDay) sameDay.amount = after;
+  else history.push({ id: makeId(), date: day, kind: after > before ? "raise" : "cut", amount: after, note: "" });
+  return done();
 }

@@ -3540,4 +3540,11 @@ img.role-view-avatar {
 .role-pay-periods-empty {
   color: var(--rv-muted, #6b6b70);
   font-size: 0.8125rem;
+
+/* Pay's fields are locked while a save is on its way; the fieldset itself adds no box. */
+.role-settings-pay-lock {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  min-width: 0;
 }

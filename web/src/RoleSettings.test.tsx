@@ -152,7 +152,7 @@ describe("Review fixes for pay in a role's settings", () => {
 });
 
 describe("Third review fixes for pay in a role's settings", () => {
-  it("keeps a pay edit made while pay was saving", async () => {
+  it("locks pay while it saves, so nothing typed then is lost or sent stale", async () => {
     const roleId = await server.addRole("Giants Direct");
     await fetch(`/api/work-map/roles/${roleId}/pay`, { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ compensation: { amount: 20, payType: "hourly", period: "hourly" } }) });
     // Hold the next pay save until the occupant has typed something else.
@@ -175,11 +175,15 @@ describe("Third review fixes for pay in a role's settings", () => {
     await user.type(rate, "25");
     await user.click(screen.getByRole("button", { name: "Save" }));
     await user.click(screen.getByRole("button", { name: /^Benefits/ }));
-    await user.type(screen.getByLabelText("Benefit notes"), "401k match");
+    const notes = screen.getByLabelText("Benefit notes") as HTMLTextAreaElement;
+    await user.type(notes, "401k match");
+    expect(notes.value).toBe("");
+    expect(screen.getByLabelText("Benefit notes").closest("fieldset")?.disabled).toBe(true);
     globalThis.fetch = real;
     release();
     await waitFor(async () => expect((await roleOf(roleId)).details.compensation.amount).toBe(25));
-    await waitFor(() => expect((screen.getByLabelText("Benefit notes") as HTMLTextAreaElement).value).toBe("401k match"));
+    await waitFor(() => expect(screen.getByLabelText("Benefit notes").closest("fieldset")?.disabled).toBe(false));
+    await user.type(screen.getByLabelText("Benefit notes"), "401k match");
     await user.click(screen.getByRole("button", { name: "Save" }));
     await waitFor(async () => expect((await roleOf(roleId)).details.benefitNotes).toBe("401k match"));
     expect((await roleOf(roleId)).details.payHistory.map(({ amount }) => amount)).toContain(25);

@@ -409,8 +409,16 @@ export function RoleSettings({
         const savedPay = (await response.json().catch(() => null)) as { details?: WorkMapRole["details"] } | null;
         if (savedPay?.details) {
           const next = payDraft({ ...role, details: savedPay.details });
+          const sent = pay;
           setInitialPay(next);
-          setPay(next);
+          // A field changed while the save was on its way keeps the newer edit; the rest take what was saved.
+          setPay((current) => {
+            const merged = { ...next } as Record<string, unknown>;
+            for (const key of Object.keys(current) as (keyof typeof current)[]) {
+              if (JSON.stringify(current[key]) !== JSON.stringify(sent[key])) merged[key] = current[key];
+            }
+            return merged as typeof next;
+          });
         } else setInitialPay(pay);
       }
       if (setupChanged) {

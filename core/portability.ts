@@ -13,9 +13,8 @@ export const PORTABLE_FORMAT_VERSION = 4;
 /** Every backup format this release restores. */
 export const READABLE_PORTABLE_FORMATS: readonly number[] = [1, 2, 3, 4];
 
-/** Whether a role's stored details log a pay change by day; changes were logged by month before. */
-function hasDayDatedPay(row: unknown): boolean {
-  const json = row && typeof row === "object" ? (row as { details_json?: unknown }).details_json : undefined;
+/** Whether stored details, or a copy kept for undo, log a pay change by day; changes were logged by month before. */
+function logsDayDatedPay(json: unknown): boolean {
   if (typeof json !== "string") return false;
   try {
     const history = (JSON.parse(json) as { payHistory?: unknown }).payHistory;
@@ -25,9 +24,20 @@ function hasDayDatedPay(row: unknown): boolean {
   }
 }
 
+/** A column of a backup row, or nothing. */
+function column(row: unknown, name: string): unknown {
+  return row && typeof row === "object" ? (row as Record<string, unknown>)[name] : undefined;
+}
+
+/** Whether a role logs a pay change by day, now or in a change undo can bring back. */
+function hasDayDatedPay(tables: Record<string, readonly unknown[] | undefined>): boolean {
+  if ((tables.work_history_details ?? []).some((row) => logsDayDatedPay(column(row, "details_json")))) return true;
+  return (tables.role_edits ?? []).some((row) => logsDayDatedPay(column(row, "before_json")) || logsDayDatedPay(column(row, "after_json")));
+}
+
 /** The format a backup of these tables is written in: the oldest one that keeps it whole. */
 export function portableFormatFor(tables: Record<string, readonly unknown[] | undefined>): number {
-  if ((tables.pay_schedules?.length ?? 0) > 0 || (tables.work_history_details ?? []).some(hasDayDatedPay)) return 4;
+  if ((tables.pay_schedules?.length ?? 0) > 0 || hasDayDatedPay(tables)) return 4;
   if ((tables.schedule_events?.length ?? 0) > 0) return 3;
   return (tables.role_shift_repeats?.length ?? 0) > 0 ? 2 : 1;
 }

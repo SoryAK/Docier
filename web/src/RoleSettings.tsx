@@ -405,7 +405,13 @@ export function RoleSettings({
           onSaved();
           return;
         }
-        setInitialPay(pay);
+        // The server may log a rate change the draft doesn't have: take what it saved, so a retry sends it back.
+        const savedPay = (await response.json().catch(() => null)) as { details?: WorkMapRole["details"] } | null;
+        if (savedPay?.details) {
+          const next = payDraft({ ...role, details: savedPay.details });
+          setInitialPay(next);
+          setPay(next);
+        } else setInitialPay(pay);
       }
       if (setupChanged) {
         const response = await fetch(`/api/work-map/roles/${encodeURIComponent(role.id)}/work-setup`, {

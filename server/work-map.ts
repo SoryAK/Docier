@@ -21,7 +21,7 @@ import {
 } from "./role-edits";
 import { prepareShiftTypes, prepareWorkSetup, type RoleShift, type WorkSetupError } from "../core/role-work-setup";
 import { undoBlock, type RoleEditBlock, type RoleFields } from "../core/role-edits";
-import { applyRateChange, isDayDate, preparePayAndBenefits, type PayError, type PayFrequency } from "../core/role-pay";
+import { applyRateChange, isDayDate, payHistoryFits, preparePayAndBenefits, type PayError, type PayFrequency } from "../core/role-pay";
 import type { PayJob } from "../core/pay-jobs";
 import { equipmentFromNames, prepareGear, type EquipmentItem, type GearError } from "../core/role-gear";
 import { prepareReflection, type ReflectionError } from "../core/role-reflection";
@@ -425,7 +425,11 @@ export async function undoRoleEdit(
     recordFieldsEdit(db, occupantId, roleId, fields, next, { of: edit });
     await syncRoleFacts(db, occupantId, roleId);
   } else {
-    writeDetails(db, occupantId, roleId, { ...details, ...edit.before } as WorkMapRoleDetails, { of: edit });
+    const restored = { ...details, ...edit.before } as WorkMapRoleDetails;
+    // A link to a schedule removed since is not brought back: deleted links read as none everywhere.
+    const link = restored.compensation?.payScheduleId;
+    const kept = link && !payScheduleExists(db, occupantId, link) ? { ...restored, compensation: { ...restored.compensation, payScheduleId: null } } : restored;
+    writeDetails(db, occupantId, roleId, kept, { of: edit });
   }
   markUndone(db, occupantId, edit);
   return { ok: true };
@@ -674,9 +678,13 @@ export function savePayAndBenefits(
   if (typeof rateDay !== "string" || !isDayDate(rateDay)) return { ok: false, error: "pay-event-date-invalid" };
   const rateFrom = input.rateFrom === "earlier" ? "earlier" : "now";
   const role = db.prepare("SELECT start_date FROM work_history WHERE id = ? AND occupant_id = ?").get(roleId, occupantId) as { start_date: string };
-  const startDay = role.start_date.length === 7 ? `${role.start_date}-01` : role.start_date.slice(0, 10);
+  // A start known only by its year has no day to date the starting rate: it gets none, rather than an invented one.
+  const monthStart = role.start_date.length === 7 ? `${role.start_date}-01` : role.start_date.slice(0, 10);
+  const startDay = isDayDate(monthStart) ? monthStart : "";
   const saved = { compensation: current.compensation, payHistory: current.payHistory } as Parameters<typeof applyRateChange>[1];
   const value = applyRateChange(prepared.value, saved, rateFrom, rateDay, startDay, randomUUID);
+  // The next save reads only so many changes: refuse one that would lose the newest.
+  if (!payHistoryFits(value)) return { ok: false, error: "pay-history-full" };
   const details: WorkMapRoleDetails = { ...current, ...value };
   writeDetails(db, occupantId, roleId, details);
   return { ok: true, details };

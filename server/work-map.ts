@@ -428,8 +428,15 @@ export async function undoRoleEdit(
   } else {
     const restored = { ...details, ...edit.before } as WorkMapRoleDetails;
     // A link to a schedule removed since is not brought back: deleted links read as none everywhere.
+    // A schedule still linked says how often the job is paid, as it has since that edit.
     const link = restored.compensation?.payScheduleId;
-    const kept = link && !payScheduleExists(db, occupantId, link) ? { ...restored, compensation: { ...restored.compensation, payScheduleId: null } } : restored;
+    const kind = link ? payScheduleKind(db, occupantId, link) : null;
+    const kept =
+      link && !kind
+        ? { ...restored, compensation: { ...restored.compensation, payScheduleId: null } }
+        : kind
+          ? { ...restored, compensation: { ...restored.compensation, frequency: legacyFrequency(kind as PayScheduleKind) } }
+          : restored;
     writeDetails(db, occupantId, roleId, kept, { of: edit });
   }
   markUndone(db, occupantId, edit);
@@ -642,7 +649,7 @@ export function saveShiftTypes(
   return { ok: true, shifts: prepared.value };
 }
 
-/** Whether a pay schedule is still kept. */
+/** How a pay schedule pays, or undefined once it was removed. */
 function payScheduleKind(db: DatabaseSync, occupantId: string, id: string): string | undefined {
   return (db.prepare("SELECT kind FROM pay_schedules WHERE id = ? AND occupant_id = ?").get(id, occupantId) as { kind: string } | undefined)?.kind;
 }

@@ -178,7 +178,7 @@ describe("A job's frequency follows its pay schedule", () => {
     // Every N days has no frequency of its own, so the job shows none rather than an old one.
     await send("PUT", `/api/pay-schedules/${id}`, { name: "Penn every ten", kind: "every-n-days", periodStart: "2026-01-01", everyDays: 10 });
     expect((await pay(nurse)).compensation.frequency).toBe("");
-    await send("PUT", `/api/work-map/roles/${nurse}/pay`, hourly(24.5, { payScheduleId: id, frequency: "monthly" }));
+    expect((await send("PUT", `/api/work-map/roles/${nurse}/pay`, hourly(24.5, { payScheduleId: id, frequency: "monthly" }))).status).toBe(200);
     expect((await pay(nurse)).compensation.frequency).toBe("");
   });
 });
@@ -216,5 +216,31 @@ describe("Second review fixes for pay schedules on the server", () => {
     } finally {
       rmSync(uploads, { recursive: true, force: true });
     }
+  });
+});
+
+describe("Third review fixes for pay schedules on the server", () => {
+  it("undoing a pay edit keeps the frequency of the schedule the job is still on", async () => {
+    const { send, addJob, pay } = await setup();
+    const nurse = await addJob("Registered Nurse");
+    const id = (await send("POST", "/api/pay-schedules", { name: "Weekly", kind: "weekly", periodStart: "2026-12-06" })).body.schedule.id as string;
+    await send("PUT", `/api/work-map/roles/${nurse}/pay`, hourly(24.5, { payScheduleId: id }));
+    expect((await pay(nurse)).compensation.frequency).toBe("weekly");
+    await send("PUT", `/api/pay-schedules/${id}`, { name: "Monthly", kind: "monthly", monthDays: [1] });
+    const role = ((await send("GET", "/api/work-map")).body.roles as any[]).find((item) => item.id === nurse)!;
+    expect((await send("POST", `/api/work-map/roles/${nurse}/edits/${role.edits[0].id}/undo`)).status).toBe(200);
+    expect((await pay(nurse)).compensation).toMatchObject({ payScheduleId: id, frequency: "monthly" });
+  });
+
+  it("counts an internship on a schedule like a job: listed, followed and cleared", async () => {
+    const { send, pay } = await setup();
+    const intern = (await send("POST", "/api/work-map/roles", { kind: "internship", title: "Nursing intern", organization: "Penn Medicine", startDate: "2023-01-09", isCurrent: true })).body.role.id as string;
+    const id = (await send("POST", "/api/pay-schedules", BIWEEKLY)).body.schedule.id as string;
+    expect((await send("PUT", `/api/work-map/roles/${intern}/pay`, hourly(18, { payScheduleId: id }))).status).toBe(200);
+    expect((await send("GET", "/api/pay-schedules")).body.jobs.map((job: any) => job.id)).toEqual([intern]);
+    await send("PUT", `/api/pay-schedules/${id}`, { name: "Penn monthly", kind: "monthly", monthDays: [1] });
+    expect((await pay(intern)).compensation.frequency).toBe("monthly");
+    expect((await send("DELETE", `/api/pay-schedules/${id}`)).body).toEqual({ cleared: [intern] });
+    expect((await pay(intern)).compensation).toMatchObject({ payScheduleId: null, frequency: "monthly" });
   });
 });

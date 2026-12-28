@@ -127,6 +127,7 @@ export function PayScheduleFields({
   onSave,
   onSaved,
   onCancel,
+  onSaving,
 }: {
   schedule?: PaySchedule;
   /** Every kept schedule, to name the one a taken name belongs to. */
@@ -134,12 +135,15 @@ export function PayScheduleFields({
   onSave: (input: PayScheduleInput, id?: string) => Promise<PayScheduleSaved>;
   onSaved: (schedule: PaySchedule) => void;
   onCancel: () => void;
+  /** Told while a save is on its way, so the job's own Save waits for it. */
+  onSaving?: (saving: boolean) => void;
 }) {
   const [draft, setDraft] = useState(() => draftOf(schedule));
   const [error, setError] = useState<{ field: "name" | "fields" | "form"; message: string } | null>(null);
   const [saving, setSaving] = useState(false);
   const startId = useId();
   const edit = (patch: Partial<Draft>) => {
+    if (saving) return;
     setDraft((current) => ({ ...current, ...patch }));
     setError(null);
   };
@@ -150,6 +154,7 @@ export function PayScheduleFields({
 
   async function save() {
     setSaving(true);
+    onSaving?.(true);
     try {
       const saved = await onSave(inputOf(draft), schedule?.id);
       if (saved.ok) {
@@ -166,11 +171,13 @@ export function PayScheduleFields({
       else setError({ field: "form", message: "The pay schedule could not be saved. Try again." });
     } finally {
       setSaving(false);
+      onSaving?.(false);
     }
   }
 
   return (
-    <fieldset className="pay-sched-box">
+    // Locked while it saves: the request holds the draft as it was, and the editor closes once it's saved.
+    <fieldset className="pay-sched-box" disabled={saving}>
       <legend>{title}</legend>
       <div className="pay-sched-grid">
         <div className="pay-sched-wide">

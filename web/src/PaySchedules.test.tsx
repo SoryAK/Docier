@@ -1,9 +1,10 @@
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, renderHook, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useEffect, useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { WorkMapRole } from "@core/work-map";
 import { RoleSettings } from "./RoleSettings";
+import { usePaySchedules } from "./pay-schedules-store";
 import { stubBrowser, useRealApp } from "./test/app-fetch";
 
 let server: ReturnType<typeof useRealApp>;
@@ -363,5 +364,111 @@ describe("Third review fixes for a job's pay schedule", () => {
     await waitFor(() => expect(dialog.getByRole("combobox", { name: "Pay schedule" }).textContent).toContain("None"));
     await user.click(dialog.getByRole("button", { name: "Save" }));
     await waitFor(async () => expect((await roleOf(nurse)).details.compensation).toMatchObject({ payScheduleId: null, frequency: "" }));
+  });
+});
+
+describe("Fourth review fixes for a job's pay schedule", () => {
+  /** Holds each matching request, answering as the app did when it was sent, until that one is let go. */
+  function holdEach(match: (method: string, path: string) => boolean) {
+    const real = globalThis.fetch;
+    const waiting: Array<() => void> = [];
+    globalThis.fetch = ((input: RequestInfo | URL, init?: RequestInit) => {
+      if (!match(init?.method ?? "GET", String(input))) return real(input, init);
+      const answer = real(input, init);
+      return new Promise<Response>((resolve) => waiting.push(() => resolve(answer)));
+    }) as typeof fetch;
+    return {
+      count: () => waiting.length,
+      let: (index: number) => waiting[index]!(),
+      done: () => {
+        globalThis.fetch = real;
+      },
+    };
+  }
+  const settle = () => new Promise((resolve) => setTimeout(resolve, 30));
+
+  async function startNewSchedule(dialog: ReturnType<typeof within>, name: string) {
+    const user = userEvent.setup();
+    await pick(dialog, "Pay schedule", "＋ New pay schedule…");
+    const box = within(dialog.getByRole("group", { name: "New pay schedule" }));
+    await user.type(box.getByRole("textbox", { name: "Name" }), name);
+    await pick(box as never, "How often", "Every two weeks");
+    fireEvent.change(box.getByLabelText("Period start"), { target: { value: "2026-12-06" } });
+    await user.click(box.getByRole("button", { name: "Save schedule" }));
+  }
+
+  async function changedRate(dialog: ReturnType<typeof within>) {
+    const user = userEvent.setup();
+    const rate = await dialog.findByLabelText("Rate");
+    await user.clear(rate);
+    await user.type(rate, "25");
+    await user.tab();
+  }
+
+  it("keeps the job's Save locked until every schedule save has finished", async () => {
+    const nurse = await addJob("Registered Nurse");
+    await setPay(nurse, { amount: 24.5, payType: "hourly" });
+    const dialog = await openPay(nurse);
+    await changedRate(dialog);
+    const held = holdEach((method, path) => method === "POST" && path.endsWith("/api/pay-schedules"));
+    const user = userEvent.setup();
+    await startNewSchedule(dialog, "First");
+    const sections = within(dialog.getAllByRole("navigation", { name: "Role settings sections" })[0]!);
+    await user.click(sections.getByRole("button", { name: "Benefits" }));
+    await user.click(sections.getByRole("button", { name: "Pay" }));
+    await startNewSchedule(dialog, "Second");
+    expect(held.count()).toBe(2);
+    held.let(0);
+    await settle();
+    expect(dialog.getByRole("button", { name: "Save" }).getAttribute("aria-disabled")).toBe("true");
+    held.let(1);
+    held.done();
+    await waitFor(() => expect(dialog.getByRole("button", { name: "Save" }).getAttribute("aria-disabled")).not.toBe("true"));
+  });
+
+  it("leaves the job on the schedule picked while a new one was saving", async () => {
+    const nurse = await addJob("Registered Nurse");
+    await setPay(nurse, { amount: 24.5, payType: "hourly" });
+    const dialog = await openPay(nurse);
+    await changedRate(dialog);
+    const held = holdEach((method, path) => method === "POST" && path.endsWith("/api/pay-schedules"));
+    await startNewSchedule(dialog, "Penn biweekly");
+    await pick(dialog, "Pay schedule", "None");
+    held.let(0);
+    held.done();
+    await settle();
+    expect(dialog.getByRole("combobox", { name: "Pay schedule" }).textContent).toContain("None");
+    await waitFor(() => expect(dialog.getByRole("button", { name: "Save" }).getAttribute("aria-disabled")).not.toBe("true"));
+    await userEvent.setup().click(dialog.getByRole("button", { name: "Save" }));
+    await waitFor(async () => expect((await roleOf(nurse)).details.compensation).toMatchObject({ amount: 25, payScheduleId: null }));
+  });
+
+  it("shows the newest of two saves of a schedule, whichever answers last", async () => {
+    const id = await addSchedule(BIWEEKLY);
+    const { result } = renderHook(() => usePaySchedules());
+    await waitFor(() => expect(result.current.schedules.map((item) => item.name)).toEqual(["Penn biweekly"]));
+    server.failWhen((method, path) => method === "GET" && path.endsWith("/api/pay-schedules"));
+    const held = holdEach((method) => method === "PUT");
+    const older = result.current.save({ ...result.current.schedules[0]!, name: "Older" }, id);
+    const newer = result.current.save({ ...result.current.schedules[0]!, name: "Newer" }, id);
+    await waitFor(() => expect(held.count()).toBe(2));
+    held.let(1);
+    await act(() => newer);
+    held.let(0);
+    held.done();
+    await act(() => older);
+    expect(result.current.schedules.map((item) => item.name)).toEqual(["Newer"]);
+  });
+
+  it("doesn't say no job uses a schedule when it couldn't load which jobs do", async () => {
+    const nurse = await addJob("Registered Nurse");
+    server.failWhen((method, path) => method === "GET" && path.endsWith("/api/pay-schedules"));
+    const dialog = await openPay(nurse);
+    await startNewSchedule(dialog, "Penn biweekly");
+    await waitFor(() => expect(dialog.getByRole("combobox", { name: "Pay schedule" }).textContent).toContain("Penn biweekly"));
+    await userEvent.setup().click(dialog.getByRole("button", { name: "Remove" }));
+    const ask = within(dialog.getByRole("group", { name: "Remove Penn biweekly?" }));
+    expect(ask.queryByText("No job uses it.")).toBeNull();
+    expect(ask.getByText(/^Used by this job\. Docier couldn't check which other jobs use it\./)).toBeTruthy();
   });
 });

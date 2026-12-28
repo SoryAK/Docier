@@ -6,7 +6,7 @@ import { Button } from "@astryxdesign/core/Button";
 import { NumberInput } from "@astryxdesign/core/NumberInput";
 import { Selector } from "@astryxdesign/core/Selector";
 import { TextInput } from "@astryxdesign/core/TextInput";
-import { useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import type { PayJob } from "@core/pay-jobs";
 import {
   EVERY_DAYS_MAX,
@@ -128,6 +128,7 @@ export function PayScheduleFields({
   onSaved,
   onCancel,
   onSaving,
+  onSavedAfterClose,
 }: {
   schedule?: PaySchedule;
   /** Every kept schedule, to name the one a taken name belongs to. */
@@ -137,11 +138,21 @@ export function PayScheduleFields({
   onCancel: () => void;
   /** Told while a save is on its way, so the job's own Save waits for it. */
   onSaving?: (saving: boolean) => void;
+  /** A save finished after this editor was closed: the list changed, but the job's pick stays as it is now. */
+  onSavedAfterClose?: (schedule: PaySchedule) => void;
 }) {
   const [draft, setDraft] = useState(() => draftOf(schedule));
   const [error, setError] = useState<{ field: "name" | "fields" | "form"; message: string } | null>(null);
   const [saving, setSaving] = useState(false);
   const startId = useId();
+  // Open until it unmounts: picking another schedule, switching section or opening another editor closes it.
+  const open = useRef(true);
+  useEffect(() => {
+    open.current = true;
+    return () => {
+      open.current = false;
+    };
+  }, []);
   const edit = (patch: Partial<Draft>) => {
     if (saving) return;
     setDraft((current) => ({ ...current, ...patch }));
@@ -158,9 +169,11 @@ export function PayScheduleFields({
     try {
       const saved = await onSave(inputOf(draft), schedule?.id);
       if (saved.ok) {
-        onSaved(saved.schedule);
+        if (open.current) onSaved(saved.schedule);
+        else onSavedAfterClose?.(saved.schedule);
         return;
       }
+      if (!open.current) return;
       if (saved.error === "name-taken") {
         const name = draft.name.trim();
         const kept = others.find((other) => other.name.toLocaleLowerCase() === name.toLocaleLowerCase())?.name ?? name;
@@ -276,19 +289,23 @@ function keepText(schedule: PaySchedule): string {
 export function RemovePayScheduleAsk({
   schedule,
   jobs,
+  usageKnown = true,
   onRemove,
   onKeep,
 }: {
   schedule: PaySchedule;
   jobs: PayJob[];
+  /** Whether `jobs` came from a load that worked; if not, it can't say no job uses the schedule. */
+  usageKnown?: boolean;
   onRemove: () => Promise<boolean>;
   onKeep: () => void;
 }) {
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
   const using = jobs.filter((job) => job.pay.payScheduleId === schedule.id);
-  const text =
-    using.length === 0
+  const text = !usageKnown
+    ? `${using.length ? "Used by this job. Docier couldn't check which other jobs use it." : "Docier couldn't check which jobs use it."} ${keepText(schedule).replace("They'll", "Any that use it will")}`
+    : using.length === 0
       ? "No job uses it."
       : `Used by ${using.length} job${using.length === 1 ? "" : "s"}: ${using.map((job) => job.title).join(", ")}. ${using.length === 1 ? keepText(schedule).replace("They'll", "It'll") : keepText(schedule)}`;
   return (

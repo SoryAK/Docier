@@ -9,7 +9,7 @@ import { Text } from "@astryxdesign/core/Text";
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { VStack } from "@astryxdesign/core/VStack";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import {
   ArrowTrendingUpIcon,
   BanknotesIcon,
@@ -167,6 +167,9 @@ export function PayPanels({
 }) {
   const paySchedules = usePaySchedules();
   const [scheduleBox, setScheduleBox] = useState<"none" | "new" | "edit" | "remove">("none");
+  // What is picked and open now, for a removal that finishes after the occupant has moved on.
+  const now = useRef({ pick: draft.payScheduleId, box: scheduleBox });
+  now.current = { pick: draft.payScheduleId, box: scheduleBox };
   const chosen = paySchedules.schedules.find((item) => item.id === draft.payScheduleId);
   /** How often the job is paid follows the schedule; every N days has no frequency, so the job has none either. */
   const follow = (schedule: PaySchedule) => legacyFrequency(schedule.kind);
@@ -288,8 +291,11 @@ export function PayPanels({
                     try {
                       const ok = await paySchedules.remove(chosen.id);
                       if (ok) {
-                        setScheduleBox("none");
-                        edit({ payScheduleId: null, frequency: follow(chosen) });
+                        // Only a job still on the removed schedule leaves it; a schedule picked since, or an editor opened since, stays.
+                        if (now.current.pick === chosen.id) {
+                          if (now.current.box === "remove") setScheduleBox("none");
+                          edit({ payScheduleId: null, frequency: follow(chosen) });
+                        }
                         onSchedulesChanged?.();
                       }
                       return ok;

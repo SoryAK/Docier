@@ -1,4 +1,4 @@
-import { Children, type ComponentType, type ReactNode, type SVGProps } from "react";
+import { Children, type ComponentType, type ReactNode, type SVGProps, isValidElement } from "react";
 import { Card } from "@astryxdesign/core/Card";
 import { Divider } from "@astryxdesign/core/Divider";
 import { HStack } from "@astryxdesign/core/HStack";
@@ -25,7 +25,8 @@ export function SettingsCard({ title, children }: { title?: string; children: Re
       <Card padding={0} width="100%" variant="muted">
         <VStack as="ul" role="list" gap={0}>
           {rows.map((row, index) => (
-            <VStack key={index} as="li" gap={0}>
+            // A row keeps its own key, so what it holds stays with it when the rows move.
+            <VStack key={isValidElement(row) && row.key != null ? row.key : index} as="li" gap={0}>
               {index > 0 ? <Divider variant="subtle" /> : null}
               {row}
             </VStack>

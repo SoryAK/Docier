@@ -30,6 +30,7 @@ export function ScheduleWeek({
   start,
   rest,
   onOpen,
+  onPickDay,
 }: {
   items: ScheduleItem[];
   today: string;
@@ -38,6 +39,8 @@ export function ScheduleWeek({
   rest: Map<string, RestGap>;
   /** Opens an item to read, beside what was clicked. */
   onOpen: (item: ScheduleItem, anchor: HTMLElement) => void;
+  /** Lists everything on a day, for a row with more items than dots. */
+  onPickDay?: (day: string) => void;
 }) {
   const timeFormat = useTimeFormat();
   const rows = useMemo(() => weekRows(items, start, today, rest), [items, start, today, rest]);
@@ -110,7 +113,14 @@ export function ScheduleWeek({
                   />
                 ))}
                 {dots.length > MAX_DOTS ? (
-                  <span className="sched-row-more" aria-hidden="true">{`+${dots.length - MAX_DOTS}`}</span>
+                  // The rest of the day's items, listed beside the calendar to open each.
+                  <button
+                    type="button"
+                    className="sched-row-more"
+                    aria-label={`${dots.length - MAX_DOTS} more on ${longDay(row.day)}`}
+                    title={`${dots.length - MAX_DOTS} more on ${longDay(row.day)}`}
+                    onClick={() => onPickDay?.(row.day)}
+                  >{`+${dots.length - MAX_DOTS}`}</button>
                 ) : null}
               </span>
             </div>

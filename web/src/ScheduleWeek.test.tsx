@@ -147,8 +147,9 @@ describe("the Week view", () => {
     });
     const region = await showWeek();
     const wed = rowOf(region, /^Wednesday, December 16/);
-    expect(within(wed).getAllByRole("button")).toHaveLength(2);
-    expect(within(wed).getByText("+2")).toBeTruthy();
+    // Two dots, and the count, which lists the whole day.
+    expect(within(wed).getAllByRole("button")).toHaveLength(3);
+    expect(within(wed).getByRole("button", { name: "2 more on Wednesday, December 16" }).textContent).toBe("+2");
     expect(wed.getAttribute("aria-label")).toContain("Task D");
   });
 

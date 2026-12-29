@@ -1,5 +1,5 @@
 /** Schedule items for Home: events, shifts, paydays, interviews, offer decisions and dated tasks. */
-import { jobPaidIn, type PayJob } from "./pay-jobs";
+import { jobPaidIn, type PayJob, jobName } from "./pay-jobs";
 import { periodsBetween, type PaySchedule } from "./pay-schedule";
 
 export type ScheduleKind = "event" | "shift" | "pay" | "interview" | "offer" | "task";
@@ -248,9 +248,22 @@ export function scheduleItems(feed: ScheduleFeed): ScheduleItem[] {
   for (const schedule of window?.schedules ?? []) {
     const jobs = window!.jobs.filter((job) => job.pay.payScheduleId === schedule.id);
     if (jobs.length === 0) continue;
+    // Periods paid on the same day (a weekend payday moved to Monday, say) make one payday, covering them all.
+    const byPayday = new Map<string, { start: string; end: string; paid: Set<PayJob> }>();
     for (const period of periodsBetween(schedule, window!.from, window!.to)) {
       const paid = jobs.filter((job) => jobPaidIn(job, period));
       if (paid.length === 0) continue;
+      const day = byPayday.get(period.payday);
+      if (!day) byPayday.set(period.payday, { start: period.start, end: period.end, paid: new Set(paid) });
+      else {
+        if (period.start < day.start) day.start = period.start;
+        if (period.end > day.end) day.end = period.end;
+        for (const job of paid) day.paid.add(job);
+      }
+    }
+    for (const [payday, day] of byPayday) {
+      const paid = jobs.filter((job) => day.paid.has(job));
+      const period = { payday, start: day.start, end: day.end };
       items.push({
         kind: "pay",
         id: `pay:${schedule.id}:${period.payday}`,
@@ -258,7 +271,7 @@ export function scheduleItems(feed: ScheduleFeed): ScheduleItem[] {
         day: period.payday,
         time: null,
         until: null,
-        title: paid.length === 1 ? `Payday · ${paid[0]!.title}` : `Payday · ${paid.length} jobs`,
+        title: paid.length === 1 ? `Payday · ${jobName(paid[0]!)}` : `Payday · ${paid.length} jobs`,
         detail: schedule.name,
         done: false,
         open: false,

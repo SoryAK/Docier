@@ -7,7 +7,7 @@ import { NumberInput } from "@astryxdesign/core/NumberInput";
 import { Selector } from "@astryxdesign/core/Selector";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { useEffect, useId, useRef, useState } from "react";
-import type { PayJob } from "@core/pay-jobs";
+import { jobName, type PayJob } from "@core/pay-jobs";
 import {
   EVERY_DAYS_MAX,
   PAYDAY_AFTER_MAX,
@@ -134,6 +134,7 @@ export function PayScheduleFields({
   onCancel,
   onSaving,
   onSavedAfterClose,
+  onFailedAfterClose,
 }: {
   schedule?: PaySchedule;
   /** Every kept schedule, to name the one a taken name belongs to. */
@@ -145,6 +146,8 @@ export function PayScheduleFields({
   onSaving?: (saving: boolean) => void;
   /** A save finished after this editor was closed: the list changed, but the job's pick stays as it is now. */
   onSavedAfterClose?: (schedule: PaySchedule) => void;
+  /** A save failed after this editor was closed, so its own message can't show: told the name it was saving under. */
+  onFailedAfterClose?: (name: string) => void;
 }) {
   const [draft, setDraft] = useState(() => draftOf(schedule));
   const [error, setError] = useState<{ field: "name" | "fields" | "form"; message: string } | null>(null);
@@ -178,7 +181,10 @@ export function PayScheduleFields({
         else onSavedAfterClose?.(saved.schedule);
         return;
       }
-      if (!open.current) return;
+      if (!open.current) {
+        onFailedAfterClose?.(draft.name.trim() || schedule?.name || "");
+        return;
+      }
       if (saved.error === "name-taken") {
         const name = draft.name.trim();
         const kept = others.find((other) => other.name.toLocaleLowerCase() === name.toLocaleLowerCase())?.name ?? name;
@@ -312,7 +318,7 @@ export function RemovePayScheduleAsk({
     ? `${using.length ? "Used by this job. Docier couldn't check which other jobs use it." : "Docier couldn't check which jobs use it."} ${keepText(schedule).replace("They'll", "Any that use it will")}`
     : using.length === 0
       ? "No job uses it."
-      : `Used by ${using.length} job${using.length === 1 ? "" : "s"}: ${using.map((job) => job.title).join(", ")}. ${using.length === 1 ? keepText(schedule).replace("They'll", "It'll") : keepText(schedule)}`;
+      : `Used by ${using.length} job${using.length === 1 ? "" : "s"}: ${using.map((job) => jobName(job)).join(", ")}. ${using.length === 1 ? keepText(schedule).replace("They'll", "It'll") : keepText(schedule)}`;
   return (
     <fieldset className="pay-sched-box is-danger">
       <legend>{`Remove ${schedule.name}?`}</legend>

@@ -18,13 +18,20 @@ export type PayJob = {
   payHistory: PayEvent[];
 };
 
-/** A month-only date counts from its first day. */
+/** A job's name where paydays and pay schedules list it: its title, or its organization when it has none. */
+export function jobName(job: Pick<PayJob, "title" | "organization">): string {
+  return job.title.trim() || job.organization.trim() || "Untitled job";
+}
+
+/** A month-only date counts from its first day, a year alone from January 1. */
 function fromDay(date: string): string {
+  if (date.length === 4) return `${date}-01-01`;
   return date.length === 7 ? `${date}-01` : date;
 }
 
-/** The last day of a month-only date, or the day itself. */
+/** The last day of a month-only date, December 31 of a year alone, or the day itself. */
 function throughDay(date: string): string {
+  if (date.length === 4) return `${date}-12-31`;
   if (date.length !== 7) return date;
   const [y, m] = date.split("-").map(Number) as [number, number];
   return new Date(Date.UTC(y, m, 0)).toISOString().slice(0, 10);

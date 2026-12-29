@@ -39,6 +39,8 @@ export function usePaySchedules() {
   const [schedules, setSchedules] = useState<PaySchedule[]>([]);
   const [jobs, setJobs] = useState<PayJob[]>([]);
   const [loaded, setLoaded] = useState(false);
+  // The list couldn't be loaded, and none has been: say so rather than show an empty list.
+  const [failed, setFailed] = useState(false);
   // Each load, and each change made here, takes a turn: only the newest may set the list, so an older answer never undoes a newer one.
   const turn = useRef(0);
   const live = useRef(true);
@@ -48,7 +50,12 @@ export function usePaySchedules() {
   const reload = useCallback(async () => {
     const mine = ++turn.current;
     const { ok, body } = await send("GET", "/api/pay-schedules");
-    if (!ok || !live.current || mine !== turn.current) return;
+    if (!live.current || mine !== turn.current) return;
+    if (!ok) {
+      setFailed(true);
+      return;
+    }
+    setFailed(false);
     setSchedules((body.schedules as PaySchedule[]) ?? []);
     setJobs((body.jobs as PayJob[]) ?? []);
     setLoaded(true);
@@ -102,5 +109,5 @@ export function usePaySchedules() {
     [],
   );
 
-  return { schedules, jobs, loaded, reload, save, remove };
+  return { schedules, jobs, loaded, failed: failed && !loaded, reload, save, remove };
 }

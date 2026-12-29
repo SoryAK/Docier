@@ -829,8 +829,24 @@
 }
 
 .sched-row-more {
+  flex: none;
+  padding: 0 2px;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  font: inherit;
   font-size: 0.6875rem;
   color: #3d5a78;
+  cursor: pointer;
+}
+
+.sched-row-more:hover {
+  text-decoration: underline;
+}
+
+.sched-row-more:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 1px;
 }
 
 .sched-row-dot {

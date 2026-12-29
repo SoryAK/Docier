@@ -309,4 +309,50 @@ describe("Review fixes for paydays and pay schedules", () => {
     const kept = within(card.getByRole("group", { name: "Change Penn biweekly" })).getByRole("textbox", { name: "Name" }) as HTMLInputElement;
     expect(kept.value).toBe("Penn biweekly nights");
   });
+it("shows the schedule while paydays are still on their way", async () => {
+    await nurseOnSchedule();
+    const held = holdUnsent((method, path) => method === "GET" && path.endsWith("/api/pay-schedules"));
+    const region = await showCard();
+    await scheduleFirstLoaded(region);
+    expect(within(region).getAllByRole("button", { name: /^Night, Penn Medicine/ }).length).toBeGreaterThan(0);
+    expect(within(region).queryByRole("button", { name: /^Payday · Registered Nurse/ })).toBeNull();
+    held.done();
+    for (let i = 0; i < held.count(); i++) held.let(i);
+    expect((await within(region).findAllByRole("button", { name: /^Payday · Registered Nurse/ })).length).toBeGreaterThan(0);
+  });
+
+  it("says which jobs use a schedule aren't known while the list couldn't be loaded", async () => {
+    await nurseOnSchedule();
+    server.failWhen((method, path) => method === "GET" && path.endsWith("/api/pay-schedules"));
+    render(<PaySchedulesSettings />);
+    const card = within(await screen.findByRole("region", { name: "Pay schedules" }));
+    await card.findByText("Your pay schedules couldn't be loaded.");
+    const user = userEvent.setup();
+    await user.click(card.getByRole("button", { name: "New pay schedule…" }));
+    const box = within(card.getByRole("group", { name: "New pay schedule" }));
+    await user.type(box.getByRole("textbox", { name: "Name" }), "Side gig");
+    fireEvent.change(box.getByLabelText("Period start"), { target: { value: "2026-12-06" } });
+    await user.click(box.getByRole("button", { name: "Save schedule" }));
+    expect(await card.findByText("Every two weeks · usage not loaded yet")).toBeTruthy();
+    expect(card.queryByText(/no job uses it/)).toBeNull();
+  });
+
+  it("still says a save failed after Home settings were left and opened again", async () => {
+    await nurseOnSchedule();
+    const first = render(<PaySchedulesSettings />);
+    const card = within(await screen.findByRole("region", { name: "Pay schedules" }));
+    const user = userEvent.setup();
+    await card.findByText("Penn biweekly");
+    const held = holdUnsent((method, path) => method === "POST" && path.endsWith("/api/pay-schedules"));
+    await user.click(card.getByRole("button", { name: "New pay schedule…" }));
+    const box = within(card.getByRole("group", { name: "New pay schedule" }));
+    await user.type(box.getByRole("textbox", { name: "Name" }), "Penn biweekly");
+    await user.click(box.getByRole("button", { name: "Save schedule" }));
+    first.unmount();
+    held.let(0);
+    held.done();
+    render(<PaySchedulesSettings />);
+    const again = within(await screen.findByRole("region", { name: "Pay schedules" }));
+    expect(await again.findByText("The new pay schedule Penn biweekly wasn't saved. Open New pay schedule… to try again.")).toBeTruthy();
+  });
 });

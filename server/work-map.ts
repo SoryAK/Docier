@@ -23,6 +23,7 @@ import { prepareShiftTypes, prepareWorkSetup, type RoleShift, type WorkSetupErro
 import { undoBlock, type RoleEditBlock, type RoleFields } from "../core/role-edits";
 import { applyRateChange, isDayDate, payHistoryFits, preparePayAndBenefits, type PayError, type PayFrequency } from "../core/role-pay";
 import type { PayJob } from "../core/pay-jobs";
+import { legacyFrequency, type PayScheduleKind } from "../core/pay-schedule";
 import { equipmentFromNames, prepareGear, type EquipmentItem, type GearError } from "../core/role-gear";
 import { prepareReflection, type ReflectionError } from "../core/role-reflection";
 import { createHash, randomUUID } from "node:crypto";
@@ -427,8 +428,15 @@ export async function undoRoleEdit(
   } else {
     const restored = { ...details, ...edit.before } as WorkMapRoleDetails;
     // A link to a schedule removed since is not brought back: deleted links read as none everywhere.
+    // A schedule still linked says how often the job is paid, as it has since that edit.
     const link = restored.compensation?.payScheduleId;
-    const kept = link && !payScheduleExists(db, occupantId, link) ? { ...restored, compensation: { ...restored.compensation, payScheduleId: null } } : restored;
+    const kind = link ? payScheduleKind(db, occupantId, link) : null;
+    const kept =
+      link && !kind
+        ? { ...restored, compensation: { ...restored.compensation, payScheduleId: null } }
+        : kind
+          ? { ...restored, compensation: { ...restored.compensation, frequency: legacyFrequency(kind as PayScheduleKind) } }
+          : restored;
     writeDetails(db, occupantId, roleId, kept, { of: edit });
   }
   markUndone(db, occupantId, edit);
@@ -641,7 +649,11 @@ export function saveShiftTypes(
   return { ok: true, shifts: prepared.value };
 }
 
-/** Whether a pay schedule is still kept. */
+/** How a pay schedule pays, or undefined once it was removed. */
+function payScheduleKind(db: DatabaseSync, occupantId: string, id: string): string | undefined {
+  return (db.prepare("SELECT kind FROM pay_schedules WHERE id = ? AND occupant_id = ?").get(id, occupantId) as { kind: string } | undefined)?.kind;
+}
+
 function payScheduleExists(db: DatabaseSync, occupantId: string, id: string): boolean {
   return Boolean(db.prepare("SELECT id FROM pay_schedules WHERE id = ? AND occupant_id = ?").get(id, occupantId));
 }
@@ -673,6 +685,10 @@ export function savePayAndBenefits(
     // A link to a removed schedule (brought back by undo) is sent back as it was: it means none.
     if (scheduleId !== current.compensation.payScheduleId) return { ok: false, error: "pay-schedule-not-found" };
     prepared.value.compensation.payScheduleId = null;
+  } else if (scheduleId) {
+    // How often the job is paid comes from its schedule, so the two never disagree.
+    const frequency = legacyFrequency(payScheduleKind(db, occupantId, scheduleId) as PayScheduleKind);
+    prepared.value.compensation.frequency = frequency;
   }
   const rateDay = input.rateDay === undefined ? localToday() : input.rateDay;
   if (typeof rateDay !== "string" || !isDayDate(rateDay)) return { ok: false, error: "pay-event-date-invalid" };
@@ -695,7 +711,7 @@ export function listPayJobs(db: DatabaseSync, occupantId: string): PayJob[] {
   const rows = db
     .prepare(
       `SELECT id, title, company, start_date, end_date, is_current FROM work_history
-       WHERE occupant_id = ? AND kind = 'job' ORDER BY start_date DESC, created_at DESC`,
+       WHERE occupant_id = ? AND kind IN ('job', 'internship') ORDER BY start_date DESC, created_at DESC`,
     )
     .all(occupantId) as { id: string; title: string; company: string; start_date: string; end_date: string; is_current: number }[];
   return rows.map((row) => {
@@ -713,10 +729,20 @@ export function listPayJobs(db: DatabaseSync, occupantId: string): PayJob[] {
   });
 }
 
+/** Sets how often a schedule's jobs are paid after the schedule changed. Every N days has none, so its jobs show none. */
+export function followPaySchedule(db: DatabaseSync, occupantId: string, scheduleId: string, frequency: PayFrequency | ""): void {
+  const jobs = db.prepare("SELECT id FROM work_history WHERE occupant_id = ? AND kind IN ('job', 'internship')").all(occupantId) as { id: string }[];
+  for (const job of jobs) {
+    const current = readDetails(db, occupantId, job.id);
+    if (current.compensation.payScheduleId !== scheduleId || current.compensation.frequency === frequency) continue;
+    writeDetails(db, occupantId, job.id, { ...current, compensation: { ...current.compensation, frequency } });
+  }
+}
+
 /** Clears a removed pay schedule from its jobs, which keep `frequency` (when there is one). Returns their ids. */
 export function clearPaySchedule(db: DatabaseSync, occupantId: string, scheduleId: string, frequency: PayFrequency | ""): string[] {
   const cleared: string[] = [];
-  const jobs = db.prepare("SELECT id FROM work_history WHERE occupant_id = ? AND kind = 'job'").all(occupantId) as { id: string }[];
+  const jobs = db.prepare("SELECT id FROM work_history WHERE occupant_id = ? AND kind IN ('job', 'internship')").all(occupantId) as { id: string }[];
   for (const job of jobs) {
     const current = readDetails(db, occupantId, job.id);
     if (current.compensation.payScheduleId !== scheduleId) continue;

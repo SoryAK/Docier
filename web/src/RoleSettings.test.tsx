@@ -135,7 +135,7 @@ describe("Review fixes for pay in a role's settings", () => {
     expect((await roleOf(roleId)).details.payHistory.map(({ amount }) => amount)).toContain(25);
   });
 
-  it("shows a change dated by day, and still one dated by month", async () => {
+  it("shows a change dated by day, and one dated by month from its 1st", async () => {
     const roleId = await server.addRole("Giants Direct");
     await putPay(roleId, {
       compensation: { amount: 25, payType: "hourly", period: "hourly" },
@@ -147,7 +147,7 @@ describe("Review fixes for pay in a role's settings", () => {
     render(<PayHarness roleId={roleId} panel="pay-history" />);
     const dialog = await screen.findByRole("dialog");
     expect(within(dialog).getByDisplayValue("2026-12-21")).toBeTruthy();
-    expect(within(dialog).getByDisplayValue("2023-01")).toBeTruthy();
+    expect(within(dialog).getByDisplayValue("2023-01-01")).toBeTruthy();
   });
 });
 

@@ -100,3 +100,25 @@ describe("Paydays on Schedule", () => {
     expect(paydayWindow("2028-02-29")).toEqual({ from: "2026-02-28", to: "2030-02-28" });
   });
 });
+
+describe("Review fixes for paydays on Schedule", () => {
+  it("pays a past job that ended in a year alone through that year's last day", () => {
+    const items = paydays(feed([job("nurse", "Registered Nurse", { current: false, endDate: "2026" })]));
+    // Jan 7 pays for Dec 20 – Jan 2, which still has days of 2026 in it; Jan 21 pays only for 2027.
+    expect(items.map((item) => item.day)).toEqual(["2026-12-10", "2026-12-24", "2027-01-07"]);
+  });
+
+  it("makes one payday of the periods paid on the same day", () => {
+    const daily: PaySchedule = { ...schedule, kind: "every-n-days", everyDays: 1, periodStart: "2026-12-01", paydayAfter: 0, weekend: "monday-after" };
+    const items = paydays(feed([job("nurse", "Registered Nurse")], [daily], "2026-12-11", "2026-12-15"));
+    const monday = items.filter((item) => item.day === "2026-12-14");
+    expect(monday).toHaveLength(1);
+    expect(monday[0]).toMatchObject({ id: "pay:s1:2026-12-14", jobs: ["nurse"], period: { start: "2026-12-12", end: "2026-12-14" } });
+    expect(new Set(items.map((item) => item.id)).size).toBe(items.length);
+  });
+
+  it("names a payday's job by its organization when it has no title", () => {
+    const items = paydays(feed([job("nurse", "  ")]));
+    expect(items[0]!.title).toBe("Payday · Penn Medicine");
+  });
+});

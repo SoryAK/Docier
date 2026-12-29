@@ -263,6 +263,9 @@ export function ScheduleCard({
   const formOpenNow = useRef(false);
   formOpenNow.current = form !== null;
   const [stale, setStale] = useState(false);
+  // Paydays that couldn't be loaded: "load" when none have, "refresh" when the last ones loaded stay on show.
+  const feedHadPay = useRef(false);
+  const [payTrouble, setPayTrouble] = useState<"load" | "refresh" | null>(null);
   /** Loads the schedule again. Forms call it after a change. */
   const reload = useCallback(async () => {
     const request = ++latest.current;
@@ -287,7 +290,10 @@ export function ScheduleCard({
           setStale(true);
           return;
         }
-        setFeed({ ...body, shifts: shiftBody.shifts, events: eventBody.events, pay: payBody ? { ...payBody, from: "", to: "" } : undefined });
+        // A failed payday request keeps the paydays already loaded; an answer with none clears them.
+        setFeed((previous) => ({ ...body, shifts: shiftBody.shifts, events: eventBody.events, pay: payBody ? { ...payBody, from: "", to: "" } : previous?.pay }));
+        setPayTrouble((trouble) => (payBody ? null : feedHadPay.current || trouble === "refresh" ? "refresh" : "load"));
+        if (payBody) feedHadPay.current = true;
         setRoles(shiftBody.roles);
         setRestMinimum(settingsBody.settings.restMinimumHours);
         loaded.current = true;
@@ -740,7 +746,7 @@ export function ScheduleCard({
         {weekMinutes > 0 && atToday ? <span className="sched-week-hours">{`${hoursLabel(weekMinutes)} this week`}</span> : null}
       </div>
       {mode === "week" ? (
-        <ScheduleWeek items={items} today={todayDay} start={start} rest={rest} onOpen={openItem} />
+        <ScheduleWeek items={items} today={todayDay} start={start} rest={rest} onOpen={openItem} onPickDay={setPicked} />
       ) : mode === "year" ? (
         <ScheduleYear items={items} today={todayDay} year={Number(start.slice(0, 4))} onOpenMonth={(first) => {
           // The month button goes; the keyboard moves to the view button.
@@ -828,6 +834,11 @@ export function ScheduleCard({
       </div>
         </>
       )}
+      {payTrouble ? (
+        <p className="sched-note" role="status">
+          {payTrouble === "refresh" ? "Paydays couldn't be refreshed." : "Paydays couldn't be loaded."}
+        </p>
+      ) : null}
       {listed ? <div className="sched-list">{listed}</div> : null}
       {feed ? (
         <>

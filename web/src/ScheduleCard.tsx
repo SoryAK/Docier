@@ -273,40 +273,51 @@ export function ScheduleCard({
   /** Loads the schedule again. Forms call it after a change. */
   const reload = useCallback(async () => {
     const request = ++latest.current;
+    // Paydays are extra: asked for alongside, but Schedule shows without waiting for them.
+    type PayBody = Omit<NonNullable<ScheduleFeed["pay"]>, "from" | "to">;
+    const payRequest: Promise<PayBody | null> = fetch("/api/pay-schedules")
+      .then((payResponse) => (payResponse.ok ? (payResponse.json() as Promise<PayBody>) : null))
+      .catch(() => null);
     try {
-      const [response, shiftResponse, settingsResponse, eventResponse, payResponse] = await Promise.all([
+      const [response, shiftResponse, settingsResponse, eventResponse] = await Promise.all([
         fetch("/api/career-management"),
         fetch("/api/shifts"),
         fetch("/api/home-settings"),
         fetch("/api/schedule-events"),
-        // Paydays are extra: Schedule still shows without them.
-        fetch("/api/pay-schedules").catch(() => null),
       ]);
       if (!response.ok || !shiftResponse.ok || !settingsResponse.ok || !eventResponse.ok) throw new Error("load failed");
       const eventBody = (await eventResponse.json()) as { events: NonNullable<ScheduleFeed["events"]> };
       const settingsBody = (await settingsResponse.json()) as { settings: { restMinimumHours: number } };
       const body = (await response.json()) as ScheduleFeed;
       const shiftBody = (await shiftResponse.json()) as { shifts: NonNullable<ScheduleFeed["shifts"]>; roles: ShiftRole[] };
-      const payBody = payResponse?.ok ? ((await payResponse.json().catch(() => null)) as Omit<NonNullable<ScheduleFeed["pay"]>, "from" | "to"> | null) : null;
-      if (live.current && request === latest.current) {
-        if (formOpenNow.current && loaded.current) {
-          // Started before the form opened; load again once it closes.
-          setStale(true);
-          return;
-        }
-        // A failed payday request keeps the paydays already loaded; an answer with none clears them.
-        setFeed((previous) => ({ ...body, shifts: shiftBody.shifts, events: eventBody.events, pay: payBody ? { ...payBody, from: "", to: "" } : previous?.pay }));
-        setPayTrouble((trouble) => (payBody ? null : feedHadPay.current || trouble === "refresh" ? "refresh" : "load"));
-        if (payBody) feedHadPay.current = true;
-        setRoles(shiftBody.roles);
-        setRestMinimum(settingsBody.settings.restMinimumHours);
-        loaded.current = true;
-        setFailed(false);
+      if (!live.current || request !== latest.current) return;
+      if (formOpenNow.current && loaded.current) {
+        // Started before the form opened; load again once it closes.
+        setStale(true);
+        return;
       }
+      // The paydays already loaded stay until this load's own answer comes.
+      setFeed((previous) => ({ ...body, shifts: shiftBody.shifts, events: eventBody.events, pay: previous?.pay }));
+      setRoles(shiftBody.roles);
+      setRestMinimum(settingsBody.settings.restMinimumHours);
+      loaded.current = true;
+      setFailed(false);
     } catch {
       // A schedule already on screen stays; the failure shows only when nothing has loaded.
       if (live.current && request === latest.current) setFailed(!loaded.current);
+      return;
     }
+    const payBody = await payRequest;
+    if (!live.current || request !== latest.current) return;
+    if (formOpenNow.current) {
+      // A form opened while paydays were on their way: they join once it closes.
+      setStale(true);
+      return;
+    }
+    // A failed payday request keeps the paydays already loaded; an answer with none clears them.
+    setFeed((previous) => (previous ? { ...previous, pay: payBody ? { ...payBody, from: "", to: "" } : previous.pay } : previous));
+    setPayTrouble((trouble) => (payBody ? null : feedHadPay.current || trouble === "refresh" ? "refresh" : "load"));
+    if (payBody) feedHadPay.current = true;
   }, []);
 
   useEffect(() => {

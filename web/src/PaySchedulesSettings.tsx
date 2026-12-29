@@ -20,12 +20,14 @@ export function PaySchedulesSettings({ onChanged }: { onChanged?: () => void }) 
   // The editor open now, for a save or removal that finishes after the occupant has moved on.
   const boxNow = useRef(box);
   boxNow.current = box;
-  // A save that failed after its editor closed, so its own message had nowhere to show.
-  const [lost, setLost] = useState<string | null>(null);
+  // A save that failed after its editor closed, so its own message had nowhere to show. Kept by the store, so it is still here after settings are left and opened again.
+  const { lost, setLost } = store;
 
   function usedBy(schedule: PaySchedule): string {
     const names = store.jobs.filter((job) => job.pay.payScheduleId === schedule.id).map((job) => jobName(job));
-    return `${payScheduleKindText(schedule)} · ${names.length > 0 ? `used by ${names.join(", ")}` : "no job uses it"}`;
+    // Until the jobs have loaded, which of them use it isn't known.
+    const usage = !store.loaded ? "usage not loaded yet" : names.length > 0 ? `used by ${names.join(", ")}` : "no job uses it";
+    return `${payScheduleKindText(schedule)} · ${usage}`;
   }
 
   function done() {

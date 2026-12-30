@@ -20,6 +20,7 @@ import {
   localDay,
   scheduleJobIds,
   scheduleKinds,
+  paydayWindow,
   scheduleItems,
   shiftClashes,
   weekHours,
@@ -57,7 +58,7 @@ function readFolded(): boolean {
 
 /** What the card's Filter narrows to, kept on this computer. */
 const FILTER_KEY = "docier:schedule-filter";
-const KIND_FILTERS: ScheduleKindFilter[] = ["shifts", "events", "rest"];
+const KIND_FILTERS: ScheduleKindFilter[] = ["shifts", "events", "pay", "rest"];
 const SHOW_EVERYTHING: ScheduleShow = { kinds: [], job: "" };
 
 function readFilter(): ScheduleShow {
@@ -147,7 +148,7 @@ function shortDay(day: string): string {
 }
 
 function kindName(kind: ScheduleKind): string {
-  return kind === "event" ? "Event" : kind === "shift" ? "Shift" : kind === "interview" ? "Interview" : kind === "offer" ? "Offer decision" : "Task";
+  return kind === "event" ? "Event" : kind === "shift" ? "Shift" : kind === "pay" ? "Payday" : kind === "interview" ? "Interview" : kind === "offer" ? "Offer decision" : "Task";
 }
 
 /** The month, and what is coming up, from events, shifts, interviews, offer decisions and dated tasks. */
@@ -262,9 +263,17 @@ export function ScheduleCard({
   const formOpenNow = useRef(false);
   formOpenNow.current = form !== null;
   const [stale, setStale] = useState(false);
+  // Paydays that couldn't be loaded: "load" when none have, "refresh" when the last ones loaded stay on show.
+  const feedHadPay = useRef(false);
+  const [payTrouble, setPayTrouble] = useState<"load" | "refresh" | null>(null);
   /** Loads the schedule again. Forms call it after a change. */
   const reload = useCallback(async () => {
     const request = ++latest.current;
+    // Paydays are extra: asked for alongside, but Schedule shows without waiting for them.
+    type PayBody = Omit<NonNullable<ScheduleFeed["pay"]>, "from" | "to">;
+    const payRequest: Promise<PayBody | null> = fetch("/api/pay-schedules")
+      .then((payResponse) => (payResponse.ok ? (payResponse.json() as Promise<PayBody>) : null))
+      .catch(() => null);
     try {
       const [response, shiftResponse, settingsResponse, eventResponse] = await Promise.all([
         fetch("/api/career-management"),
@@ -277,22 +286,34 @@ export function ScheduleCard({
       const settingsBody = (await settingsResponse.json()) as { settings: { restMinimumHours: number } };
       const body = (await response.json()) as ScheduleFeed;
       const shiftBody = (await shiftResponse.json()) as { shifts: NonNullable<ScheduleFeed["shifts"]>; roles: ShiftRole[] };
-      if (live.current && request === latest.current) {
-        if (formOpenNow.current && loaded.current) {
-          // Started before the form opened; load again once it closes.
-          setStale(true);
-          return;
-        }
-        setFeed({ ...body, shifts: shiftBody.shifts, events: eventBody.events });
-        setRoles(shiftBody.roles);
-        setRestMinimum(settingsBody.settings.restMinimumHours);
-        loaded.current = true;
-        setFailed(false);
+      if (!live.current || request !== latest.current) return;
+      if (formOpenNow.current && loaded.current) {
+        // Started before the form opened; load again once it closes.
+        setStale(true);
+        return;
       }
+      // The paydays already loaded stay until this load's own answer comes.
+      setFeed((previous) => ({ ...body, shifts: shiftBody.shifts, events: eventBody.events, pay: previous?.pay }));
+      setRoles(shiftBody.roles);
+      setRestMinimum(settingsBody.settings.restMinimumHours);
+      loaded.current = true;
+      setFailed(false);
     } catch {
       // A schedule already on screen stays; the failure shows only when nothing has loaded.
       if (live.current && request === latest.current) setFailed(!loaded.current);
+      return;
     }
+    const payBody = await payRequest;
+    if (!live.current || request !== latest.current) return;
+    if (formOpenNow.current) {
+      // A form opened while paydays were on their way: they join once it closes.
+      setStale(true);
+      return;
+    }
+    // A failed payday request keeps the paydays already loaded; an answer with none clears them.
+    setFeed((previous) => (previous ? { ...previous, pay: payBody ? { ...payBody, from: "", to: "" } : previous.pay } : previous));
+    setPayTrouble((trouble) => (payBody ? null : feedHadPay.current || trouble === "refresh" ? "refresh" : "load"));
+    if (payBody) feedHadPay.current = true;
   }, []);
 
   useEffect(() => {
@@ -318,7 +339,9 @@ export function ScheduleCard({
   }, [stale, formOpen, reload]);
 
   const [filter, setFilter] = useState<ScheduleShow>(readFilter);
-  const allItems = useMemo(() => (feed ? scheduleItems(feed) : []), [feed]);
+  // Paydays run two years each way from today. Every part of the card reads this one feed, so all see the same paydays.
+  const windowed = useMemo(() => (feed?.pay ? { ...feed, pay: { ...feed.pay, ...paydayWindow(todayDay) } } : feed), [feed, todayDay]);
+  const allItems = useMemo(() => (windowed ? scheduleItems(windowed) : []), [windowed]);
   const kindChoices = useMemo(() => scheduleKinds(allItems, canAddApplicationItems), [allItems, canAddApplicationItems]);
   const jobIds = useMemo(() => scheduleJobIds(allItems), [allItems]);
   // A kept kind or job that isn't on the calendar now narrows nothing; the choice stays for when it is.
@@ -409,6 +432,8 @@ export function ScheduleCard({
   }
 
   function editItem(item: ScheduleItem) {
+    // A payday is changed in pay settings, never here.
+    if (item.kind === "pay") return;
     setEditedFrom(reading);
     setReading(null);
     openForm(item.kind, item.id);
@@ -452,6 +477,7 @@ export function ScheduleCard({
       if (day) return day;
       return item.time ? clock(item.time, timeFormat) : "All day";
     }
+    if (item.kind === "pay") return "Payday";
     return item.time ? clock(item.time, timeFormat) : "Due";
   }
 
@@ -465,7 +491,7 @@ export function ScheduleCard({
         <button
           type="button"
           className={`sched-item is-${item.kind}${item.done ? " is-done" : ""}${overlaps.length > 0 ? " is-clash" : ""}`}
-          aria-label={`${item.title}, ${item.detail}, ${time === "Due" ? "due" : time}${spoken}`}
+          aria-label={`${item.title}, ${item.detail}, ${time === "Due" || time === "Payday" ? time.toLowerCase() : time}${spoken}`}
           onClick={(event) => openItem(item, event.currentTarget)}
         >
           <span className="sched-time">{time}</span>
@@ -673,7 +699,8 @@ export function ScheduleCard({
                 >
                   <DropdownMenuRadioItem value="all" label="All jobs" />
                   {jobIds.map((id) => {
-                    const role = roles.find((item) => item.id === id);
+                    // A job with only paydays, such as a past one, isn't among the shift roles: its pay names it.
+                    const role = roles.find((item) => item.id === id) ?? feed?.pay?.jobs.find((item) => item.id === id);
                     return (
                       <DropdownMenuRadioItem
                         key={id}
@@ -730,7 +757,7 @@ export function ScheduleCard({
         {weekMinutes > 0 && atToday ? <span className="sched-week-hours">{`${hoursLabel(weekMinutes)} this week`}</span> : null}
       </div>
       {mode === "week" ? (
-        <ScheduleWeek items={items} today={todayDay} start={start} rest={rest} onOpen={openItem} />
+        <ScheduleWeek items={items} today={todayDay} start={start} rest={rest} onOpen={openItem} onPickDay={setPicked} />
       ) : mode === "year" ? (
         <ScheduleYear items={items} today={todayDay} year={Number(start.slice(0, 4))} onOpenMonth={(first) => {
           // The month button goes; the keyboard moves to the view button.
@@ -818,13 +845,18 @@ export function ScheduleCard({
       </div>
         </>
       )}
+      {payTrouble ? (
+        <p className="sched-note" role="status">
+          {payTrouble === "refresh" ? "Paydays couldn't be refreshed." : "Paydays couldn't be loaded."}
+        </p>
+      ) : null}
       {listed ? <div className="sched-list">{listed}</div> : null}
       {feed ? (
         <>
           {/* Hears input from whichever form is open, through its dialog. */}
           <div className="sched-forms" onInput={markInput} onChange={markInput}>
           <EventForm
-            feed={feed}
+            feed={windowed!}
             roles={roles}
             editing={form?.kind === "event" && form.id ? { eventId: form.id } : null}
             isOpen={form?.kind === "event"}
@@ -837,7 +869,7 @@ export function ScheduleCard({
             onTitle={(title) => setDraft((current) => ({ ...current, title }))}
           />
           <ShiftForm
-            feed={feed}
+            feed={windowed!}
             roles={roles}
             restMinimumHours={restMinimum}
             onTypesSaved={(roleId, types) => setRoles((all) => all.map((item) => (item.id === roleId ? { ...item, namedShifts: types } : item)))}
@@ -854,7 +886,7 @@ export function ScheduleCard({
             seed={draft}
           />
           <TaskForm
-            feed={feed}
+            feed={windowed!}
             editing={form?.kind === "task" && form.id ? { taskId: form.id } : null}
             isOpen={form?.kind === "task"}
             onClose={closeForm}
@@ -866,7 +898,7 @@ export function ScheduleCard({
             onTitle={(title) => setDraft((current) => ({ ...current, title }))}
           />
           <InterviewForm
-            feed={feed}
+            feed={windowed!}
             editing={form?.kind === "interview" && form.id ? { interviewId: form.id } : null}
             isOpen={form?.kind === "interview" && form.id !== null}
             onClose={closeForm}
@@ -876,7 +908,7 @@ export function ScheduleCard({
             onOpenOpportunities={closeForm}
           />
           <OfferForm
-            feed={feed}
+            feed={windowed!}
             editing={form?.kind === "offer" && form.id ? { offerId: form.id } : null}
             isOpen={form?.kind === "offer" && form.id !== null}
             onClose={closeForm}
@@ -891,7 +923,7 @@ export function ScheduleCard({
               key={`${reading.item.kind}-${reading.item.id}-${reading.item.day}`}
               item={reading.item}
               anchor={reading.anchor}
-              feed={feed}
+              feed={windowed!}
               onClose={(refocus) => {
                 const back = reading.anchor;
                 setReading(null);

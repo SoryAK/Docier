@@ -29,6 +29,14 @@ function announce(change: ScheduleChange) {
   for (const listener of [...listeners]) listener(change);
 }
 
+// A save that failed after its editor closed, kept here so leaving settings and coming back still shows it.
+let lostNow: string | null = null;
+const lostListeners = new Set<(lost: string | null) => void>();
+function setLostEverywhere(lost: string | null) {
+  lostNow = lost;
+  for (const listener of [...lostListeners]) listener(lost);
+}
+
 /** Schedules in the order the server lists them: by name, ignoring case. */
 function byName(list: PaySchedule[]): PaySchedule[] {
   return list.sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: "base" }));
@@ -39,6 +47,16 @@ export function usePaySchedules() {
   const [schedules, setSchedules] = useState<PaySchedule[]>([]);
   const [jobs, setJobs] = useState<PayJob[]>([]);
   const [loaded, setLoaded] = useState(false);
+  // The list couldn't be loaded, and none has been: say so rather than show an empty list.
+  const [failed, setFailed] = useState(false);
+  const [lost, setLost] = useState<string | null>(lostNow);
+  useEffect(() => {
+    setLost(lostNow);
+    lostListeners.add(setLost);
+    return () => {
+      lostListeners.delete(setLost);
+    };
+  }, []);
   // Each load, and each change made here, takes a turn: only the newest may set the list, so an older answer never undoes a newer one.
   const turn = useRef(0);
   const live = useRef(true);
@@ -48,7 +66,12 @@ export function usePaySchedules() {
   const reload = useCallback(async () => {
     const mine = ++turn.current;
     const { ok, body } = await send("GET", "/api/pay-schedules");
-    if (!ok || !live.current || mine !== turn.current) return;
+    if (!live.current || mine !== turn.current) return;
+    if (!ok) {
+      setFailed(true);
+      return;
+    }
+    setFailed(false);
     setSchedules((body.schedules as PaySchedule[]) ?? []);
     setJobs((body.jobs as PayJob[]) ?? []);
     setLoaded(true);
@@ -102,5 +125,5 @@ export function usePaySchedules() {
     [],
   );
 
-  return { schedules, jobs, loaded, reload, save, remove };
+  return { schedules, jobs, loaded, failed: failed && !loaded, lost, setLost: setLostEverywhere, reload, save, remove };
 }

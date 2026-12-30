@@ -1,8 +1,10 @@
 import { useState } from "react";
-import { CalendarClock, Briefcase, NotebookText, Pencil, Repeat, Trash2, X } from "lucide-react";
+import { CalendarClock, Briefcase, NotebookText, Pencil, Repeat, Trash2, Wallet, X } from "lucide-react";
 import { clock, clockRange } from "@core/clock";
 import { endsOpenRepeat, hasLaterInSeries, type ScheduleFeed, type ScheduleItem, type ScheduleKind } from "@core/home-schedule";
+import { payScheduleKindText } from "@core/pay-schedule";
 import { dayText, rangeText } from "@core/schedule-month";
+import { paydayText, periodDaysText } from "./PayScheduleBox";
 import { FloatingCard } from "./FloatingCard";
 import { FormError, RemoveConfirm, send } from "./ScheduleForms";
 import { useTimeFormat } from "./time-format";
@@ -10,6 +12,7 @@ import { useTimeFormat } from "./time-format";
 const KIND_NAMES: Record<ScheduleKind, string> = {
   event: "Event",
   shift: "Shift",
+  pay: "Payday",
   task: "Task",
   interview: "Interview",
   offer: "Offer decision",
@@ -30,6 +33,7 @@ function whenOf(item: ScheduleItem, feed: ScheduleFeed, format: ReturnType<typeo
     const overnight = item.until !== null && item.time !== null && item.until < item.time;
     return [dayText(item.day), `${clockRange(item.time ?? "", item.until ?? "", format)}${overnight ? ", ends the next day" : ""}`];
   }
+  if (item.kind === "pay") return [paydayText(item.day), item.period ? `Pays for ${periodDaysText(item.period)}` : ""];
   if (item.kind === "task") return [`Due ${dayText(item.day)}`, item.done ? "Done" : ""];
   if (item.kind === "offer") return [`Decide by ${dayText(item.day)}`, ""];
   return [dayText(item.day), item.time ? clock(item.time, format) : ""];
@@ -69,6 +73,10 @@ export function ScheduleItemCard({
   const fromApplication = (item.kind === "interview" || item.kind === "offer") && applicationShown;
   // An interview or offer changed here removes itself from its own form.
   const editOnly = (item.kind === "interview" || item.kind === "offer") && !applicationShown;
+  // A payday comes from its pay schedule: it is changed there, not here.
+  const payday = item.kind === "pay";
+  const paySchedule = payday ? feed.pay?.schedules.find((s) => item.id.startsWith(`pay:${s.id}:`)) : undefined;
+  const paidJobs = payday ? (feed.pay?.jobs ?? []).filter((j) => item.jobs?.includes(j.id)) : [];
   const [when, sub] = whenOf(item, feed, format);
 
   const ev = item.kind === "event" ? feed.events?.find((e) => e.id === item.id) : undefined;
@@ -81,7 +89,9 @@ export function ScheduleItemCard({
         : ""
       : item.kind === "task"
         ? item.detail.replace(/^Task · /, "Plan · ")
-        : item.detail;
+        : payday
+          ? ""
+          : item.detail;
   const notes = (ev?.note ?? shift?.note ?? interview?.notes ?? "").trim();
   const repeats = shift ? shift.series_size > 1 || shift.repeat_open === true : false;
   const later = shift ? hasLaterInSeries(feed.shifts ?? [], shift.id) : false;
@@ -118,7 +128,7 @@ export function ScheduleItemCard({
   return (
     <FloatingCard anchor={anchor} label={item.title} className={`sched-read is-${item.kind}`} width={340} holdOpen={removing} onClose={onClose}>
       <div className="sched-read-tools">
-        {fromApplication ? null : (
+        {fromApplication || payday ? null : (
           <>
             <button type="button" className="sched-read-edit" data-autofocus onClick={onEdit} disabled={busy}>
               <Pencil size={13} aria-hidden="true" />
@@ -154,6 +164,19 @@ export function ScheduleItemCard({
           <span>{job}</span>
         </p>
       ) : null}
+      {paidJobs.map((paid) => (
+        <p key={paid.id} className="sched-read-line">
+          <Briefcase size={14} aria-hidden="true" />
+          <span>{[paid.title, paid.organization].filter(Boolean).join(" · ")}</span>
+        </p>
+      ))}
+      {paySchedule ? (
+        <p className="sched-read-line">
+          <Wallet size={14} aria-hidden="true" />
+          <span>{`${paySchedule.name}, ${payScheduleKindText(paySchedule).toLowerCase()}`}</span>
+        </p>
+      ) : null}
+      {payday ? <p className="sched-read-hint">Change it in the job's pay settings, or in Schedule's settings.</p> : null}
       {repeats ? (
         <p className="sched-read-line">
           <Repeat size={14} aria-hidden="true" />

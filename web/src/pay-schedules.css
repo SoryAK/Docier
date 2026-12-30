@@ -96,3 +96,9 @@
   outline-offset: 2px;
   border-radius: 2px;
 }
+
+/* Settings, Home: the pay schedules card's box and its empty line sit in a row's padding. */
+.pay-sched-settings-box,
+.pay-sched-settings-empty {
+  padding: 1rem;
+}

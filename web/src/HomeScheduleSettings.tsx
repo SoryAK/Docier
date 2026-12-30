@@ -8,13 +8,14 @@ import { VStack } from "@astryxdesign/core/VStack";
 import { ClockIcon, GlobeAltIcon } from "@heroicons/react/24/outline";
 import type { TimeFormat } from "@core/clock";
 import type { HomeSettings } from "@core/home-settings";
+import { PaySchedulesSettings } from "./PaySchedulesSettings";
 import { SettingsCard, SettingsRow, SettingsStatus } from "./SettingsRows";
 import { useSetTimeFormat } from "./time-format";
 
 // No min, max or integer-only: the field would quietly change 25 to 24 before the server could refuse it.
 const CONTROL_WIDTH = 120;
 
-/** Settings, Home: how times read across the app, and the rest minimum the Schedule card warns under. */
+/** Settings, Home: how times read across the app, the rest minimum the Schedule card warns under, and the pay schedules its paydays come from. */
 export function HomeScheduleSettings({ onSaved }: { onSaved?: () => void }) {
   const [hours, setHours] = useState<number | null>(null);
   const [timeFormat, setTimeFormat] = useState<TimeFormat>("24h");
@@ -119,6 +120,8 @@ export function HomeScheduleSettings({ onSaved }: { onSaved?: () => void }) {
           onClick={() => void save()}
         />
       </HStack>
+      {/* After Save: a pay schedule is kept the moment it is changed, so Save is not for it. */}
+      <PaySchedulesSettings onChanged={onSaved} />
     </VStack>
   );
 }

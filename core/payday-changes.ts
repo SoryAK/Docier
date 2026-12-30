@@ -3,6 +3,8 @@
  * without touching the schedule or the job's rate. Status, amount, rate and why
  * are for one job; a moved day is for the schedule, and for one payday only.
  */
+import { jobPaidIn, type PayJob } from "./pay-jobs";
+import { addDays, periodsBetween, type PaySchedule } from "./pay-schedule";
 import { isDayDate } from "./role-pay";
 
 export const PAYDAY_OUTCOMES = ["paid", "not-paid", "paid-late", "different-amount", "different-rate", "moved"] as const;
@@ -53,17 +55,19 @@ export type PaydayChangeError =
   | "moved-one-payday"
   | "moved-no-job"
   | "moved-same-day"
-  | "note-too-long";
+  | "note-too-long"
+  | "payday-not-found";
 
 export const PAYDAY_NOTE_MAX = 500;
 
 const text = (value: unknown) => (typeof value === "string" ? value.trim() : "");
 
-/** A positive number, from a number or the text in a field; null when empty; NaN when it isn't one. */
+/** A positive number to the cent, from a number or the text in a field; null when empty; NaN when it isn't one, or rounds to nothing. */
 function money(value: unknown): number | null {
   if (value === null || value === undefined || value === "") return null;
   const number = typeof value === "number" ? value : Number(String(value).replace(/[$,\s]/g, ""));
-  return Number.isFinite(number) && number > 0 ? Math.round(number * 100) / 100 : Number.NaN;
+  const cents = Math.round(number * 100) / 100;
+  return Number.isFinite(cents) && cents > 0 ? cents : Number.NaN;
 }
 
 /** Checks a change and keeps only the fields its answer uses. `saved` keeps an edited change's id and when it was made. */
@@ -128,6 +132,15 @@ export function preparePaydayChange(
       createdAt: saved?.createdAt ?? now,
     },
   };
+}
+
+/**
+ * Whether a change still covers a payday the schedule makes. `job` is the change's job when it is
+ * on this schedule: then the payday must also pay it. A run counts while any payday inside it does.
+ */
+export function coversPayday(change: Pick<PaydayChange, "from" | "through">, schedule: PaySchedule, job: PayJob | null): boolean {
+  const through = change.through ?? addDays(change.from, 400);
+  return periodsBetween(schedule, change.from, through).some((period) => !job || jobPaidIn(job, period));
 }
 
 const covers = (change: PaydayChange, payday: string) => change.from <= payday && (change.through === null || payday <= change.through);

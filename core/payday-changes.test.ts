@@ -3,7 +3,7 @@ import { scheduleItems, type ScheduleFeed } from "./home-schedule";
 import type { PayJob } from "./pay-jobs";
 import type { PaySchedule } from "./pay-schedule";
 import { EMPTY_PAY } from "./role-pay";
-import { changeFor, changesFor, changeSummary, moveFor, paydayMark, preparePaydayChange, type PaydayChange } from "./payday-changes";
+import { changeFor, changesFor, changeSummary, coversPayday, moveFor, paydayMark, preparePaydayChange, type PaydayChange } from "./payday-changes";
 
 const NOW = "2026-12-19T10:00:00.000Z";
 let n = 0;
@@ -162,5 +162,36 @@ describe("Changed paydays on Schedule", () => {
   it("says how many of a payday's jobs were changed", () => {
     const items = paydays(feed([nurse, clerk], [change({ outcome: "not-paid" })]));
     expect(items.find((item) => item.payday === "2026-12-24")?.title).toBe("Payday · 2 jobs · 1 changed");
+  });
+});
+
+describe("Review fixes for payday changes", () => {
+  it("refuses an amount or rate that rounds to nothing or is too large to keep", () => {
+    expect(prepare({ outcome: "different-amount", amount: "0.001" })).toEqual({ ok: false, error: "amount-invalid" });
+    expect(prepare({ outcome: "different-amount", amount: "1e308" })).toEqual({ ok: false, error: "amount-invalid" });
+    expect(prepare({ outcome: "different-rate", rate: "0.004" })).toEqual({ ok: false, error: "rate-invalid" });
+    expect(prepare({ outcome: "different-rate", rate: "1e308" })).toEqual({ ok: false, error: "rate-invalid" });
+    expect(prepare({ outcome: "different-amount", amount: "0.005" })).toMatchObject({ ok: true, value: { amount: 0.01 } });
+  });
+
+  it("shows a payday moved into the days Schedule shows, though the schedule made it before them", () => {
+    const moved = change({ jobId: null, outcome: "moved", paidOn: "2027-01-02" });
+    const later = { ...feed([nurse], [moved]), pay: { ...feed([nurse], [moved]).pay!, from: "2027-01-01", to: "2027-01-31" } };
+    expect(paydays(later).find((item) => item.payday === "2026-12-24")).toMatchObject({ day: "2027-01-02", id: "pay:s1:2026-12-24", period: { start: "2026-12-06", end: "2026-12-19" } });
+  });
+
+  it("says whether a change still covers a payday the schedule makes, one that pays its job", () => {
+    const weekly: PaySchedule = { ...schedule, kind: "weekly", weekend: "keep" };
+    const brief: PayJob = { ...nurse, current: false, startDate: "2026-12-10", endDate: "2026-12-10" };
+    // Dec 6–12 is paid Dec 17, five days after.
+    expect(coversPayday(change({ from: "2026-12-17", through: "2026-12-17" }), weekly, brief)).toBe(true);
+    // Twelve days after: Dec 17 pays Nov 29 – Dec 5, which the job never worked.
+    const later = { ...weekly, paydayAfter: 12 };
+    expect(coversPayday(change({ from: "2026-12-17", through: "2026-12-17" }), later, brief)).toBe(false);
+    expect(coversPayday(change({ from: "2026-12-17", through: "2026-12-17" }), later, null)).toBe(true);
+    expect(coversPayday(change({ from: "2026-12-18", through: "2026-12-18" }), later, null)).toBe(false);
+    // A run whose ends are no longer paydays still covers the ones between.
+    expect(coversPayday(change({ from: "2026-12-16", through: "2027-01-02" }), later, null)).toBe(true);
+    expect(coversPayday(change({ from: "2026-12-18", through: null }), later, null)).toBe(true);
   });
 });

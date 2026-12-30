@@ -236,6 +236,10 @@ describe("Review fixes for changing a payday", () => {
     await user.click(await screen.findByRole("button", { name: "✎ Edit" }));
     expect((screen.getByRole("combobox", { name: "Last payday" }) as HTMLSelectElement).value).toBe("2027-01-21");
     expect(screen.queryByRole("button", { name: "Moved" })).toBeNull();
+    const [before] = await changes();
+    await user.type(screen.getByRole("textbox", { name: /Why/ }), "Payroll error");
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(async () => expect(await changes()).toEqual([expect.objectContaining({ id: before!.id, from: "2026-12-24", through: "2027-01-21", note: "Payroll error" })]));
   });
 
   it("names every job a move moves, from a job's page too", async () => {
@@ -247,5 +251,63 @@ describe("Review fixes for changing a payday", () => {
     await user.click(await screen.findByRole("button", { name: "Change this payday…" }));
     await user.click(screen.getByRole("button", { name: "Moved" }));
     expect(screen.getByText(/It moves Thu, Dec 24 for Registered Nurse and Unit Clerk/)).toBeTruthy();
+  });
+});
+
+describe("Second review fixes for changing a payday", () => {
+  it("leaves a form opened again alone when the save before it finishes", async () => {
+    await onSchedule([await addJob()]);
+    const { card, user } = await openPayday();
+    const app = globalThis.fetch;
+    let release: () => void = () => {};
+    const held = new Promise<void>((resolve) => (release = resolve));
+    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      if (String(input).includes("/api/payday-changes") && init?.method === "POST") await held;
+      return app(input, init);
+    }) as typeof fetch;
+    try {
+      await user.click(card.getByRole("button", { name: "Change this payday…" }));
+      await user.click(card.getByRole("button", { name: "Not paid" }));
+      await user.click(card.getByRole("button", { name: "Save" }));
+      await user.click(card.getByRole("button", { name: "Cancel" }));
+      await user.click(card.getByRole("button", { name: "Change this payday…" }));
+      await user.click(card.getByRole("button", { name: "Moved" }));
+      release();
+      await waitFor(async () => expect(await changes()).toHaveLength(1));
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      expect(card.getByRole("button", { name: "Moved" }).getAttribute("aria-pressed")).toBe("true");
+      expect(card.getByLabelText("The new day")).toBeTruthy();
+    } finally {
+      globalThis.fetch = app;
+    }
+  });
+
+  it("clears the error once removing a change works on a second try", async () => {
+    const nurse = await addJob();
+    const schedule = await onSchedule([nurse]);
+    await post({ scheduleId: schedule, jobId: nurse, outcome: "not-paid", from: "2026-12-24", through: "2026-12-24" });
+    const { card, user } = await openPayday(/^Payday · Registered Nurse · Not paid/);
+    server.failWhen((method, path) => method === "DELETE" && path.includes("/api/payday-changes/"));
+    await user.click(card.getByRole("button", { name: "Remove this change" }));
+    await user.click(card.getByRole("button", { name: "Remove" }));
+    expect(await card.findByText("That change couldn't be removed. Try again.")).toBeTruthy();
+    server.failWhen(null);
+    await user.click(card.getByRole("button", { name: "Remove" }));
+    await waitFor(async () => expect(await changes()).toEqual([]));
+    expect(screen.queryByText("That change couldn't be removed. Try again.")).toBeNull();
+  });
+
+  it("still moves a payday for the schedule once its one job's payday is changed", async () => {
+    const nurse = await addJob();
+    const schedule = await onSchedule([nurse]);
+    await post({ scheduleId: schedule, jobId: nurse, outcome: "not-paid", from: "2026-12-24", through: "2026-12-24" });
+    const { card, user } = await openPayday(/^Payday · Registered Nurse · Not paid/);
+    expect(card.queryByRole("button", { name: "Change this payday…" })).toBeNull();
+    await user.click(card.getByRole("button", { name: "Move this payday…" }));
+    const asked = within(card.getByRole("group", { name: "What happened?" }));
+    expect(asked.getAllByRole("button").map((chip) => chip.textContent)).toEqual(["Moved"]);
+    expect(asked.getByRole("button", { name: "Moved" }).getAttribute("aria-pressed")).toBe("true");
+    await user.click(card.getByRole("button", { name: "Save" }));
+    await waitFor(async () => expect(await changes()).toEqual([expect.objectContaining({ outcome: "not-paid" }), expect.objectContaining({ outcome: "moved", from: "2026-12-24", paidOn: "2026-12-23" })]));
   });
 });

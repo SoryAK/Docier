@@ -29,7 +29,7 @@ describe("portable archives", () => {
     expect(portableFormatFor({ schedule_events: [] })).toBe(1);
     expect(portableFormatFor({ schedule_events: [{ id: "e" }] })).toBe(3);
     expect(portableFormatFor({ schedule_events: [{ id: "e" }], role_shift_repeats: [{ series_id: "s" }] })).toBe(3);
-    expect(PORTABLE_FORMAT_VERSION).toBe(4);
+    expect(PORTABLE_FORMAT_VERSION).toBe(5);
     const details = (dates: string[]) => [{ details_json: JSON.stringify({ payHistory: dates.map((date) => ({ date })) }) }];
     expect(portableFormatFor({ work_history_details: details(["2023-01", "2026-12"]) })).toBe(1);
     expect(portableFormatFor({ work_history_details: details(["2023-01", "2026-12-21"]) })).toBe(4);
@@ -61,5 +61,11 @@ describe("portable archives", () => {
         checksums: {},
       }),
     ).toEqual({ ok: false, error: "format-unsupported" });
+  });
+
+  it("writes format 5 for a backup with a payday change, so a release from before them refuses it rather than leave them out", () => {
+    expect(validatePortableManifest(manifest(5))).toMatchObject({ ok: true });
+    expect(portableFormatFor({ pay_schedules: [{ id: "p" }], payday_changes: [] })).toBe(4);
+    expect(portableFormatFor({ pay_schedules: [{ id: "p" }], payday_changes: [{ id: "c" }] })).toBe(5);
   });
 });

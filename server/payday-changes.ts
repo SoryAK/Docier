@@ -5,8 +5,9 @@
  */
 import { randomUUID } from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
-import { addDays, periodsBetween, type PaySchedule } from "../core/pay-schedule";
-import { PAYDAY_OUTCOMES, preparePaydayChange, type PaydayChange, type PaydayChangeError } from "../core/payday-changes";
+import type { PayJob } from "../core/pay-jobs";
+import type { PaySchedule } from "../core/pay-schedule";
+import { coversPayday, PAYDAY_OUTCOMES, preparePaydayChange, type PaydayChange, type PaydayChangeError } from "../core/payday-changes";
 import { listPaySchedules } from "./pay-schedules";
 import { listPayJobs } from "./work-map";
 
@@ -50,8 +51,12 @@ function save(db: DatabaseSync, occupantId: string, input: unknown, saved?: Payd
   const prepared = preparePaydayChange(input, randomUUID, new Date().toISOString(), saved);
   if (!prepared.ok) return prepared;
   const change = prepared.value;
-  if (!listPaySchedules(db, occupantId).some((schedule) => schedule.id === change.scheduleId)) return { ok: false, error: "pay-schedule-not-found" };
-  if (change.jobId && !listPayJobs(db, occupantId).some((job) => job.id === change.jobId)) return { ok: false, error: "job-not-found" };
+  const schedule = listPaySchedules(db, occupantId).find((item) => item.id === change.scheduleId);
+  if (!schedule) return { ok: false, error: "pay-schedule-not-found" };
+  const jobs = listPayJobs(db, occupantId);
+  if (change.jobId && !jobs.some((job) => job.id === change.jobId)) return { ok: false, error: "job-not-found" };
+  // A form opened before the schedule changed may name a payday it no longer makes; saved, it would be out of reach.
+  if (!coversPayday(change, schedule, jobOn(jobs, change, schedule))) return { ok: false, error: "payday-not-found" };
   db.prepare(
     `INSERT INTO payday_changes (id, occupant_id, schedule_id, job_id, from_day, through_day, outcome, paid_on, amount, rate, note, created_at)
      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
@@ -76,17 +81,22 @@ export function removePaydayChange(db: DatabaseSync, occupantId: string, id: str
   return Number(db.prepare("DELETE FROM payday_changes WHERE id = ? AND occupant_id = ?").run(id, occupantId).changes) > 0;
 }
 
+/** A job's change's job, while it is on this schedule; a move, or a job paid elsewhere now, has none. */
+function jobOn(jobs: PayJob[], change: PaydayChange, schedule: PaySchedule): PayJob | null {
+  return jobs.find((job) => job.id === change.jobId && job.pay.payScheduleId === schedule.id) ?? null;
+}
+
 /**
  * After a schedule changes, a change that covers none of its paydays any more
- * (a one-payday change or a move on a day it no longer pays) would be kept out
- * of sight with no way to reach it, so it goes. Runs that still cover a payday stay.
+ * (a one-payday change or a move on a day it no longer pays, or a job's change on a
+ * payday that no longer pays that job) would be kept out of sight with no way to
+ * reach it, so it goes. Runs that still cover a payday stay.
  */
 export function dropStrandedChanges(db: DatabaseSync, occupantId: string, schedule: PaySchedule) {
+  const jobs = listPayJobs(db, occupantId);
   for (const change of listPaydayChanges(db, occupantId)) {
     if (change.scheduleId !== schedule.id) continue;
-    const through = change.through ?? addDays(change.from, 400);
-    const covers = periodsBetween(schedule, addDays(change.from, -40), addDays(through, 40)).some((period) => period.payday >= change.from && period.payday <= through);
-    if (!covers) removePaydayChange(db, occupantId, change.id);
+    if (!coversPayday(change, schedule, jobOn(jobs, change, schedule))) removePaydayChange(db, occupantId, change.id);
   }
 }
 

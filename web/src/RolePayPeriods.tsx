@@ -13,22 +13,31 @@ import type { RoleSettingsPanel } from "./RoleSettings";
 import { useTimeFormat } from "./time-format";
 import { ShiftForm, type ShiftRole } from "./ShiftForm";
 
-/** The shifts and the jobs they can be on, loaded again when `role` or `loads` changes. A failed load shows none. */
-function useShiftData(role: unknown, loads: number): { shifts: NonNullable<ScheduleFeed["shifts"]>; roles: ShiftRole[] } {
-  const [data, setData] = useState<{ shifts: NonNullable<ScheduleFeed["shifts"]>; roles: ShiftRole[] }>({ shifts: [], roles: [] });
+type ShiftData = { shifts: NonNullable<ScheduleFeed["shifts"]>; roles: ShiftRole[] };
+
+/** The shifts and the jobs they can be on, loaded again when `role` or `loads` changes. A failed load keeps those shown and says so. */
+function useShiftData(role: unknown, loads: number): ShiftData & { loaded: boolean; failed: boolean } {
+  const [data, setData] = useState<ShiftData>({ shifts: [], roles: [] });
+  const [loaded, setLoaded] = useState(false);
+  const [failed, setFailed] = useState(false);
   useEffect(() => {
     let live = true;
     fetch("/api/shifts")
-      .then((response) => (response.ok ? (response.json() as Promise<{ shifts: NonNullable<ScheduleFeed["shifts"]>; roles: ShiftRole[] }>) : null))
+      .then((response) => (response.ok ? (response.json() as Promise<ShiftData>) : null))
+      .catch(() => null)
       .then((body) => {
-        if (live && body) setData({ shifts: body.shifts, roles: body.roles ?? [] });
-      })
-      .catch(() => {});
+        if (!live) return;
+        if (body) {
+          setData({ shifts: body.shifts, roles: body.roles ?? [] });
+          setLoaded(true);
+          setFailed(false);
+        } else setFailed(true);
+      });
     return () => {
       live = false;
     };
   }, [role, loads]);
-  return data;
+  return { ...data, loaded, failed };
 }
 
 /** How many items each list shows, and adds with "Show more". */
@@ -71,7 +80,9 @@ export function RolePayPeriods({ role, onEdit }: { role: WorkMapRole; onEdit: (p
   const store = usePaySchedules();
   // Shifts load again when one is changed or removed here.
   const [shiftLoads, setShiftLoads] = useState(0);
-  const { shifts, roles: shiftRoles } = useShiftData(role, shiftLoads);
+  // A refresh that fails keeps the shifts already shown; the list below only ever shows this job's.
+  const { shifts, roles: shiftRoles, loaded: shiftsLoaded, failed: shiftsFailed } = useShiftData(role, shiftLoads);
+  const retryShifts = () => setShiftLoads((count) => count + 1);
   // The shift open in its form: on a job's page too, since Schedule leaves out a past job's shifts.
   const [editingShift, setEditingShift] = useState<string | null>(null);
   const { events, loaded: eventsLoaded, failed: eventsFailed, retry: retryEvents } = useEvents(role);
@@ -98,7 +109,7 @@ export function RolePayPeriods({ role, onEdit }: { role: WorkMapRole; onEdit: (p
   // From the start of the period holding the job's first day, so a payday moved back before that day is listed too.
   const paydaysFrom = job && schedule ? jobPaydaysFrom(job, schedule) : "";
 
-  const { next, past } = useMemo(() => {
+  const { next, past, paidWith } = useMemo(() => {
     const ahead = paydayWindow(day);
     // From the job's first period; with no first day known, far enough back to hold the period shown above.
     const from = paydaysFrom || (shownStart && shownStart < ahead.from ? shownStart : ahead.from);
@@ -110,10 +121,14 @@ export function RolePayPeriods({ role, onEdit }: { role: WorkMapRole; onEdit: (p
       plans: [],
       shifts,
       events,
-      pay: { schedules: store.schedules, jobs: store.jobs, changes: store.changes, from: from < ahead.to ? from : ahead.from, to: ahead.to },
+      // This job alone, so another job paid the same day can't widen the period its payday covers.
+      pay: { schedules: store.schedules, jobs: store.jobs.filter((item) => item.id === role.id), changes: store.changes, from: from < ahead.to ? from : ahead.from, to: ahead.to },
     };
+    // Every job each payday pays, as Schedule shows it: a payday moved here moves for all of them.
+    const shared = scheduleItems({ ...feed, shifts: [], events: [], pay: { ...feed.pay!, jobs: store.jobs } });
+    const paidWith = new Map(shared.filter((item) => item.kind === "pay").map((item) => [item.id, item.jobs ?? []]));
     // A past job's page keeps its own shifts, which Schedule leaves out.
-    return itemsForJob(scheduleItems(feed, { pastRoles: true }), role.id, day);
+    return { ...itemsForJob(scheduleItems(feed, { pastRoles: true }), role.id, day), paidWith };
   }, [shifts, events, store.schedules, store.jobs, store.changes, role.id, day, shownStart, paydaysFrom]);
 
   function row(item: ScheduleItem) {
@@ -160,7 +175,7 @@ export function RolePayPeriods({ role, onEdit }: { role: WorkMapRole; onEdit: (p
               schedule={paying}
               payday={payday}
               jobs={[job]}
-              scheduleJobs={store.jobs.filter((other) => item.jobs?.includes(other.id))}
+              scheduleJobs={store.jobs.filter((other) => (paidWith.get(item.id) ?? item.jobs ?? []).includes(other.id))}
               changes={store.changes}
               onChanged={() => void reload()}
             />
@@ -212,8 +227,16 @@ export function RolePayPeriods({ role, onEdit }: { role: WorkMapRole; onEdit: (p
           </button>
         </p>
       ) : null}
+      {shiftsFailed ? (
+        <p className="role-pay-periods-empty" role="alert">
+          Shifts couldn't be loaded.{" "}
+          <button type="button" className="role-view-text" onClick={retryShifts}>
+            Try again
+          </button>
+        </p>
+      ) : null}
       {/* Empty only once what it lists has loaded; a failed load says so above instead. */}
-      {store.loaded && eventsLoaded && !eventsFailed && next.length === 0 && past.length === 0 ? <p className="role-pay-periods-empty">Nothing on the calendar for this job.</p> : null}
+      {store.loaded && eventsLoaded && !eventsFailed && shiftsLoaded && !shiftsFailed && next.length === 0 && past.length === 0 ? <p className="role-pay-periods-empty">Nothing on the calendar for this job.</p> : null}
       {next.length > 0 ? (
         <>
           <h3 className="role-pay-periods-title">Coming up</h3>

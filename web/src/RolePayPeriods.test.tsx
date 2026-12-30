@@ -196,3 +196,51 @@ describe("The job page's Pay periods card", () => {
     expect(await within(card).findByText("No pay schedule yet.")).toBeTruthy();
   });
 });
+
+describe("Review fixes for a job's pay periods", () => {
+  it("says the events couldn't be loaded, rather than that the calendar is empty, with a way to try again", async () => {
+    const job = await addJob();
+    server.failWhen((method, path) => method === "GET" && path.endsWith("/api/schedule-events"));
+    const { card } = await show(job);
+    expect(await card.findByText("Events couldn't be loaded.")).toBeTruthy();
+    expect(card.queryByText("Nothing on the calendar for this job.")).toBeNull();
+    server.failWhen(() => false);
+    await userEvent.setup().click(card.getByRole("button", { name: "Try again" }));
+    expect(await card.findByText("Nothing on the calendar for this job.")).toBeTruthy();
+    expect(card.queryByText("Events couldn't be loaded.")).toBeNull();
+  });
+
+  it("keeps the job's shifts when loading them again fails after the job is saved", async () => {
+    const job = await addJob();
+    await addShift(job, "2026-12-21");
+    const view = render(<RolePayPeriods role={await roleOf(job)} onEdit={vi.fn()} />);
+    const card = within(await screen.findByRole("region", { name: "Pay periods" }));
+    expect((await card.findByRole("list", { name: "Coming up for this job" })).textContent).toContain("Night");
+    server.failWhen((method, path) => method === "GET" && path.endsWith("/api/shifts"));
+    view.rerender(<RolePayPeriods role={await roleOf(job)} onEdit={vi.fn()} />);
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(card.getByRole("list", { name: "Coming up for this job" }).textContent).toContain("Night");
+  });
+
+  it("lists a payday moved to before the job's first day, as the period above shows it", async () => {
+    const job = await addJob({ startDate: "2026-12-20" });
+    const response = await fetch("/api/pay-schedules", { method: "POST", ...json({ name: "Weekly", kind: "weekly", periodStart: "2026-12-14", paydayAfter: 0, weekend: "friday-before" }) });
+    const schedule = ((await response.json()) as { schedule: { id: string } }).schedule.id;
+    await fetch(`/api/work-map/roles/${job}/pay`, { method: "PUT", ...json({ compensation: { amount: 24.5, payType: "hourly", payScheduleId: schedule } }) });
+    const { card } = await show(job);
+    expect(await card.findByText("First period: Dec 14 – Dec 20 · payday Fri, Dec 18")).toBeTruthy();
+    const lists = card.getAllByRole("list").map((list) => list.textContent).join(" ");
+    expect(lists).toContain("Fri, Dec 18");
+    expect(lists).toContain("Payday · pays for Dec 14 – Dec 20");
+  });
+
+  it("says the pay schedules couldn't be loaded, with a way to try again", async () => {
+    const job = await addJob();
+    server.failWhen((method, path) => method === "GET" && path.endsWith("/api/pay-schedules"));
+    const { card } = await show(job);
+    expect(await card.findByText("Pay schedules couldn't be loaded.")).toBeTruthy();
+    server.failWhen(() => false);
+    await userEvent.setup().click(card.getByRole("button", { name: "Try again" }));
+    expect(await card.findByText("No pay schedule yet.")).toBeTruthy();
+  });
+});

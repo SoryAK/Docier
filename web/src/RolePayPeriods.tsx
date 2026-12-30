@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { clockRange } from "@core/clock";
 import { itemsForJob, paydayWindow, scheduleItems, type ScheduleFeed, type ScheduleItem } from "@core/home-schedule";
-import { jobFirstDay, jobPeriod } from "@core/pay-jobs";
+import { jobPaydaysFrom, jobPeriod } from "@core/pay-jobs";
 import { payScheduleSummary } from "@core/pay-schedule";
 import { changeFor, moveFor, paydayMark } from "@core/payday-changes";
 import { rangeText } from "@core/schedule-month";
@@ -36,21 +36,30 @@ const PAGE = 10;
 
 type Events = NonNullable<ScheduleFeed["events"]>;
 
-function useEvents(refreshKey: unknown): Events {
+/** The events, loaded again whenever `refreshKey` changes or `retry` is called. A failed load keeps those shown and says so. */
+function useEvents(refreshKey: unknown): { events: Events; loaded: boolean; failed: boolean; retry: () => void } {
   const [events, setEvents] = useState<Events>([]);
+  const [loaded, setLoaded] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const [tries, setTries] = useState(0);
   useEffect(() => {
     let live = true;
     fetch("/api/schedule-events")
       .then((response) => (response.ok ? (response.json() as Promise<{ events: Events }>) : null))
+      .catch(() => null)
       .then((body) => {
-        if (live && body) setEvents(body.events);
-      })
-      .catch(() => {});
+        if (!live) return;
+        if (body) {
+          setEvents(body.events);
+          setLoaded(true);
+          setFailed(false);
+        } else setFailed(true);
+      });
     return () => {
       live = false;
     };
-  }, [refreshKey]);
-  return events;
+  }, [refreshKey, tries]);
+  return { events, loaded, failed, retry: () => setTries((n) => n + 1) };
 }
 
 /**
@@ -65,7 +74,7 @@ export function RolePayPeriods({ role, onEdit }: { role: WorkMapRole; onEdit: (p
   const { shifts, roles: shiftRoles } = useShiftData(role, shiftLoads);
   // The shift open in its form: on a job's page too, since Schedule leaves out a past job's shifts.
   const [editingShift, setEditingShift] = useState<string | null>(null);
-  const events = useEvents(role);
+  const { events, loaded: eventsLoaded, failed: eventsFailed, retry: retryEvents } = useEvents(role);
   const format = useTimeFormat();
   // "Show more" starts fresh each visit: it pages a list, it isn't a view the occupant picks.
   const [nextShown, setNextShown] = useState(PAGE);
@@ -86,11 +95,13 @@ export function RolePayPeriods({ role, onEdit }: { role: WorkMapRole; onEdit: (p
 
   const shown = job && schedule ? jobPeriod(job, schedule, day) : null;
   const shownStart = shown?.period.start;
+  // From the start of the period holding the job's first day, so a payday moved back before that day is listed too.
+  const paydaysFrom = job && schedule ? jobPaydaysFrom(job, schedule) : "";
 
   const { next, past } = useMemo(() => {
     const ahead = paydayWindow(day);
-    // From the job's first day; with none, far enough back to hold the period shown above.
-    const from = (job && jobFirstDay(job)) || (shownStart && shownStart < ahead.from ? shownStart : ahead.from);
+    // From the job's first period; with no first day known, far enough back to hold the period shown above.
+    const from = paydaysFrom || (shownStart && shownStart < ahead.from ? shownStart : ahead.from);
     const feed: ScheduleFeed = {
       opportunities: [],
       applications: [],
@@ -103,7 +114,7 @@ export function RolePayPeriods({ role, onEdit }: { role: WorkMapRole; onEdit: (p
     };
     // A past job's page keeps its own shifts, which Schedule leaves out.
     return itemsForJob(scheduleItems(feed, { pastRoles: true }), role.id, day);
-  }, [shifts, events, store.schedules, store.jobs, store.changes, job, role.id, day, shownStart]);
+  }, [shifts, events, store.schedules, store.jobs, store.changes, role.id, day, shownStart, paydaysFrom]);
 
   function row(item: ScheduleItem) {
     let what = item.title;
@@ -161,7 +172,16 @@ export function RolePayPeriods({ role, onEdit }: { role: WorkMapRole; onEdit: (p
 
   return (
     <section className="role-view-section role-pay-periods" aria-label="Pay periods">
-      {!store.loaded ? null : schedule ? (
+      {store.failed ? (
+        <div className="role-pay-periods-head" role="alert">
+          <div>
+            <b>Pay schedules couldn't be loaded.</b>
+          </div>
+          <button type="button" className="role-view-text" onClick={() => void store.reload()}>
+            Try again
+          </button>
+        </div>
+      ) : !store.loaded ? null : schedule ? (
         <div className="role-pay-periods-head">
           <div>
             <b>{schedule.name}</b>
@@ -184,7 +204,16 @@ export function RolePayPeriods({ role, onEdit }: { role: WorkMapRole; onEdit: (p
         </div>
       )}
 
-      {store.loaded && next.length === 0 && past.length === 0 ? <p className="role-pay-periods-empty">Nothing on the calendar for this job.</p> : null}
+      {eventsFailed ? (
+        <p className="role-pay-periods-empty" role="alert">
+          Events couldn't be loaded.{" "}
+          <button type="button" className="role-view-text" onClick={retryEvents}>
+            Try again
+          </button>
+        </p>
+      ) : null}
+      {/* Empty only once what it lists has loaded; a failed load says so above instead. */}
+      {store.loaded && eventsLoaded && !eventsFailed && next.length === 0 && past.length === 0 ? <p className="role-pay-periods-empty">Nothing on the calendar for this job.</p> : null}
       {next.length > 0 ? (
         <>
           <h3 className="role-pay-periods-title">Coming up</h3>

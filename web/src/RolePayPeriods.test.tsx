@@ -244,3 +244,32 @@ describe("Review fixes for a job's pay periods", () => {
     expect(await card.findByText("No pay schedule yet.")).toBeTruthy();
   });
 });
+
+describe("A job's pay periods, second review", () => {
+  it("shows a job's payday for its own days only, though another job on the same schedule is paid that day too", async () => {
+    const ended = await addJob({ startDate: "2026-12-01", endDate: "2026-12-19", isCurrent: false });
+    const current = await addJob({ title: "Charge Nurse" });
+    const response = await fetch("/api/pay-schedules", { method: "POST", ...json({ name: "Daily", kind: "every-n-days", everyDays: 1, periodStart: "2026-12-01", paydayAfter: 0, weekend: "monday-after" }) });
+    const schedule = ((await response.json()) as { schedule: { id: string } }).schedule.id;
+    for (const job of [ended, current]) {
+      await fetch(`/api/work-map/roles/${job}/pay`, { method: "PUT", ...json({ compensation: { amount: 24.5, payType: "hourly", payScheduleId: schedule } }) });
+    }
+    const { card } = await show(ended);
+    const lists = () => card.getAllByRole("list").map((list) => list.textContent).join(" ");
+    await vi.waitFor(() => expect(lists()).toContain("Mon, Dec 21"));
+    expect(lists()).not.toContain("Dec 19 – Dec 21");
+  });
+
+  it("says the shifts couldn't be loaded, rather than that the calendar is empty, with a way to try again", async () => {
+    const job = await addJob();
+    await addShift(job, "2026-12-21");
+    server.failWhen((method, path) => method === "GET" && path.endsWith("/api/shifts"));
+    const { card } = await show(job);
+    expect(await card.findByText("Shifts couldn't be loaded.")).toBeTruthy();
+    expect(card.queryByText("Nothing on the calendar for this job.")).toBeNull();
+    server.failWhen(() => false);
+    await userEvent.setup().click(card.getByRole("button", { name: "Try again" }));
+    expect((await card.findByRole("list", { name: "Coming up for this job" })).textContent).toContain("Night");
+    expect(card.queryByText("Shifts couldn't be loaded.")).toBeNull();
+  });
+});

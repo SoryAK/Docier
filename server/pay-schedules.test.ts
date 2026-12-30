@@ -183,6 +183,21 @@ describe("A job's frequency follows its pay schedule", () => {
   });
 });
 
+describe("An internship on a pay schedule", () => {
+  it("is paid on it, follows it and is cleared from it like a job", async () => {
+    const { send, pay } = await setup();
+    const intern = (await send("POST", "/api/work-map/roles", { kind: "internship", title: "Nursing Intern", organization: "Penn Medicine", startDate: "2026-06-01", isCurrent: true })).body.role.id as string;
+    const id = (await send("POST", "/api/pay-schedules", BIWEEKLY)).body.schedule.id as string;
+    await send("PUT", `/api/work-map/roles/${intern}/pay`, hourly(18, { payScheduleId: id }));
+    const listed = (await send("GET", "/api/pay-schedules")).body.jobs as Array<{ id: string; pay: { payScheduleId: string | null } }>;
+    expect(listed.find((job) => job.id === intern)?.pay.payScheduleId).toBe(id);
+    await send("PUT", `/api/pay-schedules/${id}`, { name: "Penn monthly", kind: "monthly", monthDays: [1] });
+    expect((await pay(intern)).compensation.frequency).toBe("monthly");
+    await send("DELETE", `/api/pay-schedules/${id}`);
+    expect((await pay(intern)).compensation.payScheduleId).toBeNull();
+  });
+});
+
 describe("Second review fixes for pay schedules on the server", () => {
   it("gives a job that started in a year alone no starting rate, so its pay saves again", async () => {
     const { send, pay } = await setup();

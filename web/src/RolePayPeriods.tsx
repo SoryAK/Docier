@@ -103,7 +103,7 @@ export function RolePayPeriods({ role, onEdit }: { role: WorkMapRole; onEdit: (p
   // From the start of the period holding the job's first day, so a payday moved back before that day is listed too.
   const paydaysFrom = job && schedule ? jobPaydaysFrom(job, schedule) : "";
 
-  const { next, past } = useMemo(() => {
+  const { next, past, paidWith } = useMemo(() => {
     const ahead = paydayWindow(day);
     // From the job's first period; with no first day known, far enough back to hold the period shown above.
     const from = paydaysFrom || (shownStart && shownStart < ahead.from ? shownStart : ahead.from);
@@ -118,8 +118,11 @@ export function RolePayPeriods({ role, onEdit }: { role: WorkMapRole; onEdit: (p
       // This job alone, so another job paid the same day can't widen the period its payday covers.
       pay: { schedules: store.schedules, jobs: store.jobs.filter((item) => item.id === role.id), changes: store.changes, from: from < ahead.to ? from : ahead.from, to: ahead.to },
     };
+    // Every job each payday pays, as Schedule shows it: a payday moved here moves for all of them.
+    const shared = scheduleItems({ ...feed, shifts: [], events: [], pay: { ...feed.pay!, jobs: store.jobs } });
+    const paidWith = new Map(shared.filter((item) => item.kind === "pay").map((item) => [item.id, item.jobs ?? []]));
     // A past job's page keeps its own shifts, which Schedule leaves out.
-    return itemsForJob(scheduleItems(feed, { pastRoles: true }), role.id, day);
+    return { ...itemsForJob(scheduleItems(feed, { pastRoles: true }), role.id, day), paidWith };
   }, [shifts, events, store.schedules, store.jobs, store.changes, role.id, day, shownStart, paydaysFrom]);
 
   function row(item: ScheduleItem) {
@@ -157,7 +160,7 @@ export function RolePayPeriods({ role, onEdit }: { role: WorkMapRole; onEdit: (p
               schedule={paying}
               payday={payday}
               jobs={[job]}
-              scheduleJobs={store.jobs.filter((other) => item.jobs?.includes(other.id))}
+              scheduleJobs={store.jobs.filter((other) => (paidWith.get(item.id) ?? item.jobs ?? []).includes(other.id))}
               changes={store.changes}
               onChanged={() => void reload()}
             />

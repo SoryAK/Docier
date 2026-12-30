@@ -254,7 +254,18 @@ export function scheduleItems(feed: ScheduleFeed, options: { pastRoles?: boolean
     if (jobs.length === 0) continue;
     // Periods paid on the same day (a weekend payday moved to Monday, say) make one payday, covering them all.
     const byPayday = new Map<string, { start: string; end: string; paid: Set<PayJob> }>();
-    for (const period of periodsBetween(schedule, window!.from, window!.to)) {
+    // A payday moved into these days counts too, though the schedule made it before or after them; it keeps its own period.
+    const movedIn = (window!.changes ?? []).filter(
+      (change) =>
+        change.outcome === "moved" &&
+        change.scheduleId === schedule.id &&
+        change.paidOn !== null &&
+        change.paidOn >= window!.from &&
+        change.paidOn <= window!.to &&
+        (change.from < window!.from || change.from > window!.to),
+    );
+    const periods = [...periodsBetween(schedule, window!.from, window!.to), ...movedIn.flatMap((change) => periodsBetween(schedule, change.from, change.from))];
+    for (const period of periods) {
       const paid = jobs.filter((job) => jobPaidIn(job, period));
       if (paid.length === 0) continue;
       const day = byPayday.get(period.payday);

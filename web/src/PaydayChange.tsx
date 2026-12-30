@@ -45,6 +45,7 @@ const ERRORS: Record<string, string> = {
   "job-required": "Pick the job it's for.",
   "pay-schedule-not-found": "That pay schedule was removed.",
   "job-not-found": "That job was removed.",
+  "payday-not-found": "The schedule changed and this isn't a payday any more. Close it and open the payday again.",
 };
 
 const listNames = (names: string[]) => (names.length <= 1 ? names.join("") : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`);
@@ -83,6 +84,8 @@ export function PaydayPanel({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const panel = useRef<HTMLDivElement>(null);
+  // Counts each time the form opens or closes, so a save closes only the form it was started from.
+  const opening = useRef(0);
   useEffect(() => onEditing?.(draft !== null || removing !== null), [draft, removing, onEditing]);
 
   // The keyboard follows the form: onto the answers when it opens, back to the payday when it closes.
@@ -107,14 +110,15 @@ export function PaydayPanel({
       .slice(0, 26);
   const later = laterThan(editing?.from ?? payday);
 
-  function start(change: PaydayChange | null) {
+  function start(change: PaydayChange | null, outcome: PaydayOutcome | null = null) {
+    opening.current += 1;
     setEditing(change);
     setError("");
     setRemoving(null);
     const from = change?.from ?? payday;
     const after = laterThan(from);
     setDraft({
-      outcome: change?.outcome ?? null,
+      outcome: change?.outcome ?? outcome,
       jobId: change?.jobId ?? free[0]?.id ?? jobs[0]?.id ?? "",
       range: !change || change.through === change.from ? "one" : change.through === null ? "after" : "through",
       through: change?.through && change.through !== change.from ? change.through : (after[1] ?? after[0] ?? from),
@@ -142,6 +146,7 @@ export function PaydayPanel({
     const defaultDay = outcome === "moved" ? addDays(from, -1) : addDays(from, 1);
     setBusy(true);
     setError("");
+    const started = opening.current;
     const saved = await savePaydayChange(
       {
         scheduleId: schedule.id,
@@ -157,17 +162,26 @@ export function PaydayPanel({
       editing?.id,
     );
     setBusy(false);
+    // Cancelled and opened again while it saved: the new form is left as it is; what was saved still shows.
+    const same = started === opening.current;
     if (!saved.ok) {
-      setError(ERRORS[saved.error] ?? "That change couldn't be saved. Try again.");
+      if (same) setError(ERRORS[saved.error] ?? "That change couldn't be saved. Try again.");
       return;
     }
+    if (same) close();
+    onChanged();
+  }
+
+  function close() {
+    opening.current += 1;
     setDraft(null);
     setEditing(null);
-    onChanged();
+    setError("");
   }
 
   async function remove(id: string) {
     setBusy(true);
+    setError("");
     const ok = await removePaydayChange(id);
     setBusy(false);
     if (!ok) {
@@ -233,6 +247,13 @@ export function PaydayPanel({
           <div className="payday-row">
             <button type="button" className="payday-btn is-primary" onClick={() => start(null)}>
               Change this payday…
+            </button>
+          </div>
+        ) : !moved ? (
+          // Every job's payday is changed already, but the schedule's payday can still move.
+          <div className="payday-row">
+            <button type="button" className="payday-btn is-primary" onClick={() => start(null, "moved")}>
+              Move this payday…
             </button>
           </div>
         ) : null}
@@ -357,9 +378,7 @@ export function PaydayPanel({
         // Escape lets the change go first; the card around it closes on the next one.
         if (event.key !== "Escape") return;
         event.preventDefault();
-        setDraft(null);
-        setEditing(null);
-        setError("");
+        close();
       }}
     >
       <div role="group" aria-labelledby={headId} className="payday-ask">
@@ -411,11 +430,7 @@ export function PaydayPanel({
         <button
           type="button"
           className="payday-btn"
-          onClick={() => {
-            setDraft(null);
-            setEditing(null);
-            setError("");
-          }}
+          onClick={close}
         >
           Cancel
         </button>

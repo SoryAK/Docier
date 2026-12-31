@@ -273,3 +273,50 @@ describe("A job's pay periods, second review", () => {
     expect(card.queryByText("Shifts couldn't be loaded.")).toBeNull();
   });
 });
+
+describe("A job's pay periods, third review", () => {
+  it("doesn't reopen a shift with what it was before a save, while the shifts load again", async () => {
+    const job = await addJob();
+    await addShift(job, "2026-12-01");
+    await fetch(`/api/work-map/roles/${job}`, { method: "PUT", ...json({ kind: "job", title: "Registered Nurse", organization: "Penn Medicine", startDate: "2023-01-09", endDate: "2026-12-10", isCurrent: false }) });
+    const { card } = await show(job);
+    const past = within(await card.findByRole("list", { name: "Past for this job" }));
+    const user = userEvent.setup();
+    await user.click(past.getByRole("button", { name: /Night · 19:00–07:00/ }));
+    const form = within(await screen.findByRole("dialog", { name: "Change shift" }));
+    // Hold the next load of the shifts, the one after the save.
+    const realFetch = globalThis.fetch;
+    let release = () => {};
+    const held = new Promise<void>((resolve) => (release = resolve));
+    let saved = false;
+    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (saved && (init?.method ?? "GET") === "GET" && url.endsWith("/api/shifts")) await held;
+      const response = await realFetch(input, init);
+      if (init?.method === "PUT" && url.includes("/api/shifts/")) saved = true;
+      return response;
+    }) as typeof fetch;
+    try {
+      await user.type(form.getByRole("textbox", { name: "Note" }), "Charge");
+      await user.click(form.getByRole("button", { name: "Save" }));
+      await vi.waitFor(() => expect(screen.queryByRole("dialog", { name: "Change shift" })).toBeNull());
+      expect((past.getByRole("button", { name: /Night · 19:00–07:00/ }) as HTMLButtonElement).disabled).toBe(true);
+      release();
+      await vi.waitFor(() => expect((past.getByRole("button", { name: /Night · 19:00–07:00/ }) as HTMLButtonElement).disabled).toBe(false));
+    } finally {
+      release();
+      globalThis.fetch = realFetch;
+    }
+  });
+
+  it("warns of a short rest in a shift opened here, by the occupant's rest minimum", async () => {
+    const job = await addJob();
+    await addShift(job, "2026-12-21");
+    await fetch(`/api/roles/${job}/shifts`, { method: "POST", ...json({ day: "2026-12-22", start: "10:00", end: "18:00", name: "Day", note: "" }) });
+    const { card } = await show(job);
+    const next = within(await card.findByRole("list", { name: "Coming up for this job" }));
+    await userEvent.setup().click(next.getByRole("button", { name: /Day · 10:00–18:00/ }));
+    const form = within(await screen.findByRole("dialog", { name: "Change shift" }));
+    expect(await form.findByText(/Only 3 h rest after Night/)).toBeTruthy();
+  });
+});

@@ -74,6 +74,13 @@ const SHORT_TOUR: TourStep[] = [
     body: "The jobs and schools you add become your timeline, your map, and your page.",
   },
   {
+    // With no jobs, Schedule is on Home only while a task or event is on it. The stop is left out when it isn't.
+    id: "schedule",
+    anchors: ["schedule"],
+    title: "Your schedule",
+    body: "Tasks and events you add are kept here with what's due. Add one from ＋ Add.",
+  },
+  {
     id: "history",
     anchors: ["history-nav"],
     fallback: ["menu"],

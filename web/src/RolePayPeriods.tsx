@@ -15,10 +15,14 @@ import { ShiftForm, type ShiftRole } from "./ShiftForm";
 
 type ShiftData = { shifts: NonNullable<ScheduleFeed["shifts"]>; roles: ShiftRole[] };
 
-/** The shifts and the jobs they can be on, loaded again when `role` or `loads` changes. A failed load keeps those shown and says so. */
-function useShiftData(role: unknown, loads: number): ShiftData & { loaded: boolean; failed: boolean } {
+/**
+ * The shifts and the jobs they can be on, loaded again when `role` or `loads` changes. A failed load keeps those shown and says so.
+ * `current` is false from a new load until it succeeds: the shifts shown may be from before a save.
+ */
+function useShiftData(role: unknown, loads: number): ShiftData & { loaded: boolean; failed: boolean; current: boolean } {
   const [data, setData] = useState<ShiftData>({ shifts: [], roles: [] });
   const [loaded, setLoaded] = useState(false);
+  const [loadedFor, setLoadedFor] = useState<number | null>(null);
   const [failed, setFailed] = useState(false);
   useEffect(() => {
     let live = true;
@@ -30,6 +34,7 @@ function useShiftData(role: unknown, loads: number): ShiftData & { loaded: boole
         if (body) {
           setData({ shifts: body.shifts, roles: body.roles ?? [] });
           setLoaded(true);
+          setLoadedFor(loads);
           setFailed(false);
         } else setFailed(true);
       });
@@ -37,7 +42,25 @@ function useShiftData(role: unknown, loads: number): ShiftData & { loaded: boole
       live = false;
     };
   }, [role, loads]);
-  return { ...data, loaded, failed };
+  return { ...data, loaded, failed, current: loadedFor === loads };
+}
+
+/** The occupant's rest minimum for the shift form's warnings, or null until it loads (and if it can't). */
+function useRestMinimum(): number | null {
+  const [hours, setHours] = useState<number | null>(null);
+  useEffect(() => {
+    let live = true;
+    fetch("/api/home-settings")
+      .then((response) => (response.ok ? (response.json() as Promise<{ settings: { restMinimumHours: number } }>) : null))
+      .catch(() => null)
+      .then((body) => {
+        if (live && body) setHours(body.settings.restMinimumHours);
+      });
+    return () => {
+      live = false;
+    };
+  }, []);
+  return hours;
 }
 
 /** How many items each list shows, and adds with "Show more". */
@@ -81,7 +104,8 @@ export function RolePayPeriods({ role, onEdit }: { role: WorkMapRole; onEdit: (p
   // Shifts load again when one is changed or removed here.
   const [shiftLoads, setShiftLoads] = useState(0);
   // A refresh that fails keeps the shifts already shown; the list below only ever shows this job's.
-  const { shifts, roles: shiftRoles, loaded: shiftsLoaded, failed: shiftsFailed } = useShiftData(role, shiftLoads);
+  const { shifts, roles: shiftRoles, loaded: shiftsLoaded, failed: shiftsFailed, current: shiftsCurrent } = useShiftData(role, shiftLoads);
+  const restMinimum = useRestMinimum();
   const retryShifts = () => setShiftLoads((count) => count + 1);
   // The shift open in its form: on a job's page too, since Schedule leaves out a past job's shifts.
   const [editingShift, setEditingShift] = useState<string | null>(null);
@@ -139,7 +163,8 @@ export function RolePayPeriods({ role, onEdit }: { role: WorkMapRole; onEdit: (p
     if (item.kind === "shift")
       return (
         <li key={`${item.kind}-${item.id}-${item.day}`} className="role-pay-periods-item is-shift">
-          <button type="button" className="role-pay-periods-open" onClick={() => setEditingShift(item.id)}>
+          {/* Until the shifts load again after a save, the one shown may be from before it: opening it would bring back the old values. */}
+          <button type="button" className="role-pay-periods-open" disabled={!shiftsCurrent} onClick={() => setEditingShift(item.id)}>
             <span className="role-pay-periods-day">{rangeText(item.day, item.day)}</span>
             <span>{what}</span>
           </button>
@@ -277,7 +302,7 @@ export function RolePayPeriods({ role, onEdit }: { role: WorkMapRole; onEdit: (p
           setEditingShift(null);
           setShiftLoads((count) => count + 1);
         }}
-        restMinimumHours={null}
+        restMinimumHours={restMinimum}
       />
     </section>
   );

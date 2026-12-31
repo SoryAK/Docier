@@ -346,8 +346,12 @@ export function ScheduleCard({
   // Paydays run two years each way from today. Every part of the card reads this one feed, so all see the same paydays.
   const windowed = useMemo(() => (feed?.pay ? { ...feed, pay: { ...feed.pay, ...paydayWindow(todayDay) } } : feed), [feed, todayDay]);
   const allItems = useMemo(() => (windowed ? scheduleItems(windowed) : []), [windowed]);
-  const kindChoices = useMemo(() => scheduleKinds(allItems, canAddApplicationItems), [allItems, canAddApplicationItems]);
-  const jobIds = useMemo(() => scheduleJobIds(allItems), [allItems]);
+  // Open tasks and offers with no date: the calendar can't place them, so Coming up lists them last.
+  const allUndated = useMemo(() => (feed ? undatedItems(feed) : []), [feed]);
+  // The Filter covers what Coming up lists, dated or not; the calendar itself takes the dated ones only.
+  const filterable = useMemo(() => [...allItems, ...allUndated], [allItems, allUndated]);
+  const kindChoices = useMemo(() => scheduleKinds(filterable, canAddApplicationItems), [filterable, canAddApplicationItems]);
+  const jobIds = useMemo(() => scheduleJobIds(filterable), [filterable]);
   // A kept kind or job that isn't on the calendar now narrows nothing; the choice stays for when it is.
   const shown = useMemo<ScheduleShow>(
     () => ({
@@ -358,8 +362,6 @@ export function ScheduleCard({
   );
   const filtersOn = shown.kinds.length + (shown.job ? 1 : 0);
   const items = useMemo(() => filterSchedule(allItems, shown), [allItems, shown]);
-  // Open tasks and offers with no date: the calendar can't place them, so Coming up lists them last.
-  const allUndated = useMemo(() => (feed ? undatedItems(feed) : []), [feed]);
   const undated = useMemo(() => filterSchedule(allUndated, shown), [allUndated, shown]);
 
   function changeFilter(next: ScheduleShow) {
@@ -705,7 +707,7 @@ export function ScheduleCard({
                       kinds: KIND_FILTERS.filter((value) => (value === kind.value ? checked : shown.kinds.includes(value))),
                     })
                   }
-                  endContent={<span className="sched-menu-count">{filterSchedule(allItems, { kinds: [kind.value], job: shown.job }).length}</span>}
+                  endContent={<span className="sched-menu-count">{filterSchedule(filterable, { kinds: [kind.value], job: shown.job }).length}</span>}
                 />
               ))}
             </DropdownMenuGroup>
@@ -727,7 +729,7 @@ export function ScheduleCard({
                         key={id}
                         value={id}
                         label={role ? (role.organization ? `${role.title} · ${role.organization}` : role.title) : "A job"}
-                        endContent={<span className="sched-menu-count">{filterSchedule(allItems, { kinds: shown.kinds, job: id }).length}</span>}
+                        endContent={<span className="sched-menu-count">{filterSchedule(filterable, { kinds: shown.kinds, job: id }).length}</span>}
                       />
                     );
                   })}

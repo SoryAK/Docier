@@ -842,7 +842,7 @@ export function OfferForm({
                 if (event.target.value) setKeptDecide("");
               }}
             />
-            <small id="offer-decide-note">An offer without a decide-by date won't appear on the schedule.</small>
+            <small id="offer-decide-note">Without a decide-by date, it's listed under No date.</small>
             {keptDecide ? <KeptDate id="offer-decide-kept" value={keptDecide} onClear={() => setKeptDecide("")} /> : null}
           </div>
         </VStack>

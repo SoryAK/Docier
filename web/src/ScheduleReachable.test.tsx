@@ -74,7 +74,9 @@ describe("Tasks and offers with no date on Schedule", () => {
     await user.click(within(region).getByRole("button", { name: /^Offer decision · Mercy Hospital/ }));
     const card = within(await screen.findByRole("dialog", { name: "Offer decision · Mercy Hospital" }));
     expect(card.getByText("No decide-by date")).toBeTruthy();
-    expect(card.getByRole("button", { name: "Edit" })).toBeTruthy();
+    await user.click(card.getByRole("button", { name: "Edit" }));
+    // Its edit form says where it is listed, as the task form does.
+    expect(await screen.findByText("Without a decide-by date, it's listed under No date.")).toBeTruthy();
   });
 
   it("shows no No date group when everything has a date", async () => {
@@ -82,5 +84,21 @@ describe("Tasks and offers with no date on Schedule", () => {
     const region = await showCard();
     await within(region).findByText("Send references");
     expect(within(region).queryByRole("heading", { name: "No date" })).toBeNull();
+  });
+});
+
+describe("Filtering tasks with no date on Schedule", () => {
+  it("offers Tasks in the Filter, with its count, when the only tasks have no date", async () => {
+    await send("POST", "/api/plans", { title: "Job search plan", horizon: "90 days", tasks: [{ title: "Ask about the night differential", dueOn: "" }] });
+    const region = await showCard();
+    await within(region).findByRole("heading", { name: "No date" });
+    const user = userEvent.setup();
+    await user.click(within(region).getByRole("button", { name: "Filter" }));
+    const tasks = await screen.findByRole("menuitemcheckbox", { name: /^Tasks/ });
+    expect(tasks.querySelector(".sched-menu-count")?.textContent).toBe("1");
+    await user.click(tasks);
+    await user.keyboard("{Escape}");
+    expect(within(region).getByRole("button", { name: "Filter, 1 on" })).toBeTruthy();
+    expect(within(region).getByRole("button", { name: /^Ask about the night differential/ })).toBeTruthy();
   });
 });

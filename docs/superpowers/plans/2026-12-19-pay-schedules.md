@@ -437,3 +437,38 @@ Deferred minors:
 - An event under way since yesterday shows only in Past.
 - A schedule changed in Schedule's settings, or a shift added from Home, shows on an open job page only once it loads again.
 - A stored start date that isn't a date hides every payday.
+
+## After building Task 9: the browser check and the review
+
+Built as planned, with the approved round 2 mockup (`web/prototypes/payday-changes/`): the opened payday on Schedule grows in place, and a payday on a job's page opens in place with the same panel.
+
+Rulings made while building:
+
+- A payday's change card names the job only when the payday pays more than one; then "For" picks the job.
+- The old hint ("Change it in the job's pay settings…") gives way to "Change this payday…", as the mockup shows.
+- Moved stays the schedule's: an edit can't turn a job's change into a move, or a move into a job's change.
+
+The browser check (test copy) found one thing, fixed test-first: a payday whose only job was changed still offered "Change this payday…", which could only offer Moved. Now a job takes a new change only when none starts on that payday; one that starts there is changed with its own Edit.
+
+The review found five Important things, all fixed test-first:
+
+1. A change a newer run covered could no longer be seen, changed or removed. Every change covering a payday now shows, the one in effect first; older ones say "A newer change covers this payday." and keep Edit and Remove.
+2. A payday inside a run couldn't take a change of its own. Now it can, and the newer one wins.
+3. Changes outlived what they belong to. A removed job's changes go with it. When a schedule changes, a change that no longer covers any of its paydays (a one-payday change or a move on a day it no longer pays) goes too. Runs that still cover a payday stay.
+4. Saving or removing a move closed Schedule's card. The card now follows the payday to its new day.
+5. The keyboard was lost when the form opened or closed. It now goes to the answers, and back to the payday after Save, Cancel or Escape.
+
+Minor ones fixed along the way:
+
+- The card holds open while it asks whether to remove a change.
+- Editing a run from a later payday shows its own last payday.
+- On a job's page, Moved names every job the move moves.
+- Restored rows with an unknown answer are left out.
+- The usual rate shows in the job's currency.
+- Changes made in the same moment list in the order made.
+
+Left for later:
+
+- An edit keeps when a change was first made, so where two changes overlap, the one first made last still wins after either is edited.
+- The change block repeats its answer ("Changed · Not paid" over "Not paid.").
+- Dates still have no year.

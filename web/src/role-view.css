@@ -3496,8 +3496,45 @@ img.role-view-avatar {
   color: var(--rv-muted, #6b6b70);
 }
 
-.role-pay-periods-item.is-pay span:last-child {
+.role-pay-periods-item.is-pay {
+  flex-wrap: wrap;
+}
+
+.role-pay-periods-open {
+  display: flex;
+  flex: 1 1 100%;
+  gap: 12px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.role-pay-periods-open:hover .role-pay-periods-what {
+  text-decoration: underline;
+}
+
+.role-pay-periods-open:focus-visible {
+  outline: 2px solid #0d345e;
+  outline-offset: 2px;
+}
+
+.role-pay-periods-what {
   color: #2f7a55;
+}
+
+.role-pay-periods-change {
+  flex: 1 1 100%;
+  padding: 0 0 8px;
+}
+
+.role-pay-periods-moved {
+  margin: 8px 0 0;
+  color: var(--rv-muted, #6b6b70);
+  font-size: 0.8125rem;
 }
 
 .role-pay-periods-empty {

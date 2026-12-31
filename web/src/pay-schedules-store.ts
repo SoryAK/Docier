@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { PayJob } from "@core/pay-jobs";
 import type { PaySchedule } from "@core/pay-schedule";
+import type { PaydayChange } from "@core/payday-changes";
 
 export type PayScheduleInput = Omit<PaySchedule, "id" | "createdAt">;
 export type PayScheduleSaved = { ok: true; schedule: PaySchedule } | { ok: false; error: string };
@@ -17,6 +18,19 @@ async function send(method: string, path: string, body?: unknown): Promise<{ ok:
     // Offline or the app stopped: say it failed, so nothing waits forever.
     return { ok: false, body: {} };
   }
+}
+
+export type PaydayChangeSaved = { ok: true; change: PaydayChange } | { ok: false; error: string };
+
+/** Adds a payday change, or changes the one with `id`. */
+export async function savePaydayChange(input: Record<string, unknown>, id?: string): Promise<PaydayChangeSaved> {
+  const { ok, body } = id ? await send("PUT", `/api/payday-changes/${encodeURIComponent(id)}`, input) : await send("POST", "/api/payday-changes", input);
+  return ok ? { ok: true, change: body.change as PaydayChange } : { ok: false, error: String(body.error ?? "failed") };
+}
+
+/** Removes a payday change, putting its paydays back as the schedule makes them. */
+export async function removePaydayChange(id: string): Promise<boolean> {
+  return (await send("DELETE", `/api/payday-changes/${encodeURIComponent(id)}`)).ok;
 }
 
 /** A schedule saved or removed, numbered in the order its request started. */
@@ -42,10 +56,11 @@ function byName(list: PaySchedule[]): PaySchedule[] {
   return list.sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: "base" }));
 }
 
-/** The occupant's pay schedules and every job's pay, with add, change and remove. */
+/** The occupant's pay schedules, every job's pay and the payday changes, with add, change and remove. */
 export function usePaySchedules() {
   const [schedules, setSchedules] = useState<PaySchedule[]>([]);
   const [jobs, setJobs] = useState<PayJob[]>([]);
+  const [changes, setChanges] = useState<PaydayChange[]>([]);
   const [loaded, setLoaded] = useState(false);
   // The list couldn't be loaded, and none has been: say so rather than show an empty list.
   const [failed, setFailed] = useState(false);
@@ -74,6 +89,7 @@ export function usePaySchedules() {
     setFailed(false);
     setSchedules((body.schedules as PaySchedule[]) ?? []);
     setJobs((body.jobs as PayJob[]) ?? []);
+    setChanges((body.changes as PaydayChange[]) ?? []);
     setLoaded(true);
   }, []);
 
@@ -125,5 +141,5 @@ export function usePaySchedules() {
     [],
   );
 
-  return { schedules, jobs, loaded, failed: failed && !loaded, lost, setLost: setLostEverywhere, reload, save, remove };
+  return { schedules, jobs, changes, loaded, failed: failed && !loaded, lost, setLost: setLostEverywhere, reload, save, remove };
 }

@@ -5,13 +5,14 @@
  * events would restore everything else, leave the events out and still say it was restored, so it
  * refuses format 3. Format 4 is a backup holding a pay schedule or a pay change dated by day: a release
  * from before them would restore jobs linked to schedules it left out, and pay it can't save again, so
- * it refuses format 4. A backup without any of these
+ * it refuses format 4. Format 5 is a backup holding a payday change: a release from before them would
+ * restore the schedules and jobs but leave the changes out, so it refuses format 5. A backup without any of these
  * stays format 1, which every release reads.
  */
-export const PORTABLE_FORMAT_VERSION = 4;
+export const PORTABLE_FORMAT_VERSION = 5;
 
 /** Every backup format this release restores. */
-export const READABLE_PORTABLE_FORMATS: readonly number[] = [1, 2, 3, 4];
+export const READABLE_PORTABLE_FORMATS: readonly number[] = [1, 2, 3, 4, 5];
 
 /** Whether stored details, or a copy kept for undo, log a pay change by day; changes were logged by month before. */
 function logsDayDatedPay(json: unknown): boolean {
@@ -37,6 +38,7 @@ function hasDayDatedPay(tables: Record<string, readonly unknown[] | undefined>):
 
 /** The format a backup of these tables is written in: the oldest one that keeps it whole. */
 export function portableFormatFor(tables: Record<string, readonly unknown[] | undefined>): number {
+  if ((tables.payday_changes?.length ?? 0) > 0) return 5;
   if ((tables.pay_schedules?.length ?? 0) > 0 || hasDayDatedPay(tables)) return 4;
   if ((tables.schedule_events?.length ?? 0) > 0) return 3;
   return (tables.role_shift_repeats?.length ?? 0) > 0 ? 2 : 1;

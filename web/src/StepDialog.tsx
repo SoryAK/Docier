@@ -1,3 +1,4 @@
+import { newId } from "./new-id";
 import { useEffect, useRef, useState } from "react";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
@@ -307,7 +308,7 @@ export function StepDialog({
                   hits={placeHits}
                   onChange={setText}
                   onChoose={(hit) => {
-                    setPinned({ ...hit, id: crypto.randomUUID() });
+                    setPinned({ ...hit, id: newId() });
                     setText(hit.address);
                   }}
                 />

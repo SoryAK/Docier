@@ -1,3 +1,4 @@
+import { newId } from "./new-id";
 import { useState, type FormEvent } from "react";
 import type { WorkMapMoment, WorkMapRole } from "@core/work-map";
 import { Pencil, Plus, Trash2 } from "lucide-react";
@@ -48,7 +49,7 @@ export function RoleEvents({ role, onSaved }: { role: WorkMapRole; onSaved: () =
     event.preventDefault();
     if (!draft || !draft.title.trim() || !draft.date) return;
     const entry: WorkMapMoment = {
-      id: draft.id ?? crypto.randomUUID(),
+      id: draft.id ?? newId(),
       date: draft.date,
       title: draft.title.trim(),
       detail: draft.detail.trim(),

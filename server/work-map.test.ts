@@ -1201,6 +1201,21 @@ describe("Work Map writes that may be retried or arrive late", () => {
     }
   });
 
+  it("refuses an end a day before a stored start that has a day", async () => {
+    const { db, call, hand, read } = await twoRoles();
+    try {
+      expect((await call("PUT", `/api/work-map/roles/${hand.id}`, { startDate: "2015-01-20" })).status).toBe(200);
+      const early = await call("PUT", `/api/work-map/roles/${hand.id}`, { endDate: "2015-01-19" });
+      expect(early.status).toBe(400);
+      expect(await early.json()).toEqual({ error: "end-before-start" });
+      const sameDay = await call("PUT", `/api/work-map/roles/${hand.id}`, { endDate: "2015-01-20" });
+      expect(sameDay.status).toBe(200);
+      expect((await read()).find((role) => role.id === hand.id)!.endDate).toBe("2015-01-20");
+    } finally {
+      db.close();
+    }
+  });
+
   it("refuses an end before the stored start, and a start after the stored end", async () => {
     const { db, call, lead, hand, read } = await twoRoles();
     try {

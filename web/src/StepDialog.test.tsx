@@ -699,3 +699,29 @@ describe("The step dialog", () => {
     await waitFor(() => expect(document.activeElement).toBe(within(dialog).getByLabelText("What you did")));
   });
 });
+
+describe("A workplace pin on a page that isn't secure", () => {
+  it("puts a chosen place on the map when the browser has no randomUUID, as over a phone's network address", async () => {
+    server.close();
+    server = useRealApp({
+      places: { lookup: async () => ({ label: "Camden Clinic", address: "Camden, New Jersey", latitude: 39.94, longitude: -75.12 }) },
+    });
+    const real = Object.getOwnPropertyDescriptor(globalThis.crypto, "randomUUID");
+    Object.defineProperty(globalThis.crypto, "randomUUID", { value: undefined, configurable: true });
+    try {
+      await send("PUT", "/api/profile", { fullName: "Avery Tester" });
+      await twoJobs();
+      await showHome();
+      const { user, dialog } = await openStep(/^Add a workplace to 2 roles/);
+      await user.type(within(dialog).getByLabelText("Workplace"), "Camden");
+      await user.click(await within(dialog).findByRole("option", { name: "Camden, New Jersey" }, { timeout: 3000 }));
+      await user.click(within(dialog).getByRole("button", { name: "Save and next" }));
+      await within(dialog).findByText("2 of 2 · Nursing Assistant");
+      const nurse = (await fullRoles()).find((role) => role.title === "Registered Nurse");
+      expect(nurse?.locations.map((place) => [place.kind, place.latitude, place.longitude])).toEqual([["primary", 39.94, -75.12]]);
+    } finally {
+      if (real) Object.defineProperty(globalThis.crypto, "randomUUID", real);
+      else delete (globalThis.crypto as { randomUUID?: unknown }).randomUUID;
+    }
+  });
+});

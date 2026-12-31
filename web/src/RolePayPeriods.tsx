@@ -11,7 +11,57 @@ import { PaydayPanel } from "./PaydayChange";
 import { usePaySchedules } from "./pay-schedules-store";
 import type { RoleSettingsPanel } from "./RoleSettings";
 import { useTimeFormat } from "./time-format";
-import type { Shifts } from "./use-shifts";
+import { ShiftForm, type ShiftRole } from "./ShiftForm";
+
+type ShiftData = { shifts: NonNullable<ScheduleFeed["shifts"]>; roles: ShiftRole[] };
+
+/**
+ * The shifts and the jobs they can be on, loaded again when `role` or `loads` changes. A failed load keeps those shown and says so.
+ * `current` is false from a new load until it succeeds: the shifts shown may be from before a save.
+ */
+function useShiftData(role: unknown, loads: number): ShiftData & { loaded: boolean; failed: boolean; current: boolean } {
+  const [data, setData] = useState<ShiftData>({ shifts: [], roles: [] });
+  const [loaded, setLoaded] = useState(false);
+  const [loadedFor, setLoadedFor] = useState<number | null>(null);
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    let live = true;
+    fetch("/api/shifts")
+      .then((response) => (response.ok ? (response.json() as Promise<ShiftData>) : null))
+      .catch(() => null)
+      .then((body) => {
+        if (!live) return;
+        if (body) {
+          setData({ shifts: body.shifts, roles: body.roles ?? [] });
+          setLoaded(true);
+          setLoadedFor(loads);
+          setFailed(false);
+        } else setFailed(true);
+      });
+    return () => {
+      live = false;
+    };
+  }, [role, loads]);
+  return { ...data, loaded, failed, current: loadedFor === loads };
+}
+
+/** The occupant's rest minimum for the shift form's warnings, or null until it loads (and if it can't). */
+function useRestMinimum(): number | null {
+  const [hours, setHours] = useState<number | null>(null);
+  useEffect(() => {
+    let live = true;
+    fetch("/api/home-settings")
+      .then((response) => (response.ok ? (response.json() as Promise<{ settings: { restMinimumHours: number } }>) : null))
+      .catch(() => null)
+      .then((body) => {
+        if (live && body) setHours(body.settings.restMinimumHours);
+      });
+    return () => {
+      live = false;
+    };
+  }, []);
+  return hours;
+}
 
 /** How many items each list shows, and adds with "Show more". */
 const PAGE = 10;
@@ -44,32 +94,6 @@ function useEvents(refreshKey: unknown): { events: Events; loaded: boolean; fail
   return { events, loaded, failed, retry: () => setTries((n) => n + 1) };
 }
 
-/** The shifts, loaded again whenever `refreshKey` changes or `retry` is called. A failed load keeps those shown and says so. */
-function useJobShifts(refreshKey: unknown): { shifts: Shifts; loaded: boolean; failed: boolean; retry: () => void } {
-  const [shifts, setShifts] = useState<Shifts>([]);
-  const [loaded, setLoaded] = useState(false);
-  const [failed, setFailed] = useState(false);
-  const [tries, setTries] = useState(0);
-  useEffect(() => {
-    let live = true;
-    fetch("/api/shifts")
-      .then((response) => (response.ok ? (response.json() as Promise<{ shifts: Shifts }>) : null))
-      .catch(() => null)
-      .then((body) => {
-        if (!live) return;
-        if (body) {
-          setShifts(body.shifts);
-          setLoaded(true);
-          setFailed(false);
-        } else setFailed(true);
-      });
-    return () => {
-      live = false;
-    };
-  }, [refreshKey, tries]);
-  return { shifts, loaded, failed, retry: () => setTries((n) => n + 1) };
-}
-
 /**
  * A job's pay periods: its pay schedule, this period (or a past job's last one)
  * and its payday, and the shifts, events and paydays linked to the job. No hours
@@ -77,8 +101,14 @@ function useJobShifts(refreshKey: unknown): { shifts: Shifts; loaded: boolean; f
  */
 export function RolePayPeriods({ role, onEdit }: { role: WorkMapRole; onEdit: (panel: RoleSettingsPanel) => void }) {
   const store = usePaySchedules();
+  // Shifts load again when one is changed or removed here.
+  const [shiftLoads, setShiftLoads] = useState(0);
   // A refresh that fails keeps the shifts already shown; the list below only ever shows this job's.
-  const { shifts, loaded: shiftsLoaded, failed: shiftsFailed, retry: retryShifts } = useJobShifts(role);
+  const { shifts, roles: shiftRoles, loaded: shiftsLoaded, failed: shiftsFailed, current: shiftsCurrent } = useShiftData(role, shiftLoads);
+  const restMinimum = useRestMinimum();
+  const retryShifts = () => setShiftLoads((count) => count + 1);
+  // The shift open in its form: on a job's page too, since Schedule leaves out a past job's shifts.
+  const [editingShift, setEditingShift] = useState<string | null>(null);
   const { events, loaded: eventsLoaded, failed: eventsFailed, retry: retryEvents } = useEvents(role);
   const format = useTimeFormat();
   // "Show more" starts fresh each visit: it pages a list, it isn't a view the occupant picks.
@@ -130,6 +160,16 @@ export function RolePayPeriods({ role, onEdit }: { role: WorkMapRole; onEdit: (p
     if (item.kind === "pay") return paydayRow(item);
     else if (item.kind === "shift" && item.time && item.until) what = `${item.title} · ${clockRange(item.time, item.until, format)}`;
     else if (item.kind === "event" && item.span && item.span.count > 1) what = `${item.title} · ${rangeText(item.span.first, item.span.last)}`;
+    if (item.kind === "shift")
+      return (
+        <li key={`${item.kind}-${item.id}-${item.day}`} className="role-pay-periods-item is-shift">
+          {/* Until the shifts load again after a save, the one shown may be from before it: opening it would bring back the old values. */}
+          <button type="button" className="role-pay-periods-open" disabled={!shiftsCurrent} onClick={() => setEditingShift(item.id)}>
+            <span className="role-pay-periods-day">{rangeText(item.day, item.day)}</span>
+            <span>{what}</span>
+          </button>
+        </li>
+      );
     return (
       <li key={`${item.kind}-${item.id}-${item.day}`} className={`role-pay-periods-item is-${item.kind}`}>
         <span className="role-pay-periods-day">{rangeText(item.day, item.day)}</span>
@@ -248,6 +288,22 @@ export function RolePayPeriods({ role, onEdit }: { role: WorkMapRole; onEdit: (p
           ) : null}
         </>
       ) : null}
+      <ShiftForm
+        feed={{ opportunities: [], applications: [], interviews: [], offers: [], plans: [], shifts }}
+        roles={shiftRoles}
+        editing={editingShift ? { shiftId: editingShift } : null}
+        isOpen={editingShift !== null}
+        onClose={() => {
+          // Shift types saved in the form are there the next time it opens.
+          setEditingShift(null);
+          setShiftLoads((count) => count + 1);
+        }}
+        onSaved={() => {
+          setEditingShift(null);
+          setShiftLoads((count) => count + 1);
+        }}
+        restMinimumHours={restMinimum}
+      />
     </section>
   );
 }

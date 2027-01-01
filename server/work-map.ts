@@ -341,6 +341,11 @@ export async function createWorkMapRole(
 ) {
   const prepared = prepareWorkMapRoleDraft(input);
   if (!prepared.ok) throw new WorkMapStoreError(prepared.error);
+  // The same order check a change gets; dates written some other way, like "March 2019", can't be put in order, so they pass.
+  const { startDate, endDate } = prepared.value;
+  if (isOrderableDate(startDate) && isOrderableDate(endDate) && endBeforeStart(startDate, endDate)) {
+    throw new WorkMapStoreError("end-before-start");
+  }
   backfillCareerMemory(db, occupantId);
   const id = randomUUID();
   const now = new Date().toISOString();

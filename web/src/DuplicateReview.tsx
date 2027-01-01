@@ -19,6 +19,8 @@ import "./onboarding.css";
 export type ReviewDraft = {
   localId: string;
   sourceRoleId: string | null;
+  /** A role an earlier save made for this copy and couldn't remove again; the next save fills it in. */
+  madeRoleId?: string | null;
   matchesId: string;
   kind: "job" | "internship" | "school";
   title: string;

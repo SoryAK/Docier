@@ -633,6 +633,11 @@ export function WorkMap({
     return true;
   }
 
+  /** Notes on a held copy the role a failed save left behind, so its next save uses that role. */
+  function keepMadeRole(localId: string, madeRoleId: string | null) {
+    setReviewDrafts((current) => current.map((item) => (item.localId === localId ? { ...item, madeRoleId } : item)));
+  }
+
   async function commitDraft(draft: ReviewDraft) {
     if (!data) return;
     const source = draft.sourceRoleId
@@ -665,8 +670,9 @@ export function WorkMap({
       );
       return;
     }
-    const saved = await saveDraftRole(draft.sourceRoleId, draft);
+    const saved = await saveDraftRole(draft.sourceRoleId, draft, draft.madeRoleId ?? null);
     if (!saved.ok) {
+      keepMadeRole(draft.localId, saved.madeRoleId);
       setReviewNotice(draftRefusal(saved.error, "Could not save that role."));
       return;
     }
@@ -675,7 +681,10 @@ export function WorkMap({
     await load();
   }
 
-  async function deleteReviewed(roleIds: string[], draftIds: string[]) {
+  async function deleteReviewed(chosenIds: string[], draftIds: string[]) {
+    // A discarded copy takes with it any blank role a failed save of it left behind.
+    const leftovers = reviewDrafts.flatMap((item) => (draftIds.includes(item.localId) && item.madeRoleId ? [item.madeRoleId] : []));
+    const roleIds = [...chosenIds, ...leftovers.filter((id) => !chosenIds.includes(id))];
     if (draftIds.length > 0) {
       setReviewDrafts((current) => current.filter((item) => !draftIds.includes(item.localId)));
     }
@@ -702,8 +711,9 @@ export function WorkMap({
     }
     if (request.keeperDraft) {
       const draft = request.keeperDraft;
-      const saved = await saveDraftRole(draft.sourceRoleId, draft);
+      const saved = await saveDraftRole(draft.sourceRoleId, draft, draft.madeRoleId ?? null);
       if (!saved.ok) {
+        keepMadeRole(draft.localId, saved.madeRoleId);
         setReviewNotice(draftRefusal(saved.error, "Could not keep that copy."));
         return false;
       }

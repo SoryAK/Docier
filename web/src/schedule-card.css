@@ -806,6 +806,13 @@
   background: #b4532a;
 }
 
+/* A clash's mark, so it isn't shown by colour alone. */
+.sched-clash-mark {
+  display: inline-block;
+  margin-right: 3px;
+  font-weight: 700;
+}
+
 .sched-bar:focus-visible,
 .sched-row-dot:focus-visible {
   outline: 2px solid #0d345e;

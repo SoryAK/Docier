@@ -39,6 +39,30 @@ describe("Settings, Home", () => {
     expect(await stored()).toBe(6);
   });
 
+  it("holds the fields while a save is on its way, so a later edit isn't overwritten", async () => {
+    render(<HomeScheduleSettings />);
+    const input = await field();
+    const user = userEvent.setup();
+    let release = () => {};
+    const held = new Promise<void>((resolve) => (release = resolve));
+    const real = globalThis.fetch;
+    globalThis.fetch = ((request: RequestInfo | URL, init?: RequestInit) =>
+      init?.method === "PUT" ? held.then(() => real(request, init)) : real(request, init)) as typeof fetch;
+    try {
+      await user.clear(input);
+      await user.type(input, "6");
+      await user.click(screen.getByRole("button", { name: "Save" }));
+      // Held fields are marked aria-disabled and can't be changed.
+      await waitFor(() => expect(input.getAttribute("aria-disabled")).toBe("true"));
+      for (const option of screen.getAllByRole("radio")) expect(option.getAttribute("aria-disabled")).toBe("true");
+      release();
+      expect(await screen.findByText("Saved.")).toBeTruthy();
+      await waitFor(() => expect(input.getAttribute("aria-disabled")).toBeNull());
+    } finally {
+      globalThis.fetch = real;
+    }
+  });
+
   it("says 0 turns it off", async () => {
     render(<HomeScheduleSettings />);
     await field();

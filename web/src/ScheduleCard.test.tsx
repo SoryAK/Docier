@@ -125,6 +125,17 @@ describe("ScheduleCard", () => {
     await screen.findByText("Could not load your schedule.");
   });
 
+  it("still loads when Home's settings fail, only without rest warnings", async () => {
+    const added = await send("POST", "/api/work-map/roles", { kind: "job", title: "Nurse", organization: "Penn Medicine", startDate: "2022-03-01", isCurrent: true });
+    const role = ((await added.json()) as { role: { id: string } }).role.id;
+    await send("POST", `/api/roles/${role}/shifts`, { day: "2026-12-01", start: "07:00", end: "19:00", name: "Day", note: "" });
+    server.failWhen((_m, p) => p.startsWith("/api/home-settings"));
+    render(card(true));
+    expect(await screen.findByRole("button", { name: /^Tuesday, December 1, 1 item/ })).toBeTruthy();
+    expect(screen.queryByText("Could not load your schedule.")).toBeNull();
+    expect((screen.getByRole("button", { name: "Add to schedule" }) as HTMLButtonElement).disabled).toBe(false);
+  });
+
   it("waits to offer Add until the schedule has loaded, so a later refresh can load it", async () => {
     server.failWhen((_m, p) => p.startsWith("/api/shifts"));
     const view = render(<ScheduleCard today={TODAY} canAddApplicationItems={false} onOpenOpportunities={() => {}} refreshKey={0} />);

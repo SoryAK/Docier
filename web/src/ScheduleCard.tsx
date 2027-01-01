@@ -282,12 +282,13 @@ export function ScheduleCard({
       const [response, shiftResponse, settingsResponse, eventResponse] = await Promise.all([
         fetch("/api/career-management"),
         fetch("/api/shifts"),
-        fetch("/api/home-settings"),
+        // Settings only set the rest warning: Schedule still shows without them.
+        fetch("/api/home-settings").catch(() => null),
         fetch("/api/schedule-events"),
       ]);
-      if (!response.ok || !shiftResponse.ok || !settingsResponse.ok || !eventResponse.ok) throw new Error("load failed");
+      if (!response.ok || !shiftResponse.ok || !eventResponse.ok) throw new Error("load failed");
       const eventBody = (await eventResponse.json()) as { events: NonNullable<ScheduleFeed["events"]> };
-      const settingsBody = (await settingsResponse.json()) as { settings: { restMinimumHours: number } };
+      const settingsBody = settingsResponse?.ok ? ((await settingsResponse.json().catch(() => null)) as { settings: { restMinimumHours: number } } | null) : null;
       const body = (await response.json()) as ScheduleFeed;
       const shiftBody = (await shiftResponse.json()) as { shifts: NonNullable<ScheduleFeed["shifts"]>; roles: ShiftRole[] };
       if (!live.current || request !== latest.current) return;
@@ -299,7 +300,8 @@ export function ScheduleCard({
       // The paydays already loaded stay until this load's own answer comes.
       setFeed((previous) => ({ ...body, shifts: shiftBody.shifts, events: eventBody.events, pay: previous?.pay }));
       setRoles(shiftBody.roles);
-      setRestMinimum(settingsBody.settings.restMinimumHours);
+      // A failed settings load keeps the last rest minimum, or none, so no warning is made up.
+      if (settingsBody) setRestMinimum(settingsBody.settings.restMinimumHours);
       loaded.current = true;
       setFailed(false);
     } catch {

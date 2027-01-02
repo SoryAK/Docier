@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { publishCareerPage } from "./publish-page";
+import { publishCareerPage, publishFailure } from "./publish-page";
 import { stubBrowser, useRealApp } from "./test/app-fetch";
 import { fakeCanvas } from "./test/canvas";
 
@@ -41,5 +41,16 @@ describe("publishing the career page", () => {
     const response = await publishCareerPage();
     expect(response.status).toBe(400);
     expect(await response.json()).toEqual({ error: "sections-required" });
+  });
+});
+
+describe("publishFailure", () => {
+  it("says in words that a page changed while it waited to go out", () => {
+    expect(publishFailure("projection-stale")).toBe("Something changed while publishing. Publish again to send the latest version.");
+  });
+
+  it("keeps the messages it already had", () => {
+    expect(publishFailure("slug-required")).toBe("Save a page address in Publication settings before publishing.");
+    expect(publishFailure(undefined)).toBe("The Work Map could not be published.");
   });
 });

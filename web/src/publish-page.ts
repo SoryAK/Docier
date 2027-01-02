@@ -17,3 +17,26 @@ export async function publishCareerPage(): Promise<Response> {
     body: JSON.stringify({ photos }),
   });
 }
+
+/** What a refused publish says to the occupant, in words rather than its code. */
+export function publishFailure(code: string | undefined) {
+  if (code === "projection-stale") {
+    return "Something changed while publishing. Publish again to send the latest version.";
+  }
+  if (code === "slug-required") {
+    return "Save a page address in Publication settings before publishing.";
+  }
+  if (code === "sections-required") {
+    return "Choose at least one section in publication settings before publishing.";
+  }
+  if (code === "private-not-publishable") {
+    return "A private Work Map cannot be published.";
+  }
+  if (code === "photos-too-large" || code === "too-large") {
+    return "Too many photos to publish at once. Make some role photos private, or take some tools off your career page.";
+  }
+  if (code === "photos-invalid") {
+    return "The photos couldn't be prepared. Try publishing again.";
+  }
+  return code ?? "The Work Map could not be published.";
+}

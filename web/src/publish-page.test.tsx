@@ -45,8 +45,8 @@ describe("publishing the career page", () => {
 });
 
 describe("publishFailure", () => {
-  it("says in words that a page changed while it waited to go out", () => {
-    expect(publishFailure("projection-stale")).toBe("Something changed while publishing. Publish again to send the latest version.");
+  it("says the page wasn't published when it changed while it waited to go out", () => {
+    expect(publishFailure("projection-stale")).toBe("Your page wasn't published because something changed while publishing. Publish again to send the latest version.");
   });
 
   it("keeps the messages it already had", () => {

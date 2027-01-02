@@ -21,7 +21,7 @@ export async function publishCareerPage(): Promise<Response> {
 /** What a refused publish says to the occupant, in words rather than its code. */
 export function publishFailure(code: string | undefined) {
   if (code === "projection-stale") {
-    return "Something changed while publishing. Publish again to send the latest version.";
+    return "Your page wasn't published because something changed while publishing. Publish again to send the latest version.";
   }
   if (code === "slug-required") {
     return "Save a page address in Publication settings before publishing.";

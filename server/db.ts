@@ -658,6 +658,14 @@ export function openDatabase(path: string): DatabaseSync {
   addColumnIfMissing(db, "work_history", "canvas_revision", "INTEGER NOT NULL DEFAULT 0");
   addColumnIfMissing(db, "work_history", "career_group", "TEXT NOT NULL DEFAULT ''");
   addColumnIfMissing(db, "work_history", "current_confirmed_at", "TEXT");
+  // Moves with every change to a role's start, end or current, by whatever writes it (a save, an undo, an import).
+  addColumnIfMissing(db, "work_history", "dates_revision", "INTEGER NOT NULL DEFAULT 0");
+  db.exec(`CREATE TRIGGER IF NOT EXISTS work_history_dates_revision
+    AFTER UPDATE OF start_date, end_date, is_current ON work_history
+    WHEN OLD.start_date IS NOT NEW.start_date OR OLD.end_date IS NOT NEW.end_date OR OLD.is_current IS NOT NEW.is_current
+    BEGIN
+      UPDATE work_history SET dates_revision = OLD.dates_revision + 1 WHERE id = NEW.id;
+    END`);
   addColumnIfMissing(db, "resume_import_markers", "work_history_id", "TEXT");
   addColumnIfMissing(db, "canvas_library", "revision", "INTEGER NOT NULL DEFAULT 0");
   // The revision a restore left; a save based on anything older was made before it.

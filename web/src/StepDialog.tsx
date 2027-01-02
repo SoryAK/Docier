@@ -1,3 +1,4 @@
+import { newId } from "./new-id";
 import { useEffect, useRef, useState } from "react";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
@@ -21,7 +22,9 @@ import "./home-workspace.css";
 export const DIALOG_KINDS: HomeNextStepKind[] = ["story", "skills", "workplace", "current"];
 
 /** What was typed or chosen for one role. */
-type Answer = { text: string; pinned: PlaceHit | null };
+/** A chosen place, with the id its pin keeps across retries so it is added once. */
+type Pinned = PlaceHit & { id: string };
+type Answer = { text: string; pinned: Pinned | null };
 
 /** The kinds answered in one text box; workplace and current have their own controls. */
 type Field = {
@@ -83,6 +86,7 @@ const FIELDS: Partial<Record<HomeNextStepKind, Field>> = {
         // and Home still hears that the workplace itself changed.
         const pinnedOk = await sendJson(`${roleUrl(role.id)}/locations`, "POST", {
           kind: "primary",
+          id: pinned.id,
           label: role.organization.trim() || pinned.label,
           address: pinned.address,
           latitude: pinned.latitude,
@@ -122,7 +126,7 @@ export function StepDialog({
   const [start, setIndex] = useState(0);
   const [text, setText] = useState("");
   // The suggestion chosen for Workplace, so the role lands on the map; typing again lets it go.
-  const [pinned, setPinned] = useState<PlaceHit | null>(null);
+  const [pinned, setPinned] = useState<Pinned | null>(null);
   // For "Still in this role?": whether it ended, and the month it ended.
   const [ended, setEnded] = useState(false);
   const placeHits = usePlaceSuggestions(step.kind === "workplace" && !(pinned && pinned.address === text) ? text : "");
@@ -183,7 +187,8 @@ export function StepDialog({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [role]);
 
-  async function saveRole(write: () => Promise<boolean | "partly">) {
+  /** `partly`: something saved, the rest must be tried again. `changed`: the role changed elsewhere first. */
+  async function saveRole(write: () => Promise<boolean | "partly" | "changed">) {
     if (saving) return;
     const savingFor = role?.id;
     setSaving(true);
@@ -199,6 +204,11 @@ export function StepDialog({
     if (savingFor !== currentRole.current) {
       // The role was deleted while saving and the walk has moved on: its result isn't the next role's.
       if (changed) onSaved();
+      return;
+    }
+    if (result === "changed") {
+      onSaved();
+      setError("This role changed since you opened it. Check it again.");
       return;
     }
     if (result !== true) {
@@ -231,7 +241,16 @@ export function StepDialog({
   }
 
   function confirmCurrent(current: WorkMapRole) {
-    return saveRole(() => sendJson(`${roleUrl(current.id)}/current-confirmed`, "PUT", { date: localToday() }));
+    return saveRole(async () => {
+      // The answer is about the role as shown; if it changed since, the server says so and Home reloads it.
+      const response = await fetch(`${roleUrl(current.id)}/current-confirmed`, {
+        method: "PUT",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ date: localToday(), seenRevision: current.datesRevision }),
+      }).catch(() => null);
+      if (response?.status === 409) return "changed";
+      return Boolean(response?.ok);
+    });
   }
 
   if (!role || (step.kind !== "current" && !field)) return null;
@@ -289,7 +308,7 @@ export function StepDialog({
                   hits={placeHits}
                   onChange={setText}
                   onChoose={(hit) => {
-                    setPinned(hit);
+                    setPinned({ ...hit, id: newId() });
                     setText(hit.address);
                   }}
                 />

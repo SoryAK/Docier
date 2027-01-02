@@ -394,6 +394,8 @@ export type WorkMapRole = {
   isCurrent: boolean;
   /** The date the occupant said this role is still current; null until they do. */
   currentConfirmedAt?: string | null;
+  /** Moves whenever the start, end or whether it is current changes, so an answer about an older version can be told apart. */
+  datesRevision?: number;
   description: string;
   achievements: string[];
   achievementIds?: string[];
@@ -1450,4 +1452,14 @@ export function publicationFingerprintSettings(settings: WorkMapPublicationSetti
   if (settings.hiddenGroups?.length) return settings;
   const { hiddenGroups: _none, ...rest } = settings;
   return rest;
+}
+
+/**
+ * The id a client chose for a new place, so a save it has to retry adds the place once.
+ * Absent means the server picks one; anything not shaped like an id is refused.
+ */
+export function prepareClientLocationId(value: unknown): { ok: true; value: string | null } | { ok: false } {
+  if (value === undefined || value === null || value === "") return { ok: true, value: null };
+  if (typeof value !== "string" || !/^[A-Za-z0-9-]{8,64}$/.test(value)) return { ok: false };
+  return { ok: true, value };
 }

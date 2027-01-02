@@ -1,3 +1,4 @@
+import { newId } from "./new-id";
 import { useEffect, useState, type FormEvent } from "react";
 import {
   JUDGMENT_SECTIONS,
@@ -69,7 +70,7 @@ export function JobSourceSettingsForm() {
     const sourceName = name.trim();
     if (!adding || !sourceName) return null;
     return {
-      id: crypto.randomUUID(),
+      id: newId(),
       name: sourceName,
       applicationId: applicationId.trim(),
       apiKey: apiKey.trim(),
@@ -96,7 +97,7 @@ export function JobSourceSettingsForm() {
     const siteUrl = url.trim();
     if (!addingSite || !siteLabel || !pageUrl(siteUrl)) return null;
     return {
-      id: crypto.randomUUID(),
+      id: newId(),
       label: siteLabel,
       url: siteUrl,
       enabled: true,

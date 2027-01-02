@@ -1461,17 +1461,19 @@ export function createApp(db: DatabaseSync, options: AppOptions = {}): Hono {
   app.put("/api/work-map/roles/:id/current-confirmed", async (c) => {
     const occupant = ensureOccupant(db);
     try {
-      const body = (await c.req.json().catch(() => ({}))) as { date?: unknown };
+      const body = (await c.req.json().catch(() => ({}))) as { date?: unknown; seenRevision?: unknown };
       const role = confirmRoleCurrent(
         db,
         occupant.id,
         c.req.param("id"),
         typeof body.date === "string" ? body.date : "",
+        typeof body.seenRevision === "number" ? body.seenRevision : undefined,
       );
       return c.json({ role });
     } catch (error) {
       if (error instanceof WorkMapStoreError) {
-        return c.json({ error: error.code }, error.code === "role-missing" ? 404 : 400);
+        const status = error.code === "role-missing" ? 404 : error.code === "role-changed" ? 409 : 400;
+        return c.json({ error: error.code }, status);
       }
       throw error;
     }
@@ -1856,13 +1858,14 @@ export function createApp(db: DatabaseSync, options: AppOptions = {}): Hono {
   app.post("/api/work-map/roles/:id/locations", async (c) => {
     const occupant = ensureOccupant(db);
     try {
-      const location = addWorkMapLocation(
+      const { location, added } = addWorkMapLocation(
         db,
         occupant.id,
         c.req.param("id"),
         (await c.req.json()) as Record<string, unknown>,
       );
-      return c.json({ location }, 201);
+      // A retry of a place already added gets it back, not a second copy.
+      return c.json({ location }, added ? 201 : 200);
     } catch (error) {
       if (error instanceof WorkMapStoreError) {
         return c.json({ error: error.code }, 400);

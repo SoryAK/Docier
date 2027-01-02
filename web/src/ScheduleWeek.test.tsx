@@ -93,7 +93,7 @@ describe("the view menu", () => {
     window.localStorage.removeItem("docier:schedule-view");
     render(<ScheduleCard today={TODAY} canAddApplicationItems={false} onOpenOpportunities={() => {}} />);
     const region = await screen.findByRole("region", { name: "Schedule" });
-    await waitFor(() => expect(within(region).queryByText(/^Nothing scheduled|Coming up/)).toBeTruthy());
+    await scheduleFirstLoaded(region);
     const user = userEvent.setup();
     const pick = async (from: string, to: string) => {
       within(region).getByRole("button", { name: `View: ${from}` }).focus();

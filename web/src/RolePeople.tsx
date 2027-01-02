@@ -71,7 +71,7 @@ export function RolePeople({
     setMessage("");
   }, [role.id]);
 
-  // Opening the list reads fresh answers to requests, so a confirmation shows up here.
+  // Opening the list, or moving it to another role, reads fresh answers to requests, so a confirmation shows up here.
   const waiting = people.some((person) => person.confirmation?.status === "sent" || person.confirmation?.status === "opened");
   useEffect(() => {
     if (!open || !waiting) return;
@@ -84,9 +84,9 @@ export function RolePeople({
     return () => {
       cancelled = true;
     };
-    // Only when the list opens.
+    // Only when the list opens or shows another role.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open]);
+  }, [open, role.id]);
 
   // My Network is read when the list opens, so a new contact elsewhere shows up.
   useEffect(() => {

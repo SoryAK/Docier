@@ -1,0 +1,441 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Activity feed · prototype round 3</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  :root {
+    --ink: #171717; --muted: #6b6b70; --line: #e6e4e0; --soft: #f2f1ef; --navy: #0d345e;
+    --gold: #cd9f5b; --gold-ink: #8a6d4f; --page: #f6f6f7; --panel: #fff;
+    --c-now: #0d345e; --c-shift: #1f6f8b; --c-change: #2d5e91; --c-note: #4d7a52; --c-milestone: #8a6d4f; --c-achievement: #b07a1f;
+  }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  html, body { height: 100%; }
+  body { margin: 0; display: flex; flex-direction: column; font: 13px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; color: var(--ink); background: var(--page); }
+  button, input, select { font: inherit; color: inherit; }
+  button { cursor: pointer; }
+  .muted { color: var(--muted); }
+
+  .proto-note { display: flex; align-items: center; gap: 12px; padding: 6px 12px; background: #fff8e8; border-bottom: 1px solid #f0e2c4; font-size: 12px; }
+  .proto-note b { white-space: nowrap; }
+  .proto-note .tip { flex: 1; }
+  .proto-note button { padding: 2px 8px; border: 1px solid #e5d3ad; border-radius: 6px; background: #fff; font-size: 12px; }
+  .proto-note .seg { display: inline-flex; padding: 2px; border-radius: 7px; background: #f3e6c9; }
+  .proto-note .seg button { border: 0; background: none; padding: 2px 9px; border-radius: 5px; }
+  .proto-note .seg button[aria-pressed="true"] { background: #fff; font-weight: 600; }
+
+  .stage { flex: 1; min-height: 0; display: flex; align-items: flex-start; justify-content: center; padding: 18px; overflow: auto; }
+  .stage.is-narrow .panel { width: 380px; }
+  .stage.is-wide .panel { width: min(980px, 100%); }
+
+  /* The panel, as it would sit on Home or Career History. */
+  .panel { display: flex; flex-direction: column; min-height: 0; background: var(--panel); border: 1px solid var(--line); border-radius: 4px; }
+  .split { overflow: hidden; }
+  .ph { flex: none; display: flex; align-items: center; gap: 6px; height: 30px; padding: 0 8px 0 10px; border-bottom: 1px solid var(--line); }
+  .ph h2 { margin: 0; font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; }
+  .ph .new-count { padding: 0 6px; border-radius: 999px; background: #fbf1df; color: var(--gold-ink); font-size: 11px; font-weight: 700; }
+  .ph .acts { margin-left: auto; display: flex; gap: 2px; }
+  .icon { display: inline-grid; place-items: center; width: 24px; height: 22px; padding: 0; border: 0; border-radius: 5px; background: none; color: var(--muted); }
+  .icon:hover { background: #f0f0f2; color: var(--ink); }
+
+  .split { display: flex; }
+  .feed-side { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+  .is-wide .feed-side { flex: 0 0 400px; border-right: 1px solid var(--line); }
+
+  /* Search above, chips below it. */
+  .tools { flex: none; display: grid; gap: 7px; padding: 9px 10px 8px; border-bottom: 1px solid var(--line); }
+  .search { display: flex; align-items: center; gap: 6px; height: 30px; padding: 0 8px; border: 1px solid #d9d9de; border-radius: 8px; color: var(--muted); }
+  .search:focus-within { border-color: #a1a1aa; }
+  .search input { flex: 1; min-width: 0; border: 0; outline: 0; background: none; color: var(--ink); }
+  .bar { display: flex; gap: 6px; }
+  .bar .search { flex: 1; min-width: 0; }
+  .filter-btn { position: relative; display: inline-flex; align-items: center; gap: 5px; height: 30px; padding: 0 9px; border: 1px solid #d9d9de; border-radius: 8px; background: #fff; color: #3f3f46; }
+  .filter-btn:hover { border-color: #a1a1aa; }
+  .filter-btn[aria-expanded="true"] { border-color: var(--navy); color: var(--navy); }
+  .filter-btn.is-on { border-color: var(--navy); background: #eef3f9; color: var(--navy); font-weight: 600; }
+  .filter-btn svg { width: 14px; height: 14px; }
+  .filter-btn .badge { min-width: 16px; height: 16px; padding: 0 4px; border-radius: 999px; background: var(--navy); color: #fff; font-size: 10.5px; line-height: 16px; text-align: center; }
+  .fmenu { position: absolute; z-index: 20; width: 240px; max-height: min(420px, 60vh); overflow: auto; padding: 6px; background: #fff; border: 1px solid #e4e4e7; border-radius: 9px; box-shadow: 0 10px 30px rgb(20 20 20 / 14%); }
+  .fmenu h4 { margin: 6px 8px 3px; color: var(--muted); font-size: 10.5px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; display: flex; justify-content: space-between; }
+  .fmenu h4 button { border: 0; background: none; padding: 0; color: var(--navy); font-size: 11px; font-weight: 600; letter-spacing: 0; text-transform: none; }
+  .fmenu label { display: flex; align-items: center; gap: 8px; padding: 5px 8px; border-radius: 6px; cursor: pointer; }
+  .fmenu label:hover { background: #f4f4f5; }
+  .fmenu label i { width: 8px; height: 8px; border-radius: 50%; }
+  .fmenu label .n { margin-left: auto; color: var(--muted); font-size: 11.5px; }
+  .fmenu input[type="checkbox"], .fmenu input[type="radio"] { margin: 0; accent-color: var(--navy); }
+  .fmenu hr { margin: 5px 0; border: 0; border-top: 1px solid #f0f0f2; }
+  .fmenu .jobs { max-height: 170px; overflow: auto; }
+  .fmenu .foot { display: flex; justify-content: space-between; padding: 4px 8px 2px; }
+  .fmenu .foot button { border: 0; background: none; padding: 2px 0; color: var(--navy); font-weight: 600; }
+  .fmenu .foot button:disabled { color: #c2c2c6; cursor: default; }
+  .active-line { display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: 12px; }
+  .active-line b { color: var(--ink); font-weight: 600; }
+  .active-line button { margin-left: auto; border: 0; background: none; padding: 0; color: var(--navy); font-size: 12px; font-weight: 600; }
+  .tools { position: relative; }
+  .chips { display: flex; flex-wrap: wrap; gap: 4px; }
+  .chip { display: inline-flex; align-items: center; gap: 5px; height: 22px; padding: 0 8px; border: 1px solid #e1e1e5; border-radius: 999px; background: #fff; color: #3f3f46; font-size: 12px; }
+  .chip i { width: 7px; height: 7px; border-radius: 50%; }
+  .chip[aria-pressed="true"] { border-color: var(--navy); background: #eef3f9; color: var(--navy); font-weight: 600; }
+  .chip.clear { border-style: dashed; color: var(--muted); }
+
+  /* The feed. */
+  .feed-box { position: relative; margin: 8px 10px 12px; }
+  .feed { height: var(--feed-h, 340px); overflow: auto; border: 1px solid #e4e4e7; border-radius: 8px; scrollbar-width: thin; scrollbar-color: transparent transparent; }
+  .day-head { border-radius: 0; }
+  .feed .day:first-child .day-head { border-radius: 8px 8px 0 0; }
+  .feed .day:last-child { border-bottom: 0; }
+  /* Drag the bottom edge to make the box taller or shorter. */
+  .grip { position: absolute; left: 50%; bottom: -9px; width: 44px; height: 12px; margin-left: -22px; border: 0; padding: 0; background: none; cursor: ns-resize; touch-action: none; }
+  .grip::before { content: ""; display: block; width: 28px; height: 4px; margin: 4px auto; border-radius: 999px; background: #d4d4d8; }
+  .grip:hover::before, .grip.is-dragging::before { background: var(--gold); }
+  .feed-foot { display: flex; justify-content: space-between; margin: 0 12px 8px; color: var(--muted); font-size: 11.5px; }
+  .feed-foot button { border: 0; background: none; padding: 0; color: var(--navy); font-size: 11.5px; font-weight: 600; }
+  .feed:hover { scrollbar-color: color-mix(in srgb, var(--gold) 45%, transparent) transparent; }
+  .day { border-bottom: 1px solid var(--soft); }
+  .day-head { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; gap: 6px; width: 100%; height: 26px; padding: 0 10px 0 6px; border: 0; border-bottom: 1px solid var(--soft); background: rgb(255 255 255 / 96%); text-align: left; color: var(--muted); font-size: 10.5px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; backdrop-filter: blur(2px); }
+  .day-head .chev { width: 14px; transition: transform 120ms; text-align: center; }
+  .day.is-folded .chev { transform: rotate(-90deg); }
+  .day.is-folded .day-head { border-bottom: 0; }
+  .day-head .n { margin-left: auto; font-weight: 600; letter-spacing: 0; text-transform: none; }
+  .day.is-folded ul { display: none; }
+  .day ul { margin: 0; padding: 2px 0; list-style: none; }
+
+  .row { display: grid; grid-template-columns: 18px minmax(0, auto) minmax(0, 1fr) auto; align-items: center; gap: 7px; width: 100%; height: 30px; padding: 0 10px 0 8px; border: 0; background: none; text-align: left; }
+  .row:hover { background: #fafaf9; }
+  .row[aria-selected="true"] { background: #eef3f9; box-shadow: inset 2px 0 0 var(--navy); }
+  .row .ico { display: grid; place-items: center; width: 18px; height: 18px; border-radius: 5px; color: #fff; font-size: 10px; font-weight: 700; }
+  .row .job { max-width: 9.5rem; overflow: hidden; font-weight: 650; white-space: nowrap; text-overflow: ellipsis; }
+  .row .sum { overflow: hidden; color: #52525b; white-space: nowrap; text-overflow: ellipsis; }
+  .row .when { color: var(--muted); font-size: 11.5px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .row.is-new .when::before { content: ""; display: inline-block; width: 6px; height: 6px; margin-right: 5px; border-radius: 50%; background: var(--gold); vertical-align: 1px; }
+  .is-narrow .row .job { max-width: 7.5rem; }
+
+  .since { display: flex; align-items: center; gap: 8px; margin: 2px 0; padding: 0 10px; color: var(--gold-ink); font-size: 11px; font-weight: 600; }
+  .since::before, .since::after { content: ""; flex: 1; height: 1px; background: color-mix(in srgb, var(--gold) 55%, transparent); }
+  .empty { padding: 18px 14px; color: var(--muted); }
+
+  /* Detail: beside the list when wide, over it when narrow. */
+  .detail { flex: 1; min-width: 0; display: flex; flex-direction: column; background: #fff; }
+  .is-wide .detail { max-height: calc(var(--feed-h, 340px) + 150px); }
+  .is-narrow .detail { position: absolute; inset: 0; z-index: 5; }
+  .is-narrow .split { position: relative; }
+  .detail-head { flex: none; display: flex; align-items: center; gap: 6px; height: 34px; padding: 0 8px; border-bottom: 1px solid var(--line); }
+  .detail-head .grow { flex: 1; }
+  .detail-head button.text { height: 24px; padding: 0 8px; border: 1px solid #e1e1e5; border-radius: 6px; background: #fff; font-size: 12px; }
+  .detail-body { flex: 1; overflow: auto; padding: 14px 18px 18px; }
+  .kind { display: inline-flex; align-items: center; gap: 6px; font-size: 11px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; }
+  .kind i { width: 8px; height: 8px; border-radius: 50%; }
+  .detail h3 { margin: 6px 0 2px; font-size: 18px; }
+  .detail .meta { color: var(--muted); }
+  .detail p { margin: 12px 0 0; font-size: 14px; }
+  .diff { margin-top: 14px; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+  .diff div { display: grid; grid-template-columns: 90px 1fr; gap: 8px; padding: 7px 10px; }
+  .diff div + div { border-top: 1px solid var(--soft); }
+  .diff .was { color: #9b2c2c; text-decoration: line-through; }
+  .diff .now { color: #276749; }
+  .detail .acts { display: flex; gap: 6px; margin-top: 16px; }
+  .detail .acts { flex-wrap: wrap; }
+  .detail .acts button { white-space: nowrap; height: 28px; padding: 0 10px; border: 1px solid #d9d9de; border-radius: 7px; background: #fff; }
+  .detail .acts button.primary { border-color: var(--navy); background: var(--navy); color: #fff; }
+  .placeholder { flex: 1; display: grid; place-items: center; color: var(--muted); text-align: center; padding: 20px; }
+  .keys { margin-top: 6px; font-size: 11.5px; }
+  kbd { padding: 0 4px; border: 1px solid #d9d9de; border-bottom-width: 2px; border-radius: 4px; background: #fafafa; font: 11px ui-monospace, monospace; }
+</style>
+</head>
+<body>
+  <div class="proto-note">
+    <b>Activity feed · round 3</b>
+    <span class="tip">One line per entry. The filter button (beside search) picks kinds and a job. The list scrolls in its own box; drag the box's bottom edge to size it. Click a day to fold it. Click an entry, or use ↑ ↓, to read it. The gold line marks what is new since your last visit. Everything you choose is remembered.</span>
+    <span class="seg" role="group" aria-label="Width"><button type="button" data-width="narrow">Home column</button><button type="button" data-width="wide">Wide</button></span>
+    <button type="button" id="visit">Pretend I left and came back</button>
+    <button type="button" id="forget">Forget my choices</button>
+  </div>
+
+  <div class="stage" id="stage">
+    <section class="panel" aria-label="Activity">
+      <div class="ph">
+        <h2>Activity</h2><span class="new-count" id="new-count"></span>
+        <span class="acts"><button type="button" class="icon" id="mark-read" title="Mark all as seen">✓</button><button type="button" class="icon" title="Fill the space">□</button></span>
+      </div>
+      <div class="split">
+        <div class="feed-side">
+          <div class="tools">
+            <div class="bar">
+              <label class="search">⌕<input type="search" id="q" placeholder="Search activity…" aria-label="Search activity"></label>
+              <button type="button" class="filter-btn" id="filter-btn" aria-haspopup="true" aria-expanded="false" title="Filter">
+                <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M2 3.5h12M4.5 8h7M6.8 12.5h2.4"/></svg>Filter<span class="badge" id="badge" hidden></span>
+              </button>
+            </div>
+            <div class="active-line" id="active-line" hidden></div>
+            <div class="fmenu" id="fmenu" role="dialog" aria-label="Filter activity" hidden></div>
+          </div>
+          <div class="feed-box">
+            <div class="feed" id="feed" tabindex="0" aria-label="Activity entries"></div>
+            <button type="button" class="grip" id="grip" title="Drag to make the list taller or shorter · double-click for the usual size" aria-label="Resize the list"></button>
+          </div>
+          <div class="feed-foot"><span id="shown"></span><button type="button" id="to-top" hidden>Back to the top ↑</button></div>
+        </div>
+        <div class="detail" id="detail"></div>
+      </div>
+    </section>
+  </div>
+
+<script>
+(() => {
+  const KEY = "docier-prototype-activity-feed-r3";
+  const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+  const KINDS = {
+    now: { name: "Now", ico: "●", color: "var(--c-now)" },
+    shift: { name: "Shifts", one: "Shift", ico: "◷", color: "var(--c-shift)" },
+    change: { name: "Changes", one: "Change", ico: "✎", color: "var(--c-change)" },
+    note: { name: "Notes", one: "Note", ico: "✉", color: "var(--c-note)" },
+    milestone: { name: "Milestones", one: "Milestone", ico: "◆", color: "var(--c-milestone)" },
+    achievement: { name: "Achievements", one: "Achievement", ico: "★", color: "var(--c-achievement)" },
+  };
+  // Minutes ago, so "new since your last visit" has something to compare with.
+  const H = 60, D = 24 * 60;
+  const ENTRIES = [
+    { id: 1, kind: "now", job: "Giants Direct", sum: "Maintained Swisslog pick-and-place robotics and conveyors", ago: 0, text: "What you do there now, as written on the job." },
+    { id: 2, kind: "shift", job: "Sharp Packaging", sum: "Next shift: Night, tomorrow 19:00–07:00", ago: 0, when: "in 31 h", text: "Night shift, Thursday 17 December, 19:00 to 07:00." },
+    { id: 3, kind: "change", job: "Giants Direct", sum: "Hid pay under the name", ago: 25, diff: [["Pay shown", "Yes", "No"]] },
+    { id: 4, kind: "note", job: "Sharp Packaging", sum: "Asked about moving to days", ago: 2 * H, text: "Talked to Mike after the shift. Days open up in March; ask again in February." },
+    { id: 5, kind: "change", job: "Waters Corp.", sum: "Changed the title", ago: 5 * H, diff: [["Title", "Manufacturing Technician", "Manufacturing Engineering Technician"]] },
+    { id: 6, kind: "achievement", job: "Giants Direct", sum: "Responded to breakdowns within 15 minutes", ago: 26 * H, text: "Kept the line running through peak season by answering every breakdown within 15 minutes." },
+    { id: 7, kind: "change", job: "Giants Direct", sum: "Added a colleague: Mike Reyes", ago: 28 * H, diff: [["Colleagues", "—", "Mike Reyes, Manager"]] },
+    { id: 8, kind: "milestone", job: "Giants Direct", sum: "Trained two new technicians on the conveyor line", ago: 3 * D, text: "Both are now signed off to work the line alone." },
+    { id: 9, kind: "note", job: "Values into Action – Media, PA", sum: "Renew CPR certificate before June", ago: 4 * D },
+    { id: 10, kind: "change", job: "Rowa Group LLC", sum: "Wrote what you did there", ago: 5 * D, diff: [["What you did", "—", "Ran the night packing line…"]] },
+    { id: 11, kind: "milestone", job: "Sharp Packaging", sum: "Moved to night shift team lead", ago: 270 * D, stamp: "Mar 2025" },
+    { id: 12, kind: "achievement", job: "Sharp Packaging", sum: "Cut robot downtime by a third", ago: 280 * D, stamp: "Mar 2025" },
+    { id: 13, kind: "note", job: "Rowa Group LLC", sum: "Ask Dana for a reference", ago: 480 * D, stamp: "Aug 2021" },
+    { id: 14, kind: "change", job: "Waters Corp.", sum: "Set the dates: Mar 2022 – Sep 2022", ago: 500 * D, stamp: "Jul 2021", diff: [["Dates", "—", "Mar 2022 – Sep 2022"]] },
+  ];
+  const JOBS = [...new Set(ENTRIES.map((e) => e.job))];
+  const DAYS = [
+    { key: "now", name: "Now", test: (e) => e.kind === "now" || e.kind === "shift" },
+    { key: "today", name: "Today", test: (e) => e.ago < 18 * H },
+    { key: "yesterday", name: "Yesterday", test: (e) => e.ago < 42 * H },
+    { key: "week", name: "This week", test: (e) => e.ago < 7 * D },
+    { key: "earlier", name: "Earlier", test: () => true },
+  ];
+  // Older days start folded; once you fold or unfold one, that is remembered.
+  const fresh = () => ({ kinds: [], job: "", q: "", folded: { week: true, earlier: true }, selected: null, width: "narrow", feedH: 340, lastVisitAgo: 3 * H });
+  let state;
+  try { state = { ...fresh(), ...JSON.parse(localStorage.getItem(KEY) || "{}") }; } catch { state = fresh(); }
+  const save = () => { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch {} };
+  const $ = (s) => document.querySelector(s);
+
+  const isNew = (e) => e.kind !== "now" && e.kind !== "shift" && e.ago < state.lastVisitAgo;
+  const whenOf = (e) => e.when ?? (e.stamp ?? (e.ago === 0 ? "now" : e.ago < H ? `${e.ago} min` : e.ago < 18 * H ? `${Math.round(e.ago / H)} h` : e.ago < 42 * H ? "yesterday" : `${Math.round(e.ago / D)} d`));
+
+  function visible() {
+    const q = state.q.trim().toLowerCase();
+    return ENTRIES.filter((e) => (!state.kinds.length || state.kinds.includes(e.kind))
+      && (!state.job || e.job === state.job)
+      && (!q || `${e.job} ${e.sum} ${e.text ?? ""}`.toLowerCase().includes(q)));
+  }
+
+  const KIND_KEYS = ["shift", "change", "note", "milestone", "achievement"];
+  const filterCount = () => state.kinds.length + (state.job ? 1 : 0);
+  function clearFilters() { state.kinds = []; state.job = ""; save(); paint(); }
+
+  function paintChips() {
+    const n = filterCount();
+    const btn = $("#filter-btn");
+    btn.classList.toggle("is-on", n > 0);
+    $("#badge").hidden = !n;
+    $("#badge").textContent = n;
+    // A plain line under the bar says what is filtered, so nothing is hidden by surprise.
+    const line = $("#active-line");
+    line.hidden = !n;
+    if (n) {
+      const parts = [];
+      if (state.kinds.length) parts.push(state.kinds.map((k) => KINDS[k].name).join(", "));
+      if (state.job) parts.push(esc(state.job));
+      line.innerHTML = `Showing <b>${parts.join(" · ")}</b><button type="button" id="clear">Clear</button>`;
+      $("#clear").addEventListener("click", clearFilters);
+    }
+    paintMenu();
+  }
+
+  function paintMenu() {
+    const menu = $("#fmenu");
+    if (menu.hidden) return;
+    const counts = (pick) => ENTRIES.filter(pick).length;
+    menu.innerHTML = `
+      <h4>Show<button type="button" data-all>${state.kinds.length ? "Show everything" : ""}</button></h4>
+      ${KIND_KEYS.map((k) => `<label><input type="checkbox" data-kind="${k}" ${state.kinds.includes(k) ? "checked" : ""}><i style="background:${KINDS[k].color}"></i>${KINDS[k].name}<span class="n">${counts((e) => e.kind === k && (!state.job || e.job === state.job))}</span></label>`).join("")}
+      <hr>
+      <h4>Job</h4>
+      <div class="jobs">
+        <label><input type="radio" name="job" value="" ${state.job ? "" : "checked"}>All jobs</label>
+        ${JOBS.map((j) => `<label><input type="radio" name="job" value="${esc(j)}" ${state.job === j ? "checked" : ""}>${esc(j)}<span class="n">${counts((e) => e.job === j)}</span></label>`).join("")}
+      </div>
+      <hr>
+      <div class="foot"><button type="button" data-clear ${filterCount() ? "" : "disabled"}>Clear filters</button><button type="button" data-done>Done</button></div>`;
+    menu.querySelectorAll("[data-kind]").forEach((b) => b.addEventListener("change", () => {
+      const k = b.dataset.kind;
+      state.kinds = b.checked ? [...state.kinds, k] : state.kinds.filter((x) => x !== k);
+      save(); paint();
+    }));
+    menu.querySelectorAll('input[name="job"]').forEach((b) => b.addEventListener("change", () => { state.job = b.value; save(); paint(); }));
+    menu.querySelector("[data-all]").addEventListener("click", () => { state.kinds = []; save(); paint(); });
+    menu.querySelector("[data-clear]").addEventListener("click", clearFilters);
+    menu.querySelector("[data-done]").addEventListener("click", closeMenu);
+  }
+  function openMenu() {
+    const menu = $("#fmenu");
+    const btn = $("#filter-btn");
+    menu.hidden = false;
+    btn.setAttribute("aria-expanded", "true");
+    const tools = menu.parentElement.getBoundingClientRect();
+    const box = btn.getBoundingClientRect();
+    menu.style.top = `${box.bottom - tools.top + 4}px`;
+    menu.style.left = `${Math.max(6, box.right - tools.left - 240)}px`;
+    paintMenu();
+    menu.querySelector("input")?.focus();
+  }
+  function closeMenu() {
+    $("#fmenu").hidden = true;
+    $("#filter-btn").setAttribute("aria-expanded", "false");
+  }
+
+  function paintFeed() {
+    const list = visible();
+    const placed = new Set();
+    const searching = Boolean(state.q.trim() || state.job || state.kinds.length);
+    let html = "";
+    let sinceShown = false;
+    for (const day of DAYS) {
+      const rows = list.filter((e) => !placed.has(e.id) && day.test(e));
+      rows.forEach((e) => placed.add(e.id));
+      if (!rows.length) continue;
+      // While searching or filtering, every day opens so nothing is hidden.
+      const folded = !searching && state.folded[day.key];
+      html += `<section class="day${folded ? " is-folded" : ""}" data-day="${day.key}">
+        <button type="button" class="day-head" aria-expanded="${!folded}"><span class="chev">▾</span>${day.name}<span class="n">${rows.length}${rows.some(isNew) ? ` · ${rows.filter(isNew).length} new` : ""}</span></button><ul>`;
+      for (const e of rows) {
+        if (!sinceShown && day.key !== "now" && !isNew(e) && list.some(isNew)) { html += `<li class="since" aria-label="Seen before this">Seen before this</li>`; sinceShown = true; }
+        const k = KINDS[e.kind];
+        html += `<li><button type="button" class="row${isNew(e) ? " is-new" : ""}" data-id="${e.id}" aria-selected="${state.selected === e.id}" title="${esc(e.job)} · ${esc(e.sum)}">
+          <span class="ico" style="background:${k.color}" aria-label="${k.one ?? k.name}">${k.ico}</span><span class="job">${esc(e.job)}</span><span class="sum">${esc(e.sum)}</span><span class="when">${esc(whenOf(e))}</span></button></li>`;
+      }
+      html += `</ul></section>`;
+    }
+    $("#feed").innerHTML = html || `<p class="empty">${searching ? "Nothing matches." : "Nothing recorded yet."}</p>`;
+    $("#feed").querySelectorAll(".day-head").forEach((b) => b.addEventListener("click", () => {
+      const key = b.closest(".day").dataset.day;
+      state.folded[key] = !b.closest(".day").classList.contains("is-folded");
+      save(); paintFeed();
+    }));
+    $("#feed").querySelectorAll(".row").forEach((b) => b.addEventListener("click", () => select(Number(b.dataset.id))));
+    $("#shown").textContent = `${list.length} of ${ENTRIES.length} entries`;
+    const count = ENTRIES.filter(isNew).length;
+    $("#new-count").textContent = count ? `${count} new` : "";
+    $("#new-count").hidden = !count;
+  }
+
+  function paintDetail() {
+    const detail = $("#detail");
+    const e = ENTRIES.find((x) => x.id === state.selected);
+    const narrow = state.width === "narrow";
+    detail.hidden = narrow && !e;
+    if (!e) {
+      detail.innerHTML = `<div class="placeholder"><div>Pick an entry to read it here.<div class="keys muted"><kbd>↑</kbd> <kbd>↓</kbd> move · <kbd>Esc</kbd> closes</div></div></div>`;
+      return;
+    }
+    const k = KINDS[e.kind];
+    const i = visible().findIndex((x) => x.id === e.id);
+    detail.innerHTML = `
+      <div class="detail-head">
+        ${narrow ? `<button type="button" class="text" data-close>‹ Back</button>` : `<button type="button" class="icon" data-close title="Close">✕</button>`}
+        <span class="grow"></span>
+        <button type="button" class="icon" data-step="-1" title="Newer (↑)" ${i <= 0 ? "disabled" : ""}>↑</button>
+        <button type="button" class="icon" data-step="1" title="Older (↓)" ${i >= visible().length - 1 ? "disabled" : ""}>↓</button>
+      </div>
+      <div class="detail-body">
+        <span class="kind" style="color:${k.color}"><i style="background:${k.color}"></i>${k.one ?? k.name}</span>
+        <h3>${esc(e.sum)}</h3>
+        <div class="meta">${esc(e.job)} · ${esc(whenOf(e))}${isNew(e) ? " · new" : ""}</div>
+        ${e.text ? `<p>${esc(e.text)}</p>` : ""}
+        ${e.diff ? `<div class="diff">${e.diff.map(([f, was, now]) => `<div><span class="muted">${esc(f)}</span><span><span class="was">${esc(was)}</span> → <span class="now">${esc(now)}</span></span></div>`).join("")}</div>` : ""}
+        <div class="acts">
+          <button type="button" class="primary">Open ${esc(e.job)}</button>
+          ${e.kind === "change" ? `<button type="button">Undo this change</button>` : ""}
+          ${e.kind === "note" || e.kind === "milestone" || e.kind === "achievement" ? `<button type="button">Edit</button><button type="button">Delete</button>` : ""}
+        </div>
+      </div>`;
+    detail.querySelectorAll("[data-close]").forEach((b) => b.addEventListener("click", () => select(null)));
+    detail.querySelectorAll("[data-step]").forEach((b) => b.addEventListener("click", () => step(Number(b.dataset.step))));
+  }
+
+  function select(id) {
+    state.selected = id;
+    save();
+    paintFeed();
+    paintDetail();
+    const row = document.querySelector(`.row[data-id="${id}"]`);
+    if (row) row.scrollIntoView({ block: "nearest" });
+  }
+  function step(dir) {
+    const list = visible();
+    const i = list.findIndex((x) => x.id === state.selected);
+    const next = list[Math.max(0, Math.min(list.length - 1, i + dir))];
+    if (next) {
+      // Moving into a folded day opens it.
+      const day = DAYS.find((d) => d.test(next));
+      if (day && state.folded[day.key]) state.folded[day.key] = false;
+      select(next.id);
+    }
+  }
+
+  function paint() {
+    document.documentElement.style.setProperty("--feed-h", `${state.feedH}px`);
+    $("#stage").className = `stage is-${state.width}`;
+    document.querySelectorAll("[data-width]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.width === state.width)));
+    paintChips();
+    paintFeed();
+    paintDetail();
+  }
+
+  // Search and job.
+  $("#q").value = state.q;
+  $("#q").addEventListener("input", (e) => { state.q = e.target.value; save(); paintChips(); paintFeed(); });
+  $("#filter-btn").addEventListener("click", (e) => { e.stopPropagation(); $("#fmenu").hidden ? openMenu() : closeMenu(); });
+  document.addEventListener("click", (e) => { if (!e.target.closest("#fmenu, #filter-btn")) closeMenu(); });
+
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && !$("#fmenu").hidden) { closeMenu(); $("#filter-btn").focus(); return; }
+    if (e.target.closest?.("input, select, #grip")) return;
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); if (state.selected == null) { const first = visible()[0]; if (first) select(first.id); } else step(e.key === "ArrowDown" ? 1 : -1); }
+    if (e.key === "Escape") select(null);
+  });
+  document.querySelectorAll("[data-width]").forEach((b) => b.addEventListener("click", () => { state.width = b.dataset.width; save(); paint(); }));
+  const grip = $("#grip");
+  grip.addEventListener("pointerdown", (e) => {
+    e.preventDefault();
+    grip.setPointerCapture(e.pointerId);
+    grip.classList.add("is-dragging");
+    const startY = e.clientY, startH = state.feedH;
+    const move = (ev) => { state.feedH = Math.round(Math.max(160, Math.min(900, startH + ev.clientY - startY))); document.documentElement.style.setProperty("--feed-h", `${state.feedH}px`); };
+    const up = () => { grip.classList.remove("is-dragging"); grip.removeEventListener("pointermove", move); grip.removeEventListener("pointerup", up); save(); };
+    grip.addEventListener("pointermove", move);
+    grip.addEventListener("pointerup", up);
+  });
+  grip.addEventListener("dblclick", () => { state.feedH = 340; save(); paint(); });
+  grip.addEventListener("keydown", (e) => {
+    if (e.key === "ArrowUp" || e.key === "ArrowDown") { e.preventDefault(); e.stopPropagation(); state.feedH = Math.max(160, Math.min(900, state.feedH + (e.key === "ArrowDown" ? 40 : -40))); save(); paint(); }
+  });
+  $("#feed").addEventListener("scroll", () => { $("#to-top").hidden = $("#feed").scrollTop < 120; });
+  $("#to-top").addEventListener("click", () => $("#feed").scrollTo({ top: 0, behavior: "smooth" }));
+  $("#mark-read").addEventListener("click", () => { state.lastVisitAgo = 0; save(); paint(); });
+  $("#visit").addEventListener("click", () => { state.lastVisitAgo = 30 * H; save(); paint(); });
+  $("#forget").addEventListener("click", () => { try { localStorage.removeItem(KEY); } catch {} state = fresh(); $("#q").value = ""; closeMenu(); paint(); });
+
+  paint();
+})();
+</script>
+</body>
+</html>

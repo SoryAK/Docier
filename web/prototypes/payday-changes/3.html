@@ -1,0 +1,448 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Change a payday: a side sheet that unfolds a step at a time (round 3)</title>
+<style>
+  :root {
+    --ink: #1f1f23; --muted: #6b6b72; --line: #e4e4e7; --navy: #0d345e;
+    --gold: #cd9f5b; --gold-ink: #8a6d4f; --page: #f6f6f7; --soft: #f4f4f5;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 20px; background: var(--page); color: var(--ink); font: 13px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  button, input, select, textarea { font: inherit; color: inherit; }
+  [hidden] { display: none !important; }
+  .note { max-width: 1120px; margin: 0 auto 14px; color: var(--muted); }
+  .note b { color: var(--ink); }
+  .note .reset { margin-left: 6px; }
+
+  .panel { background: #fff; border: 1px solid var(--line); border-radius: 6px; }
+  .head { display: flex; align-items: center; gap: 6px; height: 40px; padding: 0 12px; border-bottom: 1px solid #f0f0f2; }
+  .head h2 { margin: 0 auto 0 0; font-size: 15px; }
+  .head .tool { height: 24px; padding: 0 8px; border: 1px solid #e1e1e5; border-radius: 6px; background: #fff; color: var(--navy); font-size: 11.5px; font-weight: 600; }
+  .body { padding: 10px 12px 12px; }
+  .period { margin: 0 0 8px; font-size: 14px; font-weight: 700; }
+
+  .month { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); border-top: 1px solid var(--line); border-left: 1px solid var(--line); }
+  .dow { padding: 4px 6px; border-right: 1px solid var(--line); border-bottom: 1px solid var(--line); background: #fafafa; color: var(--muted); font-size: 11px; }
+  .cell { display: flex; flex-direction: column; gap: 3px; min-height: 86px; padding: 4px; border-right: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+  .cell .n { color: var(--muted); font-size: 11px; }
+  .cell.out { background: #fcfcfc; }
+  .cell.out .n { color: #c4c4c9; }
+  .cell.today .n { align-self: flex-start; padding: 0 6px; border-radius: 10px; background: var(--navy); color: #fff; font-weight: 600; }
+  .chip { display: block; width: 100%; padding: 2px 5px; border: 0; border-radius: 4px; background: var(--soft); text-align: left; font-size: 11px; line-height: 1.3; }
+  .chip.shift { border-left: 3px solid #1f6f8b; background: #eef5f8; }
+  .chip.payday { border-left: 3px solid var(--gold); background: #fbf6ee; cursor: pointer; }
+  .chip.payday:hover { background: #f6ecdc; }
+  .chip.is-open { outline: 2px solid var(--navy); outline-offset: -2px; }
+  .chip .mark { color: var(--navy); font-weight: 600; }
+  .chip.is-not-paid { border-left-style: dashed; background: #fff; box-shadow: inset 0 0 0 1px #eadbc4; }
+
+  .card { padding: 14px; background: #fff; border: 1px solid var(--line); border-radius: 6px; }
+  .eyebrow { color: var(--gold-ink); font-size: 11px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; }
+  .card h3, .sheet h3 { margin: 2px 0 1px; font-size: 15px; }
+  .meta { color: var(--muted); }
+  .facts { display: grid; grid-template-columns: auto 1fr; gap: 3px 12px; margin: 10px 0 0; }
+  .facts dt { color: var(--muted); }
+  .facts dd { margin: 0; }
+  .changed { margin-top: 12px; padding: 10px 10px 8px; border: 1px solid var(--line); border-left: 3px solid var(--navy); border-radius: 6px; background: #fafbfd; }
+  .changed .label { color: var(--navy); font-size: 11px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; }
+  .changed p { margin: 3px 0 0; }
+  .changed .why { color: var(--muted); }
+  .changed .row { margin-top: 8px; }
+  .confirm { margin-top: 8px; padding: 8px; border-radius: 6px; background: #fff; border: 1px solid #ead2d2; }
+  .confirm p { margin: 0 0 8px; }
+
+  .btn { height: 30px; padding: 0 12px; white-space: nowrap; border: 1px solid #d9d9de; border-radius: 6px; background: #fff; cursor: pointer; }
+  .btn:hover { background: #f7f7f8; }
+  .btn.primary { border-color: var(--navy); background: var(--navy); color: #fff; font-weight: 600; }
+  .btn.primary:disabled { opacity: .4; cursor: default; }
+  .btn.link { height: auto; padding: 0; border: 0; background: none; color: var(--navy); }
+  .btn.link:hover { text-decoration: underline; }
+  .btn.danger { border-color: #9b2c2c; background: #9b2c2c; color: #fff; }
+  .btn.quiet-danger { color: #9b2c2c; }
+  .row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+  .row.end { justify-content: flex-end; }
+
+  .field { display: flex; flex-direction: column; gap: 4px; margin: 14px 0 0; }
+  .field > span { font-weight: 600; }
+  .field .hint { color: var(--muted); font-size: 12px; font-weight: 400; }
+  input[type=text], input[type=date], select, textarea { height: 32px; padding: 0 8px; border: 1px solid #d4d4d8; border-radius: 6px; background: #fff; }
+  input:focus, select:focus, textarea:focus { outline: 2px solid #b9cbe0; outline-offset: 0; border-color: var(--navy); }
+  textarea { height: 62px; padding: 6px 8px; resize: vertical; }
+  .money { display: flex; align-items: center; gap: 10px; }
+  .money input { width: 120px; }
+  .money .beside { color: var(--muted); font-size: 12.5px; }
+  .fold-btn { display: block; margin-top: 12px; padding: 0; border: 0; background: none; color: var(--navy); cursor: pointer; }
+  .fold-btn:hover { text-decoration: underline; }
+  .range { margin: 14px 0 0; padding: 0; border: 0; }
+  .range legend { margin-bottom: 4px; padding: 0; font-weight: 600; }
+  .range label { display: flex; align-items: center; gap: 6px; padding: 3px 0; }
+  .range select { height: 28px; }
+  .aside { margin-top: 12px; padding: 8px 10px; border-radius: 6px; background: var(--soft); color: var(--muted); font-size: 12.5px; }
+  .aside b { color: var(--ink); font-weight: 600; }
+
+  /* ---------- This round ---------- */
+  .stage { display: flex; justify-content: center; }
+  .stage .panel { flex: 0 1 1040px; min-width: 0; }
+  .split { display: grid; grid-template-columns: minmax(0, 1fr) 270px; gap: 14px; }
+  .coming h3 { margin: 0 0 8px; font-size: 14px; }
+  .list { height: 360px; overflow: auto; border: 1px solid var(--line); border-radius: 6px; }
+  .day-h { position: sticky; top: 0; padding: 5px 10px; background: #fafafa; border-bottom: 1px solid var(--line); color: var(--muted); font-size: 11.5px; font-weight: 600; }
+  .it { display: block; width: 100%; padding: 6px 10px; border: 0; border-bottom: 1px solid #f0f0f2; background: #fff; text-align: left; font-size: 12.5px; }
+  .it.shift { color: var(--muted); }
+  .it.payday { cursor: pointer; box-shadow: inset 3px 0 0 var(--gold); }
+  .it.payday:hover { background: #fbf6ee; }
+  .it.is-open { background: #eef3f9; }
+  .it .mark { color: var(--navy); font-weight: 600; }
+  .it.is-not-paid { box-shadow: inset 3px 0 0 #e6d3b4; }
+  body { transition: padding-right .18s ease; }
+  body.has-sheet { padding-right: 420px; }
+  .sheet { position: fixed; top: 0; right: 0; bottom: 0; width: 400px; display: flex; flex-direction: column; background: #fff; border-left: 1px solid var(--line); box-shadow: -14px 0 40px rgb(20 20 20 / 12%); transform: translateX(100%); transition: transform .18s ease; }
+  .sheet.is-open { transform: none; }
+  .sheet-top { display: flex; justify-content: space-between; align-items: center; height: 44px; padding: 0 12px 0 16px; border-bottom: 1px solid var(--line); }
+  .sheet-top b { font-size: 14px; }
+  .x { width: 26px; height: 26px; border: 0; border-radius: 6px; background: none; color: var(--muted); cursor: pointer; }
+  .x:hover { background: var(--soft); }
+  .sheet-body { flex: 1; overflow: auto; padding: 16px; }
+  .summary { padding-bottom: 14px; border-bottom: 1px solid var(--line); }
+  .sheet-foot { display: flex; justify-content: flex-end; gap: 8px; padding: 12px 16px; border-top: 1px solid var(--line); }
+  .step-q { margin: 16px 0 8px; font-size: 14px; }
+  .radios { display: flex; flex-direction: column; border: 1px solid var(--line); border-radius: 6px; }
+  .radios label { display: flex; gap: 10px; align-items: flex-start; padding: 9px 12px; border-bottom: 1px solid #f0f0f2; cursor: pointer; }
+  .radios label:last-child { border-bottom: 0; }
+  .radios label:hover { background: #f8fafc; }
+  .radios input { margin: 3px 0 0; accent-color: var(--navy); }
+  .radios b { display: block; font-weight: 600; }
+  .radios .meta { font-size: 12.5px; }
+  .answered { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; margin-top: 16px; padding: 9px 12px; border: 1px solid var(--line); border-radius: 6px; background: #fafbfd; }
+  .answered .meta { font-size: 12px; }
+</style>
+</head>
+<body>
+<p class="note"><b>Round 3 · A side sheet that unfolds a step at a time.</b> Click a payday on Schedule or in Coming up. A sheet slides in from the right with the payday on top. <b>Change this payday…</b> asks "What happened?"; once answered, the answer folds to one line (with Change) and its fields unfold beneath, one at a time (a different rate asks the rate first, then how many paydays). The month and Coming up stay visible, so a saved change shows its mark at once. Registered Nurse's Dec 10 payday already has a change, to try ✎ Edit and Remove this change. <button class="btn link reset">Start over</button></p>
+<div class="stage">
+  <section class="panel">
+    <div class="head"><h2>Schedule</h2><span class="tool">Month</span></div>
+    <div class="body split">
+      <div><p class="period">December 2026</p><div class="month" id="month"></div></div>
+      <div class="coming"><h3>Coming up</h3><div class="list" id="coming"></div></div>
+    </div>
+  </section>
+</div>
+<aside class="sheet" id="sheet" aria-label="Payday">
+  <div class="sheet-top"><b id="sheet-title">Payday</b><button class="x" data-act="close" aria-label="Close">✕</button></div>
+  <div class="sheet-body" id="sheet-body"></div>
+  <div class="sheet-foot" id="sheet-foot" hidden><button class="btn" data-act="cancel">Cancel</button><button class="btn primary" data-act="save">Save</button></div>
+</aside>
+<script>
+/* ---------- Sample data (the same in every round) ---------- */
+const TODAY = "2026-12-19";
+const SCHEDULE = { name: "Penn Medicine biweekly" };
+const JOBS = {
+  rn: { name: "Registered Nurse", org: "Penn Medicine", rate: 24.5 },
+  uc: { name: "Unit Clerk", org: "Penn Medicine", rate: 18.75 },
+};
+const PAYDAYS = ["2026-12-10", "2026-12-24", "2027-01-07", "2027-01-21", "2027-02-04", "2027-02-18", "2027-03-04"];
+const HOURS = {
+  rn: { "2026-12-10": 38, "2026-12-24": 36, "2027-01-07": 36 },
+  uc: { "2026-12-10": 21, "2026-12-24": 22, "2027-01-07": 20 },
+};
+const SHIFTS = [
+  ["2026-12-02", "Shift · Registered Nurse · 7a–7p"], ["2026-12-03", "Shift · Registered Nurse · 7a–7p"],
+  ["2026-12-08", "Shift · Unit Clerk · 3p–11p"], ["2026-12-09", "Shift · Registered Nurse · 7a–7p"],
+  ["2026-12-15", "Shift · Registered Nurse · 7a–7p"], ["2026-12-17", "Shift · Unit Clerk · 3p–11p"],
+  ["2026-12-21", "Shift · Registered Nurse · 7a–7p"], ["2026-12-22", "Shift · Registered Nurse · 7a–7p"],
+  ["2026-12-29", "Shift · Unit Clerk · 3p–11p"], ["2026-12-30", "Shift · Registered Nurse · 7a–7p"],
+];
+const OUTCOMES = [
+  ["paid", "Paid as expected", "It came on the day."],
+  ["not-paid", "Not paid", "Nothing came for this payday."],
+  ["paid-late", "Paid late", "It came, on a later day."],
+  ["different-amount", "Paid a different amount", "More or less than usual."],
+  ["different-rate", "A different rate for these paydays", "Not a raise. The usual rate comes back after."],
+  ["moved", "Moved to another day", "A holiday, say. Moves it for every job this schedule pays."],
+];
+const outcomeName = (o) => OUTCOMES.find((x) => x[0] === o)[1];
+const SEED = () => [{
+  id: "c1", job: "rn", from: "2026-12-10", through: "2026-12-10", outcome: "paid-late",
+  paidOn: "2026-12-11", amount: 931, rate: null, note: "Payroll ran a day behind.",
+}];
+let changes = SEED();
+let nextId = 2;
+
+/* ---------- Dates and money ---------- */
+const D = (iso) => new Date(iso + "T00:00:00Z");
+const iso = (d) => d.toISOString().slice(0, 10);
+const addDays = (s, n) => { const d = D(s); d.setUTCDate(d.getUTCDate() + n); return iso(d); };
+const fmt = (s) => D(s).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric", timeZone: "UTC" });
+const short = (s) => D(s).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
+const money = (n) => "$" + Number(n).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+
+/* ---------- What a payday is, and what changed ---------- */
+const hoursFor = (job, pd) => HOURS[job][pd] ?? (job === "rn" ? 36 : 20);
+const periodFor = (pd) => [addDays(pd, -18), addDays(pd, -5)];
+function covers(c, job, pd) {
+  if (c.outcome === "moved") return false;
+  return c.job === job && c.from <= pd && (c.through === null || pd <= c.through);
+}
+function jobChangeFor(job, pd) { const all = changes.filter((c) => covers(c, job, pd)); return all[all.length - 1] || null; }
+const moveFor = (pd) => changes.find((c) => c.outcome === "moved" && c.from === pd) || null;
+const shownDay = (pd) => (moveFor(pd) ? moveFor(pd).paidOn : pd);
+function rateFor(job, pd) { const c = jobChangeFor(job, pd); return c && c.outcome === "different-rate" ? c.rate : JOBS[job].rate; }
+const estimate = (job, pd) => hoursFor(job, pd) * rateFor(job, pd);
+const usualEstimate = (job, pd) => hoursFor(job, pd) * JOBS[job].rate;
+
+function markFor(job, pd) {
+  const c = jobChangeFor(job, pd), m = moveFor(pd), out = [];
+  if (c) out.push({ paid: "Paid", "not-paid": "Not paid", "paid-late": "Paid late",
+    "different-amount": "Paid " + money(c.amount), "different-rate": money(c.rate) + "/hr" }[c.outcome]);
+  if (m) out.push("Moved");
+  return out.join(" · ");
+}
+function itemsOn(day) {
+  const items = SHIFTS.filter((s) => s[0] === day).map((s) => ({ kind: "shift", label: s[1] }));
+  for (const pd of PAYDAYS) if (shownDay(pd) === day) for (const job of ["rn", "uc"]) {
+    items.push({ kind: "payday", job, pd, label: "Payday · " + JOBS[job].name, mark: markFor(job, pd),
+      notPaid: (jobChangeFor(job, pd) || {}).outcome === "not-paid" });
+  }
+  return items;
+}
+function rangeText(c) {
+  if (c.through === c.from) return "Just this payday";
+  if (c.through === null) return short(c.from) + " and every payday after";
+  return "Paydays " + short(c.from) + " through " + short(c.through);
+}
+function summaryHtml(c) {
+  const job = c.job;
+  let line = {
+    paid: () => "Paid as expected.",
+    "not-paid": () => "Not paid.",
+    "paid-late": () => "Paid late, on " + fmt(c.paidOn) + "." + (c.amount != null ? " " + money(c.amount) + " came." : ""),
+    "different-amount": () => "Paid " + money(c.amount) + " instead of the usual.",
+    "different-rate": () => money(c.rate) + "/hr for these paydays. The usual " + money(JOBS[job].rate) + "/hr comes back after.",
+    moved: () => "Moved from " + fmt(c.from) + " to " + fmt(c.paidOn) + ", for every job " + SCHEDULE.name + " pays.",
+  }[c.outcome]();
+  let html = "<p>" + line + "</p>";
+  if (c.outcome !== "moved" && c.through !== c.from) html += '<p class="meta">' + rangeText(c) + "</p>";
+  if (c.note) html += '<p class="why">Why: ' + esc(c.note) + "</p>";
+  return html;
+}
+
+/* ---------- The opened payday, read ---------- */
+function paydayFactsHtml(job, pd) {
+  const [a, b] = periodFor(pd), m = moveFor(pd);
+  const rate = rateFor(job, pd);
+  return '<div class="eyebrow">Payday</div>' +
+    "<h3>" + JOBS[job].name + "</h3>" +
+    '<div class="meta">' + fmt(shownDay(pd)) + (m ? " (moved from " + short(pd) + ")" : "") + " · " + SCHEDULE.name + "</div>" +
+    '<dl class="facts"><dt>Pays for</dt><dd>' + short(a) + " – " + short(b) + "</dd>" +
+    "</dl>";
+}
+function changeBlockHtml(c, confirming) {
+  const title = c.outcome === "moved" ? "Moved, for the schedule" : "Changed · " + outcomeName(c.outcome);
+  return '<div class="changed" data-change="' + c.id + '"><div class="label">' + title + "</div>" + summaryHtml(c) +
+    (confirming
+      ? '<div class="confirm"><p>Remove this change? ' + (c.outcome === "moved" ? "The payday goes back to " + fmt(c.from) : "The " + (c.through === c.from ? "payday goes" : "paydays go") + " back to how the schedule makes " + (c.through === c.from ? "it" : "them")) + '.</p><div class="row"><button class="btn danger" data-act="remove-yes" data-id="' + c.id + '">Remove</button><button class="btn" data-act="remove-no">Keep it</button></div></div>'
+      : '<div class="row"><button class="btn" data-act="edit" data-id="' + c.id + '">✎ Edit</button><button class="btn link quiet-danger" data-act="remove" data-id="' + c.id + '">Remove this change</button></div>') +
+    "</div>";
+}
+function paydayReadHtml(job, pd, confirmingId) {
+  const c = jobChangeFor(job, pd), m = moveFor(pd);
+  let html = paydayFactsHtml(job, pd);
+  if (c) html += changeBlockHtml(c, confirmingId === c.id);
+  if (m) html += changeBlockHtml(m, confirmingId === m.id);
+  if (!c) html += '<div class="row" style="margin-top:14px"><button class="btn primary" data-act="change">Change this payday…</button></div>';
+  return html;
+}
+
+/* ---------- The fields each answer needs ---------- */
+function fold(label, inner, open) {
+  return '<div class="fold">' + (open ? "" : '<button type="button" class="fold-btn" data-fold>＋ ' + label + "</button>") +
+    '<div class="fold-body"' + (open ? "" : " hidden") + ">" + inner + "</div></div>";
+}
+const whyField = (d, ph, label) => '<label class="field"><span>' + (label || "Why") + ' <span class="hint">in your words</span></span><textarea data-f="note" placeholder="' + ph + '">' + esc(d.note || "") + "</textarea></label>";
+function rangeHtml(d, pd) {
+  const kind = !d.from || d.through === d.from ? "one" : d.through === null ? "after" : "through";
+  const later = PAYDAYS.filter((p) => p > pd);
+  const pick = d.through && d.through !== d.from ? d.through : later[1];
+  return '<fieldset class="range"><legend>For how many paydays?</legend>' +
+    '<label><input type="radio" name="range" value="one"' + (kind === "one" ? " checked" : "") + "> Just this payday</label>" +
+    '<label><input type="radio" name="range" value="through"' + (kind === "through" ? " checked" : "") + "> From this one through " +
+    '<select data-f="through">' + later.map((p) => '<option value="' + p + '"' + (p === pick ? " selected" : "") + ">" + fmt(p) + "</option>").join("") + "</select></label>" +
+    '<label><input type="radio" name="range" value="after"' + (kind === "after" ? " checked" : "") + "> This one and every one after</label></fieldset>";
+}
+function fieldsHtml(o, d, job, pd) {
+  if (o === "paid") return '<p class="aside">Marks ' + fmt(pd) + " as paid. Nothing else to fill in.</p>" + fold("Add a note", whyField(d, "Anything worth remembering", "Note"), !!d.note);
+  if (o === "not-paid") return whyField(d, "Payroll error, paid with the next check") +
+    fold("Not paid for more than this payday", rangeHtml(d, pd), d.from && d.through !== d.from);
+  if (o === "paid-late") return '<label class="field"><span>The day it came</span><input type="date" data-f="paidOn" min="' + addDays(pd, 1) + '" value="' + (d.paidOn || addDays(pd, 1)) + '"></label>' +
+    fold("Add the amount that came", '<label class="field"><span>Amount</span><div class="money"><input type="text" inputmode="decimal" data-f="amount" placeholder="0.00" value="' + (d.amount ?? "") + '"></div></label>', d.amount != null) +
+    fold("Add why", whyField(d, "Payroll ran a day behind"), !!d.note);
+  if (o === "different-amount") return '<label class="field"><span>Amount that came</span><div class="money"><input type="text" inputmode="decimal" data-f="amount" placeholder="0.00" value="' + (d.amount ?? "") + '"></div></label>' +
+    whyField(d, "Short one shift, paid on the next check");
+  if (o === "different-rate") return '<label class="field"><span>Rate for these paydays</span><div class="money"><input type="text" inputmode="decimal" data-f="rate" placeholder="0.00" value="' + (d.rate ?? "") + '"><span class="beside">per hour · usual ' + money(JOBS[job].rate) + "/hr</span></div></label>" +
+    '<div class="later" data-needs="rate">' + rangeHtml(d, pd) + '<p class="aside" data-preview></p></div>' +
+    fold("Add why", whyField(d, "Holiday premium for the winter weeks"), !!d.note);
+  if (o === "moved") return '<label class="field"><span>The new day</span><input type="date" data-f="paidOn" value="' + (d.paidOn || addDays(pd, -1)) + '"></label>' +
+    '<p class="aside">One payday only. It moves ' + fmt(pd) + " for <b>Registered Nurse</b> and <b>Unit Clerk</b>, which " + SCHEDULE.name + " pays.</p>" +
+    fold("Add why", whyField(d, "Christmas Eve, payroll runs a day early"), !!d.note);
+}
+const num = (v) => { const n = Number(String(v).replace(/[$,\s]/g, "")); return v !== "" && isFinite(n) && n > 0 ? n : null; };
+function readDraft(root, o, pd) {
+  const val = (f) => { const el = root.querySelector('[data-f="' + f + '"]'); return el && !el.closest("[hidden]") ? el.value.trim() : ""; };
+  const r = root.querySelector('input[name="range"]:checked');
+  const rangeOn = r && !r.closest("[hidden]");
+  const kind = rangeOn ? r.value : "one";
+  return {
+    outcome: o, from: pd,
+    through: o === "moved" ? pd : kind === "one" ? pd : kind === "after" ? null : val("through"),
+    paidOn: o === "paid-late" || o === "moved" ? val("paidOn") || null : null,
+    amount: o === "paid-late" || o === "different-amount" ? num(val("amount")) : null,
+    rate: o === "different-rate" ? num(val("rate")) : null,
+    note: val("note"),
+  };
+}
+function isValid(d) {
+  if (d.outcome === "paid-late" || d.outcome === "moved") return !!d.paidOn && d.paidOn !== d.from;
+  if (d.outcome === "different-amount") return d.amount != null;
+  if (d.outcome === "different-rate") return d.rate != null;
+  return true;
+}
+/* Wires folds, the rate preview and the Save button. Calls back on every change. */
+function wireFields(root, o, job, pd, saveBtn, progressive) {
+  const update = () => {
+    const d = readDraft(root, o, pd);
+    if (saveBtn) saveBtn.disabled = !isValid(d);
+    const later = root.querySelector('[data-needs="rate"]');
+    if (later && progressive) later.hidden = d.rate == null;
+    const pv = root.querySelector("[data-preview]");
+    if (pv) {
+      pv.innerHTML = d.rate == null ? ""
+        : "This isn't a raise. " + money(d.rate) + "/hr for these paydays, then " + money(JOBS[job].rate) + "/hr comes back" + (d.through === null ? " only if this change is removed." : " after " + short(d.through) + ".");
+    }
+  };
+  root.addEventListener("click", (e) => {
+    const b = e.target.closest("[data-fold]");
+    if (!b) return;
+    const body = b.nextElementSibling; b.remove(); body.hidden = false;
+    const f = body.querySelector("input:not([type=radio]), textarea, input[type=radio]:checked"); if (f) f.focus();
+    update();
+  });
+  root.addEventListener("input", update);
+  root.addEventListener("change", (e) => {
+    if (e.target.matches('select[data-f="through"]')) { const r = root.querySelector('input[name="range"][value="through"]'); if (r) r.checked = true; }
+    update();
+  });
+  update();
+  const first = root.querySelector("input:not([type=radio]):not([hidden]), textarea");
+  if (first && !first.closest("[hidden]")) setTimeout(() => first.focus(), 0);
+}
+function saveDraft(d, job, existingId) {
+  const c = { id: existingId || "c" + nextId++, job: d.outcome === "moved" ? null : job, from: d.from, through: d.through,
+    outcome: d.outcome, paidOn: d.paidOn, amount: d.amount, rate: d.rate, note: d.note };
+  const i = changes.findIndex((x) => x.id === existingId);
+  if (i >= 0) changes[i] = c; else changes.push(c);
+  return c;
+}
+const removeChange = (id) => { changes = changes.filter((c) => c.id !== id); };
+
+/* ---------- Schedule's month ---------- */
+function monthHtml(open) {
+  let html = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].map((d) => '<div class="dow">' + d + "</div>").join("");
+  const first = "2026-12-01", start = addDays(first, -D(first).getUTCDay());
+  for (let i = 0; i < 35; i++) {
+    const day = addDays(start, i), out = day.slice(0, 7) !== "2026-12";
+    html += '<div class="cell' + (out ? " out" : "") + (day === TODAY ? " today" : "") + '"><span class="n">' + D(day).getUTCDate() + "</span>" +
+      itemsOn(day).map((it) => it.kind === "shift" ? '<span class="chip shift">' + it.label + "</span>"
+        : '<button class="chip payday' + (it.notPaid ? " is-not-paid" : "") + (open && open.job === it.job && open.pd === it.pd ? " is-open" : "") +
+          '" data-job="' + it.job + '" data-pd="' + it.pd + '">' + it.label + (it.mark ? ' · <span class="mark">' + it.mark + "</span>" : "") + "</button>").join("") + "</div>";
+  }
+  return html;
+}
+
+/* ---------- This round ---------- */
+const $ = (s) => document.querySelector(s);
+let open = null, confirming = null, changing = null; // changing: { outcome, editing }
+
+function comingHtml() {
+  const rows = [];
+  for (const [d, label] of SHIFTS) if (d >= TODAY) rows.push({ day: d, kind: "shift", label });
+  for (const pd of PAYDAYS) {
+    const day = shownDay(pd); if (day < TODAY || day > "2027-01-21") continue;
+    for (const job of ["rn", "uc"]) rows.push({ day, kind: "payday", job, pd, label: "Payday · " + JOBS[job].name, mark: markFor(job, pd), notPaid: (jobChangeFor(job, pd) || {}).outcome === "not-paid" });
+  }
+  rows.sort((a, b) => (a.day < b.day ? -1 : a.day > b.day ? 1 : a.kind === "shift" ? -1 : 1));
+  let html = "", last = "";
+  for (const r of rows) {
+    if (r.day !== last) { html += '<div class="day-h">' + (r.day === TODAY ? "Today · " : "") + fmt(r.day) + "</div>"; last = r.day; }
+    html += r.kind === "shift" ? '<div class="it shift">' + r.label + "</div>"
+      : '<button class="it payday' + (r.notPaid ? " is-not-paid" : "") + (open && open.job === r.job && open.pd === r.pd ? " is-open" : "") + '" data-job="' + r.job + '" data-pd="' + r.pd + '">' + r.label + (r.mark ? ' · <span class="mark">' + r.mark + "</span>" : "") + "</button>";
+  }
+  return html;
+}
+function render() {
+  $("#month").innerHTML = monthHtml(open);
+  $("#coming").innerHTML = comingHtml();
+  const sheet = $("#sheet");
+  sheet.classList.toggle("is-open", !!open);
+  document.body.classList.toggle("has-sheet", !!open);
+  $("#sheet-foot").hidden = !(changing && changing.outcome);
+  if (!open) return;
+  const body = $("#sheet-body");
+  if (!changing) {
+    $("#sheet-title").textContent = "Payday";
+    body.innerHTML = paydayReadHtml(open.job, open.pd, confirming);
+    return;
+  }
+  const pd = changing.editing ? changing.editing.from : open.pd;
+  $("#sheet-title").textContent = changing.editing ? "Edit this change" : "Change this payday";
+  let html = '<div class="summary">' + paydayFactsHtml(open.job, pd) + "</div>";
+  if (!changing.outcome) {
+    html += '<h4 class="step-q">What happened?</h4><div class="radios">' +
+      OUTCOMES.map((o) => '<label><input type="radio" name="outcome" value="' + o[0] + '"><span><b>' + o[1] + '</b><span class="meta">' + o[2] + "</span></span></label>").join("") +
+      '</div><div class="row end" style="margin-top:14px"><button class="btn" data-act="cancel">Cancel</button></div>';
+    body.innerHTML = html;
+  } else {
+    html += '<div class="answered"><span><span class="meta">What happened</span><br><b>' + outcomeName(changing.outcome) + '</b></span><button class="btn link" data-act="reask">Change</button></div><div class="fields"></div>';
+    body.innerHTML = html;
+    const f = body.querySelector(".fields");
+    f.innerHTML = fieldsHtml(changing.outcome, changing.editing || {}, open.job, pd);
+    wireFields(f, changing.outcome, open.job, pd, $('#sheet-foot [data-act="save"]'), true);
+  }
+}
+function openPayday(job, pd) { open = { job, pd }; confirming = null; changing = null; render(); }
+$("#month").addEventListener("click", (e) => { const b = e.target.closest(".chip.payday"); if (b) openPayday(b.dataset.job, b.dataset.pd); });
+$("#coming").addEventListener("click", (e) => { const b = e.target.closest(".it.payday"); if (b) openPayday(b.dataset.job, b.dataset.pd); });
+$("#sheet").addEventListener("change", (e) => {
+  if (e.target.name === "outcome") { changing.outcome = e.target.value; render(); }
+});
+$("#sheet").addEventListener("click", (e) => {
+  const a = e.target.closest("[data-act]"); if (!a) return;
+  const act = a.dataset.act;
+  if (act === "close") { open = null; changing = null; confirming = null; }
+  if (act === "change") changing = { outcome: null, editing: null };
+  if (act === "reask") changing.outcome = null;
+  if (act === "edit") { const c = changes.find((x) => x.id === a.dataset.id); changing = { outcome: c.outcome, editing: c }; }
+  if (act === "cancel") changing = null;
+  if (act === "save") {
+    const pd = changing.editing ? changing.editing.from : open.pd;
+    const d = readDraft($("#sheet-body .fields"), changing.outcome, pd);
+    if (!isValid(d)) return;
+    saveDraft(d, open.job, changing.editing && changing.editing.id); changing = null;
+  }
+  if (act === "remove") confirming = a.dataset.id;
+  if (act === "remove-no") confirming = null;
+  if (act === "remove-yes") { removeChange(a.dataset.id); confirming = null; }
+  render();
+});
+document.addEventListener("keydown", (e) => { if (e.key === "Escape" && open) { if (changing) changing = null; else open = null; render(); } });
+document.querySelector(".reset").addEventListener("click", () => { changes = SEED(); open = null; changing = null; confirming = null; render(); });
+render();
+setTimeout(() => openPayday("rn", "2026-12-24"), 150);
+
+</script>
+</body>
+</html>

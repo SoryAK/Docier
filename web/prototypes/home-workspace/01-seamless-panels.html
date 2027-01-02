@@ -1,0 +1,654 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Home workspace · prototype round 1</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  :root {
+    --ink: #171717; --muted: #6b6b70; --line: #e6e4e0; --navy: #0d345e;
+    --gold: #cd9f5b; --gold-ink: #8a6d4f; --page: #f6f6f7; --panel: #fff;
+    --row: 8px; --fs: 13px; --head: 30px;
+  }
+  body.is-compact { --row: 4px; --fs: 12px; --head: 26px; }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  html, body { height: 100%; }
+  body { margin: 0; display: flex; flex-direction: column; font: var(--fs)/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; color: var(--ink); background: var(--page); overflow: hidden; }
+  button, input, select { font: inherit; color: inherit; }
+  button { cursor: pointer; }
+  .muted { color: var(--muted); }
+
+  /* The prototype's own note: what to try. Not part of the design. */
+  .proto-note { display: flex; align-items: center; gap: 12px; padding: 6px 12px; background: #fff8e8; border-bottom: 1px solid #f0e2c4; font-size: 12px; }
+  .proto-note b { white-space: nowrap; }
+  .proto-note .tip { flex: 1; }
+  .proto-note button { padding: 2px 8px; border: 1px solid #e5d3ad; border-radius: 6px; background: #fff; font-size: 12px; }
+  .look { display: inline-flex; padding: 2px; border-radius: 7px; background: #f3e6c9; }
+  .look button { border: 0; background: none; padding: 2px 9px; border-radius: 5px; }
+  .look button[aria-pressed="true"] { background: #fff; font-weight: 600; }
+
+  /* Title bar: back/forward, search, and the three layout toggles at the right, as in a code editor. */
+  .titlebar { display: flex; align-items: center; gap: 8px; height: 36px; padding: 0 10px; background: var(--panel); border-bottom: 1px solid var(--line); }
+  .titlebar .brand { font-weight: 700; color: var(--navy); }
+  .titlebar .menus { display: flex; gap: 10px; color: var(--muted); font-size: 12px; }
+  .titlebar .search { flex: 0 1 380px; margin: 0 auto; padding: 4px 10px; border: 1px solid #e4e4e7; border-radius: 7px; color: var(--muted); font-size: 12px; }
+  .toggles { display: flex; align-items: center; gap: 2px; }
+  .icon { display: inline-grid; place-items: center; width: 26px; height: 24px; padding: 0; border: 0; border-radius: 5px; background: none; color: var(--muted); }
+  .icon:hover { background: #f0f0f2; color: var(--ink); }
+  .icon[aria-pressed="true"] { color: var(--navy); }
+  .icon svg { width: 16px; height: 16px; }
+  .layout-btn { display: inline-flex; align-items: center; gap: 4px; height: 24px; padding: 0 8px; border: 1px solid #e4e4e7; border-radius: 6px; background: #fff; font-size: 12px; }
+
+  /* The workspace: navigation, the page's columns, chat; a timeline panel along the bottom. */
+  .frame { flex: 1; min-height: 0; display: flex; }
+  .center { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+  .columns { flex: 1; min-height: 0; display: flex; }
+  .col { min-width: 180px; display: flex; flex-direction: column; min-height: 0; }
+  .col.is-main { flex: 1; }
+  .col.is-drop { outline: 2px dashed var(--gold); outline-offset: -4px; }
+
+  /* Gutters: drag to resize. A thin line that shows a gold handle on hover. */
+  .gutter { flex: none; position: relative; background: var(--line); }
+  .gutter.v { width: 1px; cursor: col-resize; }
+  .gutter.h { height: 1px; cursor: row-resize; }
+  .gutter::after { content: ""; position: absolute; inset: -4px; z-index: 5; }
+  .gutter:hover, .gutter.is-dragging { background: var(--gold); }
+  .gutter.v:hover, .gutter.v.is-dragging { box-shadow: 0 0 0 1px var(--gold); }
+  .gutter.h:hover, .gutter.h.is-dragging { box-shadow: 0 0 0 1px var(--gold); }
+
+  /* A panel: a slim header (name, count, actions) over content that scrolls on its own. */
+  .panel { display: flex; flex-direction: column; min-height: var(--head); background: var(--panel); overflow: hidden; }
+  .panel.is-folded { flex: none !important; }
+  .panel.is-folded .body { display: none; }
+  .ph { flex: none; display: flex; align-items: center; gap: 6px; height: var(--head); padding: 0 6px 0 4px; border-bottom: 1px solid var(--line); user-select: none; cursor: grab; }
+  .panel.is-folded .ph { border-bottom: 0; }
+  .ph:active { cursor: grabbing; }
+  .ph .chev { width: 18px; height: 18px; border: 0; padding: 0; background: none; color: var(--muted); transition: transform 120ms; }
+  .panel.is-folded .chev { transform: rotate(-90deg); }
+  .ph h2 { margin: 0; font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; }
+  .ph .count { color: var(--gold-ink); font-size: 11px; font-weight: 600; }
+  .ph .sum { overflow: hidden; color: var(--muted); font-size: 11.5px; white-space: nowrap; text-overflow: ellipsis; }
+  .ph .acts { display: flex; gap: 1px; margin-left: auto; opacity: .55; }
+  .ph:hover .acts, .panel:focus-within .acts { opacity: 1; }
+  .ph .acts .icon { width: 22px; height: 22px; }
+  .body { flex: 1; min-height: 0; overflow: auto; scrollbar-width: thin; scrollbar-color: transparent transparent; }
+  .body:hover { scrollbar-color: color-mix(in srgb, var(--gold) 45%, transparent) transparent; }
+  .drop-line { height: 2px; margin: -1px 0; background: var(--gold); flex: none; }
+
+  /* Soft cards, to compare: the same panels with gaps and rounded corners. */
+  body.is-cards .columns { gap: 10px; padding: 10px; }
+  body.is-cards .col { gap: 10px; }
+  body.is-cards .gutter { background: transparent; }
+  body.is-cards .panel { border-radius: 10px; box-shadow: 0 1px 2px rgb(13 52 94 / 6%), 0 4px 14px rgb(13 52 94 / 6%); }
+  body.is-cards .ph { border-bottom-color: #f1efec; }
+  body.is-cards .bottom { margin: 0 10px 10px; border-radius: 10px; box-shadow: 0 1px 2px rgb(13 52 94 / 6%), 0 4px 14px rgb(13 52 94 / 6%); }
+  body.is-cards .bottom-gutter { background: transparent; }
+
+  /* Navigation, as today's sidebar, slimmer. */
+  .nav { background: var(--panel); }
+  .nav .body { padding: 6px; }
+  .nav .group { margin: 10px 6px 2px; color: var(--muted); font-size: 10.5px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; }
+  .nav a { display: flex; align-items: center; gap: 8px; padding: calc(var(--row) - 2px) 8px; border-radius: 6px; color: inherit; text-decoration: none; }
+  .nav a[aria-current="page"] { background: #f1f1f3; font-weight: 600; }
+  .nav a:hover { background: #f6f6f7; }
+  .nav i { width: 14px; height: 14px; border: 1.5px solid #9a9aa2; border-radius: 4px; }
+
+  /* Next steps. */
+  .steps { margin: 0; padding: 4px 0; list-style: none; }
+  .steps li { display: flex; align-items: center; gap: 10px; padding: var(--row) 12px; border-bottom: 1px solid #f2f1ef; }
+  .steps li:hover { background: #fafaf9; }
+  .steps .dot { flex: none; width: 22px; height: 22px; border-radius: 50%; background: #fbf1df; color: var(--gold-ink); display: grid; place-items: center; font-size: 11px; }
+  .steps b { display: block; color: #1f4d7e; font-weight: 600; }
+  .steps small { color: var(--muted); }
+  body.is-compact .steps small { display: none; }
+  .steps .go { margin-left: auto; color: var(--muted); }
+
+  /* Schedule: compact by default; expands to the month. */
+  .sched { padding: 8px 12px 10px; }
+  .next { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; padding: 6px 8px; border-radius: 7px; background: #eef3f9; color: var(--navy); font-weight: 600; }
+  .next small { margin-left: auto; color: #4a6a8f; font-weight: 500; }
+  .week { display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px; margin-bottom: 6px; text-align: center; }
+  .week button { display: grid; gap: 1px; padding: 4px 0; border: 0; border-radius: 6px; background: none; }
+  .week button span { color: var(--muted); font-size: 10.5px; }
+  .week button[aria-pressed="true"] { background: var(--navy); color: #fff; }
+  .week button[aria-pressed="true"] span { color: #cfe0f3; }
+  .week i { display: block; width: 5px; height: 5px; margin: 0 auto; border-radius: 50%; background: transparent; }
+  .week i.has { background: var(--gold); }
+  .week button[aria-pressed="true"] i.has { background: #fff; }
+  .month { display: none; }
+  .is-expanded .month { display: block; }
+  .is-expanded .week { display: none; }
+  .month .mhead { display: flex; align-items: center; justify-content: space-between; margin: 2px 0 6px; font-weight: 600; }
+  .month table { width: 100%; border-collapse: collapse; text-align: center; font-size: 12px; }
+  .month th { color: var(--muted); font-size: 10.5px; font-weight: 600; padding: 2px 0; }
+  .month td { padding: calc(var(--row) - 3px) 0; }
+  .month td.out { color: #c2c2c6; }
+  .month td.today b { display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: var(--navy); color: #fff; }
+  .month td.has b::after { content: ""; display: block; width: 4px; height: 4px; margin: 0 auto; border-radius: 50%; background: var(--gold); }
+  .agenda { margin: 4px 0 0; padding: 0; list-style: none; }
+  .agenda li { display: grid; grid-template-columns: 96px 1fr; gap: 6px; padding: calc(var(--row) - 2px) 0; border-top: 1px solid #f2f1ef; }
+  .agenda time { color: var(--muted); font-variant-numeric: tabular-nums; }
+
+  /* Activity. */
+  .lenses { display: flex; gap: 2px; padding: 6px 10px; border-bottom: 1px solid #f2f1ef; }
+  .lenses button { padding: 2px 8px; border: 0; border-radius: 999px; background: none; color: var(--muted); font-size: 12px; }
+  .lenses button[aria-pressed="true"] { background: #f1f1f3; color: var(--ink); font-weight: 600; }
+  .feed { margin: 0; padding: 0 0 6px; list-style: none; }
+  .feed .day { position: sticky; top: 0; padding: 6px 12px 3px; background: var(--panel); color: var(--muted); font-size: 10.5px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; }
+  .feed li.item { padding: var(--row) 12px; cursor: pointer; }
+  .feed li.item:hover { background: #fafaf9; }
+  .feed strong { font-size: 12.5px; }
+  .feed .k { color: var(--gold-ink); font-size: 10.5px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; margin-right: 6px; }
+  .feed .k.now { color: var(--navy); }
+  .feed .k.change { color: #2d5e91; }
+  .feed .k.note { color: #4d7a52; }
+  .feed .t { display: block; color: #5b5b61; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  body.is-compact .feed li.item { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  body.is-compact .feed .t { display: inline; margin-left: 6px; }
+
+  /* Timeline: a panel along the bottom, closed by default on Home. */
+  .bottom { flex: none; display: flex; flex-direction: column; background: var(--panel); overflow: hidden; }
+  .bottom[hidden] { display: none; }
+  .bottom .ph { cursor: default; }
+  .tl { padding: 8px 12px; display: grid; gap: 6px; }
+  .lane { display: grid; grid-template-columns: 64px 1fr; align-items: center; gap: 8px; color: var(--muted); font-size: 12px; }
+  .track { position: relative; height: 18px; background: #f5f3f0; border-radius: 4px; }
+  .track span { position: absolute; top: 2px; height: 14px; border-radius: 3px; background: var(--navy); color: #fff; font-size: 10px; padding: 0 4px; overflow: hidden; white-space: nowrap; }
+  .years { display: flex; justify-content: space-between; margin-left: 72px; color: var(--muted); font-size: 10.5px; }
+
+  /* Chat, at the right when open. */
+  .chat { display: flex; flex-direction: column; background: var(--panel); }
+  .chat[hidden] { display: none; }
+  .chat .body { padding: 10px; }
+  .msg { max-width: 88%; margin: 0 0 8px; padding: 7px 9px; border-radius: 10px; background: #f4f4f5; }
+  .msg.me { margin-left: auto; background: var(--navy); color: #fff; }
+  .chat-input { display: flex; gap: 6px; padding: 8px; border-top: 1px solid var(--line); }
+  .chat-input input { flex: 1; min-width: 0; padding: 5px 8px; border: 1px solid #d4d4d4; border-radius: 7px; }
+
+  /* Status bar. */
+  .status { display: flex; align-items: center; gap: 2px; height: 24px; padding: 0 6px; background: var(--panel); border-top: 1px solid var(--line); font-size: 11.5px; color: var(--muted); }
+  .status button { height: 20px; padding: 0 7px; border: 0; border-radius: 4px; background: none; color: inherit; }
+  .status button:hover { background: #f0f0f2; color: var(--ink); }
+  .status .relay { background: var(--navy); color: #fff; }
+  .status .grow { flex: 1; }
+
+  /* Layout menu. */
+  .menu { position: fixed; z-index: 50; min-width: 240px; padding: 6px; background: #fff; border: 1px solid #e4e4e7; border-radius: 9px; box-shadow: 0 10px 30px rgb(20 20 20 / 14%); }
+  .menu[hidden] { display: none; }
+  .menu h3 { margin: 6px 8px 3px; color: var(--muted); font-size: 10.5px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; }
+  .menu button { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; padding: 5px 8px; border: 0; border-radius: 6px; background: none; text-align: left; }
+  .menu button:hover { background: #f4f4f5; }
+  .menu button[aria-checked="true"]::after { content: "✓"; color: var(--navy); }
+  .menu hr { margin: 5px 0; border: 0; border-top: 1px solid #f0f0f2; }
+  .menu .seg { display: flex; gap: 2px; margin: 2px 8px 4px; padding: 2px; border-radius: 7px; background: #f1f1f2; }
+  .menu .seg button { justify-content: center; padding: 3px 0; }
+  .menu .seg button[aria-pressed="true"] { background: #fff; font-weight: 600; box-shadow: 0 1px 2px rgb(20 20 20 / 10%); }
+  .menu .seg button::after { content: none !important; }
+  .toast { position: fixed; left: 50%; bottom: 36px; z-index: 60; transform: translateX(-50%); padding: 6px 12px; border-radius: 8px; background: var(--ink); color: #fff; font-size: 12px; }
+  .toast[hidden] { display: none; }
+</style>
+</head>
+<body>
+  <div class="proto-note">
+    <b>Round 1 · Home workspace</b>
+    <span class="tip">Drag any edge to resize. Drag a panel's header to move it to another column. Click its arrow to fold it. Timeline opens from the title bar (or Ctrl+J). Everything you change is remembered.</span>
+    <span class="look" role="group" aria-label="Look"><button type="button" data-look="seamless" aria-pressed="true">Seamless</button><button type="button" data-look="cards" aria-pressed="false">Soft cards</button></span>
+    <button type="button" id="forget">Forget my choices</button>
+  </div>
+
+  <header class="titlebar">
+    <span class="brand">Docier</span>
+    <span class="menus"><span>Career</span><span>View</span><span>Publish</span><span>Help</span></span>
+    <span class="search">Search or run a command…  Ctrl K</span>
+    <span class="toggles">
+      <button type="button" class="icon" id="t-nav" title="Show or hide the sidebar" aria-pressed="true"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><rect x="1.5" y="2.5" width="13" height="11" rx="1.5"/><path d="M6 2.5v11"/></svg></button>
+      <button type="button" class="icon" id="t-tl" title="Show or hide the timeline (Ctrl+J)" aria-pressed="false"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><rect x="1.5" y="2.5" width="13" height="11" rx="1.5"/><path d="M1.5 9.5h13"/></svg></button>
+      <button type="button" class="icon" id="t-chat" title="Show or hide chat" aria-pressed="false"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><rect x="1.5" y="2.5" width="13" height="11" rx="1.5"/><path d="M10 2.5v11"/></svg></button>
+      <button type="button" class="layout-btn" id="layout-btn" aria-haspopup="menu">Layout: <b id="layout-name">Default</b> ▾</button>
+    </span>
+  </header>
+
+  <div class="frame">
+    <aside class="nav panel" id="nav" aria-label="Sidebar">
+      <div class="body">
+        <div class="group">Your career</div>
+        <a href="#" aria-current="page"><i></i>Home</a>
+        <a href="#"><i></i>Career History</a>
+        <a href="#"><i></i>My Network</a>
+        <div class="group">Tools</div>
+        <a href="#"><i></i>My Docs</a>
+        <a href="#"><i></i>My Tools</a>
+        <a href="#"><i></i>Gallery</a>
+      </div>
+    </aside>
+    <div class="gutter v" data-resize="nav"></div>
+
+    <div class="center">
+      <div class="columns" id="columns">
+        <div class="col is-main" data-col="main"></div>
+        <div class="gutter v" data-resize="side"></div>
+        <div class="col" data-col="side"></div>
+      </div>
+      <div class="gutter h bottom-gutter" data-resize="timeline"></div>
+      <section class="bottom" id="timeline" aria-label="Timeline" hidden>
+        <div class="ph">
+          <h2>Timeline</h2><span class="sum">10y 9m working · 9 jobs, 1 internship, 1 school</span>
+          <span class="acts">
+            <button type="button" class="icon" title="Open in Career History">↗</button>
+            <button type="button" class="icon" id="tl-close" title="Hide the timeline">✕</button>
+          </span>
+        </div>
+        <div class="body">
+          <div class="tl">
+            <div class="lane">Work<div class="track"><span style="left:28%;width:46%">Values into Action</span><span style="left:76%;width:22%;background:#1f4d7e">Giants Direct</span></div></div>
+            <div class="lane"><span></span><div class="track"><span style="left:28%;width:72%;background:#2f5f8f">Values into Action – Media, PA</span></div></div>
+            <div class="lane"><span></span><div class="track"><span style="left:52%;width:8%">Rowa</span><span style="left:62%;width:4%">W</span><span style="left:68%;width:30%">Sharp Packaging</span></div></div>
+            <div class="lane">School<div class="track"><span style="left:40%;width:14%;background:#8a6d4f">Delaware County</span></div></div>
+            <div class="years"><span>2016</span><span>2018</span><span>2020</span><span>2022</span><span>2024</span><span>2026</span></div>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <div class="gutter v" data-resize="chat" id="chat-gutter" hidden></div>
+    <aside class="chat panel" id="chat" aria-label="Chat" hidden>
+      <div class="ph" style="cursor:default"><h2>Chat</h2><span class="acts"><button type="button" class="icon" title="Pop out">⧉</button><button type="button" class="icon" id="chat-close" title="Close chat">✕</button></span></div>
+      <div class="body">
+        <p class="msg me">When is my next shift?</p>
+        <p class="msg">Tomorrow, Night at Sharp Packaging, 19:00–07:00.</p>
+      </div>
+      <div class="chat-input"><input placeholder="Ask anything…"><button type="button" class="layout-btn">Send</button></div>
+    </aside>
+  </div>
+
+  <footer class="status">
+    <button type="button" class="relay">Relay: not published</button>
+    <button type="button">Saved on this computer</button>
+    <span class="grow"></span>
+    <button type="button" id="s-next">Next shift: tomorrow 19:00</button>
+    <button type="button" id="s-density">Comfortable</button>
+    <button type="button" id="s-layout">Layout: Default</button>
+    <button type="button">Backup: never</button>
+  </footer>
+
+  <div class="menu" id="menu" role="menu" hidden>
+    <h3>Layouts</h3>
+    <div id="menu-layouts"></div>
+    <button type="button" id="m-save">Save this layout as…</button>
+    <button type="button" id="m-reset">Reset to the default layout</button>
+    <hr>
+    <h3>Density</h3>
+    <div class="seg"><button type="button" data-density="comfortable">Comfortable</button><button type="button" data-density="compact">Compact</button></div>
+    <hr>
+    <h3>Show</h3>
+    <button type="button" role="menuitemcheckbox" data-show="nav">Sidebar</button>
+    <button type="button" role="menuitemcheckbox" data-show="timeline">Timeline <span class="muted">Ctrl+J</span></button>
+    <button type="button" role="menuitemcheckbox" data-show="chat">Chat</button>
+  </div>
+  <div class="toast" id="toast" hidden></div>
+
+<template id="tpl-steps">
+  <ol class="steps">
+    <li><span class="dot">!</span><span><b>Check Values into Action – Media, PA is still current</b><small>Marked as ongoing since Mar 2016.</small></span><span class="go">›</span></li>
+    <li><span class="dot">✎</span><span><b>Write what you did for Untitled role</b><small>Nothing written yet about what you did there.</small></span><span class="go">›</span></li>
+    <li><span class="dot">⌖</span><span><b>Put 4 roles on the map</b><small>Their places are written down, so one click finds them.</small></span><span class="go">›</span></li>
+    <li><span class="dot">★</span><span><b>Add an achievement to Rowa Group LLC</b><small>What you are proud of there.</small></span><span class="go">›</span></li>
+    <li><span class="dot">◷</span><span><b>Set the shifts you work at Giants Direct</b><small>Then the schedule fills itself.</small></span><span class="go">›</span></li>
+  </ol>
+</template>
+
+<template id="tpl-schedule">
+  <div class="sched">
+    <div class="next">Night · Sharp Packaging<small>tomorrow 19:00–07:00 · in 31 h</small></div>
+    <div class="week" role="group" aria-label="This week">
+      <button type="button"><span>Mon</span>14<i></i></button>
+      <button type="button"><span>Tue</span>15<i class="has"></i></button>
+      <button type="button" aria-pressed="true"><span>Wed</span>16<i></i></button>
+      <button type="button"><span>Thu</span>17<i class="has"></i></button>
+      <button type="button"><span>Fri</span>18<i class="has"></i></button>
+      <button type="button"><span>Sat</span>19<i></i></button>
+      <button type="button"><span>Sun</span>20<i></i></button>
+    </div>
+    <div class="month">
+      <div class="mhead"><span>‹</span><span>December 2026</span><span>›</span></div>
+      <table>
+        <tr><th>Su</th><th>Mo</th><th>Tu</th><th>We</th><th>Th</th><th>Fr</th><th>Sa</th></tr>
+        <tr><td class="out">29</td><td class="out">30</td><td>1</td><td>2</td><td class="has"><b>3</b></td><td>4</td><td>5</td></tr>
+        <tr><td>6</td><td>7</td><td class="has"><b>8</b></td><td>9</td><td class="has"><b>10</b></td><td>11</td><td>12</td></tr>
+        <tr><td>13</td><td>14</td><td class="has"><b>15</b></td><td class="today"><b>16</b></td><td class="has"><b>17</b></td><td class="has"><b>18</b></td><td>19</td></tr>
+        <tr><td>20</td><td>21</td><td class="has"><b>22</b></td><td>23</td><td class="has"><b>24</b></td><td>25</td><td>26</td></tr>
+        <tr><td>27</td><td>28</td><td class="has"><b>29</b></td><td>30</td><td>31</td><td class="out">1</td><td class="out">2</td></tr>
+      </table>
+    </div>
+    <ul class="agenda">
+      <li><time>Thu 19:00</time><span>Night · Sharp Packaging</span></li>
+      <li><time>Fri 19:00</time><span>Night · Sharp Packaging</span></li>
+      <li><time>Mon · due</time><span>Update the resume for Giants Direct</span></li>
+    </ul>
+  </div>
+</template>
+
+<template id="tpl-activity">
+  <div class="lenses" role="radiogroup" aria-label="Show">
+    <button type="button" aria-pressed="true">Recent</button><button type="button">Changes</button><button type="button">Notes</button><button type="button">Milestones</button>
+  </div>
+  <ul class="feed">
+    <li class="day">Now</li>
+    <li class="item"><span class="k now">Now</span><strong>Giants Direct</strong><span class="t">Maintained Swisslog pick-and-place robotics and conveyors.</span></li>
+    <li class="item"><span class="k now">Next shift</span><strong>Sharp Packaging</strong><span class="t">Night, tomorrow 19:00–07:00 · in 31 h</span></li>
+    <li class="day">Today</li>
+    <li class="item"><span class="k change">Change</span><strong>Giants Direct</strong><span class="t">Hid pay under the name</span></li>
+    <li class="item"><span class="k note">Note</span><strong>Sharp Packaging</strong><span class="t">Asked about moving to days</span></li>
+    <li class="day">This week</li>
+    <li class="item"><span class="k change">Change</span><strong>Waters Corp.</strong><span class="t">Changed the title to Manufacturing Engineering Technician</span></li>
+    <li class="item"><span class="k">Milestone</span><strong>Giants Direct</strong><span class="t">Trained two new technicians on the conveyor line</span></li>
+    <li class="day">Earlier</li>
+    <li class="item"><span class="k">Achievement</span><strong>Sharp Packaging</strong><span class="t">Cut robot downtime by a third · Mar 2025</span></li>
+    <li class="item"><span class="k note">Note</span><strong>Rowa Group LLC</strong><span class="t">Ask Dana for a reference · Aug 2021</span></li>
+  </ul>
+</template>
+
+<script>
+(() => {
+  const KEY = "docier-prototype-home-workspace-r1";
+  const PANELS = {
+    steps: { title: "Next steps", count: "7", tpl: "tpl-steps", sum: "" },
+    schedule: { title: "Schedule", count: "", tpl: "tpl-schedule", sum: "Next: Night, tomorrow 19:00" },
+    activity: { title: "Activity", count: "", tpl: "tpl-activity", sum: "2 today" },
+  };
+  // Two layouts come with Docier; the occupant can save their own beside them.
+  const BUILT_IN = {
+    Default: {
+      cols: { main: ["steps"], side: ["schedule", "activity"] },
+      grow: { steps: 1, schedule: 1, activity: 1.4 },
+      folded: {}, expanded: false, nav: true, timeline: false, chat: false,
+      sizes: { nav: 200, side: 360, chat: 320, timeline: 170 },
+    },
+    Planning: {
+      cols: { main: ["schedule", "steps"], side: ["activity"] },
+      grow: { steps: 1, schedule: 1.6, activity: 1 },
+      folded: {}, expanded: true, nav: true, timeline: false, chat: false,
+      sizes: { nav: 200, side: 320, chat: 320, timeline: 170 },
+    },
+    "Catching up": {
+      cols: { main: ["activity"], side: ["schedule", "steps"] },
+      grow: { steps: 1, schedule: 1, activity: 1 },
+      folded: { steps: true }, expanded: false, nav: false, timeline: true, chat: false,
+      sizes: { nav: 200, side: 340, chat: 320, timeline: 150 },
+    },
+  };
+  const clone = (value) => JSON.parse(JSON.stringify(value));
+  const fresh = () => ({ layout: "Default", saved: {}, density: "comfortable", look: "seamless", ...clone(BUILT_IN.Default) });
+
+  let state;
+  try { state = { ...fresh(), ...JSON.parse(localStorage.getItem(KEY) || "{}") }; } catch { state = fresh(); }
+  const save = () => { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch {} };
+  const $ = (sel) => document.querySelector(sel);
+  const toast = (text) => { const t = $("#toast"); t.textContent = text; t.hidden = false; clearTimeout(toast.timer); toast.timer = setTimeout(() => (t.hidden = true), 1600); };
+
+  // Any change after loading a layout makes it the occupant's own, until saved or reset.
+  function changed() {
+    if (!state.layout.endsWith("(changed)")) state.layout = `${state.layout} (changed)`;
+    save();
+    paintChrome();
+  }
+
+  function panelEl(id) {
+    const p = PANELS[id];
+    const el = document.createElement("section");
+    el.className = "panel";
+    el.dataset.id = id;
+    el.setAttribute("aria-label", p.title);
+    el.innerHTML = `
+      <div class="ph" draggable="true" title="Drag to move">
+        <button type="button" class="chev" aria-label="Fold ${p.title}">▾</button>
+        <h2>${p.title}</h2>${p.count ? `<span class="count">${p.count}</span>` : ""}
+        <span class="sum"></span>
+        <span class="acts">
+          ${id === "schedule" ? `<button type="button" class="icon expand" title="Show the month">⤢</button>` : ""}
+          ${id === "activity" ? `<button type="button" class="icon" title="Search activity">⌕</button>` : ""}
+          <button type="button" class="icon more" title="Move to the other column">⇄</button>
+        </span>
+      </div>
+      <div class="body"></div>`;
+    el.querySelector(".body").append(document.getElementById(p.tpl).content.cloneNode(true));
+    el.querySelector(".chev").addEventListener("click", (event) => {
+      event.stopPropagation();
+      state.folded[id] = !state.folded[id];
+      changed();
+      paint();
+    });
+    el.querySelector(".more").addEventListener("click", () => {
+      const from = state.cols.main.includes(id) ? "main" : "side";
+      const to = from === "main" ? "side" : "main";
+      state.cols[from] = state.cols[from].filter((x) => x !== id);
+      state.cols[to].push(id);
+      changed();
+      paint();
+    });
+    const expand = el.querySelector(".expand");
+    if (expand) expand.addEventListener("click", () => { state.expanded = !state.expanded; changed(); paint(); });
+    el.querySelectorAll(".lenses button").forEach((b) => b.addEventListener("click", () => {
+      el.querySelectorAll(".lenses button").forEach((x) => x.setAttribute("aria-pressed", String(x === b)));
+    }));
+    // Drag the header to move the panel.
+    const head = el.querySelector(".ph");
+    head.addEventListener("dragstart", (event) => { event.dataTransfer.setData("text/plain", id); event.dataTransfer.effectAllowed = "move"; dragging = id; });
+    head.addEventListener("dragend", () => { dragging = null; clearDrop(); });
+    return el;
+  }
+
+  let dragging = null;
+  function clearDrop() {
+    document.querySelectorAll(".drop-line").forEach((x) => x.remove());
+    document.querySelectorAll(".col.is-drop").forEach((x) => x.classList.remove("is-drop"));
+  }
+  function dropIndex(col, y) {
+    const panels = [...col.querySelectorAll(":scope > .panel")].filter((p) => p.dataset.id !== dragging);
+    let index = panels.length;
+    for (let i = 0; i < panels.length; i++) {
+      const box = panels[i].getBoundingClientRect();
+      if (y < box.top + box.height / 2) { index = i; break; }
+    }
+    return { index, panels };
+  }
+  document.querySelectorAll(".col").forEach((col) => {
+    col.addEventListener("dragover", (event) => {
+      if (!dragging) return;
+      event.preventDefault();
+      clearDrop();
+      col.classList.add("is-drop");
+      const { index, panels } = dropIndex(col, event.clientY);
+      const line = document.createElement("div");
+      line.className = "drop-line";
+      if (panels[index]) col.insertBefore(line, panels[index]); else col.append(line);
+    });
+    col.addEventListener("dragleave", (event) => { if (!col.contains(event.relatedTarget)) clearDrop(); });
+    col.addEventListener("drop", (event) => {
+      event.preventDefault();
+      const id = dragging;
+      if (!id) return;
+      const { index, panels } = dropIndex(col, event.clientY);
+      const order = panels.map((p) => p.dataset.id);
+      order.splice(index, 0, id);
+      for (const key of Object.keys(state.cols)) state.cols[key] = state.cols[key].filter((x) => x !== id);
+      state.cols[col.dataset.col] = order;
+      clearDrop();
+      changed();
+      paint();
+    });
+  });
+
+  function paint() {
+    for (const name of ["main", "side"]) {
+      const col = document.querySelector(`.col[data-col="${name}"]`);
+      col.innerHTML = "";
+      state.cols[name].forEach((id, i) => {
+        if (i > 0) {
+          const g = document.createElement("div");
+          g.className = "gutter h";
+          g.dataset.between = `${state.cols[name][i - 1]}|${id}`;
+          col.append(g);
+        }
+        const el = panelEl(id);
+        el.style.flex = `${state.grow[id] ?? 1} 1 0`;
+        if (state.folded[id]) el.classList.add("is-folded");
+        if (id === "schedule" && state.expanded) el.classList.add("is-expanded");
+        el.querySelector(".sum").textContent = state.folded[id] ? PANELS[id].sum : "";
+        if (id === "schedule") el.querySelector(".expand").title = state.expanded ? "Show the week" : "Show the month";
+        col.append(el);
+      });
+      if (!state.cols[name].length) {
+        const empty = document.createElement("p");
+        empty.className = "muted";
+        empty.style.padding = "14px";
+        empty.textContent = "Drag a panel here.";
+        col.append(empty);
+      }
+    }
+    // A column with nothing in it still takes drops, but the side one shrinks away.
+    document.querySelector('.col[data-col="side"]').style.width = `${state.sizes.side}px`;
+    paintChrome();
+  }
+
+  function paintChrome() {
+    document.body.classList.toggle("is-compact", state.density === "compact");
+    document.body.classList.toggle("is-cards", state.look === "cards");
+    document.querySelectorAll("[data-look]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.look === state.look)));
+    $("#nav").hidden = !state.nav;
+    document.querySelector('[data-resize="nav"]').hidden = !state.nav;
+    $("#nav").style.width = `${state.sizes.nav}px`;
+    $("#timeline").hidden = !state.timeline;
+    document.querySelector('[data-resize="timeline"]').hidden = !state.timeline;
+    $("#timeline").style.height = `${state.sizes.timeline}px`;
+    $("#chat").hidden = !state.chat;
+    $("#chat-gutter").hidden = !state.chat;
+    $("#chat").style.width = `${state.sizes.chat}px`;
+    $("#t-nav").setAttribute("aria-pressed", String(state.nav));
+    $("#t-tl").setAttribute("aria-pressed", String(state.timeline));
+    $("#t-chat").setAttribute("aria-pressed", String(state.chat));
+    $("#layout-name").textContent = state.layout;
+    $("#s-layout").textContent = `Layout: ${state.layout}`;
+    $("#s-density").textContent = state.density === "compact" ? "Compact" : "Comfortable";
+    document.querySelectorAll("[data-density]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.density === state.density)));
+    document.querySelectorAll("[data-show]").forEach((b) => b.setAttribute("aria-checked", String(Boolean(state[b.dataset.show]))));
+    const list = $("#menu-layouts");
+    list.innerHTML = "";
+    const names = [...Object.keys(BUILT_IN), ...Object.keys(state.saved)];
+    for (const name of names) {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.setAttribute("role", "menuitemradio");
+      b.setAttribute("aria-checked", String(state.layout === name));
+      b.innerHTML = `<span>${name}${state.saved[name] ? ' <span class="muted">· yours</span>' : ""}</span>`;
+      b.addEventListener("click", () => { useLayout(name); closeMenu(); });
+      list.append(b);
+    }
+  }
+
+  function snapshot() {
+    const { cols, grow, folded, expanded, nav, timeline, chat, sizes } = state;
+    return clone({ cols, grow, folded, expanded, nav, timeline, chat, sizes });
+  }
+  function useLayout(name) {
+    const layout = BUILT_IN[name] ?? state.saved[name];
+    if (!layout) return;
+    Object.assign(state, clone(layout), { layout: name });
+    save();
+    paint();
+    toast(`Layout: ${name}`);
+  }
+
+  // Toggles.
+  const flip = (key) => { state[key] = !state[key]; changed(); paint(); };
+  $("#t-nav").addEventListener("click", () => flip("nav"));
+  $("#t-tl").addEventListener("click", () => flip("timeline"));
+  $("#t-chat").addEventListener("click", () => flip("chat"));
+  $("#tl-close").addEventListener("click", () => flip("timeline"));
+  $("#chat-close").addEventListener("click", () => flip("chat"));
+  document.addEventListener("keydown", (event) => {
+    if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "j") { event.preventDefault(); flip("timeline"); }
+    if (event.key === "Escape") closeMenu();
+  });
+  document.querySelectorAll("[data-look]").forEach((b) => b.addEventListener("click", () => { state.look = b.dataset.look; save(); paintChrome(); }));
+  $("#forget").addEventListener("click", () => { try { localStorage.removeItem(KEY); } catch {} state = fresh(); paint(); toast("Choices forgotten: back to how Docier starts"); });
+
+  // The Layout menu.
+  const menu = $("#menu");
+  function openMenu(anchor) {
+    paintChrome();
+    menu.hidden = false;
+    const box = anchor.getBoundingClientRect();
+    const width = menu.offsetWidth, height = menu.offsetHeight;
+    menu.style.left = `${Math.min(box.right - width, window.innerWidth - width - 8)}px`;
+    menu.style.top = box.top > window.innerHeight / 2 ? `${box.top - height - 4}px` : `${box.bottom + 4}px`;
+  }
+  function closeMenu() { menu.hidden = true; }
+  $("#layout-btn").addEventListener("click", (e) => { e.stopPropagation(); menu.hidden ? openMenu(e.currentTarget) : closeMenu(); });
+  $("#s-layout").addEventListener("click", (e) => { e.stopPropagation(); openMenu(e.currentTarget); });
+  $("#s-density").addEventListener("click", () => { state.density = state.density === "compact" ? "comfortable" : "compact"; save(); paintChrome(); });
+  document.addEventListener("click", (e) => { if (!menu.contains(e.target)) closeMenu(); });
+  menu.addEventListener("click", (e) => e.stopPropagation());
+  document.querySelectorAll("[data-density]").forEach((b) => b.addEventListener("click", () => { state.density = b.dataset.density; save(); paintChrome(); }));
+  document.querySelectorAll("[data-show]").forEach((b) => b.addEventListener("click", () => flip(b.dataset.show)));
+  $("#m-reset").addEventListener("click", () => { useLayout("Default"); closeMenu(); toast("Back to the default layout"); });
+  $("#m-save").addEventListener("click", () => {
+    const name = (prompt("Name this layout", "My layout") || "").trim();
+    if (!name || BUILT_IN[name]) return;
+    state.saved[name] = snapshot();
+    state.layout = name;
+    save();
+    paintChrome();
+    closeMenu();
+    toast(`Saved “${name}”`);
+  });
+
+  // Resizing: the sidebar, the side column, chat, the timeline, and between stacked panels.
+  document.addEventListener("pointerdown", (event) => {
+    const g = event.target.closest(".gutter");
+    if (!g) return;
+    event.preventDefault();
+    g.classList.add("is-dragging");
+    const startX = event.clientX, startY = event.clientY;
+    const what = g.dataset.resize;
+    const start = { ...state.sizes };
+    let pair = null;
+    if (g.dataset.between) {
+      const [a, b] = g.dataset.between.split("|");
+      const ea = g.previousElementSibling, eb = g.nextElementSibling;
+      pair = { a, b, ha: ea.getBoundingClientRect().height, hb: eb.getBoundingClientRect().height, ga: state.grow[a] ?? 1, gb: state.grow[b] ?? 1 };
+    }
+    function move(e) {
+      const dx = e.clientX - startX, dy = e.clientY - startY;
+      if (what === "nav") state.sizes.nav = Math.max(150, Math.min(340, start.nav + dx));
+      if (what === "side") state.sizes.side = Math.max(240, Math.min(620, start.side - dx));
+      if (what === "chat") state.sizes.chat = Math.max(260, Math.min(560, start.chat - dx));
+      if (what === "timeline") state.sizes.timeline = Math.max(90, Math.min(420, start.timeline - dy));
+      if (pair) {
+        const total = pair.ha + pair.hb, sum = pair.ga + pair.gb;
+        const ha = Math.max(60, Math.min(total - 60, pair.ha + dy));
+        state.grow[pair.a] = (ha / total) * sum;
+        state.grow[pair.b] = ((total - ha) / total) * sum;
+        g.previousElementSibling.style.flex = `${state.grow[pair.a]} 1 0`;
+        g.nextElementSibling.style.flex = `${state.grow[pair.b]} 1 0`;
+      } else {
+        paintChrome();
+        document.querySelector('.col[data-col="side"]').style.width = `${state.sizes.side}px`;
+      }
+    }
+    function up() {
+      g.classList.remove("is-dragging");
+      document.removeEventListener("pointermove", move);
+      document.removeEventListener("pointerup", up);
+      changed();
+    }
+    document.addEventListener("pointermove", move);
+    document.addEventListener("pointerup", up);
+  });
+
+  paint();
+})();
+</script>
+</body>
+</html>

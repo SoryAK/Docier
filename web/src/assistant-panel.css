@@ -328,3 +328,11 @@
   color: #171717;
   box-shadow: none;
 }
+
+/* The panel holds chat alone: its name in place of the old History | Chat switch. */
+.assistant-title {
+  padding: 4px 2px;
+  color: #171717;
+  font-size: 0.8125rem;
+  font-weight: 650;
+}

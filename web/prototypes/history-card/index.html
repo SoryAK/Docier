@@ -1,0 +1,477 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>History and Activity cards · prototype round 5</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  :root {
+    --ink: #171717; --muted: #6b6b70; --line: #ebe8e4; --navy: #0d345e;
+    --gold: #cd9f5b; --gold-ink: #8a6d4f; --page: #f3f3f4;
+    --card-shadow: 0 1px 2px rgb(13 52 94 / 6%), 0 4px 14px rgb(13 52 94 / 6%);
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 13px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; color: var(--ink); background: var(--page); }
+  button, input, select { font: inherit; color: inherit; }
+  button { cursor: pointer; }
+  .note { padding: 8px 14px; background: #fff8e8; border-bottom: 1px solid #f0e2c4; font-size: 12px; }
+  .bar { display: flex; align-items: center; gap: 10px; height: 40px; padding: 0 12px; background: #fff; border-bottom: 1px solid #e7e7ea; }
+  .bar .search { flex: 0 1 360px; margin: 0 auto; padding: 5px 10px; border: 1px solid #e4e4e7; border-radius: 8px; color: var(--muted); }
+  .pill { padding: 4px 10px; border: 1px solid #e4e4e7; border-radius: 999px; background: #fff; }
+  .pill[aria-pressed="true"] { background: var(--navy); border-color: var(--navy); color: #fff; }
+  .shell { display: grid; grid-template-columns: 240px minmax(0, 1fr) auto; gap: 10px; height: calc(100vh - 74px); padding: 10px; }
+  .nav, .chat, .card { background: #fff; border-radius: 10px; box-shadow: var(--card-shadow); }
+  .nav { padding: 12px; overflow: auto; }
+  .nav h2 { margin: 0 0 10px; font-size: 14px; }
+  .nav .group { margin: 12px 0 4px; color: var(--muted); font-size: 11px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; }
+  .nav button { display: block; width: 100%; padding: 7px 8px; border: 0; border-radius: 8px; background: none; text-align: left; }
+  .nav button b { display: block; }
+  .nav button span { color: var(--muted); font-size: 12px; }
+  .nav button[aria-current="true"] { background: #fbf1df; }
+  .main { overflow: auto; min-width: 0; }
+  .ws { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 12px; align-items: start; }
+  .col { display: grid; gap: 12px; min-width: 0; }
+  .card { padding: 14px 16px; min-width: 0; }
+  .card-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
+  .card-head h3 { margin: 0; font-size: 14px; }
+  .count { color: var(--gold-ink); font-size: 12px; font-weight: 600; }
+  .link { padding: 0; border: 0; background: none; color: var(--gold-ink); font-size: 12px; font-weight: 600; }
+  .muted { color: var(--muted); }
+  .head { padding: 0; overflow: hidden; }
+  .banner { height: 120px; background: linear-gradient(120deg, #1d2b4a, #42597f 45%, #c4a46a); }
+  .names { padding: 12px 16px 14px; }
+  .names h2 { margin: 0; font-size: 22px; }
+  .rows div { padding: 7px 2px; border-bottom: 1px solid #f0eeeb; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .rows div:last-child { border-bottom: 0; }
+  .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .map { height: 120px; border-radius: 8px; background: repeating-linear-gradient(35deg, #eef3ea 0 14px, #e5ede0 14px 28px); position: relative; }
+  .map i { position: absolute; width: 12px; height: 12px; border-radius: 50%; background: var(--navy); border: 2px solid #fff; }
+  .tl { display: grid; gap: 6px; margin-top: 8px; }
+  .lane { display: grid; grid-template-columns: 70px 1fr; align-items: center; gap: 8px; }
+  .track { position: relative; height: 18px; background: #f5f3f0; border-radius: 4px; }
+  .track span { position: absolute; top: 2px; height: 14px; border-radius: 3px; background: var(--navy); color: #fff; font-size: 10px; padding: 0 4px; overflow: hidden; white-space: nowrap; }
+
+  /* ---- The panel, now a card. Same parts and styles as the panel's History and Updates. ---- */
+  .panel-card { display: flex; flex-direction: column; gap: 10px; height: 470px; padding: 12px 12px 0; }
+  .panel-card.is-short { height: 430px; padding-bottom: 12px; }
+  .panel-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  /* The switch at the top, as the panel's (History | Chat) switch. */
+  .switch { display: inline-flex; padding: 2px; border-radius: 7px; background: #f1f1f2; }
+  .switch button { padding: 3px 11px; border: 0; border-radius: 5px; background: none; color: var(--muted); font-size: 12.5px; font-weight: 600; }
+  .switch button[aria-pressed="true"] { background: #fff; color: var(--ink); box-shadow: 0 1px 2px rgb(20 20 20 / 10%); }
+  /* The full-width switch, as Updates' Recent | Notes | Milestones. */
+  .seg { display: flex; padding: 4px; border-radius: 10px; background: rgb(0 0 0 / 6%); }
+  .seg button { flex: 1; height: 20px; padding: 0 8px; border: 0; border-radius: 6px; background: none; color: #474747; font-size: 12px; font-weight: 500; }
+  .seg button[aria-pressed="true"] { background: #fff; color: #000; font-weight: 600; box-shadow: 0 1px 2px rgb(20 20 20 / 8%); }
+  /* Search and the two quiet menus. */
+  .tools { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 6px; }
+  .find { display: flex; align-items: center; gap: 6px; height: 32px; padding: 0 8px; border: 1px solid #d9d9de; border-radius: 10px; color: var(--muted); }
+  .find input { width: 100%; min-width: 0; border: 0; outline: 0; background: none; font-size: 14px; }
+  .tools select { padding: 4px 2px; border: 0; background: none; font-size: 14px; cursor: pointer; }
+  /* The scrolling part. */
+  .scroll { flex: 1; min-height: 0; overflow: auto; scrollbar-width: thin; scrollbar-color: transparent transparent; }
+  .scroll:hover { scrollbar-color: color-mix(in srgb, var(--gold) 45%, transparent) transparent; }
+  .scroll.is-boxed { border: 1px solid #e4e4e7; border-radius: 8px; }
+  /* History: years that fold, months down the side. */
+  .year-list { display: grid; gap: 8px; align-content: start; }
+  .year { border: 1px solid var(--line); border-radius: 12px; }
+  .year > button { display: flex; align-items: baseline; gap: 8px; width: 100%; padding: 10px 12px; border: 0; background: none; text-align: left; }
+  .year > button b { font-size: 16px; }
+  .year > button span { margin-right: auto; color: var(--muted); font-size: 13px; }
+  .year > button i { color: var(--gold-ink); font-size: 13px; font-style: normal; font-weight: 600; }
+  .year > button i::after { content: " ⌃"; display: inline-block; transition: transform 140ms; }
+  .year.is-closed > button i::after { transform: rotate(180deg); }
+  .year ol { margin: 0; padding: 0 12px 12px; list-style: none; }
+  .year.is-closed ol { display: none; }
+  .year li { position: relative; display: grid; grid-template-columns: 30px 1fr; gap: 1px 8px; padding: 6px; border-radius: 8px; font-size: 13px; }
+  .year li + li { border-top: 1px solid #f1eee9; border-radius: 0 0 8px 8px; }
+  .year li:hover { background: #fffaf0; }
+  .year li small { grid-row: 1 / span 2; padding-top: 1px; color: var(--muted); }
+  .kind { color: var(--gold-ink); font-size: 11px; font-weight: 650; letter-spacing: .04em; text-transform: uppercase; }
+  .kind.is-change { color: #2d5e91; }
+  .kind.is-note { color: #4d7a52; }
+  .kind.is-now { color: var(--navy); }
+  .text { line-height: 1.4; }
+  /* The compose area at the bottom: Note | Milestone, a box and Add. */
+  .compose { margin: 0 -12px; padding: 10px 12px 12px; border-top: 1px solid var(--line); }
+  .kinds { display: flex; gap: 4px; margin-bottom: 6px; }
+  .kinds button { padding: 2px 9px; border: 0; border-radius: 999px; background: none; color: var(--muted); font-size: 13px; }
+  .kinds button[aria-pressed="true"] { background: #f6f5f3; color: var(--ink); font-weight: 600; }
+  .add { display: flex; gap: 6px; }
+  .add input { flex: 1; min-width: 0; padding: 7px 9px; border: 1px solid #d4d4d8; border-radius: 8px; font-size: 14px; }
+  .ghost { padding: 7px 14px; border: 1px solid var(--line); border-radius: 999px; background: #fff; }
+  /* Activity: the Updates list. */
+  .recent { margin: 0; padding: 12px 13px 9px; list-style: none; }
+  .recent li + li { margin-top: 10px; padding-top: 10px; border-top: 1px solid #f1f1f2; }
+  .recent button { display: block; width: 100%; padding: 0; border: 0; background: none; text-align: left; }
+  .recent strong { display: block; font-size: 13.5px; font-weight: 650; }
+  .recent span { display: -webkit-box; overflow: hidden; color: #5b5b61; font-size: 13px; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+  .recent time { color: #5b5b61; font-size: 12px; }
+  .recent button:hover strong { text-decoration: underline; text-decoration-color: #e2b672; text-underline-offset: 2px; }
+
+  /* The panel is Chat only. */
+  .chat { display: flex; flex-direction: column; width: 320px; overflow: hidden; }
+  .chat[hidden] { display: none; }
+  .chat-head { display: flex; align-items: center; justify-content: space-between; padding: 10px 12px; border-bottom: 1px solid var(--line); }
+  .chat-body { flex: 1; padding: 12px; overflow: auto; }
+  .msg { max-width: 85%; margin: 0 0 8px; padding: 8px 10px; border-radius: 10px; background: #f4f4f5; }
+  .msg.me { margin-left: auto; background: var(--navy); color: #fff; }
+  .chat-input { display: flex; gap: 6px; padding: 10px 12px; border-top: 1px solid var(--line); }
+  .chat-input input { flex: 1; padding: 6px 8px; border: 1px solid #d4d4d4; border-radius: 8px; }
+  .x { width: 26px; height: 26px; border: 0; border-radius: 6px; background: none; color: var(--muted); }
+  [hidden] { display: none !important; }
+  /* Round 5 */
+  .year li { cursor: pointer; }
+  .year li .more { grid-column: 2; color: var(--muted); font-size: 12px; }
+  .day { padding: 10px 13px 2px; color: var(--muted); font-size: 11px; font-weight: 650; letter-spacing: .04em; text-transform: uppercase; }
+  .recent { padding-top: 4px; }
+  .recent + .day { border-top: 1px solid #f1f1f2; }
+  .empty { display: grid; gap: 6px; justify-items: center; align-content: center; height: 100%; padding: 20px; color: var(--muted); text-align: center; }
+  .empty b { color: var(--ink); }
+  .empty .arrow { font-size: 18px; color: var(--gold); }
+  .private { color: var(--muted); font-size: 11px; }
+  dialog { width: min(460px, 92vw); padding: 18px 20px; border: 0; border-radius: 16px; box-shadow: 0 20px 60px rgb(0 0 0 / 25%); }
+  dialog::backdrop { background: rgb(0 0 0 / 40%); }
+  .dlg-head { display: flex; align-items: start; justify-content: space-between; gap: 8px; margin-bottom: 12px; }
+  .dlg-head h3 { margin: 2px 0 0; font-size: 16px; }
+  .dlg-foot { display: flex; justify-content: space-between; gap: 8px; margin-top: 16px; }
+  .dlg-foot .right { display: flex; gap: 6px; }
+  .primary, .ghost, .danger { white-space: nowrap; }
+  .dlg-foot { align-items: center; }
+  .primary { padding: 7px 14px; border: 0; border-radius: 999px; background: var(--navy); color: #fff; }
+  .danger { padding: 7px 14px; border: 1px solid #f0d4d4; border-radius: 999px; background: #fff; color: #a33; }
+  .diff { width: 100%; border-collapse: collapse; font-size: 13px; }
+  .diff th { padding: 6px 4px; color: var(--muted); font-size: 11px; font-weight: 600; text-align: left; text-transform: uppercase; letter-spacing: .04em; }
+  .diff td { padding: 7px 4px; border-top: 1px solid #f1eee9; vertical-align: top; }
+  .diff .was { color: var(--muted); text-decoration: line-through; }
+  textarea { width: 100%; min-height: 80px; padding: 8px 10px; border: 1px solid #d4d4d8; border-radius: 8px; font: inherit; resize: vertical; }
+  .field-label { display: block; margin: 10px 0 4px; color: var(--muted); font-size: 12px; font-weight: 600; }
+  .later { color: var(--muted); font-size: 12px; }
+  .home-today { display: grid; gap: 8px; }
+  .home-today .slot { display: flex; justify-content: space-between; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; }
+</style>
+</head>
+<body>
+<div class="note"><b>Clickable prototype, round 5.</b> Round 4 plus: Home gets the same Activity card (the panel is Chat only everywhere); every entry opens what it's about; one save is one line; Undo lives inside an opened change, not on hover; Activity says each day once; a job with no history says what to do. Try: Home, then click any row; open "3 changes" on Waters Corp.; open Values into Action for the empty state.</div>
+<div class="bar">
+  <b>Docier</b>
+  <button class="pill" data-page="home" aria-pressed="false">Home</button>
+  <button class="pill" data-page="overview" aria-pressed="false">Career History</button>
+  <button class="pill" data-page="job" aria-pressed="true">A job's page</button>
+  <span class="search">Search</span>
+  <button class="pill" id="chat-toggle" aria-pressed="false">Chat</button>
+</div>
+<div class="shell">
+  <aside class="nav">
+    <h2>Career history</h2>
+    <div class="group">Jobs</div>
+    <button data-job="Giants Direct"><b>Giants Direct</b><span>Mechatronics Technician</span></button>
+    <button data-job="Sharp Packaging" aria-current="true"><b>Sharp Packaging</b><span>Systems and Automation Technician</span></button>
+    <button data-job="Waters Corp."><b>Waters Corp.</b><span>Manufacturing Engineering Tech</span></button>
+    <button data-job="Rowa Group"><b>Rowa Group</b><span>Technical Support Engineer</span></button>
+    <button data-job="Values into Action"><b>Values into Action</b><span>Direct Support Professional</span></button>
+  </aside>
+
+  <main class="main">
+    <!-- Home -->
+    <section id="page-home" class="ws" hidden>
+      <div class="col">
+        <div class="card"><div class="card-head"><h3>Good evening</h3><span class="muted">Wednesday, December 16</span></div>
+          <div class="home-today">
+            <div class="slot"><span><b>Night shift</b> · Sharp Packaging</span><span class="muted">Tue 19:00–07:00</span></div>
+            <div class="slot"><span><b>Update your resume</b> · task</span><span class="muted">Due Friday</span></div>
+          </div>
+        </div>
+        <div class="card"><div class="card-head"><h3>Schedule</h3><span class="muted">This week</span></div><div class="muted">Calendar as today.</div></div>
+      </div>
+      <div class="col">
+        <section class="card panel-card is-short" data-activity="home" aria-label="Activity on Home"></section>
+      </div>
+    </section>
+
+    <!-- Career History -->
+    <section id="page-overview" class="ws" hidden>
+      <div class="col">
+        <div class="card">
+          <div class="card-head"><h3>Overview</h3><span class="muted">Timeline · Groups · Organizations</span></div>
+          <div class="muted">11y 8m working · 9 jobs, 1 school · 11 organizations · 7 cities</div>
+          <div class="tl">
+            <div class="lane"><b>Work</b><div class="track"><span style="left:2%;width:55%">Values into Action</span><span style="left:80%;width:19%">Giants Direct</span></div></div>
+            <div class="lane"><span></span><div class="track"><span style="left:40%;width:12%">Rowa</span><span style="left:68%;width:31%">Sharp Packaging</span></div></div>
+          </div>
+        </div>
+        <div class="card"><div class="card-head"><h3>Things to finish</h3><button class="link">Show</button></div><div class="muted">Check Values into Action is still current · Put 4 jobs on the map</div></div>
+      </div>
+      <div class="col">
+        <div class="card"><div class="card-head"><h3>Map</h3><span class="muted">7 cities</span></div><div class="map"><i style="left:30%;top:40%"></i><i style="left:58%;top:30%"></i><i style="left:66%;top:62%"></i></div></div>
+        <section class="card panel-card is-short" data-activity="overview" aria-label="Activity on Career History"></section>
+      </div>
+    </section>
+
+    <!-- A job's page -->
+    <section id="page-job" class="ws">
+      <div class="col">
+        <div class="card head">
+          <div class="banner"></div>
+          <div class="names"><h2 id="job-name">Sharp Packaging</h2><div class="muted" id="job-line"></div></div>
+        </div>
+        <div class="card">
+          <div class="card-head"><h3>Achievements</h3></div>
+          <div class="rows" id="ach-rows"></div>
+        </div>
+        <div class="pair">
+          <div class="card"><div class="card-head"><h3>Description</h3><button class="link">Edit</button></div><p class="muted" style="margin:0">What the job was about.</p></div>
+          <div class="card"><div class="card-head"><h3>Photos &amp; events</h3></div><p class="muted" style="margin:0">+ Add photos</p></div>
+        </div>
+      </div>
+      <div class="col">
+        <div class="card"><div class="card-head"><h3>Map</h3><span class="muted" id="job-place"></span></div><div class="map"><i style="left:48%;top:44%"></i></div></div>
+        <section class="card panel-card" aria-label="History">
+          <div class="panel-top"><h3 style="margin:0;font-size:14px">History</h3><span class="count" id="job-count"></span></div>
+          <div class="tools">
+            <label class="find">⌕<input placeholder="Search…" id="job-q"></label>
+            <select id="job-kind" aria-label="Show"><option value="all">All</option><option value="change">Changes</option><option value="achievement">Achievements</option><option value="note">Notes</option><option value="milestone">Milestones</option></select>
+            <select id="job-sort" aria-label="Sort"><option value="new">Newest</option><option value="old">Oldest</option></select>
+          </div>
+          <div class="scroll" id="job-scroll"></div>
+          <form class="compose" id="compose">
+            <div class="kinds" role="radiogroup" aria-label="Add">
+              <button type="button" aria-pressed="true" data-add="note">Note</button>
+              <button type="button" aria-pressed="false" data-add="milestone">Milestone</button>
+            </div>
+            <div class="add"><input id="add-text" placeholder="Add a note…"><button class="ghost">Add</button></div>
+          </form>
+        </section>
+      </div>
+    </section>
+  </main>
+
+  <aside class="chat" id="chat" hidden>
+    <div class="chat-head"><b>Chat</b><button class="x" id="chat-close" aria-label="Close chat">✕</button></div>
+    <div class="chat-body">
+      <p class="msg">Ask about your career, or tell me what changed and I'll suggest where it goes.</p>
+      <p class="msg me">Add that I trained two new techs on the line this month.</p>
+      <p class="msg">I can add that as an achievement on Sharp Packaging. Want me to?</p>
+    </div>
+    <div class="chat-input"><input placeholder="Message Docier…"><button class="pill">Send</button></div>
+  </aside>
+</div>
+
+<!-- One window for whatever an entry is about. -->
+<dialog id="entry"><div id="entry-body"></div></dialog>
+
+<script>
+  const jobs = {
+    "Sharp Packaging": { line: "Systems and Automation Technician · Allentown, PA · Jan 2023 – Present (3y 11m)", place: "Allentown, PA" },
+    "Giants Direct": { line: "Mechatronics and Robotics Technician · Allentown, PA · Jun 2024 – Present (2y 6m)", place: "Allentown, PA" },
+    "Waters Corp.": { line: "Manufacturing Engineering Tech · Milford, MA · 2021 – 2022", place: "Milford, MA" },
+    "Rowa Group": { line: "Technical Support Engineer · Bethlehem, PA · 2019 – 2021", place: "Bethlehem, PA" },
+    "Values into Action": { line: "Direct Support Professional · Media, PA · 2015 – 2019", place: "Media, PA" },
+  };
+  // One save is one record, however many fields it changed. "fields" holds [field, before, after].
+  let nextId = 100;
+  let records = [
+    { id: 1, job: "Sharp Packaging", y: 2026, m: "Dec", day: "Today", kind: "change", fields: [["Group", "None", "Automation"]] },
+    { id: 2, job: "Giants Direct", y: 2026, m: "Dec", day: "Today", kind: "achievement", text: "Replaced and configured relays, contactors, power supplies and circuit breakers" },
+    { id: 3, job: "Sharp Packaging", y: 2026, m: "Dec", day: "Yesterday", kind: "note", text: "Asked about moving to days in the new year" },
+    { id: 4, job: "Waters Corp.", y: 2026, m: "Dec", day: "Yesterday", kind: "change", fields: [["Title", "Manufacturing Tech", "Manufacturing Engineering Tech"], ["Dates", "2021 – 2023", "2021 – 2022"], ["Place", "Boston, MA", "Milford, MA"]] },
+    { id: 5, job: "Sharp Packaging", y: 2026, m: "Dec", day: "This week", kind: "change", private: true, fields: [["Pay", "$31.50 an hour", "$33.00 an hour"]] },
+    { id: 6, job: "Giants Direct", y: 2026, m: "Dec", day: "This week", kind: "achievement", text: "Responded to equipment breakdowns, diagnosing root causes and fixing them" },
+    { id: 7, job: "Rowa Group", y: 2026, m: "Nov", day: "Earlier", kind: "change", fields: [["Organization", "Rowa Group LLC", "Rowa Group"]] },
+    { id: 8, job: "Sharp Packaging", y: 2025, m: "Mar", day: "Earlier", kind: "milestone", text: "Moved to night shift team lead" },
+    { id: 9, job: "Sharp Packaging", y: 2024, m: "Jun", day: "Earlier", kind: "achievement", text: "Created, set up and troubleshot PLC programs for automated processes" },
+    { id: 10, job: "Sharp Packaging", y: 2024, m: "Feb", day: "Earlier", kind: "achievement", text: "Set up, calibrated and maintained Material Handling Equipment and vision systems" },
+    { id: 11, job: "Sharp Packaging", y: 2023, m: "Jan", day: "Earlier", kind: "milestone", text: "Started as Systems and Automation Technician" },
+    { id: 12, job: "Giants Direct", y: 2024, m: "Jun", day: "Earlier", kind: "milestone", text: "Started as Mechatronics and Robotics Technician" },
+  ];
+  // What's live about a job now.
+  const live = [
+    { id: "n1", job: "Sharp Packaging", label: "Now", text: "Systems and Automation Technician, night shift. 3y 11m so far.", when: "" },
+    { id: "n2", job: "Sharp Packaging", label: "Next shift", text: "Night shift Tuesday 19:00–07:00, every week, no end date.", when: "Tue" },
+    { id: "n3", job: "Giants Direct", label: "Now", text: "Mechatronics and Robotics Technician. 2y 6m so far.", when: "" },
+  ];
+  const kindName = { change: "Change", achievement: "Achievement", note: "Note", milestone: "Milestone" };
+  const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+  const monthName = (m) => ({ Jan: "January", Feb: "February", Mar: "March", Jun: "June", Nov: "November", Dec: "December" }[m] ?? m);
+
+  // A record's one line. A save that changed several fields names them all.
+  function line(r) {
+    if (r.kind !== "change") return r.text;
+    if (r.fields.length === 1) {
+      const [f, , after] = r.fields[0];
+      return r.private ? `${f} changed` : `${f}: ${after}`;
+    }
+    return `${r.fields.length} changes: ${r.fields.map((f) => f[0].toLowerCase()).join(", ").replace(/, ([^,]*)$/, " and $1")}`;
+  }
+
+  let currentJob = "Sharp Packaging";
+  const closed = new Set();
+
+  // ---------- A job's History ----------
+  function drawJob() {
+    const j = jobs[currentJob];
+    document.getElementById("job-name").textContent = currentJob;
+    document.getElementById("job-line").textContent = j.line;
+    document.getElementById("job-place").textContent = j.place;
+    const ach = records.filter((r) => r.job === currentJob && r.kind === "achievement");
+    document.getElementById("ach-rows").innerHTML = ach.length ? ach.map((r) => `<div>${esc(r.text)}</div>`).join("") : '<div class="muted">+ Add an achievement</div>';
+
+    const box = document.getElementById("job-scroll");
+    const q = document.getElementById("job-q").value.toLowerCase();
+    const kind = document.getElementById("job-kind").value;
+    const mine = records.filter((r) => r.job === currentJob);
+    let list = mine.filter((r) => (kind === "all" || r.kind === kind) && line(r).toLowerCase().includes(q));
+    if (document.getElementById("job-sort").value === "old") list = [...list].reverse();
+    const now = kind === "all" ? live.filter((u) => u.job === currentJob && u.text.toLowerCase().includes(q)) : [];
+    document.getElementById("job-count").textContent = mine.length ? String(mine.length) : "";
+
+    // A job with nothing yet says what to do.
+    if (mine.length === 0 && now.length === 0) {
+      box.innerHTML = `<div class="empty"><b>Nothing here yet</b><span>As you change this job, it's recorded here. Add a note or a milestone to start its story.</span><span class="arrow">↓</span></div>`;
+      return;
+    }
+    if (list.length + now.length === 0) { box.innerHTML = '<p class="muted">Nothing matches.</p>'; return; }
+    const group = (key, title, lead, rows) => `<section class="year ${closed.has(key) ? "is-closed" : ""}" data-year="${key}">
+        <button type="button"><b>${title}</b><span>${lead}</span><i>${rows.length}</i></button><ol>${rows.join("")}</ol></section>`;
+    const nowGroup = now.length ? group("now", "Now", "Today", now.map((u) =>
+      `<li data-open="${u.id}"><small>${u.when}</small><span class="kind is-now">${u.label}</span><span class="text">${esc(u.text)}</span></li>`)) : "";
+    const years = [...new Set(list.map((r) => r.y))];
+    box.innerHTML = `<div class="year-list">${nowGroup}${years.map((y) => {
+      const rows = list.filter((r) => r.y === y);
+      const first = rows[rows.length - 1];
+      const lead = first.kind === "milestone" && /^Started/.test(first.text) ? `Started in ${monthName(first.m)}` : "";
+      return group(String(y), y, lead, rows.map((r) =>
+        `<li data-open="${r.id}"><small>${r.m}</small><span class="kind is-${r.kind}">${kindName[r.kind]}${r.private ? ' <span class="private">· only you</span>' : ""}</span><span class="text">${esc(line(r))}</span></li>`));
+    }).join("")}</div>`;
+  }
+
+  // ---------- Activity (Career History and Home): one list, each day said once ----------
+  const activity = {};
+  function setupActivity(root) {
+    const key = root.dataset.activity;
+    activity[key] = { lens: "recent", q: "", job: "", root };
+    root.innerHTML = `
+      <div class="panel-top"><h3 style="margin:0;font-size:14px">Activity</h3></div>
+      <div class="seg" role="group" aria-label="Activity lens">
+        <button aria-pressed="true" data-lens="recent">Recent</button><button aria-pressed="false" data-lens="change">Changes</button>
+        <button aria-pressed="false" data-lens="note">Notes</button><button aria-pressed="false" data-lens="milestone">Milestones</button>
+      </div>
+      <div class="tools">
+        <label class="find">⌕<input placeholder="Search…" data-q></label>
+        <select data-job aria-label="Job"><option value="">All jobs</option>${Object.keys(jobs).map((j) => `<option>${j}</option>`).join("")}</select>
+        <span></span>
+      </div>
+      <div class="scroll is-boxed" data-list></div>`;
+    root.querySelector(".seg").onclick = (e) => {
+      const b = e.target.closest("[data-lens]"); if (!b) return;
+      activity[key].lens = b.dataset.lens;
+      root.querySelectorAll("[data-lens]").forEach((x) => x.setAttribute("aria-pressed", String(x === b)));
+      drawActivity(key);
+    };
+    root.querySelector("[data-q]").oninput = (e) => { activity[key].q = e.target.value.toLowerCase(); drawActivity(key); };
+    root.querySelector("[data-job]").oninput = (e) => { activity[key].job = e.target.value; drawActivity(key); };
+    root.querySelector("[data-list]").onclick = (e) => {
+      const row = e.target.closest("[data-open]"); if (!row) return;
+      openEntry(row.dataset.open, true);
+    };
+  }
+  function drawActivity(key) {
+    const { lens, q, job, root } = activity[key];
+    const match = (j, t) => (!job || j === job) && (j + t).toLowerCase().includes(q);
+    const now = lens === "recent" ? live.filter((u) => match(u.job, u.text)) : [];
+    const list = records.filter((r) => (lens === "recent" || r.kind === lens) && match(r.job, line(r)));
+    const row = (id, title, text) => `<li><button data-open="${id}"><strong>${title}</strong><span>${esc(text)}</span></button></li>`;
+    let html = now.length ? `<div class="day">Now</div><ul class="recent">${now.map((u) => row(u.id, `${u.label} · ${esc(u.job)}`, u.text)).join("")}</ul>` : "";
+    for (const day of ["Today", "Yesterday", "This week", "Earlier"]) {
+      const rows = list.filter((r) => r.day === day);
+      if (rows.length) html += `<div class="day">${day}</div><ul class="recent">${rows.map((r) => row(r.id, `${kindName[r.kind]} · ${esc(r.job)}${day === "Earlier" ? ` <span class="later">· ${r.m} ${r.y}</span>` : ""}`, line(r))).join("")}</ul>`;
+    }
+    root.querySelector("[data-list]").innerHTML = html || '<p class="muted" style="padding:12px">Nothing matches.</p>';
+  }
+
+  // ---------- Opening an entry: the window shows what it's about ----------
+  const dlg = document.getElementById("entry");
+  function openEntry(id, fromActivity) {
+    const r = records.find((x) => String(x.id) === String(id)) ?? live.find((x) => x.id === id);
+    if (!r) return;
+    if (fromActivity) showJob(r.job);
+    const head = (kicker, title) => `<div class="dlg-head"><div><span class="kind is-${r.kind ?? "now"}">${kicker}</span><h3>${title}</h3></div><button class="x" data-close aria-label="Close">✕</button></div>`;
+    let body = "";
+    if (!r.kind) {
+      body = head(r.label, esc(r.job)) + `<p>${esc(r.text)}</p><div class="dlg-foot"><span></span><div class="right"><button class="primary" data-close>${r.label === "Next shift" ? "Open the schedule" : "Open the job"}</button></div></div>`;
+    } else if (r.kind === "change") {
+      // Undo lives here, where you can see exactly what it puts back.
+      body = head(`Change · ${r.m} ${r.y}`, esc(r.job)) + `
+        <table class="diff"><tr><th>Field</th><th>Was</th><th>Now</th></tr>
+        ${r.fields.map(([f, a, b]) => `<tr><td>${f}</td><td class="was">${esc(a)}</td><td>${esc(b)}</td></tr>`).join("")}</table>
+        ${r.private ? '<p class="later">Only you see pay. It is never published or shared.</p>' : ""}
+        <div class="dlg-foot"><span class="later">Undo puts back what was there before this save.</span>
+        <div class="right"><button class="ghost" data-close>Close</button><button class="primary" data-undo="${r.id}">Undo this save</button></div></div>`;
+    } else if (r.kind === "achievement") {
+      body = head(`Achievement · ${r.m} ${r.y}`, esc(r.job)) + `<p>${esc(r.text)}</p>
+        <div class="dlg-foot"><span></span><div class="right"><button class="ghost" data-close>Close</button><button class="primary" data-close>Open in Achievements</button></div></div>`;
+    } else {
+      // Notes and milestones: the fields used to add one are the fields used to change it.
+      body = head(`${kindName[r.kind]} · ${r.m} ${r.y}`, esc(r.job)) + `
+        <div class="kinds" role="radiogroup"><button type="button" aria-pressed="${r.kind === "note"}" data-setkind="note">Note</button><button type="button" aria-pressed="${r.kind === "milestone"}" data-setkind="milestone">Milestone</button></div>
+        <label class="field-label" for="edit-text">Text</label><textarea id="edit-text">${esc(r.text)}</textarea>
+        <div class="dlg-foot"><button class="danger" data-remove="${r.id}">Remove</button>
+        <div class="right"><button class="ghost" data-close>Cancel</button><button class="primary" data-save="${r.id}">Save</button></div></div>`;
+    }
+    document.getElementById("entry-body").innerHTML = body;
+    dlg.dataset.kind = r.kind ?? "";
+    if (!dlg.open) dlg.showModal();
+  }
+  dlg.onclick = (e) => {
+    if (e.target === dlg || e.target.closest("[data-close]")) { dlg.close(); return; }
+    const k = e.target.closest("[data-setkind]");
+    if (k) { dlg.dataset.kind = k.dataset.setkind; dlg.querySelectorAll("[data-setkind]").forEach((x) => x.setAttribute("aria-pressed", String(x === k))); return; }
+    const undo = e.target.closest("[data-undo]"), save = e.target.closest("[data-save]"), remove = e.target.closest("[data-remove]");
+    if (undo) records = records.filter((r) => String(r.id) !== undo.dataset.undo);
+    if (save) { const r = records.find((x) => String(x.id) === save.dataset.save); r.text = document.getElementById("edit-text").value.trim() || r.text; r.kind = dlg.dataset.kind; }
+    if (remove) records = records.filter((r) => String(r.id) !== remove.dataset.remove);
+    if (undo || save || remove) { dlg.close(); drawAll(); }
+  };
+  document.getElementById("job-scroll").onclick = (e) => {
+    const head = e.target.closest(".year > button");
+    if (head) { const y = head.parentElement.dataset.year; closed.has(y) ? closed.delete(y) : closed.add(y); drawJob(); return; }
+    const row = e.target.closest("[data-open]"); if (row) openEntry(row.dataset.open, false);
+  };
+
+  // ---------- Pages and the rest ----------
+  function showPage(page) {
+    for (const p of ["home", "overview", "job"]) document.getElementById(`page-${p}`).hidden = p !== page;
+    document.querySelectorAll("[data-page]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.page === page)));
+  }
+  function showJob(job) {
+    currentJob = job;
+    document.querySelectorAll(".nav [data-job]").forEach((x) => x.setAttribute("aria-current", String(x.dataset.job === job)));
+    drawJob(); showPage("job");
+  }
+  function drawAll() { drawJob(); Object.keys(activity).forEach(drawActivity); }
+  document.querySelectorAll("[data-page]").forEach((b) => b.onclick = () => showPage(b.dataset.page));
+  document.querySelectorAll(".nav [data-job]").forEach((b) => b.onclick = () => showJob(b.dataset.job));
+  ["job-q", "job-kind", "job-sort"].forEach((id) => document.getElementById(id).oninput = drawJob);
+  let addKind = "note";
+  document.querySelectorAll("[data-add]").forEach((b) => b.onclick = () => {
+    addKind = b.dataset.add;
+    document.querySelectorAll("[data-add]").forEach((x) => x.setAttribute("aria-pressed", String(x === b)));
+    document.getElementById("add-text").placeholder = addKind === "note" ? "Add a note…" : "Add a milestone…";
+  });
+  document.getElementById("compose").onsubmit = (e) => {
+    e.preventDefault();
+    const input = document.getElementById("add-text");
+    if (!input.value.trim()) return;
+    records.unshift({ id: nextId++, job: currentJob, y: 2026, m: "Dec", day: "Today", kind: addKind, text: input.value.trim() });
+    input.value = ""; drawAll();
+  };
+  const chat = document.getElementById("chat");
+  function setChat(open) { chat.hidden = !open; document.getElementById("chat-toggle").setAttribute("aria-pressed", String(open)); }
+  document.getElementById("chat-toggle").onclick = () => setChat(chat.hidden);
+  document.getElementById("chat-close").onclick = () => setChat(false);
+
+  document.querySelectorAll("[data-activity]").forEach(setupActivity);
+  drawAll();
+</script>
+</body>
+</html>

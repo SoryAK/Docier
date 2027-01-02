@@ -1,3 +1,4 @@
+import { TimeFormatProvider } from "./time-format";
 import { useEffect, useRef, useState } from "react";
 import { CareerPreviewProvider, useCareerPreview } from "./CareerPreviewData";
 import { CareerPreviewCenter } from "./CareerPreviewCenter";
@@ -55,6 +56,8 @@ import {
 import { RoleCanvasEntry } from "./RoleCanvas";
 import type { OnboardingProfileValue } from "./OnboardingProfile";
 import { WelcomeTour, type FirstRunMarks } from "./WelcomeTour";
+import { TOUR_PANELS } from "@core/home-panels";
+import { revealHomePanels } from "./home-panels-store";
 import { clearEvidenceRole } from "./onboarding-evidence";
 import { careerPreviewWindowUrl, isCareerPreview } from "./preview-placement";
 import type { RoleSearchTarget } from "@core/role-search";
@@ -68,9 +71,17 @@ const NAV_COLLAPSED_KEY = "proforna.navCollapsed";
 const PANEL_OPEN_KEY = "proforna.panelOpen";
 const ASSISTANT_KEY = "proforna.assistant";
 const WORKBENCH = "(min-width: 760px)";
-const SPLIT_SCREEN = "(min-width: 801px)";
 
-export function Home({
+/** Home, with the occupant's time format shared to every view in it. */
+export function Home(props: Parameters<typeof HomeScreen>[0]) {
+  return (
+    <TimeFormatProvider>
+      <HomeScreen {...props} />
+    </TimeFormatProvider>
+  );
+}
+
+function HomeScreen({
   initialFocusJobId = null,
   initialFocusTab,
   profile,
@@ -133,6 +144,13 @@ export function Home({
   const [searchOpen, setSearchOpen] = useState(false);
   // While the tour shows, a floating chat steps aside (see HomeProforna below).
   const [touring, setTouring] = useState(false);
+  // The tour shows the panels it points at; once it ends, Home shows the kept layout again.
+  const wasTouring = useRef(false);
+  useEffect(() => {
+    if (wasTouring.current && !touring) revealHomePanels(null);
+    wasTouring.current = touring;
+  }, [touring]);
+  useEffect(() => () => revealHomePanels(null), []);
   const [centerView, setCenterView] = useState<{
     id: number;
     updates: boolean;
@@ -150,10 +168,8 @@ export function Home({
   const bioPopRef = useRef<HTMLDivElement>(null);
   const [assistant, setAssistant] = useState<AssistantState>(readAssistant);
   const chatDocked = chatInPanel(assistant);
-  // On wider screens docked chat sits over History's own place, so switching
-  // between them moves nothing else. Phones (and the old reserve page) give it a row of its own.
-  const [splitScreen, setSplitScreen] = useState(() => window.matchMedia(SPLIT_SCREEN).matches);
-  const chatOverRail = chatDocked && splitScreen && page !== "historyReserve";
+  // The panel holds chat alone, so docked chat takes a column of its own beside the page.
+  const chatOverRail = false;
   const [requests, setRequests] = useState<{ tab: RequestsTab; focusId: string | null } | null>(null);
   const [previewNote, setPreviewNote] = useState("");
   const [bioDialog, setBioDialog] = useState<"know" | "contact" | "place" | null>(null);
@@ -162,13 +178,6 @@ export function Home({
   const photoSrc = profile.avatarUrl
     ? `${profile.avatarUrl}?v=${photoTick}`
     : null;
-
-  useEffect(() => {
-    const mq = window.matchMedia(SPLIT_SCREEN);
-    const onChange = () => setSplitScreen(mq.matches);
-    mq.addEventListener("change", onChange);
-    return () => mq.removeEventListener("change", onChange);
-  }, []);
 
   useEffect(() => {
     const mq = window.matchMedia(WORKBENCH);
@@ -418,15 +427,15 @@ export function Home({
           ? { kind: "settings", id: target.settings, nonce }
           : "achievement" in target
             ? { kind: "achievement", id: target.achievement, nonce }
-            : { kind: "person", id: target.person, nonce },
+            : "history" in target
+              ? { kind: "history", id: target.history, nonce }
+              : { kind: "person", id: target.person, nonce },
     );
   }
 
+  // An update found by search opens its job, with the entry open in the job's History.
   function openSearchUpdate(id: string, roleId: string) {
-    leavePreview();
-    showCenter();
-    setFocusJobId(roleId);
-    setCenterView({ id: Date.now(), updates: true, updateId: id });
+    openSearchRole(roleId, id.endsWith("-now") ? undefined : { history: id });
   }
 
   function chooseBioMode(mode: HomeBioMode) {
@@ -590,6 +599,7 @@ export function Home({
           onRequests={openRequests}
           onAdd={startAdd}
           addRequest={addMenuRequest}
+          layoutControls={page === "home"}
           bioMode={bioMode}
           onBioMode={chooseBioMode}
           notice={previewNote}
@@ -741,7 +751,6 @@ export function Home({
             scheduleRevision={scheduleRevision}
             focusRoleId={focusJobId}
             roleView={page === "history"}
-            assistant={{ chatPopped: assistant.chat === "floating", onAssist: assist }}
             onRoleSaved={() => setCareerRevision((n) => n + 1)}
             viewRequest={centerView}
             roleRequest={roleRequest}
@@ -777,7 +786,6 @@ export function Home({
           onResize={resizeChat}
           onAssist={assist}
           onMove={moveChat}
-          historyLabel={page === "history" && focusJobId ? "History" : "Updates"}
           roles={chatRoles}
           focusRoleId={focusJobId}
           careerRevision={careerRevision}
@@ -856,6 +864,8 @@ export function Home({
           setSettingsOpen(false);
           // Open, the activity panel slides over Home's right column and would cover the Schedule card.
           assist("closePanel");
+          // A closed, folded or covered panel would drop its stop; it shows for the tour without changing the kept layout.
+          revealHomePanels(TOUR_PANELS);
           if (page !== "home") goPage("home");
         }}
         onSaved={(saved) => onProfileSaved({ ...profile, ...saved })}

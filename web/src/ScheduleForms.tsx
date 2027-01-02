@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { AlertDialog } from "@astryxdesign/core/AlertDialog";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
@@ -94,13 +94,19 @@ function RemoveChoices({ title, isOpen, onClose, choices }: { title: string; isO
   );
 }
 
-/** The guard every schedule form shares: one save or removal at a time. It stays held after a success, until the form opens again. */
-export function useSaveGuard() {
+/**
+ * The guard every schedule form shares: one save or removal at a time. It stays held after a success, until the form opens again.
+ * `onSaving` hears when a save or removal starts and when it lands, even if the form has gone by then.
+ */
+export function useSaveGuard(onSaving?: (saving: boolean) => void) {
   const [saving, setSaving] = useState(false);
   const busy = useRef(false);
+  const report = useRef(onSaving);
+  report.current = onSaving;
   return {
     saving,
     busy,
+    report,
     start() {
       busy.current = true;
       setSaving(true);
@@ -112,6 +118,65 @@ export function useSaveGuard() {
   };
 }
 
+/** What ＋ adds: the three kinds the add form offers. Interviews and offers are added on their application. */
+export type AddKind = "event" | "shift" | "task";
+const ADD_KINDS: Array<{ value: AddKind; label: string }> = [
+  { value: "event", label: "Event" },
+  { value: "shift", label: "Shift" },
+  { value: "task", label: "Task" },
+];
+
+/** Event · Shift · Task, at the top of a new item's form: switching keeps the dialog's place. */
+// Set by an arrow key: the next form's tabs take the keyboard when they appear.
+let kindTabsTakeFocus = false;
+
+/** Whether the form around these tabs has a save under way. */
+const FormSaving = createContext(false);
+
+/** While the form's save is under way the tabs are locked: the form being saved stays the one that is open. */
+export function KindTabs({ value, onChange }: { value: AddKind; onChange: (kind: AddKind) => void }) {
+  const disabled = useContext(FormSaving);
+  const tabs = useRef<Array<HTMLButtonElement | null>>([]);
+  // Each kind's form is its own dialog: the one opened by an arrow key starts on its tab.
+  const [takeFocus] = useState(() => {
+    const take = kindTabsTakeFocus;
+    kindTabsTakeFocus = false;
+    return take;
+  });
+  return (
+    <div role="tablist" aria-label="Kind" className="sched-kinds">
+      {ADD_KINDS.map((kind, index) => (
+        <button
+          key={kind.value}
+          ref={(node) => {
+            tabs.current[index] = node;
+          }}
+          type="button"
+          role="tab"
+          className="sched-kind"
+          aria-selected={kind.value === value}
+          disabled={disabled && kind.value !== value}
+          tabIndex={kind.value === value ? 0 : -1}
+          data-autofocus={takeFocus && kind.value === value ? true : undefined}
+          onClick={() => {
+            if (kind.value !== value && !disabled) onChange(kind.value);
+          }}
+          onKeyDown={(event) => {
+            const by = event.key === "ArrowRight" ? 1 : event.key === "ArrowLeft" ? -1 : 0;
+            if (!by || disabled) return;
+            event.preventDefault();
+            const next = (index + by + ADD_KINDS.length) % ADD_KINDS.length;
+            kindTabsTakeFocus = true;
+            onChange(ADD_KINDS[next]!.value);
+          }}
+        >
+          {kind.label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
 /** The dialog every schedule form sits in: header, Remove (when changing), Cancel and Save. */
 export function FormDialog({
   title,
@@ -120,6 +185,7 @@ export function FormDialog({
   onClose,
   saving,
   canSave = true,
+  saveHeld = false,
   closeLabel = "Cancel",
   removeTitle,
   removeChoices,
@@ -127,6 +193,8 @@ export function FormDialog({
   onRemoving,
   onRemove,
   onSave,
+  width = 440,
+  kinds,
   children,
 }: {
   title: string;
@@ -135,6 +203,8 @@ export function FormDialog({
   onClose: () => void;
   saving: boolean;
   canSave?: boolean;
+  /** Save shows but waits, e.g. while a part of the form is saved on its own. */
+  saveHeld?: boolean;
   closeLabel?: string;
   /** Set when changing a stored record: the question Remove asks. */
   removeTitle?: string;
@@ -144,6 +214,10 @@ export function FormDialog({
   onRemoving: (next: boolean) => void;
   onRemove: () => void;
   onSave: () => void;
+  /** How wide the window is; a form with fields side by side asks for more. */
+  width?: number;
+  /** Event · Shift · Task, when adding from Schedule. */
+  kinds?: ReactNode;
   children: ReactNode;
 }) {
   return (
@@ -154,7 +228,7 @@ export function FormDialog({
           // Like Cancel, closing waits for a save or removal under way: its answer would land on the next form.
           if (!next && !saving) onClose();
         }}
-        width={440}
+        width={width}
         purpose="form"
       >
         <Layout
@@ -168,13 +242,21 @@ export function FormDialog({
               hasDivider={false}
             />
           }
-          content={<LayoutContent label={label}>{children}</LayoutContent>}
+          content={
+            <LayoutContent label={label}>
+              {/* Room at the edges, so the last field's outline isn't cut off where the form scrolls. */}
+              <div className="sched-form-body">
+                <FormSaving.Provider value={saving}>{kinds}</FormSaving.Provider>
+                {children}
+              </div>
+            </LayoutContent>
+          }
           footer={
             <LayoutFooter>
               <HStack gap={2} vAlign="center">
                 {removeTitle !== undefined ? <Button label="Remove" variant="secondary" isDisabled={saving} onClick={() => onRemoving(true)} /> : null}
                 <Button label={closeLabel} variant="secondary" isDisabled={saving} onClick={onClose} />
-                {canSave ? <Button label="Save" variant="primary" isDisabled={saving} onClick={onSave} /> : null}
+                {canSave ? <Button label="Save" variant="primary" isDisabled={saving || saveHeld} onClick={onSave} /> : null}
               </HStack>
             </LayoutFooter>
           }
@@ -214,14 +296,20 @@ export async function attempt(
   done: () => void,
 ) {
   guard.start();
+  const report = guard.report.current;
+  report?.(true);
   try {
-    await run();
-  } catch (error) {
-    fail(typeof failure === "string" ? failure : failure(error));
-    guard.release();
-    return;
+    try {
+      await run();
+    } catch (error) {
+      fail(typeof failure === "string" ? failure : failure(error));
+      guard.release();
+      return;
+    }
+    done();
+  } finally {
+    report?.(false);
   }
-  done();
 }
 
 type TaskRecord = ScheduleFeed["plans"][number]["tasks"][number];
@@ -264,6 +352,11 @@ export function TaskForm({
   isOpen,
   onClose,
   onSaved,
+  onSaving,
+  onPicked,
+  kinds,
+  seed,
+  onTitle,
 }: {
   feed: ScheduleFeed;
   editing: { taskId: string } | null;
@@ -271,6 +364,15 @@ export function TaskForm({
   isOpen: boolean;
   onClose: () => void;
   onSaved: () => void;
+  /** When a save or removal starts and when it lands. */
+  onSaving?: (saving: boolean) => void;
+  /** When a pick is made in one of its choosers, which fires no input event of its own. */
+  onPicked?: () => void;
+  /** Event · Shift · Task, shown only when adding. */
+  kinds?: ReactNode;
+  /** What a new task starts with: the title typed under another kind, and the picked day. */
+  seed?: { title?: string; day?: string };
+  onTitle?: (title: string) => void;
 }) {
   const found = editing ? findTask(feed, editing.taskId) : null;
   const choices = feed.plans.filter((plan) => plan.status !== "completed");
@@ -284,14 +386,14 @@ export function TaskForm({
   const [planTitle, setPlanTitle] = useState("");
   const [message, setMessage] = useState<string | null>(null);
   const [removing, setRemoving] = useState(false);
-  const guard = useSaveGuard();
+  const guard = useSaveGuard(onSaving);
   // A plan made by an earlier Save that did not finish. A retry adds to it.
   const [createdPlan, setCreatedPlan] = useState<{ id: string; title: string } | null>(null);
 
   useEffect(() => {
     if (!isOpen) return;
-    setTitle(found?.task.title ?? "");
-    setDueOn(readScheduleDate(found?.task.due_on)?.day ?? "");
+    setTitle(found ? found.task.title : (seed?.title ?? ""));
+    setDueOn(found ? (readScheduleDate(found.task.due_on)?.day ?? "") : (seed?.day ?? ""));
     setKeptDue(unreadableDate(found?.task.due_on));
     setDone(found?.task.status === "done");
     setPlan(choices[0]?.id ?? NEW_PLAN);
@@ -362,24 +464,36 @@ export function TaskForm({
       onRemoving={setRemoving}
       onRemove={() => void remove()}
       onSave={() => void save()}
+      width={620}
+      kinds={found ? undefined : kinds}
     >
       <VStack gap={3}>
         <FormError message={message} />
-        <TextInput label="Title" isRequired value={title} onChange={setTitle} />
-        <div className="sched-field">
-          <label htmlFor="task-due-on">Due date</label>
-          <input
-            id="task-due-on"
-            type="date"
-            value={dueOn}
-            aria-describedby={keptDue ? "task-due-note task-due-kept" : "task-due-note"}
-            onChange={(event) => {
-              setDueOn(event.target.value);
-              if (event.target.value) setKeptDue("");
+        <div className="sched-form-row">
+          <TextInput
+            label="Title"
+            isRequired
+            value={title}
+            onChange={(next) => {
+              setTitle(next);
+              onTitle?.(next);
             }}
           />
-          <small id="task-due-note">A task without a due date won't appear on the schedule.</small>
-          {keptDue ? <KeptDate id="task-due-kept" value={keptDue} onClear={() => setKeptDue("")} /> : null}
+          <div className="sched-field">
+            <label htmlFor="task-due-on">Due date</label>
+            <input
+              id="task-due-on"
+              type="date"
+              value={dueOn}
+              aria-describedby={keptDue ? "task-due-note task-due-kept" : "task-due-note"}
+              onChange={(event) => {
+                setDueOn(event.target.value);
+                if (event.target.value) setKeptDue("");
+              }}
+            />
+            <small id="task-due-note">Without a due date, it's listed under No date.</small>
+            {keptDue ? <KeptDate id="task-due-kept" value={keptDue} onClear={() => setKeptDue("")} /> : null}
+          </div>
         </div>
         {fixedPlan || createdPlan ? (
           <dl className="sched-fixed">
@@ -387,10 +501,13 @@ export function TaskForm({
             <dd>{fixedPlan?.title ?? createdPlan?.title}</dd>
           </dl>
         ) : (
-          <>
-            <Selector label="Plan" value={plan} onChange={setPlan} options={planOptions} />
+          <div className="sched-form-row">
+            <Selector label="Plan" value={plan} onChange={(next) => {
+                onPicked?.();
+                setPlan(next);
+              }} options={planOptions} />
             {plan === NEW_PLAN ? <TextInput label="Plan title" value={planTitle} onChange={setPlanTitle} /> : null}
-          </>
+          </div>
         )}
         {found ? <CheckboxInput label="Done" value={done} onChange={setDone} /> : null}
       </VStack>
@@ -489,6 +606,8 @@ export function InterviewForm({
   isOpen,
   onClose,
   onSaved,
+  onSaving,
+  onPicked,
   onOpenOpportunities,
 }: {
   feed: ScheduleFeed;
@@ -497,6 +616,10 @@ export function InterviewForm({
   isOpen: boolean;
   onClose: () => void;
   onSaved: () => void;
+  /** When a save or removal starts and when it lands. */
+  onSaving?: (saving: boolean) => void;
+  /** When a pick is made in one of its choosers, which fires no input event of its own. */
+  onPicked?: () => void;
   onOpenOpportunities: () => void;
 }) {
   const found = editing ? (feed.interviews.find((item) => item.id === editing.interviewId) ?? null) : null;
@@ -509,7 +632,7 @@ export function InterviewForm({
   const [notes, setNotes] = useState("");
   const [message, setMessage] = useState<string | null>(null);
   const [removing, setRemoving] = useState(false);
-  const guard = useSaveGuard();
+  const guard = useSaveGuard(onSaving);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -585,8 +708,14 @@ export function InterviewForm({
       ) : (
         <VStack gap={3}>
           <FormError message={message} />
-          <ApplicationField fixed={target.fixed} choices={target.choices} value={application} onChange={setApplication} />
-          <Selector label="Kind" value={kind} onChange={setKind} options={kindOptions} />
+          <ApplicationField fixed={target.fixed} choices={target.choices} value={application} onChange={(next) => {
+            onPicked?.();
+            setApplication(next);
+          }} />
+          <Selector label="Kind" value={kind} onChange={(next) => {
+            onPicked?.();
+            setKind(next);
+          }} options={kindOptions} />
           {kind === OTHER_KIND ? <TextInput label="Kind name" value={kindName} onChange={setKindName} /> : null}
           <div className="sched-field">
             <label htmlFor="interview-at">Date and time</label>
@@ -607,6 +736,8 @@ export function OfferForm({
   isOpen,
   onClose,
   onSaved,
+  onSaving,
+  onPicked,
   onOpenOpportunities,
 }: {
   feed: ScheduleFeed;
@@ -615,6 +746,10 @@ export function OfferForm({
   isOpen: boolean;
   onClose: () => void;
   onSaved: () => void;
+  /** When a save or removal starts and when it lands. */
+  onSaving?: (saving: boolean) => void;
+  /** When a pick is made in one of its choosers, which fires no input event of its own. */
+  onPicked?: () => void;
   onOpenOpportunities: () => void;
 }) {
   const found = editing ? (feed.offers.find((item) => item.id === editing.offerId) ?? null) : null;
@@ -626,7 +761,7 @@ export function OfferForm({
   const [keptDecide, setKeptDecide] = useState("");
   const [message, setMessage] = useState<string | null>(null);
   const [removing, setRemoving] = useState(false);
-  const guard = useSaveGuard();
+  const guard = useSaveGuard(onSaving);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -690,7 +825,10 @@ export function OfferForm({
       ) : (
         <VStack gap={3}>
           <FormError message={message} />
-          <ApplicationField fixed={target.fixed} choices={target.choices} value={application} onChange={setApplication} />
+          <ApplicationField fixed={target.fixed} choices={target.choices} value={application} onChange={(next) => {
+            onPicked?.();
+            setApplication(next);
+          }} />
           <TextInput label="Summary" isRequired value={summary} onChange={setSummary} />
           <div className="sched-field">
             <label htmlFor="offer-decide-by">Decide by</label>
@@ -704,7 +842,7 @@ export function OfferForm({
                 if (event.target.value) setKeptDecide("");
               }}
             />
-            <small id="offer-decide-note">An offer without a decide-by date won't appear on the schedule.</small>
+            <small id="offer-decide-note">Without a decide-by date, it's listed under No date.</small>
             {keptDecide ? <KeptDate id="offer-decide-kept" value={keptDecide} onClear={() => setKeptDecide("")} /> : null}
           </div>
         </VStack>

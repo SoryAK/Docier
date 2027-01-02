@@ -1,3 +1,5 @@
+import { hour12 } from "@core/clock";
+import { useTimeFormat } from "./time-format";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Share2 } from "lucide-react";
 import { AlertDialog } from "@astryxdesign/core/AlertDialog";
@@ -278,6 +280,7 @@ const ACTIVITY_FILTERS: Array<{ id: string; label: string; match: (entry: Access
 
 /** Everything that happened on someone's access, newest first, four at a time. */
 export function ActivityList({ activity, name }: { activity: AccessActivity[]; name: string }) {
+  const timeFormat = useTimeFormat();
   const [filter, setFilter] = useState("all");
   const [all, setAll] = useState(false);
   const shown = activity.filter(ACTIVITY_FILTERS.find((item) => item.id === filter)!.match);
@@ -307,6 +310,7 @@ export function ActivityList({ activity, name }: { activity: AccessActivity[]; n
           <li key={entry.id} className={`is-${entry.kind}`}>
             <span className="access-when">
               {new Date(entry.occurredAt).toLocaleString(undefined, {
+                hour12: hour12(timeFormat),
                 month: "short",
                 day: "numeric",
                 hour: "numeric",

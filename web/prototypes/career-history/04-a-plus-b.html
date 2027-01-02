@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Career History: A and B combined</title>
+<style>body{margin:0;padding:24px;background:#f5f3f0;color:#171717;font:13px/1.45 "Geist Variable",system-ui,sans-serif}</style>
+</head>
+<body>
+<style>
+  .ch { display:flex; gap:10px; font:13px/1.4 system-ui, sans-serif; color:#0d345e; background:#f5f3f0; padding:10px; border-radius:10px; }
+  .ch-list { width:150px; flex:none; background:#fff; border-radius:8px; padding:8px; }
+  .ch-list b { display:block; font-size:10px; letter-spacing:.05em; text-transform:uppercase; color:#6b6b72; margin:8px 0 3px; }
+  .ch-list div { padding:4px 6px; border-radius:5px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .ch-list .on { background:#0d345e; color:#fff; }
+  .ch-list .dim { opacity:.35; }
+  .ch-main { flex:1; display:flex; flex-direction:column; gap:10px; min-width:0; }
+  .ch-row { display:flex; gap:10px; }
+  .card2 { background:#fff; border-radius:8px; padding:10px 12px; min-width:0; }
+  .head { display:flex; align-items:center; justify-content:space-between; margin-bottom:8px; }
+  .head h4 { margin:0; font-size:14px; }
+  .seg { display:inline-flex; border:1px solid #d8d3cc; border-radius:7px; overflow:hidden; font-size:12px; }
+  .seg span { padding:3px 10px; } .seg .on { background:#0d345e; color:#fff; }
+  .counts { display:flex; flex-wrap:wrap; gap:6px; margin-bottom:10px; }
+  .count { border:1px solid #e4dfd8; border-radius:8px; padding:4px 10px; background:#faf8f5; cursor:pointer; }
+  .count strong { font-size:15px; margin-right:4px; }
+  .count.on { border-color:#c8742c; background:#fbefe3; }
+  .count.add { border-style:dashed; color:#2d5e91; }
+  .lane { display:flex; align-items:center; gap:6px; margin:5px 0; }
+  .lane i { font-style:normal; width:76px; color:#6b6b72; font-size:11px; }
+  .track { flex:1; height:18px; background:#f0ede8; border-radius:5px; position:relative; }
+  .bar { position:absolute; top:3px; height:12px; border-radius:4px; background:#2d5e91; }
+  .bar.sel { outline:2px solid #c8742c; outline-offset:1px; } .bar.s { background:#0d345e; } .bar.i { background:#7a9cc0; }
+  .bar.dim { opacity:.25; }
+  .years { display:flex; justify-content:space-between; font-size:10px; color:#8a8a90; margin-left:82px; }
+  .map { background:linear-gradient(135deg,#dfe8ef,#eef2e6); border-radius:6px; position:relative; height:150px; }
+  .pin { position:absolute; width:10px; height:10px; border-radius:50% 50% 50% 0; transform:rotate(-45deg); background:#0d345e; }
+  .pin.sel { background:#c8742c; } .pin.dim { opacity:.25; }
+  .expand { position:absolute; right:6px; top:5px; font-size:11px; background:#fff; border-radius:4px; padding:1px 6px; }
+  .hl { padding:5px 0; border-bottom:1px solid #f0ede8; display:flex; justify-content:space-between; gap:8px; }
+  .hl em { font-style:normal; color:#2d5e91; white-space:nowrap; }
+  .meta { color:#6b6b72; font-size:12px; margin-top:6px; }
+  .meta a, .link { color:#2d5e91; text-decoration:none; }
+  .fixline { background:#fff; border-radius:8px; padding:7px 12px; display:flex; justify-content:space-between; color:#6b6b72; }
+  .note { font-size:12px; color:#6b6b72; margin:6px 0 14px; }
+  .views { display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-top:6px; }
+  .mini { background:#fff; border-radius:8px; padding:8px 10px; font:12px/1.4 system-ui, sans-serif; color:#0d345e; }
+  .grp { display:flex; justify-content:space-between; padding:4px 0; border-bottom:1px solid #f0ede8; }
+</style>
+
+<h2>Career History: A and B together</h2>
+<p class="subtitle">The <b>Overview</b> card: counts you can click, the timeline as one of its views. From A: pick a role and work on it right here. From B: shape your groups on the timeline itself, and choose which show on your page.</p>
+
+<div class="ch">
+  <div class="ch-list">
+    <b>Jobs</b><div class="on">Charge Nurse</div><div>Registered Nurse</div><div>Nursing Assistant</div><div class="dim">Line Cook</div>
+    <b>Internships</b><div class="dim">Clinical Intern</div>
+    <b>Education</b><div class="dim">BSN · Drexel</div><div class="dim">CNA Certificate</div>
+  </div>
+  <div class="ch-main">
+    <div class="card2">
+      <div class="head"><h4>Overview</h4><div class="seg"><span class="on">Timeline</span><span>Groups</span><span>Organizations</span></div></div>
+      <div class="counts">
+        <span class="count on"><strong>4</strong>jobs</span>
+        <span class="count"><strong>1</strong>internship</span>
+        <span class="count"><strong>2</strong>schools</span>
+        <span class="count"><strong>3</strong>organizations</span>
+        <span class="count"><strong>3</strong>cities</span>
+        <span class="count"><strong>11</strong>years working</span>
+        <span class="count add">+ Add a role</span>
+      </div>
+      <div class="lane"><i>Care <span title="Shown on your page">👁</span></i><div class="track"><div class="bar" style="left:22%;width:20%"></div><div class="bar" style="left:44%;width:20%"></div><div class="bar sel" style="left:66%;width:34%"></div></div></div>
+      <div class="lane"><i>Food <span title="Hidden from your page" style="opacity:.4">⌀</span></i><div class="track"><div class="bar dim" style="left:6%;width:14%"></div></div></div>
+      <div class="lane"><i>School <span title="Shown on your page">👁</span></i><div class="track"><div class="bar s dim" style="left:0;width:22%"></div><div class="bar i dim" style="left:18%;width:6%"></div></div></div>
+      <div style="display:flex;gap:6px;align-items:center;margin:6px 0 2px 64px;font-size:12px"><span style="border:1px dashed #c8742c;color:#c8742c;border-radius:999px;padding:1px 8px">Ungrouped · 2 — drag onto a lane</span><span class="link" style="color:#2d5e91">+ New group</span></div><div class="years"><span>2014</span><span>2017</span><span>2020</span><span>2023</span><span>now</span></div>
+    </div>
+
+    <div class="ch-row">
+      <div class="card2" style="flex:1.3">
+        <div class="head"><h4>Charge Nurse · Penn Medicine</h4><a class="link">Open full page ↗</a></div>
+        <div class="hl">Cut night-shift handoff errors by a third <em>✎</em></div>
+        <div class="hl">Led a unit of 14 through the 2023 move <em>✎</em></div>
+        <div class="hl" style="border:0"><a class="link">+ Add what you did</a></div>
+        <div class="meta">Mar 2021 – now · Philadelphia, PA · Care · <a>Edit details</a></div>
+      </div>
+      <div class="card2" style="flex:1">
+        <div class="head"><h4>Map</h4><span style="font-size:12px;color:#6b6b72">3 cities</span></div>
+        <div class="map"><span class="expand">⤢</span><div class="pin sel" style="left:58%;top:42%"></div><div class="pin" style="left:63%;top:52%"></div><div class="pin dim" style="left:28%;top:30%"></div></div>
+      </div>
+    </div>
+
+    <div class="fixline"><span>4 things to finish in your record</span><a class="link">Show</a></div>
+  </div>
+</div>
+<p class="note">Clicking <b>4 jobs</b> narrowed the list, the timeline and the map to jobs (others dimmed). Clicking it again clears it. Picking a bar, a pin or a list row opens that role's card. Dragging a bar to another lane moves the role to that group. The eye on a lane says whether that group shows on your public page; click it to change.</p>
+
+<h3>The other Overview views</h3>
+<div class="views">
+  <div class="mini"><b>Groups</b>
+    <div class="grp">Care <span>3 roles · 9 yrs</span></div>
+    <div class="grp">Food <span>1 role · 2 yrs</span></div>
+    <div class="grp">School <span>3 · 5 yrs</span></div>
+    <div style="color:#2d5e91;margin-top:4px">Rename, reorder, or move a role between groups here</div>
+  </div>
+  <div class="mini"><b>Organizations</b>
+    <div class="grp">Penn Medicine <span>2 roles · 2018 – now</span></div>
+    <div class="grp">Temple Health <span>1 role · 2016 – 18</span></div>
+    <div class="grp">Drexel University <span>school</span></div>
+    <div style="color:#2d5e91;margin-top:4px">Pick one to see its roles; fix a misspelled name once for all</div>
+  </div>
+</div>
+
+</body>
+</html>

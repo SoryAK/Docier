@@ -15,7 +15,9 @@ import {
   shiftClashes,
   clashesFor,
   hasLaterInSeries,
-  scheduleFilters,
+  scheduleJobIds,
+  scheduleKinds,
+  endsOpenRepeat,
   type ScheduleItem,
   hoursLabel,
   type ScheduleFeed,
@@ -311,10 +313,10 @@ describe("hoursLabel", () => {
 });
 
 describe("filterSchedule", () => {
-  const make = (kind: ScheduleItem["kind"], id: string): ScheduleItem => ({
+  const make = (kind: ScheduleItem["kind"], id: string, parentId = "p"): ScheduleItem => ({
     kind,
     id,
-    parentId: "p",
+    parentId,
     day: "2026-12-15",
     time: null,
     until: null,
@@ -323,26 +325,34 @@ describe("filterSchedule", () => {
     done: false,
     open: true,
   });
-  const items = [make("shift", "s"), make("task", "t"), make("interview", "i"), make("offer", "o")];
+  const items = [make("shift", "s", "job-a"), make("event", "e", "job-b"), make("task", "t", "job-a"), make("interview", "i"), make("offer", "o")];
+  const ids = (show: Parameters<typeof filterSchedule>[1]) => filterSchedule(items, show).map((i) => i.id);
 
-  it("keeps everything for All", () => {
-    expect(filterSchedule(items, "all").map((i) => i.id)).toEqual(["s", "t", "i", "o"]);
+  it("keeps everything when no kind is ticked and no job picked", () => {
+    expect(ids({ kinds: [], job: "" })).toEqual(["s", "e", "t", "i", "o"]);
   });
 
-  it("keeps only shifts for Shifts, and everything else for the rest", () => {
-    expect(filterSchedule(items, "shifts").map((i) => i.id)).toEqual(["s"]);
-    expect(filterSchedule(items, "rest").map((i) => i.id)).toEqual(["t", "i", "o"]);
+  it("keeps the ticked kinds, one or several", () => {
+    expect(ids({ kinds: ["shifts"], job: "" })).toEqual(["s"]);
+    expect(ids({ kinds: ["rest"], job: "" })).toEqual(["t", "i", "o"]);
+    expect(ids({ kinds: ["shifts", "events"], job: "" })).toEqual(["s", "e"]);
   });
 
-  it("offers the filters only when both shifts and something else are scheduled", () => {
-    expect(scheduleFilters(items, false)).toEqual([
-      { value: "all", label: "All" },
+  it("keeps a job's shifts and events, and nothing that isn't a job's", () => {
+    expect(ids({ kinds: [], job: "job-a" })).toEqual(["s"]);
+    expect(ids({ kinds: ["events"], job: "job-a" })).toEqual([]);
+  });
+
+  it("lists the kinds that are there, and the jobs that have something", () => {
+    expect(scheduleKinds(items, false)).toEqual([
       { value: "shifts", label: "Shifts" },
+      { value: "events", label: "Events" },
       { value: "rest", label: "Tasks" },
     ]);
-    expect(scheduleFilters(items, true)[2]).toEqual({ value: "rest", label: "Job search" });
-    expect(scheduleFilters([make("shift", "s")], false)).toEqual([]);
-    expect(scheduleFilters([make("task", "t")], false)).toEqual([]);
+    expect(scheduleKinds(items, true)[2]).toEqual({ value: "rest", label: "Job search" });
+    expect(scheduleKinds([make("shift", "s")], false)).toEqual([{ value: "shifts", label: "Shifts" }]);
+    expect(scheduleKinds([], false)).toEqual([]);
+    expect(scheduleJobIds(items)).toEqual(["job-a", "job-b"]);
   });
 });
 
@@ -440,9 +450,38 @@ describe("hasLaterInSeries", () => {
     expect(hasLaterInSeries(shifts, "c")).toBe(false);
   });
 
+  it("says yes for the last week so far of a repeat that never ends, while other weeks are left", () => {
+    const open = [
+      shift("f", "2027-12-14", { series_id: "s3", series_size: 2, repeat_open: true }),
+      shift("g", "2027-12-21", { series_id: "s3", series_size: 2, repeat_open: true }),
+    ];
+    expect(hasLaterInSeries(open, "g")).toBe(true);
+    expect(hasLaterInSeries(open, "f")).toBe(true);
+  });
+
+  it("says no for the only shift left of a repeat that never ends, since removing it ends the repeat", () => {
+    expect(hasLaterInSeries([shift("f", "2027-12-21", { series_id: "s3", series_size: 1, repeat_open: true })], "f")).toBe(false);
+  });
+
   it("says no for a shift on its own, or one it doesn't know", () => {
     expect(hasLaterInSeries(shifts, "d")).toBe(false);
     expect(hasLaterInSeries(shifts, "e")).toBe(false);
     expect(hasLaterInSeries(shifts, "zzz")).toBe(false);
+  });
+});
+
+describe("endsOpenRepeat", () => {
+  it("says yes for the only shift left of a repeat that never ends", () => {
+    expect(endsOpenRepeat([shift("f", "2027-12-21", { series_id: "s3", series_size: 1, repeat_open: true })], "f")).toBe(true);
+  });
+
+  it("says no while the repeat has other shifts, even ones outside the list", () => {
+    expect(endsOpenRepeat([shift("f", "2027-12-21", { series_id: "s3", series_size: 2, repeat_open: true })], "f")).toBe(false);
+  });
+
+  it("says no for a repeat with an end date, a shift on its own, or one it doesn't know", () => {
+    expect(endsOpenRepeat([shift("d", "2026-12-30", { series_id: "s2", series_size: 1 })], "d")).toBe(false);
+    expect(endsOpenRepeat([shift("e", "2026-12-31")], "e")).toBe(false);
+    expect(endsOpenRepeat([], "zzz")).toBe(false);
   });
 });

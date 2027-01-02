@@ -1,3 +1,4 @@
+import { newId } from "./new-id";
 import { openAccess } from "./Access";
 import {
   useEffect,
@@ -790,7 +791,7 @@ export function JobSettingsPanel() {
     const sourceName = name.trim();
     if (!adding || !sourceName) return null;
     return {
-      id: crypto.randomUUID(),
+      id: newId(),
       name: sourceName,
       applicationId: applicationId.trim(),
       apiKey: apiKey.trim(),
@@ -816,7 +817,7 @@ export function JobSettingsPanel() {
     const siteLabel = label.trim();
     const siteUrl = url.trim();
     if (!addingSite || !siteLabel || !pageUrl(siteUrl)) return null;
-    return { id: crypto.randomUUID(), label: siteLabel, url: siteUrl, enabled: true };
+    return { id: newId(), label: siteLabel, url: siteUrl, enabled: true };
   }
 
   function siteBeingEdited(): CompanySiteSource | null {

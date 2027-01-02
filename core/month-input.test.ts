@@ -42,4 +42,13 @@ describe("an end before its start", () => {
     expect(endBeforeStart("", "2018-01")).toBe(false);
     expect(endBeforeStart("2019-03", "2019")).toBe(false);
   });
+
+  it("compares the day when both dates have one", () => {
+    expect(endBeforeStart("2020-05-20", "2020-05-19")).toBe(true);
+    expect(endBeforeStart("2020-05-20", "2020-05-20")).toBe(false);
+    expect(endBeforeStart("2020-05-20", "2020-05-21")).toBe(false);
+    // One with a day and one without: only the month both share is compared.
+    expect(endBeforeStart("2020-05-20", "2020-05")).toBe(false);
+    expect(endBeforeStart("2020-05", "2020-05-01")).toBe(false);
+  });
 });

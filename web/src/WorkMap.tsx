@@ -1,3 +1,4 @@
+import { newId } from "./new-id";
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type MouseEvent, type ReactNode } from "react";
 import { ResumeImport } from "./ResumeImport";
 import { CareerHistoryAddMenu, createCareerHistoryRole } from "./CareerHistoryAddMenu";
@@ -49,6 +50,7 @@ import { RoleDetailPanel, type DetailTab } from "./RoleDetailPanel";
 import { RoleCanvasEntry } from "./RoleCanvas";
 import type { CanvasBoard } from "@core/canvas-board";
 import { useSiteSurface } from "./SiteWindow";
+import { draftRefusal, saveDraftRole } from "./draft-role";
 import "./work-map.css";
 
 type WorkMapResponse = {
@@ -613,7 +615,7 @@ export function WorkMap({
       role.locations.length === 0 &&
       role.media.length === 0;
     const held: ReviewDraft = {
-      localId: crypto.randomUUID(),
+      localId: newId(),
       sourceRoleId: shell ? null : role.id,
       matchesId: review.matchesId,
       ...draft,
@@ -663,27 +665,9 @@ export function WorkMap({
       );
       return;
     }
-    let roleId = draft.sourceRoleId;
-    if (!roleId) {
-      const created = await fetch("/api/work-map/roles", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ kind: draft.kind }),
-      });
-      if (!created.ok) {
-        setReviewNotice("Could not save that role.");
-        return;
-      }
-      const body = (await created.json()) as { role: { id: string } };
-      roleId = body.role.id;
-    }
-    const saved = await fetch(`/api/work-map/roles/${roleId}`, {
-      method: "PUT",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify(draft),
-    });
+    const saved = await saveDraftRole(draft.sourceRoleId, draft);
     if (!saved.ok) {
-      setReviewNotice("Could not save that role.");
+      setReviewNotice(draftRefusal(saved.error, "Could not save that role."));
       return;
     }
     setReviewDrafts((current) => current.filter((item) => item.localId !== draft.localId));
@@ -718,30 +702,12 @@ export function WorkMap({
     }
     if (request.keeperDraft) {
       const draft = request.keeperDraft;
-      let roleId = draft.sourceRoleId;
-      if (!roleId) {
-        const created = await fetch("/api/work-map/roles", {
-          method: "POST",
-          headers: { "content-type": "application/json" },
-          body: JSON.stringify({ kind: draft.kind }),
-        });
-        if (!created.ok) {
-          setReviewNotice("Could not keep that copy.");
-          return false;
-        }
-        const body = (await created.json()) as { role: { id: string } };
-        roleId = body.role.id;
-      }
-      const saved = await fetch(`/api/work-map/roles/${roleId}`, {
-        method: "PUT",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify(draft),
-      });
+      const saved = await saveDraftRole(draft.sourceRoleId, draft);
       if (!saved.ok) {
-        setReviewNotice("Could not keep that copy.");
+        setReviewNotice(draftRefusal(saved.error, "Could not keep that copy."));
         return false;
       }
-      keeperId = roleId;
+      keeperId = saved.id;
       setReviewDrafts((current) => current.filter((item) => item.localId !== draft.localId));
     }
     const protectedId = request.keeperDraft?.sourceRoleId ?? keeperId;

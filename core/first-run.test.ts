@@ -53,7 +53,7 @@ describe("first run", () => {
     expect(full.map((step) => step.id)).toEqual(["overview", "schedule", "history", "network", "share"]);
     expect(full.some((step) => step.finish)).toBe(false);
     const short = tourSteps({ empty: true });
-    expect(short.map((step) => step.id)).toEqual(["start", "history", "network"]);
+    expect(short.map((step) => step.id)).toEqual(["start", "schedule", "history", "network"]);
     expect(short.at(-1)?.finish).toBe("add-job");
     // A cloud model may already read resumes, so only the page's privacy is promised.
     expect(full.at(-1)?.body).toBe("Relay, at the bottom left, is where you preview your page and publish it. Your page stays private until you publish.");
@@ -84,7 +84,16 @@ describe("first run", () => {
     // The step is left out when the Schedule card isn't on screen, rather than pointed at nothing.
     expect(pickAnchors(schedule!, new Set<TourAnchor>())).toBeNull();
     expect(pickAnchors(schedule!, new Set<TourAnchor>(["schedule"]))).toEqual(["schedule"]);
-    expect(tourSteps({ empty: true }).map((step) => step.id)).toEqual(["start", "history", "network"]);
+    // With no jobs, Schedule shows only while a task or event is on it; the short tour stops there then, and only then.
+    const shortSchedule = tourSteps({ empty: true }).find((step) => step.id === "schedule");
+    expect(shortSchedule).toEqual({
+      id: "schedule",
+      anchors: ["schedule"],
+      title: "Your schedule",
+      body: "Tasks and events you add are kept here with what's due. Add one from ＋ Add.",
+    });
+    expect(pickAnchors(shortSchedule!, new Set<TourAnchor>(["start", "history-nav", "network"]))).toBeNull();
+    expect(pickAnchors(shortSchedule!, new Set<TourAnchor>(["schedule"]))).toEqual(["schedule"]);
   });
 
   it("points a step at what is on screen, or falls back to the menu", () => {

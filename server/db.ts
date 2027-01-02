@@ -782,6 +782,59 @@ export function openDatabase(path: string): DatabaseSync {
     )
   `);
   carryOverShiftRepeats(db);
+  // The repeat day a week was made for. Moving the week to another day leaves it, so a
+  // moved week is never taken for the one its new day was made for.
+  addColumnIfMissing(db, "role_shifts", "slot_day", "TEXT");
+  markShiftSlotDays(db);
+  // Pay schedules: when pay periods run and pay lands. Jobs link to one by id in their pay.
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS pay_schedules (
+      id TEXT PRIMARY KEY,
+      occupant_id TEXT NOT NULL REFERENCES occupants(id),
+      name TEXT NOT NULL,
+      kind TEXT NOT NULL,
+      period_start TEXT,
+      month_days TEXT NOT NULL DEFAULT '[]',
+      every_days INTEGER,
+      payday_after INTEGER NOT NULL DEFAULT 5,
+      weekend TEXT NOT NULL DEFAULT 'friday-before',
+      created_at TEXT NOT NULL
+    )
+  `);
+  // Payday changes: what happened on a payday or a run of them, for a job, or a schedule's payday moved.
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS payday_changes (
+      id TEXT PRIMARY KEY,
+      occupant_id TEXT NOT NULL REFERENCES occupants(id),
+      schedule_id TEXT NOT NULL,
+      job_id TEXT,
+      from_day TEXT NOT NULL,
+      through_day TEXT,
+      outcome TEXT NOT NULL,
+      paid_on TEXT,
+      amount REAL,
+      rate REAL,
+      note TEXT NOT NULL DEFAULT '',
+      created_at TEXT NOT NULL
+    )
+  `);
+  // Events on Schedule: a day or a run of days, all day or with clock times, and maybe a job.
+  // Removing the job keeps the event and clears role_id.
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS schedule_events (
+      id TEXT PRIMARY KEY,
+      occupant_id TEXT NOT NULL REFERENCES occupants(id),
+      title TEXT NOT NULL,
+      first_day TEXT NOT NULL,
+      last_day TEXT NOT NULL,
+      start_time TEXT,
+      end_time TEXT,
+      role_id TEXT,
+      note TEXT NOT NULL DEFAULT '',
+      created_at TEXT NOT NULL
+    )
+  `);
+  db.exec("CREATE INDEX IF NOT EXISTS schedule_events_by_day ON schedule_events(occupant_id, first_day)");
   // Documents kept with a role: a file in Documents linked to a role. One file
   // can sit on several roles; taking it off a role keeps it in Documents.
   db.exec(`
@@ -977,6 +1030,26 @@ export function carryOverShiftRepeats(db: DatabaseSync): void {
        AND s.day = (SELECT MIN(x.day) FROM role_shifts x WHERE x.occupant_id = s.occupant_id AND x.series_id = s.series_id)
   `);
   db.exec("UPDATE role_shifts SET repeat_through = NULL WHERE repeat_through IS NOT NULL");
+}
+
+/**
+ * Weeks saved before they said which repeat day they fill: a week of a repeat with no end
+ * date that still says what the repeat says, on the repeat's weekday, is taken as made for
+ * its own day. A changed week isn't marked, so it never stands in for another. Opening the
+ * database and restoring a backup both run it.
+ */
+export function markShiftSlotDays(db: DatabaseSync): void {
+  db.exec(`
+    UPDATE role_shifts SET slot_day = day
+     WHERE slot_day IS NULL AND series_id IS NOT NULL
+       AND EXISTS (
+         SELECT 1 FROM role_shift_repeats r
+          WHERE r.occupant_id = role_shifts.occupant_id AND r.series_id = role_shifts.series_id
+            AND r.role_id = role_shifts.role_id AND r.start_time = role_shifts.start_time
+            AND r.end_time = role_shifts.end_time AND r.name = role_shifts.name AND r.note = role_shifts.note
+            AND strftime('%w', r.through) = strftime('%w', role_shifts.day)
+       )
+  `);
 }
 
 function addColumnIfMissing(

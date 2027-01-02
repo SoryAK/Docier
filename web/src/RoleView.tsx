@@ -21,6 +21,7 @@ import { RoleSettings, type RoleSettingsPanel } from "./RoleSettings";
 import { RoleEvents } from "./RoleEvents";
 import { RoleHistoryCard, type HistoryTarget } from "./RoleHistoryCard";
 import { RoleReflectionSection } from "./RoleMoreSections";
+import { RolePayPeriods } from "./RolePayPeriods";
 import { RolePaySection } from "./RolePaySection";
 import { RolePlaces } from "./RolePlaces";
 import { RoleWorkSetup } from "./RoleWorkSetup";
@@ -32,7 +33,29 @@ import "./role-view.css";
 // How many achievements the card lists before "See all".
 const SHORT_ACHIEVEMENTS = 4;
 
-type RoleTab = "overview" | "achievements" | "setup" | "pay" | "colleagues" | "documents";
+type FoldPart = "setup" | "pay" | "periods";
+const OPEN_PARTS_KEY = "docier:role-open-parts";
+const FOLD_PARTS: FoldPart[] = ["setup", "pay", "periods"];
+
+function readOpenParts(): FoldPart[] {
+  try {
+    const saved = JSON.parse(window.localStorage.getItem(OPEN_PARTS_KEY) ?? "[]") as unknown;
+    return Array.isArray(saved) ? FOLD_PARTS.filter((part) => saved.includes(part)) : [];
+  } catch {
+    return [];
+  }
+}
+
+function writeOpenParts(parts: FoldPart[]) {
+  try {
+    if (parts.length === 0) window.localStorage.removeItem(OPEN_PARTS_KEY);
+    else window.localStorage.setItem(OPEN_PARTS_KEY, JSON.stringify(parts));
+  } catch {
+    // Storage can be unavailable; the cards then stay as left only while the page is open.
+  }
+}
+
+type RoleTab = "overview" | "achievements" | "setup" | "pay" | "periods" | "colleagues" | "documents";
 
 const GLANCE_ICON: Record<GlanceKind, LucideIcon> = {
   work: BriefcaseBusiness,
@@ -72,7 +95,14 @@ export function RoleView({
   refreshKey?: unknown;
 }) {
   // Setup and Pay start folded to one line each; the card a request asked for gets the keyboard.
-  const [unfolded, setUnfolded] = useState<Array<"setup" | "pay">>([]);
+  // Which of Setup, Pay & benefits and Pay periods are open, kept as the occupant left them, for every job.
+  const [unfolded, setUnfoldedState] = useState<FoldPart[]>(readOpenParts);
+  const setUnfolded = (change: (list: FoldPart[]) => FoldPart[]) =>
+    setUnfoldedState((list) => {
+      const next = change(list);
+      writeOpenParts(next);
+      return next;
+    });
   const [focusCard, setFocusCard] = useState<{ id: RoleTab; nonce: number } | null>(null);
   const [settings, setSettings] = useState<RoleSettingsPanel | null>(null);
   // Saves from the role's settings, its shifts among them, so History reads the shifts again.
@@ -121,10 +151,9 @@ export function RoleView({
     }
   }
 
-  // A different role starts with nothing left open. This runs before the focus
-  // request below, so a request made with the role still lands.
+  // A different role starts with no settings or achievement open; the folding cards stay as the occupant left them.
+  // This runs before the focus request below, so a request made with the role still lands.
   useEffect(() => {
-    setUnfolded([]);
     setSettings(null);
     setOpenAchievement(null);
     achievementsRef.current?.close();
@@ -215,12 +244,12 @@ export function RoleView({
     details.equipmentItems.length > 0 ||
     details.equipment.length > 0 ||
     setupGroupsShown(role.kind, details).length > 0;
-  const foldParts: Array<"setup" | "pay"> = isJob ? ["setup", "pay"] : holdsSetup ? ["setup"] : [];
+  const foldParts: FoldPart[] = isJob ? ["setup", "pay", "periods"] : holdsSetup ? ["setup"] : [];
   // Each part is a card; a request for a part (once a tab) lands on its card.
   const cardId = (id: RoleTab) => `${role.id}-card-${id}`;
 
   function openTab(next: RoleTab) {
-    if (next === "setup" || next === "pay") setUnfolded((list) => (list.includes(next) ? list : [...list, next]));
+    if (next === "setup" || next === "pay" || next === "periods") setUnfolded((list) => (list.includes(next) ? list : [...list, next]));
     if (next !== "achievements") setOpenAchievement(null);
     setFocusCard({ id: next, nonce: Math.random() });
   }
@@ -485,8 +514,8 @@ export function RoleView({
           {foldParts.map((part) => (
             <section key={part} className="role-ws-card role-ws-fold" id={cardId(part)} tabIndex={-1} aria-labelledby={`${role.id}-${part}`}>
               <div className="role-view-section-head">
-                <h2 id={`${role.id}-${part}`}>{part === "setup" ? "Setup" : "Pay & benefits"}</h2>
-                {part === "pay" ? <Lock size={12} aria-label="Only you see this" className="role-view-tab-lock" /> : null}
+                <h2 id={`${role.id}-${part}`}>{part === "setup" ? "Setup" : part === "pay" ? "Pay & benefits" : "Pay periods"}</h2>
+                {part !== "setup" ? <Lock size={12} aria-label="Only you see this" className="role-view-tab-lock" /> : null}
                 <button
                   type="button"
                   className="role-view-text role-ws-fold-toggle"
@@ -501,8 +530,10 @@ export function RoleView({
                 <div className="role-ws-fold-body" id={`${cardId(part)}-body`}>
                   {part === "setup" ? (
                     <RoleWorkSetup role={role} onEdit={setSettings} />
-                  ) : (
+                  ) : part === "pay" ? (
                     <RolePaySection role={role} onEdit={setSettings} onSaved={onSaved} />
+                  ) : (
+                    <RolePayPeriods role={role} onEdit={setSettings} />
                   )}
                 </div>
               ) : null}

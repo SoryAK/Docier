@@ -1,7 +1,8 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { strFromU8, unzipSync } from "fflate";
+import { createHash } from "node:crypto";
+import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createApp } from "./app";
 import { openDatabase } from "./db";
@@ -494,6 +495,46 @@ describe("a repeat with no end date", () => {
     expect(there.map((s) => s.note).sort()).toEqual(["", "Swapped"]);
   });
 
+  it("still adds a later week's own day when a week was moved onto it by its date alone", async () => {
+    at("2026-12-16");
+    const { send, id, shift, list } = await setup();
+    await send("POST", `/api/roles/${id}/shifts`, shift({ repeatOpen: true }));
+    const week = (await list()).shifts.find((s) => s.day === "2026-12-22")!;
+    await send("PUT", `/api/shifts/${week.id}`, { day: "2027-12-21" });
+    at("2026-12-23");
+    const there = (await list()).shifts.filter((s) => s.day === "2027-12-21");
+    expect(there).toHaveLength(2);
+    expect(there.map((s) => s.id)).toContain(week.id);
+  });
+
+  it("a backup from before each week said which repeat day it fills still adds no week twice", async () => {
+    const uploads = mkdtempSync(join(tmpdir(), "docier-shifts-"));
+    try {
+      at("2026-12-16");
+      const source = await setup();
+      await source.send("POST", `/api/roles/${source.id}/shifts`, source.shift({ repeatOpen: true }));
+      const archive = createPortableArchive(source.db, ensureOccupant(source.db).id, uploads);
+      // A backup from before each week said which repeat day it fills.
+      const files = unzipSync(archive);
+      const data = JSON.parse(strFromU8(files["data.json"]));
+      for (const row of data.tables.role_shifts) delete row.slot_day;
+      const dataBytes = strToU8(JSON.stringify(data));
+      const manifest = JSON.parse(strFromU8(files["manifest.json"]));
+      manifest.checksums["data.json"] = createHash("sha256").update(dataBytes).digest("hex");
+      const older = zipSync({ "manifest.json": strToU8(JSON.stringify(manifest)), "data.json": dataBytes });
+      const target = install(uploads);
+      restorePortableArchive(target.db, ensureOccupant(target.db).id, uploads, older);
+      const filled = target.db.prepare("SELECT COUNT(*) AS n FROM role_shifts WHERE slot_day = day").get() as { n: number };
+      expect(filled.n).toBe(data.tables.role_shifts.length);
+      at("2026-12-23");
+      const days = ((await target.send("GET", "/api/shifts")).body.shifts as any[]).map((s) => s.day);
+      expect(new Set(days).size).toBe(days.length);
+      expect(days).toContain("2027-12-21");
+    } finally {
+      rmSync(uploads, { recursive: true, force: true });
+    }
+  });
+
   describe("restored between two installs that each filled the same week", () => {
     async function twoInstalls(uploads: string) {
       at("2026-12-16");
@@ -605,6 +646,33 @@ describe("a repeat with no end date", () => {
     }
   });
 
+  it("weeks saved before they said which repeat day they fill are marked from what still matches the repeat", async () => {
+    at("2026-12-16");
+    const dir = mkdtempSync(join(tmpdir(), "docier-shifts-"));
+    try {
+      const file = join(dir, "docier.db");
+      const first = openDatabase(file);
+      ensureOccupant(first);
+      const app = createApp(first);
+      const call = async (method: string, path: string, body?: unknown) =>
+        (await (await app.request(path, { method, headers: { "content-type": "application/json" }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) })).json()) as any;
+      const roleId = (await call("POST", "/api/work-map/roles", { kind: "job", title: "Nurse", organization: "Penn Medicine", startDate: "2022-03-01", isCurrent: true })).role.id as string;
+      await call("POST", `/api/roles/${roleId}/shifts`, { day: "2026-12-15", start: "19:00", end: "07:00", name: "Night", note: "", repeatOpen: true });
+      const weeks = (await call("GET", "/api/shifts")).shifts as any[];
+      const changed = weeks.find((s) => s.day === "2026-12-22")!;
+      await call("PUT", `/api/shifts/${changed.id}`, { day: "2026-12-23", note: "Swapped" });
+      first.exec("UPDATE role_shifts SET slot_day = NULL");
+      first.close();
+      const db = openDatabase(file);
+      const rows = db.prepare("SELECT id, day, slot_day FROM role_shifts").all() as Array<{ id: string; day: string; slot_day: string | null }>;
+      expect(rows.find((r) => r.id === changed.id)!.slot_day).toBeNull();
+      expect(rows.filter((r) => r.id !== changed.id).every((r) => r.slot_day === r.day)).toBe(true);
+      db.close();
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
   describe("a backup's format", () => {
     const formatOf = (bytes: Uint8Array) =>
       (JSON.parse(strFromU8(unzipSync(bytes)["manifest.json"]!)) as { formatVersion: number }).formatVersion;
@@ -677,5 +745,72 @@ describe("a repeat with no end date", () => {
     expect((await send("GET", "/api/work-map")).body.roles.find((r: any) => r.id === id).isCurrent).toBe(false);
     at("2027-06-16");
     expect((await list()).shifts.length).toBe(before);
+  });
+});
+
+describe("a job's shift types", () => {
+  const details = (db: ReturnType<typeof openDatabase>, id: string) =>
+    JSON.parse(
+      (db.prepare("SELECT details_json FROM work_history_details WHERE work_history_id = ?").get(id) as { details_json: string }).details_json,
+    ) as { team: { department: string }; shifts: Array<{ name: string }> };
+
+  it("saves a job's shift types and leaves the rest of its work setup", async () => {
+    const { db, send, id, list } = await setup();
+    await send("PUT", `/api/work-map/roles/${id}/work-setup`, {
+      shifts: [{ name: "Night", start: "19:00", end: "07:00" }],
+      team: { department: "ICU" },
+    });
+    const night = (await list()).roles[0].namedShifts[0];
+    const saved = await send("PUT", `/api/work-map/roles/${id}/shift-types`, {
+      shifts: [night, { name: "Weekend", start: "08:00", end: "20:00" }],
+    });
+    expect(saved.status).toBe(200);
+    expect(saved.body.shifts.map((s: any) => s.name)).toEqual(["Night", "Weekend"]);
+    expect(saved.body.shifts[0].id).toBe(night.id);
+    expect((await list()).roles[0].namedShifts.map((s: any) => s.name)).toEqual(["Night", "Weekend"]);
+    expect(details(db, id).team.department).toBe("ICU");
+  });
+
+  it("refuses a repeated name", async () => {
+    const { send, id } = await setup();
+    const saved = await send("PUT", `/api/work-map/roles/${id}/shift-types`, {
+      shifts: [
+        { name: "Night", start: "19:00", end: "07:00" },
+        { name: "night", start: "20:00", end: "08:00" },
+      ],
+    });
+    expect(saved.status).toBe(400);
+    expect(saved.body.error).toBe("shift-name-taken");
+  });
+
+  it("refuses a new type whose start and end are the same", async () => {
+    const { send, id } = await setup();
+    const saved = await send("PUT", `/api/work-map/roles/${id}/shift-types`, { shifts: [{ name: "Odd", start: "08:00", end: "08:00" }] });
+    expect(saved.status).toBe(400);
+    expect(saved.body.error).toBe("shift-time-invalid");
+  });
+
+  it("still saves a job whose stored types already repeat a name, refusing only new repeats", async () => {
+    const { db, send, id, list } = await setup();
+    const row = db.prepare("SELECT details_json FROM work_history_details WHERE work_history_id = ?").get(id) as { details_json: string };
+    const stored = JSON.parse(row.details_json) as Record<string, unknown>;
+    stored.shifts = [
+      { id: "a", name: "Night", start: "19:00", end: "07:00" },
+      { id: "b", name: "night", start: "20:00", end: "08:00" },
+    ];
+    db.prepare("UPDATE work_history_details SET details_json = ? WHERE work_history_id = ?").run(JSON.stringify(stored), id);
+    const types = (await list()).roles[0].namedShifts;
+    const setupSaved = await send("PUT", `/api/work-map/roles/${id}/work-setup`, { shifts: types, team: { department: "ICU" } });
+    expect(setupSaved.status).toBe(200);
+    const added = await send("PUT", `/api/work-map/roles/${id}/shift-types`, { shifts: [...types, { name: "On call", start: "08:00", end: "12:00" }] });
+    expect(added.status).toBe(200);
+    const again = await send("PUT", `/api/work-map/roles/${id}/shift-types`, { shifts: [...types, { name: "NIGHT", start: "08:00", end: "12:00" }] });
+    expect(again.body.error).toBe("shift-name-taken");
+  });
+
+  it("refuses an unknown role", async () => {
+    const { send } = await setup();
+    const saved = await send("PUT", "/api/work-map/roles/nope/shift-types", { shifts: [] });
+    expect(saved.status).toBe(404);
   });
 });

@@ -1,10 +1,10 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { ScheduleCard } from "./ScheduleCard";
-import { ScheduleWeek } from "./ScheduleWeek";
 import { send } from "./test/career-page";
 import { stubBrowser, useRealApp } from "./test/app-fetch";
-import { chooseView } from "./test/schedule-view";
+import { chooseView, scheduleFirstLoaded } from "./test/schedule-view";
 
 let server: ReturnType<typeof useRealApp>;
 beforeEach(() => {
@@ -47,7 +47,7 @@ async function showWeek() {
   render(<ScheduleCard today={TODAY} canAddApplicationItems={false} onOpenOpportunities={() => {}} />);
   const region = await screen.findByRole("region", { name: "Schedule" });
   await within(region).findByRole("heading", { name: "Schedule" });
-  await waitFor(() => expect(within(region).queryByText(/^Nothing scheduled|Coming up/)).toBeTruthy());
+  await scheduleFirstLoaded(region);
   await chooseView(region, "Week");
   return region;
 }
@@ -58,7 +58,7 @@ describe("the view menu", () => {
   it("is one button that names the view, with Week and Month in its menu", async () => {
     render(<ScheduleCard today={TODAY} canAddApplicationItems={false} onOpenOpportunities={() => {}} />);
     const region = await screen.findByRole("region", { name: "Schedule" });
-    await waitFor(() => expect(within(region).queryByText(/^Nothing scheduled|Coming up/)).toBeTruthy());
+    await scheduleFirstLoaded(region);
     expect(within(region).queryByRole("radiogroup", { name: "View" })).toBeNull();
     const trigger = within(region).getByRole("button", { name: "View: Month" });
     expect(trigger.textContent).toContain("Month");
@@ -75,12 +75,34 @@ describe("the view menu", () => {
     window.localStorage.removeItem("docier:schedule-view");
     render(<ScheduleCard today={TODAY} canAddApplicationItems={false} onOpenOpportunities={() => {}} />);
     const region = await screen.findByRole("region", { name: "Schedule" });
-    await waitFor(() => expect(within(region).queryByText(/^Nothing scheduled|Coming up/)).toBeTruthy());
+    await scheduleFirstLoaded(region);
     const pick = async (from: string, to: string) => {
       const trigger = within(region).getByRole("button", { name: `View: ${from}` });
       trigger.focus();
       fireEvent.click(trigger);
       fireEvent.click(await screen.findByRole("menuitemradio", { name: to }));
+      const now = await within(region).findByRole("button", { name: `View: ${to}` });
+      await waitFor(() => expect(document.activeElement).toBe(now));
+    };
+    await pick("Month", "Week");
+    await pick("Week", "Month");
+  });
+
+  it("switches by keyboard alone and keeps focus on the view button, both ways", async () => {
+    // The card remembers the last view; this test starts from Month.
+    window.localStorage.removeItem("docier:schedule-view");
+    render(<ScheduleCard today={TODAY} canAddApplicationItems={false} onOpenOpportunities={() => {}} />);
+    const region = await screen.findByRole("region", { name: "Schedule" });
+    await scheduleFirstLoaded(region);
+    const user = userEvent.setup();
+    const pick = async (from: string, to: string) => {
+      within(region).getByRole("button", { name: `View: ${from}` }).focus();
+      await user.keyboard("{Enter}");
+      await waitFor(() => expect(document.activeElement?.getAttribute("role")).toBe("menuitemradio"));
+      // Arrow keys walk the menu to the view wanted; Enter chooses it.
+      for (let step = 0; step < 4 && document.activeElement?.textContent?.trim() !== to; step++) await user.keyboard("{ArrowDown}");
+      expect(document.activeElement?.textContent?.trim()).toBe(to);
+      await user.keyboard("{Enter}");
       const now = await within(region).findByRole("button", { name: `View: ${to}` });
       await waitFor(() => expect(document.activeElement).toBe(now));
     };
@@ -124,6 +146,35 @@ describe("the Week view", () => {
     const bars = within(tue).getAllByRole("button");
     expect(bars.length).toBe(2);
     for (const bar of bars) expect(bar.className).toContain("is-clash");
+    // Not by colour alone: each bar says it overlaps, and shows a mark.
+    expect(within(tue).getByRole("button", { name: "Late, Penn Medicine, 21:00–23:00, overlaps another shift" })).toBeTruthy();
+    for (const bar of bars) expect(bar.querySelector(".sched-clash-mark")).toBeTruthy();
+    const wed = rowOf(region, /^Wednesday, December 16/);
+    expect(within(wed).getByRole("button", { name: "Night, Penn Medicine, until 07:00, overlaps another shift" })).toBeTruthy();
+  });
+
+  it("keeps the clash mark beside the title when the bar also has a rest mark", async () => {
+    const role = await seedRole();
+    await addShifts(role, { day: "2026-12-15", start: "07:00", end: "15:00", name: "Early" });
+    await addShifts(role, { day: "2026-12-15", start: "17:00", end: "23:00", name: "Late" });
+    await addShifts(role, { day: "2026-12-15", start: "20:00", end: "22:00", name: "Cover" });
+    const region = await showWeek();
+    const tue = rowOf(region, /^Tuesday, December 15/);
+    const late = within(tue).getByRole("button", { name: /^Late, .*overlaps another shift$/ });
+    expect(late.className).toContain("has-rest");
+    // The rest dot sits over the bar's left edge; the mark rides in the title, which steps past it.
+    expect(late.lastElementChild?.querySelector(".sched-clash-mark")).toBeTruthy();
+  });
+
+  it("stacks two shifts at the same time in their own lanes, so each can be clicked", async () => {
+    const role = await seedRole();
+    await addShifts(role, { day: "2026-12-15", start: "07:00", end: "19:00", name: "Day" });
+    await addShifts(role, { day: "2026-12-15", start: "07:00", end: "19:00", name: "Cover" });
+    const region = await showWeek();
+    const tue = rowOf(region, /^Tuesday, December 15/);
+    const [first, second] = within(tue).getAllByRole("button");
+    expect(first.style.top).not.toBe(second.style.top);
+    expect((first.parentElement as HTMLElement).style.height).toBe("3rem");
   });
 
   it("puts a task as a dot that opens it", async () => {
@@ -132,6 +183,9 @@ describe("the Week view", () => {
     const region = await showWeek();
     const wed = rowOf(region, /^Wednesday, December 16/);
     fireEvent.click(within(wed).getByRole("button", { name: "Renew licence" }));
+    // It opens to read; Edit changes it.
+    expect(await screen.findByRole("dialog", { name: "Renew licence" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Edit" }));
     expect(await screen.findByText("Edit task")).toBeTruthy();
   });
 
@@ -144,8 +198,9 @@ describe("the Week view", () => {
     });
     const region = await showWeek();
     const wed = rowOf(region, /^Wednesday, December 16/);
-    expect(within(wed).getAllByRole("button")).toHaveLength(2);
-    expect(within(wed).getByText("+2")).toBeTruthy();
+    // Two dots, and the count, which lists the whole day.
+    expect(within(wed).getAllByRole("button")).toHaveLength(3);
+    expect(within(wed).getByRole("button", { name: "2 more on Wednesday, December 16" }).textContent).toBe("+2");
     expect(wed.getAttribute("aria-label")).toContain("Task D");
   });
 
@@ -171,11 +226,18 @@ describe("the Week view", () => {
     await addShifts(role, { day: "2026-12-15" });
     await addTask("Renew licence", "2026-12-16");
     const region = await showWeek();
+    const user = userEvent.setup();
     const inWeek = () => within(region).getAllByRole("group");
-    fireEvent.click(within(region).getByRole("radio", { name: "Tasks" }));
+    const only = async (kind: string, unticking?: string) => {
+      await user.click(within(region).getByRole("button", { name: /^Filter/ }));
+      if (unticking) await user.click(await screen.findByRole("menuitemcheckbox", { name: new RegExp(`^${unticking}`) }));
+      await user.click(await screen.findByRole("menuitemcheckbox", { name: new RegExp(`^${kind}`) }));
+      await user.keyboard("{Escape}");
+    };
+    await only("Tasks");
     expect(inWeek().flatMap((g) => within(g).queryAllByRole("button", { name: /Night/ }))).toHaveLength(0);
     expect(inWeek().flatMap((g) => within(g).queryAllByRole("button", { name: "Renew licence" }))).toHaveLength(1);
-    fireEvent.click(within(region).getByRole("radio", { name: "Shifts" }));
+    await only("Shifts", "Tasks");
     expect(inWeek().flatMap((g) => within(g).queryAllByRole("button", { name: "Renew licence" }))).toHaveLength(0);
     expect(inWeek().flatMap((g) => within(g).queryAllByRole("button", { name: /Night/ })).length).toBeGreaterThan(0);
   });
@@ -194,15 +256,24 @@ describe("the Week view", () => {
     expect(rowOf(region, /^Tuesday, December 15/).className).not.toContain("is-today");
   });
 
-  it("moves to the new week when the day changes, and goes back to this week", () => {
-    const rest = new Map();
-    const view = render(<ScheduleWeek items={[]} today="2026-12-14" rest={rest} onOpen={() => {}} />);
-    fireEvent.click(screen.getByRole("button", { name: "Next week" }));
-    expect(screen.getByRole("heading", { name: "20 – 26 Dec" })).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Back to this week" }));
-    expect(screen.getByRole("heading", { name: "13 – 19 Dec" })).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "Back to this week" })).toBeNull();
-    view.rerender(<ScheduleWeek items={[]} today="2026-12-21" rest={rest} onOpen={() => {}} />);
-    expect(screen.getByRole("heading", { name: "20 – 26 Dec" })).toBeTruthy();
+  it("moves to the new week when the day changes", async () => {
+    await seedRole();
+    const region = await showWeek();
+    expect(within(region).getByRole("heading", { name: "13 – 19 Dec" })).toBeTruthy();
+    cleanup();
+    // The same Home a week on: the week holding the new today shows.
+    render(<ScheduleCard today={new Date(2026, 11, 21)} canAddApplicationItems={false} onOpenOpportunities={() => {}} />);
+    const later = await screen.findByRole("region", { name: "Schedule" });
+    expect(await within(later).findByRole("heading", { name: "20 – 26 Dec" })).toBeTruthy();
+  });
+
+  it("follows today past midnight when it was showing today's week", async () => {
+    await seedRole();
+    const view = render(<ScheduleCard today={TODAY} canAddApplicationItems={false} onOpenOpportunities={() => {}} />);
+    const region = await screen.findByRole("region", { name: "Schedule" });
+    await scheduleFirstLoaded(region);
+    await chooseView(region, "Week");
+    view.rerender(<ScheduleCard today={new Date(2026, 11, 20)} canAddApplicationItems={false} onOpenOpportunities={() => {}} />);
+    expect(await within(region).findByRole("heading", { name: "20 – 26 Dec" })).toBeTruthy();
   });
 });

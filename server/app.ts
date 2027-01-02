@@ -120,6 +120,7 @@ import {
   updateCommandSession,
 } from "./command-session";
 import { addShifts, changeShift, listShifts, removeShift } from "./role-shifts";
+import { addEvent, changeEvent, listEvents, removeEvent } from "./schedule-events";
 import { ensureOccupant, readProfile, type ProfileRow } from "./occupant";
 import {
   ModelConnectionError,
@@ -338,6 +339,7 @@ import {
   saveSharedCanvas,
   saveCanvasAction,
   saveWorkMapDetails,
+  saveShiftTypes,
   saveWorkSetup,
   saveGear,
   saveRoleGlance,
@@ -345,6 +347,7 @@ import {
   saveReflection,
   undoRoleEdit,
   savePayAndBenefits,
+  listPayJobs,
   saveWorkMapSettings,
   updateWorkMapLocation,
   updateWorkMapRole,
@@ -357,6 +360,8 @@ import {
   removeLinkedEvidence,
   updateLinkedEvidence,
 } from "./work-map";
+import { addPaySchedule, changePaySchedule, listPaySchedules, removePaySchedule } from "./pay-schedules";
+import { addPaydayChange, changePaydayChange, listPaydayChanges, removePaydayChange } from "./payday-changes";
 import {
   fetchPublicFrameHeaders,
   fetchPublicPage,
@@ -1451,7 +1456,7 @@ export function createApp(db: DatabaseSync, options: AppOptions = {}): Hono {
   app.delete("/api/work-map/roles/:id", (c) => {
     const occupant = ensureOccupant(db);
     try {
-      removeWorkMapRole(db, occupant.id, c.req.param("id"), uploadsDir);
+      removeWorkMapRole(db, occupant.id, c.req.param("id"), uploadsDir, { removeEvents: c.req.query("events") === "remove" });
       return c.json({ ok: true });
     } catch (error) {
       if (error instanceof WorkMapStoreError) {
@@ -1646,6 +1651,81 @@ export function createApp(db: DatabaseSync, options: AppOptions = {}): Hono {
       }
       throw error;
     }
+  });
+
+  // A job's shift types, from the shift form: only its named shifts change.
+  app.put("/api/work-map/roles/:id/shift-types", async (c) => {
+    const occupant = ensureOccupant(db);
+    try {
+      const saved = saveShiftTypes(
+        db,
+        occupant.id,
+        c.req.param("id"),
+        (await c.req.json().catch(() => ({}))) as Record<string, unknown>,
+      );
+      if (!saved.ok) return c.json({ error: saved.error }, 400);
+      return c.json({ shifts: saved.shifts });
+    } catch (error) {
+      if (error instanceof WorkMapStoreError) {
+        return c.json({ error: error.code }, 404);
+      }
+      throw error;
+    }
+  });
+
+  // Pay schedules, and every job's pay, for Schedule's paydays and a job's pay periods.
+  app.get("/api/pay-schedules", (c) => {
+    const occupant = ensureOccupant(db);
+    return c.json({ schedules: listPaySchedules(db, occupant.id), jobs: listPayJobs(db, occupant.id), changes: listPaydayChanges(db, occupant.id) });
+  });
+
+  // A payday changed on its own, for a run of paydays, or from then on; or moved to another day.
+  app.get("/api/payday-changes", (c) => {
+    const occupant = ensureOccupant(db);
+    return c.json({ changes: listPaydayChanges(db, occupant.id) });
+  });
+
+  app.post("/api/payday-changes", async (c) => {
+    const occupant = ensureOccupant(db);
+    const saved = addPaydayChange(db, occupant.id, await c.req.json().catch(() => ({})));
+    if (!saved.ok) return c.json({ error: saved.error }, 400);
+    return c.json({ change: saved.change }, 201);
+  });
+
+  app.put("/api/payday-changes/:id", async (c) => {
+    const occupant = ensureOccupant(db);
+    const saved = changePaydayChange(db, occupant.id, c.req.param("id"), await c.req.json().catch(() => ({})));
+    if (!saved.ok) return c.json({ error: saved.error }, saved.error === "not-found" ? 404 : 400);
+    return c.json({ change: saved.change });
+  });
+
+  // Removing a change puts its paydays back as the schedule makes them.
+  app.delete("/api/payday-changes/:id", (c) => {
+    const occupant = ensureOccupant(db);
+    if (!removePaydayChange(db, occupant.id, c.req.param("id"))) return c.json({ error: "not-found" }, 404);
+    return c.json({ removed: true });
+  });
+
+  app.post("/api/pay-schedules", async (c) => {
+    const occupant = ensureOccupant(db);
+    const saved = addPaySchedule(db, occupant.id, await c.req.json().catch(() => ({})));
+    if (!saved.ok) return c.json({ error: saved.error }, 400);
+    return c.json({ schedule: saved.schedule }, 201);
+  });
+
+  app.put("/api/pay-schedules/:id", async (c) => {
+    const occupant = ensureOccupant(db);
+    const saved = changePaySchedule(db, occupant.id, c.req.param("id"), await c.req.json().catch(() => ({})));
+    if (!saved.ok) return c.json({ error: saved.error }, saved.error === "not-found" ? 404 : 400);
+    return c.json({ schedule: saved.schedule });
+  });
+
+  // Removing a schedule clears it from its jobs in the same step; they keep its frequency.
+  app.delete("/api/pay-schedules/:id", (c) => {
+    const occupant = ensureOccupant(db);
+    const removed = removePaySchedule(db, occupant.id, c.req.param("id"));
+    if (!removed.ok) return c.json({ error: removed.error }, 404);
+    return c.json({ cleared: removed.cleared });
   });
 
   // A role's pay and benefits, saved together. Never published from here.
@@ -3070,7 +3150,7 @@ export function createApp(db: DatabaseSync, options: AppOptions = {}): Hono {
     }
   });
 
-  const notFound = new Set(["not-found", "role-not-current", "evidence-missing", "change-set-missing", "action-missing"]);
+  const notFound = new Set(["not-found", "role-not-current", "evidence-missing", "change-set-missing", "action-missing", "event-job-missing"]);
   const careerError = (c: Context, error: unknown) => {
     if (error instanceof CareerManagementStoreError || error instanceof CareerMemoryStoreError) {
       const status = notFound.has(error.code) ? 404 : error.code === "evidence-cited" ? 409 : 400;
@@ -3290,6 +3370,41 @@ export function createApp(db: DatabaseSync, options: AppOptions = {}): Hono {
         c.req.query("scope") === "following" ? "following" : "one",
       );
       return c.json({ ok: true, removed });
+    } catch (error) {
+      return careerError(c, error);
+    }
+  });
+
+  app.get("/api/schedule-events", (c) => {
+    const occupant = ensureOccupant(db);
+    return c.json({ events: listEvents(db, occupant.id) });
+  });
+
+  app.post("/api/schedule-events", async (c) => {
+    const occupant = ensureOccupant(db);
+    try {
+      const event = addEvent(db, occupant.id, (await c.req.json()) as Record<string, unknown>);
+      return c.json({ event }, 201);
+    } catch (error) {
+      return careerError(c, error);
+    }
+  });
+
+  app.put("/api/schedule-events/:id", async (c) => {
+    const occupant = ensureOccupant(db);
+    try {
+      const event = changeEvent(db, occupant.id, c.req.param("id"), (await c.req.json()) as Record<string, unknown>);
+      return c.json({ event });
+    } catch (error) {
+      return careerError(c, error);
+    }
+  });
+
+  app.delete("/api/schedule-events/:id", (c) => {
+    const occupant = ensureOccupant(db);
+    try {
+      removeEvent(db, occupant.id, c.req.param("id"));
+      return c.json({ ok: true });
     } catch (error) {
       return careerError(c, error);
     }

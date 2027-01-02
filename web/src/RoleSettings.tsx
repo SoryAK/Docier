@@ -177,6 +177,7 @@ const ERROR_PANEL: Record<string, { panel: RoleSettingsPanel; message: string }>
   "hours-invalid": { panel: "schedule", message: "Hours a week run from 1 to 168." },
   "shift-name-required": { panel: "shifts", message: "Give every shift a name." },
   "shift-time-invalid": { panel: "shifts", message: "Give every shift a start and an end time." },
+  "shift-name-taken": { panel: "shifts", message: "Give each shift a different name." },
   "team-size-invalid": { panel: "team", message: "Team size is a whole number, 1 or more." },
   "promotion-title-required": { panel: "growth", message: "Give every promotion its new title." },
   "promotion-date-invalid": { panel: "growth", message: "Give every promotion a month." },
@@ -294,6 +295,8 @@ export function RoleSettings({
   const [initialSummary, setInitialSummary] = useState(() => role.details.summary);
   const [summary, setSummary] = useState(initialSummary);
   const [busy, setBusy] = useState(false);
+  // How many pay schedules are being saved or removed on the spot: Save waits for all of them, so the job picks them up.
+  const [scheduleBusy, setScheduleBusy] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const config = panels.find((item) => item.id === panel) ?? panels[0]!;
   const school = draft.kind === "school";
@@ -404,7 +407,14 @@ export function RoleSettings({
           onSaved();
           return;
         }
-        setInitialPay(pay);
+        // The server may log a rate change the draft doesn't have: take what it saved, so a retry sends it back.
+        const savedPay = (await response.json().catch(() => null)) as { details?: WorkMapRole["details"] } | null;
+        if (savedPay?.details) {
+          const next = payDraft({ ...role, details: savedPay.details });
+          // Pay is locked while it saves, so nothing typed since is lost here.
+          setInitialPay(next);
+          setPay(next);
+        } else setInitialPay(pay);
       }
       if (setupChanged) {
         const response = await fetch(`/api/work-map/roles/${encodeURIComponent(role.id)}/work-setup`, {
@@ -485,7 +495,7 @@ export function RoleSettings({
           label={busy ? "Saving…" : "Save"}
           variant="primary"
           size="sm"
-          isDisabled={busy || (!roleChanged && !detailsChanged)}
+          isDisabled={busy || scheduleBusy > 0 || (!roleChanged && !detailsChanged)}
           onClick={() => void save()}
         />
       </HStack>
@@ -848,7 +858,10 @@ export function RoleSettings({
         <ReflectionPanels panel={panel as ReflectionPanel} draft={reflection} edit={(patch) => setReflection((current) => ({ ...current, ...patch }))} />
       ) : null}
       {(PAY_PANELS as readonly string[]).includes(panel) ? (
-        <PayPanels panel={panel as PayPanel} draft={pay} edit={(patch) => setPay((current) => ({ ...current, ...patch }))} />
+        // Locked while saving: the server may log a rate change, and the saved pay replaces the draft.
+        <fieldset className="role-settings-pay-lock" disabled={busy}>
+          <PayPanels jobId={role.id} onSchedulesChanged={onSaved} onScheduleBusy={(started) => setScheduleBusy((count) => Math.max(0, count + (started ? 1 : -1)))} panel={panel as PayPanel} draft={pay} edit={(patch) => { if (!busy) setPay((current) => ({ ...current, ...patch })); }} />
+        </fieldset>
       ) : null}
       {footer}
     </VStack>

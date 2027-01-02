@@ -80,8 +80,17 @@
   box-shadow: none;
   background: none;
 }
-.ch-overview .home-ws-timeline > .home-ws-toolbar > .home-ws-title {
+/* Overview names it already: no second title, header line or padding of its own. */
+.ch-overview .home-ws-timeline > .home-panel-head > .home-ws-title {
   display: none;
+}
+.ch-overview .home-ws-timeline > .home-panel-head {
+  min-height: 0;
+  padding: 0 0 0.5rem;
+  border-bottom: 0;
+}
+.ch-overview .home-ws-timeline > .home-panel-body {
+  padding: 0;
 }
 
 .ch-rows,

@@ -99,6 +99,20 @@ describe("Next steps set aside", () => {
     expect(within(steps).queryByRole("menu")).toBeNull();
   });
 
+  it("keeps Next steps filled when Escape only closes its More menu", async () => {
+    await twoJobs();
+    await showHome();
+    const user = userEvent.setup();
+    const steps = await screen.findByRole("region", { name: "Next steps" });
+    await user.click(within(steps).getByRole("button", { name: "Fill the space with Next steps" }));
+    await user.click(within(steps).getByRole("button", { name: "More for Add skills to 2 roles" }));
+    await user.keyboard("{Escape}");
+    expect(within(steps).queryByRole("menu")).toBeNull();
+    expect(within(steps).getByRole("button", { name: "Restore Next steps" })).toBeTruthy();
+    await user.keyboard("{Escape}");
+    expect(within(steps).getByRole("button", { name: "Fill the space with Next steps" })).toBeTruthy();
+  });
+
   it("lists set-aside steps and brings one back", async () => {
     await twoJobs();
     await send("PUT", "/api/home-step-set-asides/skills", { until: null });

@@ -78,6 +78,33 @@ export function CareerHistoryCard({
   const [selecting, setSelecting] = useState((selectedRoleIds?.length ?? 0) > 0);
   const [checked, setChecked] = useState<Set<string>>(() => new Set(selectedRoleIds ?? []));
   const [removeAsk, setRemoveAsk] = useState<{ ids: string[]; detail: string } | null>(null);
+  // Events on Schedule tied to the jobs being removed: kept without the job unless the box is ticked.
+  // Null while Schedule is being checked; "failed" when it couldn't be, so no events is never assumed.
+  const [eventCount, setEventCount] = useState<number | "failed" | null>(null);
+  const [removeEvents, setRemoveEvents] = useState(false);
+  const [eventCheck, setEventCheck] = useState(0);
+  useEffect(() => {
+    setEventCount(null);
+    setRemoveEvents(false);
+    if (!removeAsk) return;
+    let live = true;
+    const ids = new Set(removeAsk.ids);
+    void fetch("/api/schedule-events")
+      .then((response) => {
+        if (!response.ok) throw new Error("events");
+        return response.json() as Promise<{ events: Array<{ role_id: string | null }> }>;
+      })
+      .then((body) => {
+        if (live) setEventCount(body.events.filter((event) => event.role_id !== null && ids.has(event.role_id)).length);
+      })
+      .catch(() => {
+        if (live) setEventCount("failed");
+      });
+    return () => {
+      live = false;
+    };
+  }, [removeAsk, eventCheck]);
+  const linkedEvents = typeof eventCount === "number" ? eventCount : 0;
   const [removing, setRemoving] = useState(false);
   // The open role stays in the list, marked, while Home shows it beside the list.
   const focusId = focusRoleId ?? null;
@@ -259,7 +286,7 @@ export function CareerHistoryCard({
     setRemoving(true);
     const failed: string[] = [];
     for (const id of ids) {
-      const response = await fetch(`/api/work-map/roles/${id}`, { method: "DELETE" });
+      const response = await fetch(`/api/work-map/roles/${id}${removeEvents && linkedEvents > 0 ? "?events=remove" : ""}`, { method: "DELETE" });
       if (!response.ok) failed.push(id);
     }
     setRemoving(false);
@@ -384,12 +411,26 @@ export function CareerHistoryCard({
           {selecting && removeAsk ? (
             <div className="pch-confirm" role="group" aria-label="Confirm remove">
               <p className="pch-note">{removeAsk.detail}</p>
+              {eventCount === "failed" ? (
+                <p className="pch-note" role="status">
+                  Schedule couldn't be checked for {removeAsk.ids.length === 1 ? "its" : "their"} events. Removing now keeps any of them,
+                  without the job.{" "}
+                  <Button label="Check again" variant="ghost" size="sm" onClick={() => setEventCheck((n) => n + 1)} />
+                </p>
+              ) : linkedEvents > 0 ? (
+                <CheckboxInput
+                  label={`Also remove ${removeAsk.ids.length === 1 ? "its" : "their"} ${linkedEvents === 1 ? "event" : `${linkedEvents} events`} from Schedule`}
+                  value={removeEvents}
+                  onChange={setRemoveEvents}
+                />
+              ) : null}
               <div className="pch-confirm-actions">
                 <Button
                   label="Remove"
                   variant="destructive"
                   size="sm"
                   isLoading={removing}
+                  isDisabled={eventCount === null}
                   onClick={() => void removeChecked(removeAsk.ids)}
                 />
                 <Button

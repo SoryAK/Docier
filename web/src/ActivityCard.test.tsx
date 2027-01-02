@@ -9,6 +9,8 @@ let server: ReturnType<typeof useRealApp>;
 beforeEach(() => {
   stubBrowser();
   server = useRealApp();
+  window.localStorage.clear();
+  window.sessionStorage.clear();
 });
 afterEach(() => {
   cleanup();
@@ -33,28 +35,30 @@ describe("the Activity card", () => {
   it("lists every job's records under the day they happened, each naming its job", async () => {
     const { roles } = await twoJobs();
     render(<ActivityCard roles={roles} now={NOW} onOpen={() => {}} />);
-    const yesterday = screen.getByRole("region", { name: "Yesterday" });
+    const yesterday = screen.getByRole("group", { name: "Yesterday" });
     expect(within(yesterday).getByRole("button", { name: /Note · Sharp Packaging.*Asked about days/ })).toBeTruthy();
   });
 
-  it("opens the job and the entry a row is about", async () => {
+  it("opens the job and the entry a row is about, from its reading pane", async () => {
     const { sharp, roles } = await twoJobs();
     const onOpen = vi.fn();
     const user = userEvent.setup();
     render(<ActivityCard roles={roles} now={NOW} onOpen={onOpen} />);
     await user.click(screen.getByRole("button", { name: /Asked about days/ }));
+    await user.click(screen.getByRole("button", { name: "Open Sharp Packaging" }));
     expect(onOpen).toHaveBeenCalledWith(sharp, { history: "n1" });
   });
 
-  it("shows one kind at a time, and narrows to one job", async () => {
-    const { giants, roles } = await twoJobs();
+  it("shows the kinds picked, and narrows to one job", async () => {
+    const { roles } = await twoJobs();
     const user = userEvent.setup();
     render(<ActivityCard roles={roles} now={NOW} onOpen={() => {}} />);
-    await user.click(screen.getByRole("radio", { name: "Milestones" }));
+    await user.click(screen.getByRole("button", { name: "Filter" }));
+    await user.click(await screen.findByRole("menuitemcheckbox", { name: /^Milestones/ }));
     expect(screen.queryByRole("button", { name: /Asked about days/ })).toBeNull();
-    await user.click(screen.getByRole("radio", { name: "Notes" }));
+    await user.click(screen.getByRole("menuitemcheckbox", { name: /^Notes/ }));
     expect(screen.getByRole("button", { name: /Asked about days/ })).toBeTruthy();
-    await user.selectOptions(screen.getByRole("combobox", { name: "Job" }), giants);
+    await user.click(screen.getByRole("menuitemradio", { name: /^Giants Direct/ }));
     expect(screen.getByText("Nothing matches.")).toBeTruthy();
   });
 
@@ -74,9 +78,10 @@ describe("the Activity card", () => {
     const user = userEvent.setup();
     const roles = ((await (await fetch("/api/work-map")).json()) as { roles: WorkMapRole[] }).roles;
     render(<ActivityCard roles={roles} now={NOW} onOpen={onOpen} />);
-    const now = await screen.findByRole("region", { name: "Now" });
+    const now = await screen.findByRole("group", { name: "Now" });
     const row = await within(now).findByRole("button", { name: /Next shift · Sharp Packaging.*Night, tomorrow 19:00–07:00/ });
     await user.click(row);
+    await user.click(screen.getByRole("button", { name: "Open Sharp Packaging" }));
     expect(onOpen).toHaveBeenCalledWith(sharp, { settings: "shifts" });
   });
 });

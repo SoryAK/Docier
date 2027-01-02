@@ -649,7 +649,8 @@
   line-height: 1.2;
 }
 
-.home-center-start p {
+/* The start card's own words, not Schedule's notes when it shows below. */
+.home-center-start p:not(.home-center-start-schedule p) {
   margin-top: 0.5rem;
   margin-bottom: 0;
   color: #5b5b61;
@@ -1057,7 +1058,7 @@
     margin-top: 0;
   }
 
-  .home-sheet:not(.is-right-open) .home-center.is-split .home-story-layout > :first-child:not(.home-workspace) {
+  .home-sheet:not(.is-right-open) .home-center.is-split .home-story-layout > :first-child:not(.home-workspace):not(.home-role) {
     padding: 0.2rem 0.85rem 1rem 1.05rem;
     border: 1px solid #e4e4e7;
     border-radius: 8px;
@@ -1122,6 +1123,8 @@
   .home-center .home-story-layout > .home-role,
   .home-sheet:not(.is-right-open) .home-center.is-split .home-story-layout > .home-role {
     padding: 0;
+    border: 0;
+    background: transparent;
   }
 
   /* The card still scrolls; its own bar is hidden so the banner can reach the card's
@@ -1283,4 +1286,14 @@
   .home-sheet.is-chat-docked:has(.home-story-layout > .home-workspace) > .home-proforna.is-over-rail {
     box-shadow: -8px 0 24px rgba(0, 0, 0, 0.08);
   }
+}
+
+/* Schedule under the start card, while a task or event outlives every job. */
+.home-center-start-schedule {
+  margin-top: 1.5rem;
+  text-align: left;
+}
+
+.home-center-start-schedule:empty {
+  display: none;
 }

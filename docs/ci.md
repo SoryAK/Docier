@@ -49,6 +49,12 @@ pnpm typecheck
 pnpm build
 ```
 
+On a busy machine, `pnpm test` can time tests out, because it runs many test
+files at once. `pnpm test:chain` runs the same tests in four pieces, one after
+another, and says at the end which pieces failed. Give another count to split
+it differently (`pnpm test:chain 6`); anything after the count goes to each
+piece (`pnpm test:chain 4 web/src`). CI still runs `pnpm test`.
+
 Prototypes stay on each developer's machine. The app must not import them, and
 the type check skips their folders (`web/prototypes`, `web/src/prototype`), so a
 local prototype can't fail it.

@@ -15,20 +15,22 @@ const run = (state: AssistantState, ...actions: AssistantAction[]) => actions.re
 
 describe("assistant panel", () => {
   it("starts with chat closed and the panel closed", () => {
-    expect(INITIAL_ASSISTANT).toMatchObject({ chat: "closed", tab: "history", open: false });
+    expect(INITIAL_ASSISTANT).toMatchObject({ chat: "closed", open: false });
     expect(chatShowing(INITIAL_ASSISTANT)).toBe(false);
   });
 
   it("opens chat in the panel the first time", () => {
     const state = run(INITIAL_ASSISTANT, "openChat");
-    expect(state).toMatchObject({ chat: "docked", tab: "chat", open: true });
+    expect(state).toMatchObject({ chat: "docked", open: true });
     expect(chatInPanel(state)).toBe(true);
   });
 
-  it("opens the closed panel on Chat when chat is opened", () => {
-    const state = run(INITIAL_ASSISTANT, "closePanel", "openChat");
-    expect(state.open).toBe(true);
-    expect(chatInPanel(state)).toBe(true);
+  it("is Chat only: opening the panel opens chat in it, closing it closes chat", () => {
+    const opened = run(INITIAL_ASSISTANT, "togglePanel");
+    expect(opened).toMatchObject({ chat: "docked", open: true });
+    expect(chatInPanel(opened)).toBe(true);
+    expect(run(opened, "togglePanel")).toMatchObject({ chat: "closed", last: "docked", open: false });
+    expect(run(opened, "closePanel")).toMatchObject({ chat: "closed", last: "docked", open: false });
   });
 
   it("reopens chat popped out when it was last popped out", () => {
@@ -39,38 +41,25 @@ describe("assistant panel", () => {
 
   it("reopens chat docked when it was last docked", () => {
     const state = run(INITIAL_ASSISTANT, "openChat", "closeChat");
-    expect(state).toMatchObject({ chat: "closed", last: "docked", tab: "history" });
+    expect(state).toMatchObject({ chat: "closed", last: "docked", open: false });
     expect(chatInPanel(run(state, "openChat"))).toBe(true);
   });
 
-  it("counts docked chat behind History as not showing, so opening chat brings it forward", () => {
-    const state = run(INITIAL_ASSISTANT, "openChat", "showHistory");
-    expect(state.chat).toBe("docked");
-    expect(chatShowing(state)).toBe(false);
-    expect(chatInPanel(run(state, "openChat"))).toBe(true);
-  });
-
-  it("keeps popped-out chat open when the panel closes", () => {
-    const state = run(INITIAL_ASSISTANT, "popOut", "closePanel");
-    expect(state).toMatchObject({ chat: "floating", open: false });
-    expect(chatShowing(state)).toBe(true);
-  });
-
-  it("puts History back in the panel when chat pops out", () => {
+  it("closes the panel when chat pops out of it, and keeps popped-out chat open", () => {
     const state = run(INITIAL_ASSISTANT, "openChat", "popOut");
-    expect(state).toMatchObject({ chat: "floating", tab: "history" });
+    expect(state).toMatchObject({ chat: "floating", open: false });
+    expect(chatShowing(run(state, "closePanel"))).toBe(true);
   });
 
-  it("docks a popped-out chat into an open panel", () => {
-    const state = run(INITIAL_ASSISTANT, "popOut", "closePanel", "dock");
-    expect(state).toMatchObject({ chat: "docked", last: "docked", open: true, tab: "chat" });
+  it("docks a popped-out chat back into the panel", () => {
+    expect(run(INITIAL_ASSISTANT, "popOut", "dock")).toMatchObject({ chat: "docked", last: "docked", open: true });
+    expect(run(INITIAL_ASSISTANT, "popOut", "togglePanel")).toMatchObject({ chat: "docked", open: true });
   });
 
   it("reads a saved state and drops what doesn't fit", () => {
-    expect(readAssistantState({ chat: "floating", last: "floating", tab: "chat", open: false, float: { x: 10, y: 20 } })).toEqual({
+    expect(readAssistantState({ chat: "floating", last: "floating", tab: "chat", open: true, float: { x: 10, y: 20 } })).toEqual({
       chat: "floating",
       last: "floating",
-      tab: "history",
       open: false,
       float: { x: 10, y: 20 },
       size: null,
@@ -82,11 +71,12 @@ describe("assistant panel", () => {
 
   it("starts closed for someone who never opened it", () => {
     expect(readAssistantState(null).open).toBe(false);
-    expect(readAssistantState({ chat: "closed" }).open).toBe(false);
+    expect(readAssistantState({ chat: "closed", open: true }).open).toBe(false);
   });
 
-  it("stays open for someone who left it open", () => {
-    expect(readAssistantState({ chat: "closed", open: true }).open).toBe(true);
+  it("opens chat for someone who left it open in the panel", () => {
+    expect(chatInPanel(readAssistantState({ chat: "docked", tab: "history", open: true }))).toBe(true);
+    expect(readAssistantState({ chat: "docked", open: false })).toMatchObject({ chat: "closed", last: "docked", open: false });
   });
 
   it("carries over the older open chat column", () => {

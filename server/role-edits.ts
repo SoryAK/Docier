@@ -3,6 +3,7 @@ import type { DatabaseSync } from "node:sqlite";
 import {
   describeDetailsChange,
   describeRoleFieldsChange,
+  editChanges,
   pick,
   undoBlock,
   type RoleEdit,
@@ -170,7 +171,16 @@ export function readRoleEdits(
   return rows.map((row) => {
     const edit = stored(row);
     const blocked = undoBlock(edit, edit.area === "role" ? current.fields : current.details);
-    return { id: edit.id, at: row.at, area: edit.area, summary: edit.summary, canUndo: blocked === null, blocked };
+    return {
+      id: edit.id,
+      at: row.at,
+      area: edit.area,
+      summary: edit.summary,
+      canUndo: blocked === null,
+      blocked,
+      changes: editChanges(edit.area, edit.keys, edit.before, edit.after),
+      keys: edit.keys,
+    };
   });
 }
 

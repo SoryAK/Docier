@@ -9,6 +9,7 @@ import { Text } from "@astryxdesign/core/Text";
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { VStack } from "@astryxdesign/core/VStack";
+import { useRef, useState } from "react";
 import {
   ArrowTrendingUpIcon,
   BanknotesIcon,
@@ -41,8 +42,14 @@ import {
   type PayType,
   type TimeOffKind,
 } from "@core/role-pay";
+import { legacyFrequency, payScheduleKindText, type PaySchedule } from "@core/pay-schedule";
 import type { WorkMapRole } from "@core/work-map";
+import { PayScheduleFields, RemovePayScheduleAsk, nextPaydayLine, today } from "./PayScheduleBox";
+import { usePaySchedules } from "./pay-schedules-store";
+import type { PayJob } from "@core/pay-jobs";
 import { SettingsCard, SettingsRow } from "./SettingsRows";
+
+const NEW_SCHEDULE = "__new__";
 
 const CONTROL_WIDTH = 220;
 
@@ -57,7 +64,9 @@ export const PAY_ERROR: Record<string, { panel: PayPanel; message: string }> = {
   "frequency-invalid": { panel: "pay", message: "Pick how often you were paid from the list." },
   "overtime-invalid": { panel: "pay", message: "Overtime runs from 1× to 5× the rate." },
   "differential-invalid": { panel: "pay", message: "Give every differential a name and an amount." },
-  "pay-event-date-invalid": { panel: "pay-history", message: "Give every change a month." },
+  "pay-event-date-invalid": { panel: "pay-history", message: "Give every change a date." },
+  "pay-schedule-not-found": { panel: "pay", message: "That pay schedule was removed. Pick another, or None." },
+  "pay-history-full": { panel: "pay-history", message: "Pay history holds 100 changes. Remove an old one to log this rate." },
   "pay-event-kind-invalid": { panel: "pay-history", message: "Pick what kind of change each one was." },
   "pay-event-amount-invalid": { panel: "pay-history", message: "Amounts have to be numbers, 0 or more." },
   "time-off-year-invalid": { panel: "time-off", message: "Give every balance a year." },
@@ -81,11 +90,16 @@ export function payDraft(role: WorkMapRole) {
     period: pay.period,
     currency: pay.currency,
     frequency: pay.frequency as PayFrequency | "",
+    payScheduleId: pay.payScheduleId ?? null,
+    /** The rate as saved, so a changed rate can ask the day it starts. */
+    savedAmount: pay.amount,
+    rateDay: today(),
     overtimeRate: pay.overtimeRate,
     differentials: pay.differentials.map((item): DifferentialDraft => ({ ...item, key: item.id })),
     bonusNotes: pay.bonusNotes,
     equityNotes: pay.equityNotes,
-    payHistory: d.payHistory.map((item): EventDraft => ({ ...item, key: item.id })),
+    // Changes are dated by day; an older month-only one counts from its 1st.
+    payHistory: d.payHistory.map((item): EventDraft => ({ ...item, date: item.date.length === 7 ? `${item.date}-01` : item.date, key: item.id })),
     benefits: d.benefits,
     customBenefit: "",
     benefitNotes: d.benefitNotes,
@@ -95,6 +109,11 @@ export function payDraft(role: WorkMapRole) {
 }
 
 export type PayDraft = ReturnType<typeof payDraft>;
+
+/** Whether the rate went from one number to another, so the day it starts matters. */
+export function rateChanged(draft: PayDraft): boolean {
+  return draft.savedAmount != null && draft.amount != null && draft.amount !== draft.savedAmount;
+}
 
 /** What the pay route takes. */
 export function payBody(draft: PayDraft) {
@@ -106,6 +125,7 @@ export function payBody(draft: PayDraft) {
       period: draft.period,
       currency: draft.currency,
       frequency: draft.frequency,
+      payScheduleId: draft.payScheduleId,
       overtimeRate: draft.overtimeRate,
       differentials: draft.differentials.map(({ id, label, amount, unit }) => ({ id, label, amount, unit })),
       bonusNotes: draft.bonusNotes,
@@ -116,11 +136,43 @@ export function payBody(draft: PayDraft) {
     benefitNotes: draft.benefitNotes,
     timeOff: draft.timeOff.map(({ id, year, kind, total, used, carriedOver }) => ({ id, year, kind, total, used, carriedOver })),
     paidTimeOff: draft.paidTimeOff,
+    ...(rateChanged(draft) ? { rateDay: draft.rateDay } : {}),
   };
 }
 
 /** The pay panels of a role's settings. Nothing here is ever published. */
-export function PayPanels({ panel, draft, edit }: { panel: PayPanel; draft: PayDraft; edit: (patch: Partial<PayDraft>) => void }) {
+/** Every job's pay, with this one on the schedule picked here. */
+function withThisJob(jobs: PayJob[], jobId: string, payScheduleId: string | null | undefined): PayJob[] {
+  const here = (job: PayJob) => ({ ...job, pay: { ...job.pay, payScheduleId: payScheduleId ?? null } });
+  if (jobs.some((job) => job.id === jobId)) return jobs.map((job) => (job.id === jobId ? here(job) : job));
+  return [...jobs, here({ id: jobId, title: "This job", organization: "", current: true, startDate: "", endDate: "", pay: {} as PayJob["pay"], payHistory: [] })];
+}
+
+export function PayPanels({
+  jobId,
+  panel,
+  draft,
+  edit,
+  onSchedulesChanged,
+  onScheduleBusy,
+}: {
+  jobId: string;
+  panel: PayPanel;
+  draft: PayDraft;
+  edit: (patch: Partial<PayDraft>) => void;
+  /** A schedule was saved or removed on the spot: the job page reloads, whether or not settings are saved. */
+  onSchedulesChanged?: () => void;
+  /** Told while a schedule is being saved or removed here, so the job's Save waits and picks it up. */
+  onScheduleBusy?: (busy: boolean) => void;
+}) {
+  const paySchedules = usePaySchedules();
+  const [scheduleBox, setScheduleBox] = useState<"none" | "new" | "edit" | "remove">("none");
+  // What is picked and open now, for a removal that finishes after the occupant has moved on.
+  const now = useRef({ pick: draft.payScheduleId, box: scheduleBox });
+  now.current = { pick: draft.payScheduleId, box: scheduleBox };
+  const chosen = paySchedules.schedules.find((item) => item.id === draft.payScheduleId);
+  /** How often the job is paid follows the schedule; every N days has no frequency, so the job has none either. */
+  const follow = (schedule: PaySchedule) => legacyFrequency(schedule.kind);
   const privateNote = (
     <HStack gap={1} align="center">
       <Icon icon={LockClosedIcon} size="sm" color="secondary" />
@@ -163,11 +215,21 @@ export function PayPanels({ panel, draft, edit }: { panel: PayPanel; draft: PayD
               <NumberInput label="Rate" isLabelHidden size="sm" width={CONTROL_WIDTH} hasClear min={0} step={perHour ? 0.25 : 1000} units={draft.currency} value={draft.amount} onChange={(value) => edit({ amount: value })} />
             }
             detail={
-              draft.payType === "contract" ? (
-                <HStack gap={2}>
-                  <Button label="Per hour" size="sm" variant={perHour ? "secondary" : "ghost"} onClick={() => edit({ period: "hourly" })} />
-                  <Button label="Per year" size="sm" variant={perHour ? "ghost" : "secondary"} onClick={() => edit({ period: "annual" })} />
-                </HStack>
+              draft.payType === "contract" || rateChanged(draft) ? (
+                <VStack gap={2}>
+                  {draft.payType === "contract" ? (
+                    <HStack gap={2}>
+                      <Button label="Per hour" size="sm" variant={perHour ? "secondary" : "ghost"} onClick={() => edit({ period: "hourly" })} />
+                      <Button label="Per year" size="sm" variant={perHour ? "ghost" : "secondary"} onClick={() => edit({ period: "annual" })} />
+                    </HStack>
+                  ) : null}
+                  {rateChanged(draft) ? (
+                    <label className="role-settings-month-label">
+                      Starting on
+                      <input type="date" className="role-settings-month" value={draft.rateDay} onChange={(event) => edit({ rateDay: event.target.value })} />
+                    </label>
+                  ) : null}
+                </VStack>
               ) : undefined
             }
           />
@@ -177,9 +239,90 @@ export function PayPanels({ panel, draft, edit }: { panel: PayPanel; draft: PayD
             control={<TextInput label="Currency" isLabelHidden size="sm" width={CONTROL_WIDTH} value={draft.currency} onChange={(value) => edit({ currency: value.toUpperCase() })} placeholder="USD" />}
           />
           <SettingsRow
+            title="Pay schedule"
+            icon={CalendarDaysIcon}
+            description={chosen ? nextPaydayLine(chosen) : "When pay periods run and pay lands."}
+            control={
+              <Selector
+                label="Pay schedule"
+                isLabelHidden
+                size="sm"
+                width={CONTROL_WIDTH}
+                value={scheduleBox === "new" ? NEW_SCHEDULE : chosen?.id ?? "none"}
+                onChange={(value) => {
+                  if (typeof value !== "string") return;
+                  if (value === NEW_SCHEDULE) return setScheduleBox("new");
+                  setScheduleBox("none");
+                  const next = paySchedules.schedules.find((item) => item.id === value);
+                  edit(next ? { payScheduleId: next.id, frequency: follow(next) } : { payScheduleId: null });
+                }}
+                options={[
+                  { value: "none", label: "None" },
+                  ...paySchedules.schedules.map((item) => ({ value: item.id, label: item.name })),
+                  { value: NEW_SCHEDULE, label: "＋ New pay schedule…" },
+                ]}
+              />
+            }
+            detail={
+              scheduleBox === "new" || (scheduleBox === "edit" && chosen) ? (
+                <PayScheduleFields
+                  key={scheduleBox === "edit" ? chosen?.id : "new"}
+                  schedule={scheduleBox === "edit" ? chosen : undefined}
+                  others={paySchedules.schedules}
+                  onSave={paySchedules.save}
+                  onSaved={(saved) => {
+                    setScheduleBox("none");
+                    edit({ payScheduleId: saved.id, frequency: follow(saved) });
+                    onSchedulesChanged?.();
+                  }}
+                  onCancel={() => setScheduleBox("none")}
+                  onSaving={onScheduleBusy}
+                  onSavedAfterClose={() => onSchedulesChanged?.()}
+                />
+              ) : scheduleBox === "remove" && chosen ? (
+                <RemovePayScheduleAsk
+                  schedule={chosen}
+                  // This job counts by its pick here, saved or not, even before the list of jobs has loaded.
+                  jobs={withThisJob(paySchedules.jobs, jobId, draft.payScheduleId)}
+                  usageKnown={paySchedules.loaded}
+                  onKeep={() => setScheduleBox("none")}
+                  onRemove={async () => {
+                    onScheduleBusy?.(true);
+                    try {
+                      const ok = await paySchedules.remove(chosen.id);
+                      if (ok) {
+                        // Only a job still on the removed schedule leaves it; a schedule picked since, or an editor opened since, stays.
+                        if (now.current.pick === chosen.id) {
+                          if (now.current.box === "remove") setScheduleBox("none");
+                          edit({ payScheduleId: null, frequency: follow(chosen) });
+                        }
+                        onSchedulesChanged?.();
+                      }
+                      return ok;
+                    } finally {
+                      onScheduleBusy?.(false);
+                    }
+                  }}
+                />
+              ) : chosen ? (
+                <div className="pay-sched-links">
+                  <button type="button" className="pay-sched-link" onClick={() => setScheduleBox("edit")}>
+                    Edit
+                  </button>
+                  <button type="button" className="pay-sched-link is-danger" onClick={() => setScheduleBox("remove")}>
+                    Remove
+                  </button>
+                </div>
+              ) : undefined
+            }
+          />
+          <SettingsRow
             title="Paid"
             icon={CalendarDaysIcon}
             control={
+              chosen ? (
+                <Text type="supporting" color="secondary">{`${payScheduleKindText(chosen)} · from the pay schedule`}</Text>
+              ) : (
               <Selector
                 label="How often you were paid"
                 isLabelHidden
@@ -189,6 +332,7 @@ export function PayPanels({ panel, draft, edit }: { panel: PayPanel; draft: PayD
                 onChange={(value) => typeof value === "string" && edit({ frequency: value === "none" ? "" : (value as PayFrequency) })}
                 options={[{ value: "none", label: "Not set" }, ...PAY_FREQUENCIES.map((item) => ({ value: item, label: PAY_FREQUENCY_LABEL[item] }))]}
               />
+              )
             }
           />
           <SettingsRow
@@ -276,8 +420,8 @@ export function PayPanels({ panel, draft, edit }: { panel: PayPanel; draft: PayD
                         options={PAY_EVENT_KINDS.map((kind) => ({ value: kind, label: PAY_EVENT_LABEL[kind] }))}
                       />
                       <label className="role-settings-month-label">
-                        Month
-                        <input type="month" className="role-settings-month" value={item.date} onChange={(event) => change({ date: event.target.value })} />
+                        Day
+                        <input type="date" className="role-settings-month" value={item.date} onChange={(event) => change({ date: event.target.value })} />
                       </label>
                       <NumberInput label={item.kind === "bonus" ? "Amount" : "New rate"} size="sm" width={120} hasClear min={0} value={item.amount} onChange={(value) => change({ amount: value })} />
                       <TextInput label="Note" size="sm" width={180} value={item.note} onChange={(value) => change({ note: value })} />
@@ -289,7 +433,7 @@ export function PayPanels({ panel, draft, edit }: { panel: PayPanel; draft: PayD
           </SettingsCard>
         ) : (
           <Text type="supporting" color="secondary">
-            Raises, bonuses, and other changes to your pay, by month.
+            Raises, bonuses, and other changes to your pay, by day.
           </Text>
         )}
         <HStack>

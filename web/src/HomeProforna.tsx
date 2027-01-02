@@ -1,3 +1,5 @@
+import { hour12, type TimeFormat } from "@core/clock";
+import { useTimeFormat } from "./time-format";
 import { useEffect, useRef, useState } from "react";
 import { useFullscreenChatFocus } from "./fullscreen-chat";
 import { Button } from "@astryxdesign/core/Button";
@@ -58,7 +60,6 @@ export function HomeProforna({
   onAssist,
   onMove,
   onResize,
-  historyLabel = "History",
   width,
   roles = [],
   focusRoleId = null,
@@ -79,8 +80,6 @@ export function HomeProforna({
   /** Docked chat lies over History's place in the center, following its size. */
   overRail?: boolean;
   onResize: (box: { x: number; y: number; width: number; height: number }) => void;
-  /** The other side of the assistant panel's switch: "History" or "Updates". */
-  historyLabel?: string;
   width?: number;
   roles?: ChatRole[];
   focusRoleId?: string | null;
@@ -88,6 +87,7 @@ export function HomeProforna({
   onReleaseRole?: (id: string) => void;
   onAttachRole?: (role: ChatRole) => void;
 }) {
+  const timeFormat = useTimeFormat();
   const open = place !== "closed";
   const floating = place === "floating";
   const floatBox = useFloatingBox(floating, float, size, onMove, onResize);
@@ -505,7 +505,7 @@ export function HomeProforna({
               {minimized ? null : <FloatingEdges onResize={floatBox.resize} />}
             </>
           ) : (
-            <AssistantPanelHead tab="chat" historyLabel={historyLabel} chatPopped={false} onAssist={onAssist} />
+            <AssistantPanelHead onAssist={onAssist} />
           )}
           <div className="home-chat-sessions">
             {sessionsOpen ? null : (
@@ -688,7 +688,7 @@ export function HomeProforna({
                         }}
                       >
                         <span>{session.title}</span>
-                        <time dateTime={session.updatedAt}>{sessionWhen(session.updatedAt)}</time>
+                        <time dateTime={session.updatedAt}>{sessionWhen(session.updatedAt, timeFormat)}</time>
                       </button>
                     )}
                     <button
@@ -744,7 +744,7 @@ export function HomeProforna({
               <ChatMessageList>
                 {messages.map((message) => {
                   const assistant = message.speaker === "proforna";
-                  const when = message.createdAt ? messageWhen(message.createdAt) : null;
+                  const when = message.createdAt ? messageWhen(message.createdAt, timeFormat) : null;
                   return (
                     <ChatMessage
                       key={message.id}
@@ -979,17 +979,17 @@ export function useFloatingBox(
   };
 }
 
-function sessionWhen(iso: string): string {
+function sessionWhen(iso: string, format: TimeFormat): string {
   const then = new Date(iso);
   if (Number.isNaN(then.getTime())) return "";
   const now = new Date();
   if (then.toDateString() === now.toDateString()) {
-    return then.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
+    return then.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit", hour12: hour12(format) });
   }
   return then.toLocaleDateString(undefined, { month: "short", day: "numeric" });
 }
 
-function messageWhen(iso: string): { short: string; full: string } | null {
+function messageWhen(iso: string, format: TimeFormat): { short: string; full: string } | null {
   const then = new Date(iso);
   if (Number.isNaN(then.getTime())) return null;
   const full = then.toLocaleString(undefined, {
@@ -998,6 +998,7 @@ function messageWhen(iso: string): { short: string; full: string } | null {
     year: "numeric",
     hour: "numeric",
     minute: "2-digit",
+    hour12: hour12(format),
   });
   const elapsed = Date.now() - then.getTime();
   const minute = 60_000;

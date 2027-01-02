@@ -100,3 +100,92 @@ describe("a role's settings", () => {
     expect(screen.queryByRole("button", { name: "Ask again" })).toBeNull();
   });
 });
+
+describe("Review fixes for pay in a role's settings", () => {
+  const putPay = (roleId: string, body: unknown) =>
+    fetch(`/api/work-map/roles/${roleId}/pay`, { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+
+  /** The settings kept open on one panel, reloading the role after each save. */
+  function PayHarness({ roleId, panel }: { roleId: string; panel: "pay" | "pay-history" }) {
+    const [role, setRole] = useState<WorkMapRole | null>(null);
+    const load = () => void roleOf(roleId).then(setRole);
+    useEffect(load, [roleId]);
+    return role ? <RoleSettings role={role} panel={panel} onClose={() => {}} onSaved={load} /> : null;
+  }
+
+  it("keeps the change the server logged when another part fails and pay is saved again", async () => {
+    const roleId = await server.addRole("Giants Direct");
+    await putPay(roleId, { compensation: { amount: 20, payType: "hourly", period: "hourly" } });
+    const user = userEvent.setup();
+    render(<PayHarness roleId={roleId} panel="pay" />);
+    const rate = within(await screen.findByRole("dialog")).getByLabelText("Rate");
+    await user.clear(rate);
+    await user.type(rate, "25");
+    await user.click(screen.getByRole("button", { name: /^Schedule/ }));
+    await user.type(screen.getByLabelText("Schedule notes"), "Every other weekend");
+    server.failWhen((method, path) => method === "PUT" && path.endsWith("/work-setup"));
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(async () => expect((await roleOf(roleId)).details.compensation.amount).toBe(25));
+
+    server.failWhen(null);
+    await user.click(screen.getByRole("button", { name: /^Benefits/ }));
+    await user.type(screen.getByLabelText("Benefit notes"), "401k match");
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(async () => expect((await roleOf(roleId)).details.benefitNotes).toBe("401k match"));
+    expect((await roleOf(roleId)).details.payHistory.map(({ amount }) => amount)).toContain(25);
+  });
+
+  it("shows a change dated by day, and one dated by month from its 1st", async () => {
+    const roleId = await server.addRole("Giants Direct");
+    await putPay(roleId, {
+      compensation: { amount: 25, payType: "hourly", period: "hourly" },
+      payHistory: [
+        { date: "2023-01", kind: "adjustment", amount: 20, note: "Starting rate" },
+        { date: "2026-12-21", kind: "raise", amount: 25, note: "" },
+      ],
+    });
+    render(<PayHarness roleId={roleId} panel="pay-history" />);
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).getByDisplayValue("2026-12-21")).toBeTruthy();
+    expect(within(dialog).getByDisplayValue("2023-01-01")).toBeTruthy();
+  });
+});
+
+describe("Third review fixes for pay in a role's settings", () => {
+  it("locks pay while it saves, so nothing typed then is lost or sent stale", async () => {
+    const roleId = await server.addRole("Giants Direct");
+    await fetch(`/api/work-map/roles/${roleId}/pay`, { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ compensation: { amount: 20, payType: "hourly", period: "hourly" } }) });
+    // Hold the next pay save until the occupant has typed something else.
+    const real = globalThis.fetch;
+    let release = () => {};
+    globalThis.fetch = ((input: RequestInfo | URL, init?: RequestInit) => {
+      if (init?.method === "PUT" && String(input).endsWith("/pay")) return new Promise<Response>((resolve) => (release = () => resolve(real(input, init))));
+      return real(input, init);
+    }) as typeof fetch;
+    function Open() {
+      const [role, setRole] = useState<WorkMapRole | null>(null);
+      const load = () => void roleOf(roleId).then(setRole);
+      useEffect(load, []);
+      return role ? <RoleSettings role={role} panel="pay" onClose={() => {}} onSaved={load} /> : null;
+    }
+    const user = userEvent.setup();
+    render(<Open />);
+    const rate = within(await screen.findByRole("dialog")).getByLabelText("Rate");
+    await user.clear(rate);
+    await user.type(rate, "25");
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    await user.click(screen.getByRole("button", { name: /^Benefits/ }));
+    const notes = screen.getByLabelText("Benefit notes") as HTMLTextAreaElement;
+    await user.type(notes, "401k match");
+    expect(notes.value).toBe("");
+    expect(screen.getByLabelText("Benefit notes").closest("fieldset")?.disabled).toBe(true);
+    globalThis.fetch = real;
+    release();
+    await waitFor(async () => expect((await roleOf(roleId)).details.compensation.amount).toBe(25));
+    await waitFor(() => expect(screen.getByLabelText("Benefit notes").closest("fieldset")?.disabled).toBe(false));
+    await user.type(screen.getByLabelText("Benefit notes"), "401k match");
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(async () => expect((await roleOf(roleId)).details.benefitNotes).toBe("401k match"));
+    expect((await roleOf(roleId)).details.payHistory.map(({ amount }) => amount)).toContain(25);
+  });
+});

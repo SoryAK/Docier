@@ -8,6 +8,7 @@ import {
   createApproval,
   hashChangeSet,
   limitProjection,
+  mayPublishPreparedProjection,
   mayPublishProjection,
   planProjectionAccessDecision,
   planProjectionGrant,
@@ -223,7 +224,7 @@ async function publishProjectionNow(
 ) {
   const projection = readProjection(db, occupantId, projectionId);
   if (!projection) throw new ProjectionStoreError("projection-missing");
-  const publishable = mayPublishProjection(projection);
+  const publishable = mayPublishPreparedProjection(projection, composeWorkMapSnapshot(db, occupantId));
   if (!publishable.ok) throw new ProjectionStoreError(publishable.error);
   const now = new Date().toISOString();
   const changeSet: ChangeSet = {

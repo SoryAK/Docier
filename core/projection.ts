@@ -23,7 +23,8 @@ export type InteractiveProjection = WorkMapSnapshot;
 export type ProjectionError =
   | "slug-required"
   | "sections-required"
-  | "private-not-publishable";
+  | "private-not-publishable"
+  | "projection-stale";
 
 export function buildInteractiveProjection(input: {
   snapshot: WorkMapSnapshot;
@@ -45,6 +46,23 @@ export function mayPublishProjection(
   return projection.visibility === "private"
     ? { ok: false, error: "private-not-publishable" }
     : { ok: true };
+}
+
+/**
+ * A page prepared earlier goes out only if it still matches the vault and the page's
+ * settings as they are now, so a group hidden (or anything left out) since isn't sent.
+ */
+export function mayPublishPreparedProjection(
+  projection: InteractiveProjection,
+  current: { sourceFingerprint: string },
+):
+  | { ok: true }
+  | { ok: false; error: ProjectionError } {
+  const publishable = mayPublishProjection(projection);
+  if (!publishable.ok) return publishable;
+  return projection.sourceFingerprint === current.sourceFingerprint
+    ? { ok: true }
+    : { ok: false, error: "projection-stale" };
 }
 
 export type RelayStatus =

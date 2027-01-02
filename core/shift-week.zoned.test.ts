@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 // Runs in America/New_York (the core-zoned project in vitest.config.ts).
 import {
   nextShift,
+  roleNextShift,
   restAmount,
   restGapFor,
   restGaps,
@@ -31,6 +32,13 @@ describe("nextShift", () => {
     expect(got?.text).toBe("Next: Night, tomorrow 19:00–07:00 · Penn Medicine · in 28 h");
     expect(got?.now).toBe(false);
     expect(got?.item.id).toBe("a");
+  });
+
+  it("writes its times in the chosen format", () => {
+    const coming = nextShift([shift("a", "2026-12-15", "19:00", "07:00")], new Date(2026, 11, 14, 15, 0), "12h");
+    expect(coming?.text).toBe("Next: Night, tomorrow 7 PM–7 AM · Penn Medicine · in 28 h");
+    const running = nextShift([shift("a", "2026-12-14", "07:00", "15:30")], new Date(2026, 11, 14, 9, 0), "12h");
+    expect(running?.text).toBe("Now: Night until 3:30 PM · Penn Medicine");
   });
 
   it("uses today, a weekday name, then a short date", () => {
@@ -120,6 +128,25 @@ describe("weekRows", () => {
     const rows = weekRows([shift("a", "2026-12-15", "16:00", "00:00")], start, "2026-12-14", none);
     expect(rowOf(rows, "2026-12-15").bars).toMatchObject([{ from: 960, to: 1440 }]);
     expect(rowOf(rows, "2026-12-16").bars).toEqual([]);
+  });
+
+  it("gives overlapping bars their own lanes, so none covers another", () => {
+    const rows = weekRows(
+      [shift("a", "2026-12-15", "07:00", "19:00"), shift("b", "2026-12-15", "07:00", "19:00"), shift("c", "2026-12-15", "20:00", "23:00"), shift("d", "2026-12-14", "19:00", "08:00")],
+      start,
+      "2026-12-14",
+      none,
+    );
+    const tue = rowOf(rows, "2026-12-15");
+    // The night carried over from Monday ends at 08:00, so it shares lane 0 with nothing after it starts.
+    expect(tue.bars.map((bar) => [bar.item.id, bar.lane])).toEqual([
+      ["d", 0],
+      ["a", 1],
+      ["b", 2],
+      ["c", 0],
+    ]);
+    expect(tue.lanes).toBe(3);
+    expect(rowOf(rows, "2026-12-16").lanes).toBe(1);
   });
 
   it("marks clashing bars and puts other items as dots", () => {
@@ -247,5 +274,42 @@ describe("rest under an hour", () => {
     const night = shift("n", "2026-12-15", "19:00", "07:00");
     expect(restAmount(30)).toBe("30 m");
     expect(restLabel({ after: night, minutes: 45 })).toBe("30 m rest after Night");
+  });
+});
+
+describe("roleNextShift", () => {
+  const row = (id: string, role_id: string, day: string, start: string, end: string, name = "Night") => ({
+    id,
+    role_id,
+    day,
+    start,
+    end,
+    name,
+    note: "",
+    series_id: null,
+    role_title: "Technician",
+    organization: "Sharp Packaging",
+    role_current: true,
+    series_size: 1,
+  });
+
+  it("gives a job's next shift without repeating the job", () => {
+    const got = roleNextShift([row("a", "r1", "2026-12-15", "19:00", "07:00")], "r1", new Date(2026, 11, 14, 15, 0));
+    expect(got).toEqual({ id: "a", label: "Next shift", text: "Night, tomorrow 19:00–07:00 · in 28 h" });
+  });
+
+  it("writes a job's shift in the chosen format", () => {
+    const got = roleNextShift([row("a", "r1", "2026-12-15", "19:00", "07:00")], "r1", new Date(2026, 11, 14, 15, 0), "12h");
+    expect(got?.text).toBe("Night, tomorrow 7 PM–7 AM · in 28 h");
+  });
+
+  it("says when the job's shift is running now", () => {
+    const got = roleNextShift([row("a", "r1", "2026-12-14", "07:00", "15:00", "Day")], "r1", new Date(2026, 11, 14, 9, 0));
+    expect(got).toEqual({ id: "a", label: "On shift", text: "Day until 15:00" });
+  });
+
+  it("leaves out other jobs' shifts and has nothing when none is near", () => {
+    const shifts = [row("a", "r2", "2026-12-15", "19:00", "07:00"), row("b", "r1", "2027-01-30", "19:00", "07:00")];
+    expect(roleNextShift(shifts, "r1", new Date(2026, 11, 14, 15, 0))).toBeNull();
   });
 });

@@ -15,11 +15,28 @@ function blocksFor(selector: string): string[] {
   return blocks;
 }
 
+describe("A filled bottom panel", () => {
+  it("takes the columns out of the page, not only what is in them", () => {
+    expect(blocksFor(".home-ws-cols[hidden]").some((block) => /display:\s*none/.test(block))).toBe(true);
+  });
+});
+
 describe("Next steps menu focus", () => {
   it("keeps a contrasting outline on a focused menu item, not only a faint background", () => {
     const blocks = blocksFor(".home-ws-step-menu button:focus-visible");
     expect(blocks.length).toBeGreaterThan(0);
     expect(blocks.some((block) => /outline:\s*none/.test(block))).toBe(false);
     expect(blocks.some((block) => /outline:\s*2px solid #2d5e91/.test(block))).toBe(true);
+  });
+});
+
+describe("Four columns", () => {
+  it("stack below 984px, the least four 240px columns and their gaps need", () => {
+    expect(css).toMatch(/@container \(max-width: 984px\)\s*\{[\s\S]*?\.home-ws-cols\.is-four\s*\{[^}]*flex-direction:\s*column/);
+  });
+
+  it("let the main column fit its panels too once they stack, not keep the side width as a height", () => {
+    const blocks = blocksFor(".home-ws-cols.is-four > .home-ws-col.is-wide");
+    expect(blocks.some((block) => /flex:\s*1 1 auto/.test(block))).toBe(true);
   });
 });

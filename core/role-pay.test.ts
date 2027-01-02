@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { EMPTY_PAY, daysLeft, differentialText, formatPay, payEventText, paySummary, preparePayAndBenefits } from "./role-pay";
+import { EMPTY_PAY, PAY_HISTORY_MAX, applyRateChange, payHistoryFits, daysLeft, differentialText, formatPay, payEventText, paySummary, preparePayAndBenefits, rateSince, type PayAndBenefits, type PayEvent } from "./role-pay";
 
 let n = 0;
 const makeId = () => `id${++n}`;
@@ -96,5 +96,168 @@ describe("a pay differential", () => {
     expect(differentialText({ id: "a", label: "Weekend", amount: 2, unit: "per-hour" }, "USD")).toBe("+$2/hr");
     expect(differentialText({ id: "b", label: "Nights", amount: 1.25, unit: "per-hour" }, "EUR")).toBe("+€1.25/hr");
     expect(differentialText({ id: "c", label: "Holiday", amount: 10, unit: "percent" }, "USD")).toBe("+10%");
+  });
+});
+
+describe("Changing the rate", () => {
+  const hourly = (amount: number | null, payHistory: PayEvent[] = []): PayAndBenefits => ({
+    compensation: { ...EMPTY_PAY, payType: "hourly", period: "hourly", amount },
+    payHistory,
+    benefits: [],
+    benefitNotes: "",
+    timeOff: [],
+    paidTimeOff: "",
+  });
+  let id = 0;
+  const nextId = () => `c${++id}`;
+  const shape = (value: PayAndBenefits) => value.payHistory.map(({ date, kind, amount, note }) => ({ date, kind, amount, note }));
+
+  it("from a day on, keeps the old rate as the starting rate and logs a raise that day", () => {
+    const next = applyRateChange(hourly(26), hourly(24.5), "now", "2026-12-21", "2023-01-09", nextId);
+    expect(shape(next)).toEqual([
+      { date: "2023-01-09", kind: "adjustment", amount: 24.5, note: "Starting rate" },
+      { date: "2026-12-21", kind: "raise", amount: 26, note: "" },
+    ]);
+    expect(next.compensation.amount).toBe(26);
+  });
+
+  it("replaces a change already logged that day instead of adding a second", () => {
+    const logged = [{ id: "r", date: "2023-01-09", kind: "adjustment" as const, amount: 24.5, note: "Starting rate" }, { id: "r2", date: "2026-12-21", kind: "raise" as const, amount: 25, note: "" }];
+    const next = applyRateChange(hourly(26, logged), hourly(25, logged), "now", "2026-12-21", "2023-01-09", nextId);
+    expect(shape(next)).toEqual([
+      { date: "2023-01-09", kind: "adjustment", amount: 24.5, note: "Starting rate" },
+      { date: "2026-12-21", kind: "raise", amount: 26, note: "" },
+    ]);
+  });
+
+  it("logs a cut when the rate goes down, keeps a later day as given, and skips the starting rate when one is on record", () => {
+    const logged = [{ id: "r", date: "2024-03-15", kind: "raise" as const, amount: 26, note: "" }];
+    const next = applyRateChange(hourly(25, logged), hourly(26, logged), "now", "2027-01-04", "2023-01-09", nextId);
+    expect(shape(next)).toEqual([
+      { date: "2024-03-15", kind: "raise", amount: 26, note: "" },
+      { date: "2027-01-04", kind: "cut", amount: 25, note: "" },
+    ]);
+  });
+
+  it("for earlier paydays too, replaces the latest change's rate, or with none logs nothing", () => {
+    const logged = [{ id: "r", date: "2024-03-15", kind: "raise" as const, amount: 26, note: "" }];
+    expect(shape(applyRateChange(hourly(27, logged), hourly(26, logged), "earlier", "2026-12-21", "2023-01-09", nextId))).toEqual([
+      { date: "2024-03-15", kind: "raise", amount: 27, note: "" },
+    ]);
+    expect(applyRateChange(hourly(27), hourly(26), "earlier", "2026-12-21", "2023-01-09", nextId).payHistory).toEqual([]);
+    expect(rateSince(logged)).toBe("2024-03-15");
+    expect(rateSince([{ id: "b", date: "2024-05-01", kind: "bonus", amount: 500, note: "" }])).toBeNull();
+  });
+
+  it("asks nothing of a first rate, a cleared rate or an unchanged one", () => {
+    expect(applyRateChange(hourly(24.5), hourly(null), "now", "2026-12-21", "2023-01-09", nextId).payHistory).toEqual([]);
+    expect(applyRateChange(hourly(null), hourly(24.5), "now", "2026-12-21", "2023-01-09", nextId).payHistory).toEqual([]);
+    expect(applyRateChange(hourly(24.5), hourly(24.5), "now", "2026-12-21", "2023-01-09", nextId).payHistory).toEqual([]);
+  });
+
+  it("dates pay changes by day, keeps an older month-only date, and keeps the pay schedule", () => {
+    const ok = preparePayAndBenefits(
+      {
+        compensation: { amount: 26, payType: "hourly", payScheduleId: "s1" },
+        payHistory: [
+          { date: "2026-12-21", kind: "raise", amount: 26 },
+          { date: "2024-03", kind: "raise", amount: 25 },
+        ],
+      },
+      EMPTY_PAY,
+      nextId,
+    );
+    expect(ok.ok && ok.value.payHistory.map((event) => event.date)).toEqual(["2024-03", "2026-12-21"]);
+    expect(ok.ok && ok.value.compensation.payScheduleId).toBe("s1");
+    expect(preparePayAndBenefits({ compensation: {} }, EMPTY_PAY, nextId)).toMatchObject({ ok: true, value: { compensation: { payScheduleId: null } } });
+    expect(preparePayAndBenefits({ compensation: {}, payHistory: [{ date: "2026-13-01", kind: "raise" }] }, EMPTY_PAY, nextId)).toEqual({ ok: false, error: "pay-event-date-invalid" });
+    expect(preparePayAndBenefits({ compensation: {}, payHistory: [{ date: "2026-02-30", kind: "raise" }] }, EMPTY_PAY, nextId)).toEqual({ ok: false, error: "pay-event-date-invalid" });
+  });
+});
+
+describe("Review fixes for changing the rate", () => {
+  const hourly = (amount: number | null, payHistory: PayEvent[] = []): PayAndBenefits => ({
+    compensation: { ...EMPTY_PAY, payType: "hourly", period: "hourly", amount },
+    payHistory,
+    benefits: [],
+    benefitNotes: "",
+    timeOff: [],
+    paidTimeOff: "",
+  });
+  let id = 0;
+  const nextId = () => `f${++id}`;
+
+  it("logs the new rate even when the job has no start date, with no starting rate", () => {
+    const next = applyRateChange(hourly(25), hourly(20), "now", "2026-12-21", "", nextId);
+    expect(next.payHistory.map(({ date, kind, amount }) => ({ date, kind, amount }))).toEqual([{ date: "2026-12-21", kind: "raise", amount: 25 }]);
+  });
+
+  it("doesn't log a second raise when the occupant added that rate's change in the same save, but keeps the starting rate", () => {
+    const added: PayEvent = { id: "new", date: "2026-12-15", kind: "raise", amount: 25, note: "" };
+    const next = applyRateChange(hourly(25, [added]), hourly(20), "now", "2026-12-21", "2023-01-09", nextId);
+    expect(next.payHistory.map(({ date, kind, amount, note }) => ({ date, kind, amount, note }))).toEqual([
+      { date: "2023-01-09", kind: "adjustment", amount: 20, note: "Starting rate" },
+      { date: "2026-12-15", kind: "raise", amount: 25, note: "" },
+    ]);
+  });
+});
+
+describe("Second review fixes for changing the rate", () => {
+  const hourly = (amount: number | null, payHistory: PayEvent[] = []): PayAndBenefits => ({
+    compensation: { ...EMPTY_PAY, payType: "hourly", period: "hourly", amount },
+    payHistory,
+    benefits: [],
+    benefitNotes: "",
+    timeOff: [],
+    paidTimeOff: "",
+  });
+  let id = 0;
+  const nextId = () => `g${++id}`;
+  const shape = (value: PayAndBenefits) => value.payHistory.map(({ date, kind, amount, note }) => ({ date, kind, amount, note }));
+
+  it("keeps the starting rate when it replaces a change already logged that day", () => {
+    const logged: PayEvent[] = [{ id: "d", date: "2026-12-21", kind: "raise", amount: 22, note: "" }];
+    expect(shape(applyRateChange(hourly(25, logged), hourly(20, logged), "now", "2026-12-21", "2023-01-09", nextId))).toEqual([
+      { date: "2023-01-09", kind: "adjustment", amount: 20, note: "Starting rate" },
+      { date: "2026-12-21", kind: "raise", amount: 25, note: "" },
+    ]);
+  });
+
+  it("matches a change logged by month to the first of that month", () => {
+    const logged: PayEvent[] = [
+      { id: "s", date: "2023-01", kind: "adjustment", amount: 20, note: "Starting rate" },
+      { id: "m", date: "2026-12", kind: "raise", amount: 22, note: "" },
+    ];
+    expect(shape(applyRateChange(hourly(25, logged), hourly(22, logged), "now", "2026-12-01", "2023-01-09", nextId))).toEqual([
+      { date: "2023-01", kind: "adjustment", amount: 20, note: "Starting rate" },
+      { date: "2026-12", kind: "raise", amount: 25, note: "" },
+    ]);
+  });
+
+  it("says when a logged change would pass the history's limit", () => {
+    const full: PayEvent[] = Array.from({ length: PAY_HISTORY_MAX }, (_, i) => ({ id: `h${i}`, date: `20${String(i).padStart(2, "0")}-01-01`, kind: "bonus", amount: 10, note: "" }));
+    expect(payHistoryFits(hourly(20, full))).toBe(true);
+    expect(payHistoryFits(applyRateChange(hourly(25, full), hourly(20, full), "now", "2026-12-21", "", nextId))).toBe(false);
+  });
+});
+
+describe("Third review fixes for changing the rate", () => {
+  const hourly = (amount: number | null, payHistory: PayEvent[] = []): PayAndBenefits => ({
+    compensation: { ...EMPTY_PAY, payType: "hourly", period: "hourly", amount },
+    payHistory,
+    benefits: [],
+    benefitNotes: "",
+    timeOff: [],
+    paidTimeOff: "",
+  });
+  const nextId = () => "t";
+
+  it("changes the last rate logged that day, as a change for earlier paydays does", () => {
+    const logged: PayEvent[] = [
+      { id: "a", date: "2026-12", kind: "raise", amount: 21, note: "" },
+      { id: "b", date: "2026-12", kind: "adjustment", amount: 22, note: "" },
+    ];
+    const next = applyRateChange(hourly(25, logged), hourly(22, logged), "now", "2026-12-01", "", nextId);
+    expect(next.payHistory.map(({ id, amount }) => ({ id, amount }))).toEqual([{ id: "a", amount: 21 }, { id: "b", amount: 25 }]);
   });
 });

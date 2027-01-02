@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Career History: three directions</title>
+<style>body{margin:0;padding:24px;background:#f5f3f0;color:#171717;font:13px/1.45 "Geist Variable",system-ui,sans-serif}</style>
+</head>
+<body>
+<style>
+  .ch { display:flex; gap:8px; font:12px/1.35 system-ui, sans-serif; color:#0d345e; background:#f5f3f0; padding:8px; border-radius:8px; min-height:330px; }
+  .ch-list { width:118px; flex:none; background:#fff; border-radius:6px; padding:6px; }
+  .ch-list b { display:block; font-size:10px; letter-spacing:.04em; text-transform:uppercase; color:#6b6b72; margin:6px 0 3px; }
+  .ch-list div { padding:3px 4px; border-radius:4px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .ch-list .on { background:#0d345e; color:#fff; }
+  .ch-main { flex:1; display:flex; flex-direction:column; gap:8px; min-width:0; }
+  .ch-row { display:flex; gap:8px; }
+  .ch-card { background:#fff; border-radius:6px; padding:8px; min-width:0; }
+  .ch-card h4 { margin:0 0 6px; font-size:12px; display:flex; justify-content:space-between; align-items:center; }
+  .ch-card h4 span { font-weight:400; color:#2d5e91; font-size:11px; }
+  .lane { display:flex; align-items:center; gap:4px; margin:3px 0; }
+  .lane i { font-style:normal; width:46px; color:#6b6b72; font-size:10px; }
+  .track { flex:1; height:14px; background:#f0ede8; border-radius:4px; position:relative; }
+  .bar { position:absolute; top:2px; height:10px; border-radius:3px; background:#2d5e91; }
+  .bar.sel { outline:2px solid #c8742c; outline-offset:1px; }
+  .bar.g { background:#d9b45f; } .bar.s { background:#0d345e; }
+  .gap { position:absolute; top:0; height:14px; border:1px dashed #c8742c; border-radius:3px; }
+  .map { background:linear-gradient(135deg,#dfe8ef,#eef2e6); border-radius:6px; position:relative; height:120px; }
+  .pin { position:absolute; width:9px; height:9px; border-radius:50% 50% 50% 0; transform:rotate(-45deg); background:#0d345e; }
+  .pin.sel { background:#c8742c; }
+  .expand { position:absolute; right:5px; top:4px; font-size:11px; background:#fff; border-radius:4px; padding:0 4px; }
+  .field { display:flex; justify-content:space-between; border-bottom:1px solid #f0ede8; padding:3px 0; }
+  .field em { font-style:normal; color:#2d5e91; }
+  .todo { display:flex; justify-content:space-between; padding:4px 0; border-bottom:1px solid #f0ede8; }
+  .todo a { color:#2d5e91; text-decoration:none; }
+  .chip { display:inline-block; border:1px solid #ead8b4; border-radius:999px; padding:1px 7px; margin:2px 2px 0 0; background:#faf8f5; }
+  .chip.drag { border-style:dashed; color:#c8742c; }
+  .note { font-size:10px; color:#6b6b72; margin-top:4px; }
+</style>
+
+<h2>Career History, before you pick a role</h2>
+<p class="subtitle">Three directions. Each is a workspace with the timeline and the map, built around a different job. Click the one closest to what you go there to do; mixing parts is fine too.</p>
+
+<div class="cards">
+
+  <div class="card" data-choice="a" onclick="toggleSelect(this)">
+    <div class="card-image">
+      <div class="ch">
+        <div class="ch-list"><b>Jobs</b><div class="on">Charge Nurse</div><div>Registered Nurse</div><div>Nursing Assistant</div><b>Education</b><div>BSN · Drexel</div></div>
+        <div class="ch-main">
+          <div class="ch-card"><h4>Timeline <span>5y · 10y · All</span></h4>
+            <div class="lane"><i>Care</i><div class="track"><div class="bar" style="left:8%;width:30%"></div><div class="bar sel" style="left:62%;width:38%"></div><div class="gap" style="left:39%;width:22%"></div></div></div>
+            <div class="lane"><i>School</i><div class="track"><div class="bar s" style="left:0;width:26%"></div></div></div>
+            <div class="note">Dashed: a gap with no role. Click it to add one there.</div>
+          </div>
+          <div class="ch-row">
+            <div class="ch-card" style="flex:1.2"><h4>Charge Nurse · Penn Medicine <span>Open full page ↗</span></h4>
+              <div class="field">Dates <em>Mar 2021 – now ✎</em></div>
+              <div class="field">Place <em>Philadelphia, PA ✎</em></div>
+              <div class="field">Group <em>Care ✎</em></div>
+              <div class="field">Highlights <em>2 · + Add</em></div>
+            </div>
+            <div class="ch-card" style="flex:1"><h4>Map</h4><div class="map"><span class="expand">⤢</span><div class="pin sel" style="left:58%;top:42%"></div><div class="pin" style="left:63%;top:50%"></div><div class="pin" style="left:30%;top:30%"></div></div></div>
+          </div>
+          <div class="ch-card"><h4>To fix in your record <span>4</span></h4>
+            <div class="todo">Nursing Assistant has no end date <a>Set it</a></div>
+            <div class="todo">2 roles aren't on the map <a>Find them</a></div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="card-body"><h3>A · Keep the record right</h3><p>Pick a role on the timeline, list or map and change its basics right here, without leaving. A short list of what's missing across all roles, each fixed in place. Full page is one click away.</p></div>
+  </div>
+
+  <div class="card" data-choice="b" onclick="toggleSelect(this)">
+    <div class="card-image">
+      <div class="ch">
+        <div class="ch-list"><b>Jobs</b><div>Charge Nurse</div><div>Registered Nurse</div><div>Line Cook</div><b>Education</b><div>BSN · Drexel</div></div>
+        <div class="ch-main">
+          <div class="ch-card"><h4>Timeline <span>+ New group</span></h4>
+            <div class="lane"><i>Care</i><div class="track"><div class="bar" style="left:8%;width:30%"></div><div class="bar" style="left:62%;width:38%"></div></div></div>
+            <div class="lane"><i>Food</i><div class="track"><div class="bar g" style="left:20%;width:18%"></div></div></div>
+            <div class="lane"><i>School</i><div class="track"><div class="bar s" style="left:0;width:26%"></div></div></div>
+            <div class="note">Drag a bar to another lane to regroup it. Lanes can be renamed, hidden or reordered.</div>
+          </div>
+          <div class="ch-row">
+            <div class="ch-card" style="flex:1.2"><h4>Groups</h4>
+              <span class="chip">Care · 3</span><span class="chip">Food · 1</span><span class="chip">School · 1</span><span class="chip drag">Ungrouped · 2</span>
+              <div class="note">Ungrouped roles wait here; drop them on a group.</div>
+              <h4 style="margin-top:8px">Shown on your page</h4>
+              <span class="chip">Care ✓</span><span class="chip">School ✓</span><span class="chip">Food —</span>
+            </div>
+            <div class="ch-card" style="flex:1"><h4>Map</h4><div class="map"><span class="expand">⤢</span><div class="pin" style="left:58%;top:42%"></div><div class="pin" style="left:63%;top:50%"></div><div class="pin" style="left:30%;top:30%"></div></div></div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="card-body"><h3>B · Shape the story</h3><p>The timeline is the canvas: regroup roles by dragging bars between lanes, name and order groups, and choose which groups show on your public page. The map follows what's shown.</p></div>
+  </div>
+
+  <div class="card" data-choice="c" onclick="toggleSelect(this)">
+    <div class="card-image">
+      <div class="ch">
+        <div class="ch-list"><b>Jobs</b><div>Charge Nurse</div><div class="on">Registered Nurse</div><div>Nursing Assistant</div><b>Education</b><div>BSN · Drexel</div></div>
+        <div class="ch-main">
+          <div class="ch-card" style="flex:1"><h4>Map <span>⤢ Full screen</span></h4>
+            <div class="map" style="height:190px"><div class="pin" style="left:58%;top:42%"></div><div class="pin sel" style="left:63%;top:50%"></div><div class="pin" style="left:30%;top:30%"></div><div class="pin" style="left:44%;top:62%"></div>
+              <div style="position:absolute;left:52%;top:58%;background:#fff;border-radius:6px;padding:5px 7px;box-shadow:0 2px 6px rgba(0,0,0,.15);font-size:11px">Registered Nurse · Penn<br><a style="color:#2d5e91">Move pin</a> · <a style="color:#2d5e91">Add a site</a></div>
+            </div>
+          </div>
+          <div class="ch-card"><h4>Timeline <span>drag to pick years</span></h4>
+            <div class="lane"><i>All</i><div class="track"><div style="position:absolute;left:30%;width:45%;top:0;height:14px;background:rgba(200,116,44,.15);border-radius:3px"></div><div class="bar" style="left:8%;width:30%"></div><div class="bar sel" style="left:40%;width:22%"></div><div class="bar" style="left:62%;width:38%"></div></div></div>
+            <div class="note">Shaded years: the map shows only roles in that span.</div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="card-body"><h3>C · Work from the map</h3><p>The map is large and the timeline sits under it as a year range. Pick a pin to move it or add another site. This is where a role's main place would finally be changeable.</p></div>
+  </div>
+
+</div>
+
+</body>
+</html>

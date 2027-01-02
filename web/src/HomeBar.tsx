@@ -1,3 +1,5 @@
+import { useHomePanelsShown } from "./home-panels-store";
+import { HomeLayoutMenu } from "./HomeLayoutMenu";
 import { useEffect, useId, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import { publishCareerPage } from "./publish-page";
 import { photosLeftOutNote } from "@core/career-page";
@@ -19,6 +21,9 @@ import mark from "./branding/docier-mark.svg";
 import { readPreviewPlacement } from "./preview-placement";
 import { announceRelayChange, useRelayStatus } from "./relay-status";
 import { WindowControls, startWindowDrag } from "./WindowBar";
+import { DEFAULT_HOME_LAYOUT, HOME_PANELS, HOME_PANEL_NAMES } from "@core/home-panels";
+import { closedPanels, sameLayout, setFill, showPanel } from "@core/workspace-layout";
+import { newGroupId, useHomeLayout } from "./home-panels-store";
 
 export type HomeBioMode = "browse" | "preview" | "share";
 
@@ -35,6 +40,7 @@ export function HomeBar({
   onRequests,
   onAdd,
   addRequest = 0,
+  layoutControls = false,
   assistant,
   bioMode,
   onBioMode,
@@ -66,6 +72,8 @@ export function HomeBar({
   onAdd?: (kind: CareerHistorySectionKey) => void;
   /** Goes up by one each time something outside the bar asks to open the Add menu. */
   addRequest?: number;
+  /** Home's workspace controls: the bottom strip toggle and the Layout menu. */
+  layoutControls?: boolean;
   assistant?: AssistantState;
   bioMode: HomeBioMode;
   onBioMode: (mode: HomeBioMode) => void;
@@ -77,6 +85,7 @@ export function HomeBar({
   relayRequest?: number;
   revision?: number;
 }) {
+  const panelsShown = useHomePanelsShown();
   const [menu, setMenu] = useState<BarMenu | null>(null);
   const [publishing, setPublishing] = useState(false);
   const [publication, setPublication] = useState<PublicationDraft | null>(null);
@@ -103,6 +112,7 @@ export function HomeBar({
   const publicationBusyRef = useRef(false);
   const settingsGeneration = useRef(0);
   const menuRef = useRef(menu);
+  const { layout: homeLayout, change: changeHomeLayout } = useHomeLayout();
   publicationRef.current = publication;
   slugDraftRef.current = slugDraft;
   const relay = useRelayStatus(revision);
@@ -150,7 +160,8 @@ export function HomeBar({
   }, [menu]);
 
   function moveInMenu(event: ReactKeyboardEvent<HTMLElement>) {
-    if (!["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) return;
+    // A menu that moves its own focus (the Layout menu) has handled the key already.
+    if (event.defaultPrevented || !["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) return;
     const target = event.target as HTMLElement;
     const list = target.closest<HTMLElement>('[role="menu"]');
     if (!list) return;
@@ -235,7 +246,10 @@ export function HomeBar({
       if (!insideBar && !insideSearch) setMenu(null);
     }
     function onKey(event: KeyboardEvent) {
-      if (event.key === "Escape") setMenu(null);
+      if (event.key !== "Escape") return;
+      // Taken here, so a panel filling Home stays filled.
+      event.preventDefault();
+      setMenu(null);
     }
     document.addEventListener("mousedown", onPointer);
     document.addEventListener("keydown", onKey);
@@ -446,6 +460,19 @@ export function HomeBar({
   }
 
   // The window menus, as a desktop program has them. Each runs something the bar can already do.
+  // Home's closed panels come back from View, and Reset puts every panel back as Home starts.
+  const panelItems: AppMenuItem[] = [
+    ...closedPanels(homeLayout, HOME_PANELS).map((id) => ({
+      label: `Show ${HOME_PANEL_NAMES[id]}`,
+      run: () => changeHomeLayout((layout) => showPanel(layout, id, DEFAULT_HOME_LAYOUT, newGroupId), `Showed ${HOME_PANEL_NAMES[id]}`),
+    })),
+    // Fit to content (the default) or Fill the column; the item names what it would switch to.
+    homeLayout.fill
+      ? { label: "Fit panels to their content", run: () => changeHomeLayout((layout) => setFill(layout, false), "Panels fit their content") }
+      : { label: "Fill each column", run: () => changeHomeLayout((layout) => setFill(layout, true), "Panels fill each column") },
+    ...(sameLayout(homeLayout, DEFAULT_HOME_LAYOUT) ? [] : [{ label: "Reset Home's panels", run: () => changeHomeLayout(() => DEFAULT_HOME_LAYOUT, "Reset Home's panels") }]),
+  ];
+
   const appMenuItems: AppMenu[] = [
     {
       id: "app:career",
@@ -478,6 +505,7 @@ export function HomeBar({
                 else onPreview(placement);
               },
             },
+        ...(panelItems.length > 0 ? ["separator" as const, ...panelItems] : []),
       ],
     },
     {
@@ -869,6 +897,8 @@ export function HomeBar({
             {publishNote || notice}
           </p>
         ) : null}
+        {/* Home's layout controls sit beside the right panel's button, as a row of layout buttons. */}
+        {layoutControls && panelsShown ? <HomeLayoutMenu /> : null}
         {onAssist && assistant ? (
           <AssistantToggle open={assistant.open} onAssist={onAssist} />
         ) : null}

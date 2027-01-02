@@ -8,7 +8,6 @@
 export type TourAnchor =
   | "overview"
   | "history-nav"
-  | "map"
   | "share"
   | "start"
   | "network"
@@ -51,7 +50,7 @@ const FULL_TOUR: TourStep[] = [
   },
   {
     id: "history",
-    anchors: ["history-nav", "map"],
+    anchors: ["history-nav"],
     fallback: ["menu"],
     title: "Everything you've done",
     body: "Every job, school, and achievement lives in Career History. Open one to edit it or add evidence. The map shows where you've worked; pin a job's place to add it.",
@@ -73,6 +72,13 @@ const SHORT_TOUR: TourStep[] = [
     anchors: ["start", "overview"],
     title: "Start your story",
     body: "The jobs and schools you add become your timeline, your map, and your page.",
+  },
+  {
+    // With no jobs, Schedule is on Home only while a task or event is on it. The stop is left out when it isn't.
+    id: "schedule",
+    anchors: ["schedule"],
+    title: "Your schedule",
+    body: "Tasks and events you add are kept here with what's due. Add one from ＋ Add.",
   },
   {
     id: "history",

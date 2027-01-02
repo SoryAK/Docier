@@ -6,7 +6,7 @@ describe("home settings", () => {
     for (const hours of [0, 10, 24]) {
       expect(prepareHomeSettings({ restMinimumHours: hours }, DEFAULT_HOME_SETTINGS)).toEqual({
         ok: true,
-        settings: { restMinimumHours: hours },
+        settings: { restMinimumHours: hours, timeFormat: "24h" },
       });
     }
   });
@@ -21,9 +21,23 @@ describe("home settings", () => {
   });
 
   it("keeps current when missing", () => {
-    expect(prepareHomeSettings({}, { restMinimumHours: 6 })).toEqual({
+    expect(prepareHomeSettings({}, { restMinimumHours: 6, timeFormat: "12h" })).toEqual({
       ok: true,
-      settings: { restMinimumHours: 6 },
+      settings: { restMinimumHours: 6, timeFormat: "12h" },
     });
+  });
+
+  it("takes a 24-hour or 12-hour time format, keeping the rest", () => {
+    expect(prepareHomeSettings({ timeFormat: "12h" }, { restMinimumHours: 6, timeFormat: "24h" })).toEqual({
+      ok: true,
+      settings: { restMinimumHours: 6, timeFormat: "12h" },
+    });
+    expect(prepareHomeSettings({ restMinimumHours: 8 }, { restMinimumHours: 6, timeFormat: "12h" })).toEqual({
+      ok: true,
+      settings: { restMinimumHours: 8, timeFormat: "12h" },
+    });
+    for (const bad of ["am/pm", 12, null]) {
+      expect(prepareHomeSettings({ timeFormat: bad }, DEFAULT_HOME_SETTINGS)).toEqual({ ok: false, error: "time-format-invalid" });
+    }
   });
 });
